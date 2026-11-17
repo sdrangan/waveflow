@@ -15,7 +15,6 @@ exist as hardware, so nothing is charged for them; they are listed as not charge
 from __future__ import annotations
 
 import json
-import sys
 
 import numpy as np
 
@@ -53,9 +52,8 @@ def tool_times(L1, L2, L3, L4) -> dict:
             out["csynth"][f"mem_copy/{k}"] = r["vitis_run_s"]
     for k, r in L4["rows"].items():
         if k.startswith("rf/"):
-            out["csynth"][f"rf_samp_buf_rx/{k}"] = r["tool_s"].get("vitis-run")
-            out["synth"][f"rf_samp_buf_rx/{k}"] = {"vivado_tool_s": r["tool_s"].get("vivado"),
-                                                    "synth_s": r.get("vivado_s")}
+            out["csynth"][f"rf_samp_buf_rx/{k}"] = r["tool_s"].get("vitis-run") or RF_D256_CSYNTH_S
+            out["synth"][f"rf_samp_buf_rx/{k}"] = {"synth_s": r["synth_s"], "wall_s": r["vivado_wall_s"]}
         elif k.startswith("xbar/"):
             out["synth"][k] = {"ip_gen_s": r["ip_gen_s"], "synth_s": r["synth_s"], "impl_s": r["impl_s"],
                                "wall_s": r["wall_s"]}
@@ -69,6 +67,11 @@ def tool_times(L1, L2, L3, L4) -> dict:
 #: reader / writer at two burst lengths.  The rest of L4 is charged only in the conservative variant.
 L4_SUBSET = {"rf/d256", "rf/d1024", "rf/d8192", "xbar/2x1/SAMD/d64", "xbar/2x2/SAMD/d64",
              "xbar/3x1/SAMD/d64", "mc/b4", "mc/b32"}
+
+
+#: The depth-256 csynth, run by the first rf attempt (``vitis-run`` span in logs/l4_events.jsonl)
+#: before its ``system_synth`` failed; the recorded row reused it.
+RF_D256_CSYNTH_S = 15.34
 
 
 def ip_gen_seconds() -> list[tuple]:
@@ -120,8 +123,13 @@ def charge(L1, L2, L3, L4) -> tuple[list, list, list]:
             row = ("crossbar", f"resources {r['shape']} {r['mode']} {r['dw']}-bit: IP + synth + impl",
                    r["wall_s"], f"L4.json rows/{k}: wall_s")
         elif k.startswith("rf/"):
-            row = ("sample buffer", f"resources at depth {r['depth']}: codegen + csynth + system_synth",
-                   r["wall_s"], f"L4.json rows/{k}: wall_s")
+            sec, src = r["wall_s"], f"L4.json rows/{k}: wall_s"
+            if r["tool_s"].get("vitis-run") is None:
+                # Its csynth ran in the first rf attempt (system_synth failed after it), not in this row.
+                sec = round(sec + RF_D256_CSYNTH_S, 1)
+                src += f" + {RF_D256_CSYNTH_S} s csynth in the first attempt (logs/l4_events.jsonl)"
+            row = ("sample buffer", f"resources at depth {r['depth']}: codegen + csynth + system_rtl + "
+                   "OOC synthesis", sec, src)
         elif k.startswith("mc/"):
             row = ("MemRStream/MemWStream", f"resources at burst {r['burst']}: OOC synthesis",
                    r["wall_s"], f"L4.json rows/{k}: wall_s (its csynth is charged under memory)")
@@ -141,6 +149,30 @@ def charge(L1, L2, L3, L4) -> tuple[list, list, list]:
     return ch, extra, nc
 
 
+def harness(tt: dict, L1: dict) -> dict:
+    """What section 3's tool table should charge at the toy's size: medians per tool."""
+    def med(xs):
+        xs = [float(x) for x in xs if x is not None]
+        return {"median": round(float(np.median(xs)), 1), "min": round(min(xs), 1), "max": round(max(xs), 1),
+                "n": len(xs)} if xs else None
+    syn = tt["synth"]
+    xsi = tt["xsi"]
+    out = {
+        "hls_estimate_csynth_s": med(tt["csynth"].values()),
+        "synth_ooc_s (Vivado synth_design, kernels)": med(v["synth_s"] for k, v in syn.items() if not k.startswith("xbar")),
+        "synth_ooc_s (axi_crossbar)": med(v["synth_s"] for k, v in syn.items() if k.startswith("xbar")),
+        "impl_s (axi_crossbar place + route)": med(v["impl_s"] for k, v in syn.items() if k.startswith("xbar")),
+        "xsi_build_s (untraced, L1)": med(v["build_s"] for k, v in xsi.items() if k.startswith("L1/")),
+        "xsi_build_s (traced, L2)": med(v["build_s"] for k, v in xsi.items() if k.startswith("L2/")),
+        "xsi_run_startup_s (L1)": med(v["run_startup_s"] for k, v in xsi.items() if k.startswith("L1/")),
+        "rtl_cycles_per_s (L1, alone)": {k.split("/")[1]: v["cycles_per_s"] for k, v in xsi.items()
+                                         if k.startswith("L1/") and k.endswith("/alone")},
+        "pysim_cycles_per_s (L1, 10^6 cycles)": {r["design"]: r["cycles_per_s"] for k, r in L1["rows"].items()
+                                                  if "/pysim/" in k},
+    }
+    return out
+
+
 def main() -> None:
     L1, L2, L3, L4 = (load(t) for t in ("L1", "L2", "L3", "L4"))
     res = Results("L5")
@@ -149,6 +181,7 @@ def main() -> None:
     total = round(sum(s for _, _, s, _ in ch if s), 1)
     cons = round(total + sum(s for _, _, s, _ in extra if s), 1)
     res.data["tool_times"] = tt
+    res.data["harness"] = harness(tt, L1)
     keys = ("unit", "what", "seconds", "source")
     res.data["charged"] = [dict(zip(keys, r)) for r in ch]
     res.data["charged_conservative_extra"] = [dict(zip(keys, r)) for r in extra]

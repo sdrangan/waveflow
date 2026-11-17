@@ -35,8 +35,19 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.toy_s0b_lab.common import (BUILD, LOGS, PART, REPO, VIV, Results, check_disk,
-                                         load_snapshot, make_logger, run_sh, wait_alone)
+from examples.toy_s0b_lab.common import (
+    BUILD,
+    LOGS,
+    PART,
+    REPO,
+    VIV,
+    Results,
+    check_disk,
+    load_snapshot,
+    make_logger,
+    run_sh,
+    wait_alone,
+)
 
 LENGTHS = (1_000_000, 3_000_000, 10_000_000)
 L1B = BUILD / "l1"
@@ -46,7 +57,13 @@ log = make_logger("l1")
 # rf: the sample buffer, lengthened
 # -------------------------------------------------------------------------------------------------
 from examples.rf_samp_buf_rx.rf_samp_buf_rx import (  # noqa: E402
-    SAMP_BW, RfSampBufRxSystem, RfSampBufRxTB, command_bursts, ramp_samples, _signed)
+    SAMP_BW,
+    RfSampBufRxSystem,
+    RfSampBufRxTB,
+    _signed,
+    command_bursts,
+    ramp_samples,
+)
 from waveflow.simulation.simulation import Simulation  # noqa: E402
 
 RF_BLK = 256

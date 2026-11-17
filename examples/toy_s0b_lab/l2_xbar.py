@@ -35,15 +35,21 @@ what request-order arbitration and per-burst costs miss under contention.
 """
 from __future__ import annotations
 
-import json
 import re
-import shutil
 import sys
 from pathlib import Path
 
 import numpy as np
 
-from examples.toy_s0b_lab.common import BUILD, PART, Results, check_disk, load_snapshot, make_logger, run_sh
+from examples.toy_s0b_lab.common import (
+    BUILD,
+    PART,
+    Results,
+    check_disk,
+    load_snapshot,
+    make_logger,
+    run_sh,
+)
 
 HERE = Path(__file__).resolve().parent
 L2B = BUILD / "l2"
@@ -345,7 +351,7 @@ XBAR_LAT, XBAR_TRAVEL = 4.0, 2.0
 def pysim_probe(name: str, kind: str, w_init: float, r_init: float) -> dict:
     """The probe in pysim: two masters on AXIMMCrossBarIF to a slave serving one transaction at a
     time per direction.  Returns per master and direction ``[(req, end)]`` in cycles."""
-    from dataclasses import dataclass, field
+    from dataclasses import dataclass
 
     from waveflow.hw.clock import Clock
     from waveflow.hw.memif import AXIMMCrossBarIF, MMIFMaster, assign_address_ranges
@@ -511,7 +517,7 @@ def decisions(pr: dict) -> dict:
             continue
         reqs = {k: sorted((b["req"], b["addr_hs"]) for b in pr[f"si{k}"][d]) for k in (0, 1)}
         last = None
-        n = rr = old = 0
+        n = rr = old = app = 0
         seq = []
         for t, k, _ in bursts:
             heads = {}
@@ -524,13 +530,14 @@ def decisions(pr: dict) -> dict:
             if len(heads) == 2:
                 n += 1
                 if last is not None:
+                    app += 1
                     rr += int(k != last)
                 old += int(heads[k] <= heads[1 - k])
                 seq.append(f"{k}{'*' if heads[k] > heads[1 - k] else ''}")
             else:
                 seq.append(f"({k})")
             last = k
-        out[d] = {"contested": n, "rr_explains": rr, "oldest_first_explains": old,
+        out[d] = {"contested": n, "rr_applicable": app, "rr_explains": rr, "oldest_first_explains": old,
                   "sequence": " ".join(seq)}
     return out
 

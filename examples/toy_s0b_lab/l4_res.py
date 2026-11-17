@@ -19,7 +19,6 @@ The memory's block RAM comes from a formula (``dse_cg`` decision 2): not synthes
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -27,7 +26,14 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from examples.toy_s0b_lab.common import BUILD, PART, Results, check_disk, load_snapshot, make_logger
+from examples.toy_s0b_lab.common import (
+    BUILD,
+    PART,
+    Results,
+    check_disk,
+    load_snapshot,
+    make_logger,
+)
 
 L4B = BUILD / "l4"
 PERIOD = 4.0
@@ -90,11 +96,22 @@ def rf_root(depth: int) -> Path:
 def generate_rf(depth: int) -> Path:
     """``rf_samp_buf_rx_build.generate_dut`` at *depth*: the include headers, the top and its TCL
     (the RFSoC 4x2 part at 4 ns) in :func:`rf_root`."""
-    from examples.rf_samp_buf_rx.rf_samp_buf_rx import HORIZON_MARGIN, SCHEMA_CLASSES, WORD_BW, RfSampBufRx
+    from examples.rf_samp_buf_rx.rf_samp_buf_rx import (
+        HORIZON_MARGIN,
+        SCHEMA_CLASSES,
+        WORD_BW,
+        RfSampBufRx,
+    )
     from examples.rf_samp_buf_rx.rf_samp_buf_rx_build import INCLUDE_DIR, TOP
     from waveflow.build.build import BuildConfig, BuildDag
-    from waveflow.build.composite_gen import (GEN_DIR, RFSOC4X2_PART, RFSOC4X2_PERIOD_NS,
-                                              composite_top_spec, render_tcl, render_top)
+    from waveflow.build.composite_gen import (
+        GEN_DIR,
+        RFSOC4X2_PART,
+        RFSOC4X2_PERIOD_NS,
+        composite_top_spec,
+        render_tcl,
+        render_top,
+    )
     from waveflow.build.elaborate import elaborate
     from waveflow.build.streamutils import MemMgrStep, RfSampBufStep, StreamUtilsStep
     from waveflow.hw.dataschema import DataSchemaStep
@@ -228,7 +245,11 @@ def ooc_synth(top: str, files, work: Path, depth: int = 2) -> dict:
     """*top* from *files*, synthesized out of context at the xczu48dr, 4 ns on ``ap_clk``: the flat
     utilization, the hierarchical one to *depth*, the post-synthesis slack and the seconds."""
     from waveflow.toolchain.toolchain import _tool_env, find_vivado_path
-    from waveflow.utils.vivado_report import parse_markers, parse_utilization, parse_utilization_hierarchical
+    from waveflow.utils.vivado_report import (
+        parse_markers,
+        parse_utilization,
+        parse_utilization_hierarchical,
+    )
 
     work.mkdir(parents=True, exist_ok=True)
     (work / "clocks.xdc").write_text(f"create_clock -period {PERIOD:g} -name ap_clk [get_ports ap_clk]\n")

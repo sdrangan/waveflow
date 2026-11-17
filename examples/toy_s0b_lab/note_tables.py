@@ -56,6 +56,44 @@ def l2() -> str:
                "data period", "span RTL", "span pysim", "pysim err %", "contested grants"], rows)
 
 
+def l2_matrix() -> str:
+    """Probes x (mode, master): the grant order at the memory (W / R) and the span, RTL vs pysim."""
+    d = load("L2")
+    cols = [("SAMD", "blk"), ("SAMD", "pipe"), ("SASD", "blk"), ("SASD", "pipe")]
+    by = {(r["mode"], r["kind"], r["probe"]): r for r in d.get("summary", [])}
+    probes = list(d["header"].get("probes", {}))
+    rows = []
+    for pr in probes:
+        cells = []
+        for m, k in cols:
+            r = by.get((m, k, pr))
+            if r is None:
+                cells.append("")
+                continue
+            g = " ".join(x for x in (f"W {r['grant_W']}" if r["grant_W"] else "",
+                                     f"R {r['grant_R']}" if r["grant_R"] else "") if x)
+            cells.append(f"{g}; {r['span_rtl']} / {r['span_pysim']:g} ({r['span_err_pct']:+g} %)")
+        rows.append([pr, *cells])
+    t = md(["probe", *[f"{m} {k}: grant; span RTL / pysim" for m, k in cols]], rows)
+    # Gaps and the per-decision test, per column.
+    rows = []
+    for m, k in cols:
+        rs = [r for (mm, kk, _), r in by.items() if (mm, kk) == (m, k)]
+        sw = sorted({x for r in rs for x in r["idle_at_switch"]})
+        same = sorted({x for r in rs for x in r["idle_same_master"]})
+        con = sum(v["contested"] for r in rs for v in r["decisions"].values())
+        rr = sum(v["rr_explains"] for r in rs for v in r["decisions"].values())
+        old = sum(v["oldest_first_explains"] for r in rs for v in r["decisions"].values())
+        app = sum(v["rr_applicable"] for r in rs for v in r["decisions"].values())
+        only_rr = sum(v["sequence"].count("*") for r in rs for v in r["decisions"].values())
+        rows.append([m, k, ",".join(map(str, sw)) or "-", ",".join(map(str, same)) or "-", con,
+                     f"{rr} of {app}", old, only_rr])
+    t += "\n\n" + md(["mode", "master", "idle cycles at a switch of master", "idle between one master's bursts",
+                        "contested grants", "round robin explains (of those with a previous grant in the probe)",
+                        "oldest-first explains", "explained by round robin only"], rows)
+    return t
+
+
 def l3() -> str:
     """Compact: per rate, burst and mapping (the bank count, 1 / 2 / 4, changes nothing: checked)."""
     d = load("L3")
@@ -100,11 +138,13 @@ def l4() -> str:
         rows = []
         for r in sorted(rf, key=lambda r: r["depth"]):
             t = r["total"]
-            inst = "; ".join(f"{n}: {c.get('lut')} LUT {c.get('ff')} FF {c.get('bram', 0)} BRAM18"
-                             for n, c in (r.get("instances") or {}).items())
-            rows.append([r["depth"], t.get("lut"), t.get("ff"), t.get("bram", 0), t.get("dsp", 0), t.get("lutram"),
-                         r.get("wns_ns"), inst])
-        out.append(md(["depth", "LUT", "FF", "BRAM18", "DSP", "LUTRAM", "WNS ns", "instances"], rows))
+            k = next(iter((r.get("instances") or {}).values()), {})
+            rows.append([r["depth"], t.get("lut"), t.get("ff"), t.get("bram", 0), t.get("dsp", 0),
+                         f"{k.get('lut')} / {k.get('ff')} / {k.get('bram', 0)}",
+                         t.get("bram", 0) - k.get("bram", 0), r.get("wns_synth_ns"),
+                         r["tool_s"].get("vitis-run"), f"{r['synth_s']:.0f}"])
+        out.append(md(["depth (words)", "LUT", "FF", "BRAM18", "DSP", "kernel LUT / FF / BRAM18",
+                       "bram_t2p BRAM18", "WNS synth ns", "csynth s", "synth s"], rows))
     xb = [r for k, r in d["rows"].items() if k.startswith("xbar/")]
     if xb:
         rows = []
@@ -120,11 +160,19 @@ def l4() -> str:
         for r in sorted(mc, key=lambda r: r["burst"]):
             t = r["total"]
             kids = {h["instance"]: h["counters"] for h in r["hier"] if h["depth"] == 1}
-            rd = {k: v for k, v in kids.items() if "_r" in k or "read" in k or "a2s" in k.lower()}
-            rows.append([r["burst"], t.get("lut"), t.get("ff"), t.get("bram", 0), t.get("dsp", 0),
-                         "; ".join(f"{k}: {v.get('lut')}/{v.get('ff')}/{v.get('bram', 0)}" for k, v in kids.items()),
+
+            def part(*names):
+                c = [kids[n] for n in names if n in kids]
+                return "/".join(str(sum(x.get(k, 0) for x in c)) for k in ("lut", "ff", "bram"))
+            rd = part("gmem0_m_axi_U", "mem_r_stream_framed_task_64_U0")
+            wr = part("gmem1_m_axi_U", "mem_w_stream_framed_done_task_64_8_U0")
+            cs = (r.get("csynth") or {}).get("mem_copy", {})
+            rows.append([r["burst"], t.get("lut"), t.get("ff"), t.get("bram", 0), t.get("dsp", 0), rd, wr,
+                         f"{cs.get('LUT')}/{cs.get('FF')}/{cs.get('BRAM_18K')}", r.get("wns_synth_ns"),
                          f"{r['synth_s']:.0f}"])
-        out.append(md(["burst", "LUT", "FF", "BRAM18", "DSP", "children LUT/FF/BRAM18", "synth s"], rows))
+        out.append(md(["max burst", "LUT", "FF", "BRAM18", "DSP", "MemRStream (task + gmem0 adapter) LUT/FF/BRAM18",
+                       "MemWStream (task + gmem1 adapter) LUT/FF/BRAM18", "csynth estimate LUT/FF/BRAM18",
+                       "WNS synth ns", "synth s"], rows))
     return "\n\n".join(out)
 
 
@@ -148,5 +196,5 @@ def l5() -> str:
 
 
 if __name__ == "__main__":
-    for name, f in (("L1", l1), ("L2", l2), ("L3", l3), ("L4", l4), ("L5", l5)):
+    for name, f in (("L1", l1), ("L2", l2_matrix), ("L2 full", l2), ("L3", l3), ("L4", l4), ("L5", l5)):
         print(f"### {name}\n\n{f()}\n")

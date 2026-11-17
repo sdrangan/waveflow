@@ -41,8 +41,15 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.toy_s0b_lab.common import (BUILD, PART, REPO, Results, check_disk, load_snapshot,
-                                         make_logger)
+from examples.toy_s0b_lab.common import (
+    BUILD,
+    PART,
+    REPO,
+    Results,
+    check_disk,
+    load_snapshot,
+    make_logger,
+)
 
 L3B = BUILD / "l3"
 CALIB = L3B / "calib"
@@ -237,7 +244,12 @@ def bursts_from_vcd(vcd: Path) -> dict:
 
 def b_handshakes(v, prefix: str, clock: str) -> list[float]:
     """The times (ns) of the bundle's B handshakes, sampled as ``extract_aximm_bursts`` samples."""
-    from waveflow.utils.vcd import VcdParser, clock_sample_times, extract_clock_times, resample_signal
+    from waveflow.utils.vcd import (
+        VcdParser,
+        clock_sample_times,
+        extract_clock_times,
+        resample_signal,
+    )
 
     p = VcdParser(v)
     p.add_signal(clock)
