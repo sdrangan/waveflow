@@ -57,23 +57,32 @@ def l2() -> str:
 
 
 def l3() -> str:
+    """Compact: per rate, burst and mapping (the bank count, 1 / 2 / 4, changes nothing: checked)."""
     d = load("L3")
+    pts = {k: r for k, r in d["rows"].items() if k.startswith("point/")}
+    groups: dict = {}
+    for r in pts.values():
+        s = dict(r["summary"])
+        s.pop("turnaround", None)
+        sig = json.dumps(s, sort_keys=True)
+        groups.setdefault((r["rate"], r["burst"], r["mapping"]), {}).setdefault(sig, []).append(r["banks"])
+    same = all(len(v) == 1 for v in groups.values())
     rows = []
-    for k, r in sorted(d["rows"].items()):
-        if not k.startswith("point/"):
-            continue
+    for (rate, b, mp), sigs in sorted(groups.items(), key=lambda kv: (-kv[0][0], kv[0][1], kv[0][2])):
+        r = next(x for x in pts.values() if (x["rate"], x["burst"], x["mapping"]) == (rate, b, mp))
         s = r["summary"]
 
         def med(x):
             return None if not s.get(x) else (f"{s[x]['median']:g}" + (f" ({s[x]['min']:g}-{s[x]['max']:g})"
                                                                       if s[x]["min"] != s[x]["max"] else ""))
-        turn = s.get("turnaround") or {}
-        rows.append([r["banks"], r["mapping"], r["rate"], r["burst"], s["read_lone"], med("read_b2b_period"),
-                     s["write_lone"], med("write_burst"), med("write_period"), med("write_aw_after_b"),
-                     s["writer_waits_for_b"],
-                     (f"{turn['read']['cycles']:g}" if turn.get("read") else None)])
-    t = md(["banks", "map", "rate", "burst", "read lone", "read b2b period", "write lone", "write AW-B",
-            "write period", "AW after B", "waits for B", "turnaround (read)"], rows)
+        turn = (s.get("turnaround") or {}).get("read")
+        rows.append([rate, b, mp, ",".join(map(str, sorted(b_ for v in sigs.values() for b_ in v))),
+                     s["read_lone"], med("read_b2b_period"), s["write_lone"], med("write_burst"),
+                     med("write_period"), med("write_aw_after_b"), s["writer_waits_for_b"],
+                     (f"{turn['cycles']:g}" if turn and mp == "split" else "(contended)" if turn else None)])
+    t = (f"Bank count makes no difference at any point: {same}.\n\n"
+         + md(["rate", "burst n", "map", "banks", "read AR-RLAST lone", "read period b2b", "write AW-B lone",
+               "write AW-B", "write period", "B to next AW", "writer waits for B", "read turnaround"], rows))
     mc = [(k, r) for k, r in d["rows"].items() if k.startswith("memcal/")]
     if mc:
         t += "\n\n" + md(["rate", "read init", "read per word", "write init", "write per word", "serialize", "s"],
@@ -126,6 +135,13 @@ def l5() -> str:
     rows = [[r["unit"], r["what"], r["seconds"], r["source"]] for r in d["charged"]]
     rows.append(["**total**", "", f"**{d['calibration_s']}** ({d['calibration_s'] / 3600:.2f} h)", ""])
     t = md(["unit", "run", "tool-seconds", "source"], rows)
+    ex = d.get("charged_conservative_extra") or []
+    if ex:
+        rows = [[r["unit"], r["what"], r["seconds"], r["source"]] for r in ex]
+        rows.append(["**conservative total**", "", f"**{d['calibration_s_conservative']}** "
+                     f"({d['calibration_s_conservative'] / 3600:.2f} h)", ""])
+        t += "\n\nThe rest of L4 (charged only in the conservative variant):\n\n" + md(
+            ["unit", "run", "tool-seconds", "source"], rows)
     t += "\n\nNot charged:\n\n" + md(["unit", "what", "seconds", "source"],
                                      [[r["unit"], r["what"], r["seconds"], r["source"]] for r in d["not_charged"]])
     return t

@@ -476,7 +476,10 @@ def cmd_pysim() -> None:
         if res.has(key):
             continue
         n = LENGTHS[0]
-        sysm = RfLongSystem(n_cycles=n) if d == "rf" else mc_system(n_cycles=n)
+        # The scenario sized to n cycles (pysim runs until its sources run dry): rf at a block a
+        # 1,000 cycles; mc at the 1,626 jobs the RTL finished in 10^6 cycles.
+        sysm = (RfLongSystem(n_cycles=n, n_blk=n // 1000 + 4) if d == "rf"
+                else mc_system(n_cycles=n, n_jobs=1626 * n // 1_000_000))
         with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
             t0 = time.perf_counter()
             sysm.write_scenario(Path(tmp))
