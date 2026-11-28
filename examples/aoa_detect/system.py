@@ -165,13 +165,13 @@ class AoaSystem:
 
         # the testbench's ends
         self.src = FramedStreamIFMaster(name="src", sim=sim, bitwidth=32 * c.n_rx)
-        self.cfg = FramedStreamIFMaster(name="cfg", sim=sim, bitwidth=MSG_BW)
+        self.cfg = FramedStreamIFMaster(name="cfg", sim=sim, bitwidth=cap.bank_bits)
         self.res = FramedStreamIFSlave(name="res", sim=sim, bitwidth=MSG_BW)
-        self.cnt = FramedStreamIFSlave(name="cnt", sim=sim, bitwidth=MSG_BW)
+        self.cnt = FramedStreamIFSlave(name="cnt", sim=sim, bitwidth=cap.bank_bits)
         link("l_samp", self.src, cap.s_samp, 32 * c.n_rx, depth=c.C * c.B)
-        link("l_cfg", self.cfg, cap.s_cfg)
+        link("l_cfg", self.cfg, cap.s_cfg, bw=cap.bank_bits)
         link("l_res", ctl.m_result, self.res)
-        link("l_cnt", cap.m_count, self.cnt)
+        link("l_cnt", cap.m_count, self.cnt, bw=cap.bank_bits)
         self.block_in: dict[int, float] = {}         # block -> cycle its last word was in
         self.results: list[tuple[ResultMsg, float]] = []
 

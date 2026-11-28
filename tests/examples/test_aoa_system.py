@@ -11,14 +11,27 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from examples.aoa_detect.capture import END_CYCLES, END_CYCLES_NO_CATCH_UP
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.schemas import Kind
 from examples.aoa_detect.system import AoaSystem
 from examples.aoa_detect.workload import Workload, WorkloadConfig, timing_workload
 
 #: A search's decision time with nothing else running: its block's end, the controller, the unit
-#: (read 1,228, compute 1,880), the arbiter and the controller again (``timing.md``).
-ALONE = 3144
+#: (read 1,228, compute 1,880), the arbiter and the controller again (``timing.md``) -- the terms but
+#: the block's end, and the block's end as the capture's measured model has it (``capture.END_CYCLES``:
+#: was 16, analytic, when this was 3,144; ``plans/aoa_capture_rtl.md``, Stage 3).
+ALONE_REST = 3144 - 16
+
+
+def alone(catch_up: bool = False) -> int:
+    """The measured end of the block (its base by variant), then an arrival's earliest send slot: the
+    decide stage sends the departures' ``C`` slots first (``capture.CaptureDecide``)."""
+    base = END_CYCLES if catch_up else END_CYCLES_NO_CATCH_UP
+    return ALONE_REST + base + GoldenConfig().C
+
+
+ALONE = alone()
 
 
 def _answered_once(s: AoaSystem) -> None:
@@ -50,7 +63,7 @@ def test_slow_blocks_give_the_goldens_decisions(n_search, n_check, catch_up, fro
     assert s.ctl.counts["searches"] + s.ctl.counts["checks"] == len(g.jobs)
     # alone, a search's decision takes ALONE cycles; a check's its read and tail
     arr = [t for (m, _), t in zip(s.results, s.decision_times()) if m.kind == Kind.ARRIVAL]
-    assert min(arr) == pytest.approx(ALONE, abs=12)
+    assert min(arr) == pytest.approx(alone(catch_up), abs=12)
 
 
 @pytest.fixture(scope="module")

@@ -18,8 +18,8 @@ front the generator builds) on a workload and returns the three objectives, all 
   errors pysim is expected to make, so pysim is not right by construction (:data:`TRUTH`):
 
   - **biases per block type** on the analytic numbers -- the systolic compute 15% slower, the vector
-    unit's tail 40% longer, the controller 6 cycles a message instead of 4, the capture's end of block
-    32 cycles instead of 16;
+    unit's tail 40% longer, the controller 6 cycles a message instead of 4 (the capture's end of block
+    is measured at RTL now, ``plans/aoa_capture_rtl.md``, so truth and pysim share it);
   - **a hidden effect**: ``SystolicEngine`` is characterized up to 8 lanes, so truth runs a 16 x 16 array
     at 8 lanes (its scan's tiles drain at 32 cycles, not 16), which the designer's pysim does not know;
   - **the crossbar at 512 bits**, measured only at 128: 2 cycles more a request, 1 more a beat back.
@@ -52,7 +52,7 @@ from examples.aoa_detect.workload import Workload, timing_workload
 
 CACHE = Path(__file__).resolve().parent / "cache"
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
-TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6, "end_cycles": 32,
+TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
          "lanes_max": 8, "xbar_512": {"xbar_latency": 4.0, "xbar_travel": 4.0, "xbar_return": 2.0}}
 #: Assumed xsim speed on the whole design, cycles a second (to be measured, Part E).
 XSIM_CYCLES_PER_S = 5_000.0
@@ -83,7 +83,7 @@ def system_kw(d: Design, model: str) -> dict:
     if model == "pysim0":                        # the designer's pysim before the RTL found the shared front
         kw["front"] = "per_bank"
     elif model == "truth":
-        p = {k: TRUTH[k] for k in ("search_scale", "check_scale", "msg_cycles", "end_cycles")}
+        p = {k: TRUTH[k] for k in ("search_scale", "check_scale", "msg_cycles")}
         if d.bank_bits == 512:
             p["xbar"] = TRUTH["xbar_512"]
         kw["perturb"] = p

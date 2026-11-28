@@ -301,7 +301,13 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: (4); each bank's last word, the status and the hole's zeros where the layout puts them (4); the
 #: writer's 512-bit port (3), its write loop's II (3) and its bram address shift (3)
 #: (tests/examples/test_wide_ring_xsi.py).
-WANT_XSI_GATES = 359
+#: 359 + 22 -> 381 on 2026-11-28 (plans/aoa_capture_rtl.md, Stage 3): the emitter example's front end --
+#: the capture kernel's two stages and its device -- at RTL: notifications equal pysim's and the
+#: golden's at 1 and 4 banks (2), catch-up both ways (2), a drop for want of a credit (1), the ring read
+#: back over the crossbar (2), the sample path never stalling (6), the end of the block's cost against
+#: its fitted model (6), and two readers sharing the adaptor's front (3)
+#: (tests/examples/test_aoa_capture_xsi.py).
+WANT_XSI_GATES = 381
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
