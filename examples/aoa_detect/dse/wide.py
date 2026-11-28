@@ -47,7 +47,12 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.aoa_detect.dse.bench import best_under_caps, hypervolume, objectives, pareto
+from examples.aoa_detect.dse.bench import (
+    best_under_caps,
+    hypervolume,
+    objectives,
+    pareto,
+)
 from examples.aoa_detect.dse.oracle import TRUTH
 from examples.aoa_detect.dse.space import PART
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
