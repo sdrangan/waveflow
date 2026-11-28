@@ -124,6 +124,16 @@ compares without dividing.
 **A dropped notification repairs itself.** The channel's state is unchanged, so if its energy is still
 past the threshold, the next block notifies again. What the drop costs is delay, which is measured.
 
+**Catch-up: the blocks a pending channel missed.** While a channel is `pending` the detector does not
+notify it, but it still computes its energy every block. With **catch-up** it keeps, per channel, two
+bits for each of the ring's last $R$ blocks (below the departure threshold; at or above the arrival
+one). When the answer comes, it notifies the **earliest** block since the job whose bit for the
+channel's new state is set, if that block is still in the ring, so an emitter that ended, or a new one
+that began, while the job ran is still seen, a block or two late. Without it, only the block the
+answer lands in is compared, and those edges are lost: in the [first results](results.md) that is the
+whole of the timing loss, and catch-up removes it at the recommended point (and makes it worse where
+the ring's port has no room). A design parameter, `catch_up`.
+
 **The notification order matters when credits are short.** If several channels qualify in one block and
 fewer credits are free, a fixed channel order always favours the low channel numbers. Options:
 departures first (cheap and important), round-robin over channels, or highest energy first. It is a
@@ -164,15 +174,19 @@ True dual-port BRAMs (`bram_t2p.v`; in pysim `MemSlaveBramWindow`, `waveflow/hw/
 $R$ slots, each one block of every channel ($B \cdot C \cdot n_{rx}$ samples), and a header word per
 slot.
 
-- **Banks.** The samples are in `n_banks` banks of `512 / n_banks`-bit words (default **4 banks of
-  128 bits**), so a 512-bit sample word is written in one cycle across them. Channel $j$ is in bank
-  $j \bmod n_{banks}$; a slot holds, in each bank, its $C / n_{banks}$ channels' blocks. A reader of one
-  channel's block uses one bank, so jobs on channels in different banks do not share a port.
+- **Banks.** The samples are in `n_banks` banks of `512 / n_banks`-bit words, so a 512-bit sample word
+  is written in one cycle across them. Channel $j$ is in bank $j \bmod n_{banks}$; a slot holds, in each
+  bank, its $C / n_{banks}$ channels' blocks. **Recommended: one bank of 512 bits** (a 512-bit bus):
+  behind the one adaptor front the generator builds, readers of different banks take turns, so four
+  128-bit banks are one 128-bit port, while one 512-bit bank reads a block four times faster
+  ([first results](results.md), *The shared front*). Four banks would pay only with a crossbar port
+  per bank, a device shape not built.
 - **The header memory.** The slots' headers are in a small memory of their own, $R$ words as wide as a bank (each memory's port A is a bus word),
   not in the banks. A bank then holds samples only, $R \cdot C\, B\, n_{rx} \cdot 32 / 512$ words:
   **16,384 at every `n_banks`**, a power of two, as a `bram_t2p` must be deep (it addresses
   `mem[addr[AW-1:0]]`). With a header word in each slot, a bank would be 16,392 words and need a
-  32,768-word memory. Each bank and the header memory is its own window on the bus.
+  32,768-word memory. Each bank and the header memory is a window, all views of the front end's one
+  slave adaptor, placed by size.
 - **Port B: the capture and power detector only**, write only, one word a cycle, in every bank and the
   header memory.
 - **Port A: every downstream reader**, over the crossbar.

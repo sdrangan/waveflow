@@ -109,10 +109,11 @@ shortens every read and every decision, at a cost in accuracy and in the strong 
 | Ring depth (slots) | $R$ | 8 | yes | R, T |
 | Ring memory | | URAM, true dual port | no | |
 | Ring port B (capture) width | | one sample word a cycle: 512 bits | follows | |
-| Ring banks | `n_banks` | 4, of 128 bits; channel $j$ in bank $j \bmod n_{banks}$ | yes | R, T |
+| Ring banks | `n_banks` | **1, of 512 bits** (4 of 128 explored; [results](results.md)); channel $j$ in bank $j \bmod n_{banks}$ | yes | R, T |
+| Ring on the bus | `front` | one slave adaptor, every window a view (the generated device); a port per window explored in pysim | yes | T |
 | Ring header memory | | $R$ words of the bank width, a window of its own | follows | |
-| Ring port A (readers) width | | 128 bits | yes | R, T |
-| Crossbar data width, read burst | | 128 bits, 64 beats | yes | R, T |
+| Ring port A (readers) width | | **512 bits** (the bank width; 128 at four banks) | yes | R, T |
+| Crossbar data width, read burst | | **512 bits** (128 at four banks), 16-beat bursts | yes | R, T |
 | State-message queue depth | | $C$ (every channel answered at once) | no | |
 | Result-message queue depth | | 64 | no | |
 | Summary period | $P$ | 1,000 blocks (8.3 ms) | no | |
@@ -139,6 +140,7 @@ shortens every read and every decision, at a cost in accuracy and in the strong 
 |---|---|---|---|
 | Notification order when credits are short | fixed channel order, departures first, round-robin, highest energy first | departures first, then round-robin | T |
 | A late read | no decision; the channel re-notifies on its next block | fixed | |
+| Catch-up | off: compare only the current block; on: notify the earliest block since the job that crossed | **on** ([results](results.md)) | T |
 
 ## Where the models meet
 
