@@ -26,7 +26,7 @@ register view's status, or the adaptor's hole, which the bus answers with zeros.
 bank is refused whole (``OUT_OF_RANGE``): its payload consumed, nothing written, nothing forwarded.
 
 **The register view.**  The kernel takes a :class:`WideCfg` whenever the host commits one (without
-blocking, at a firing's start; nobody does here: ``mark`` stays 0) and publishes a :class:`WideStat`
+blocking, once a command is in; nobody does here: ``mark`` stays 0) and publishes a :class:`WideStat`
 after every command: the 512-bit words written so far, and the latest ``mark``.  A command that writes
 nothing leaves it as it was, so a read of it forwarded by such a command sees one value however the
 status and the read race.
@@ -168,12 +168,12 @@ class WideRingWriter(FreeRunMod):
                 for j in range(int(cmd.rcount))]
 
     def run_iter(self) -> ProcessGen[None]:
-        while True:                       # the configuration, without blocking, at the start
-            cfg = yield from self.s_cfg.get_schema_nb(WideCfg)
-            if cfg is None:
-                break
+        cmd = yield from self.s_cmd.get_schema(WideCmd)         # the blocking read first
+        # A configuration, without blocking, once the command is in: at most one is waiting (the
+        # register bank holds one snapshot until it is taken), so one try is all of them.
+        cfg = yield from self.s_cfg.get_schema_nb(WideCfg)
+        if cfg is not None:
             self.mark = int(cfg.mark)
-        cmd = yield from self.s_cmd.get_schema(WideCmd)
         ok, n = self.in_range(cmd), int(cmd.n)
         if n:
             words = yield from self.s_data.get(nwords_max=n)
@@ -386,6 +386,24 @@ def wide_ring_system(bank_words: int = 256, bram_leaf: str = "mm_bram_port_pipe"
     return sysm
 
 
+def kernel_top_spec(bank_words: int):
+    """The writer's csynth top (``composite_top_spec``), elaborated as the system top elaborates it: a
+    fresh writer named for its top, its ring ports bound to twins of the windows a device of its own
+    gives it (``bind_window_twins``: the ``latency=`` pragma is the window's), its streams free (a
+    top's boundary carries no depth, and the register bank's links have one)."""
+    from waveflow.build.composite_gen import composite_top_spec
+    from waveflow.build.system_top import bind_window_twins
+    from waveflow.hw.mm_device import build_mm_device
+    from waveflow.simulation.simulation import Simulation
+
+    cls = wide_ring_writer(bank_words)
+    held = cls(name=cls.cpp_kernel_name, sim=Simulation())
+    build_mm_device(held, sim=held.sim, clk=held.clk, mem_dwidth=BUS_BITS)
+    fresh = cls(name=cls.cpp_kernel_name, sim=Simulation())
+    bind_window_twins(fresh, held)
+    return composite_top_spec(fresh, width=BUS_BITS)
+
+
 __all__ = ["BUS_BITS", "N_BANKS", "SCHEMA_CLASSES", "WideCfg", "WideCmd", "WideRingWriter",
-           "WideScenario", "WideStat", "check_outputs", "edges_scenario", "lane", "payload",
-           "wide_ring_system", "wide_ring_writer", "write_scenario"]
+           "WideScenario", "WideStat", "check_outputs", "edges_scenario", "kernel_top_spec", "lane",
+           "payload", "wide_ring_system", "wide_ring_writer", "write_scenario"]

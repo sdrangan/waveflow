@@ -295,7 +295,13 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: word read back bit-exact and the last cycle exact (4), no hazard in the normal run (4), the deliberate
 #: collision seen (4), Vitis's bram address shift (2) and the write loop's II (2)
 #: (tests/examples/test_bram_ring_xsi.py).
-WANT_XSI_GATES = 342
+#: 342 + 17 -> 359 on 2026-11-28 (plans/stream_width_and_views.md, Stage 3): a 512-bit sample stream on a
+#: 128-bit bus written across four BRAM windows of 4 KB, 64 KB and 256 KB beside a 4 KB register view in
+#: one adaptor -- every word read back bit-exact, pysim's recordings the RTL's and the last cycle exact
+#: (4); each bank's last word, the status and the hole's zeros where the layout puts them (4); the
+#: writer's 512-bit port (3), its write loop's II (3) and its bram address shift (3)
+#: (tests/examples/test_wide_ring_xsi.py).
+WANT_XSI_GATES = 359
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

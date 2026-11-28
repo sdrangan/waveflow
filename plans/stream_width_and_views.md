@@ -1,6 +1,7 @@
 # Plan: wide stream nets, and views larger than 4 KB in a multi-view adaptor
 
-**Status: READY for the lab machine, 2026-11-28.** Written in the cloud planning session for
+**Status: Stages 0-3 BUILT, 2026-11-28** (branch `lab/stream-width-views`; the *Record* at the end has
+every number); Stage 4 (the docs) and Stage 5 (the summary) not yet. Written in the cloud planning session for
 `docs/examples/aoa_detect` (its [architecture](../docs/examples/aoa_detect/arch.md), *The ring*). Two
 generator gaps `plans/bram_window_port_b.md` found and recorded (*Seen, not built*), both on the way to
 the emitter example's front end at RTL. They are independent: do Part A, then Part B, on one branch from
@@ -266,3 +267,73 @@ one layout; views on ports of their own at their windows. `tests/examples/test_w
 KB, 64 KB and 256 KB banks, both leaves (7). The byte-identical gates and `test_mm_adaptor_gen.py`: pass.
 Fast `tests/hw`, `tests/build`, `tests/calib`, `tests/examples`: 4,331 passed, 96 skipped, 3 failed in 83
 s (the three environmental ones). `tests/docs`: 103 passed, 2 skipped.
+
+### Stage 3 (2026-11-28): the RTL gates
+
+**What runs** (`tests/examples/test_wide_ring_xsi.py`, `-m xsi`; `examples/bram_ring/wide_ring_build.py`, one
+build root `wide128/`, gitignored, apart from the 4-bank ring's `w128/` so its cached builds stay as
+they were): the wide ring's writer body (`examples/bram_ring/src/wide_ring_task.h`) csynth'd at each bank
+depth with the `MemRStream` reader at 128 bits -- Vitis HLS 2025.1, `xczu48dr-ffvg1517-2-e` at 4 ns -- then
+the system flow with AMD's `axi_crossbar`, xsim 2025.1, through `compare`, in the `edges` scenario. Four
+runs: banks of 4 KB (every view 4 KB: the decoder as it always was, the wide input alone), 64 KB and 256
+KB (the emitter's) beside the 4 KB register view, the full-rate `mm_bram_port_pipe` on port A, and at 256
+KB `mm_bram_port` too.
+
+**The body**, as the HLS skill shapes it: one command a firing, the blocking command read first, then a
+configuration if one waits (`s_cfg.empty()`, never blocking: the register bank holds one snapshot), the
+range decision before the loop, the block at II=1 -- each 512-bit word unpacked by the generated lane
+routine (`uint128_array_utils::read_stream_lane<512>`, the bank word's, `lane_capacity<512>() == 4`) into
+its four 128-bit lanes, lane *b* to `ring_b<b>[waddr + i]`, no `.range()` -- then the forwarded reads, the
+response and the status. The words written and the mark are `static`, each under `#pragma HLS reset`. The
+pysim golden was changed to the same order (the command, then at most one configuration), so the two
+read alike; no scenario commits a configuration. The writer's csynth top is elaborated as the system top
+elaborates it (`kernel_top_spec`: a fresh writer, its ring ports bound to twins of the windows), since
+the device's register-bank links carry a depth a top's boundary refuses.
+
+| banks | leaf | decoder | words read back | pysim = RTL | first / last word (cycle) |
+|---|---|---|---|---|---|
+| 4 x 4 KB (256 words) | `mm_bram_port_pipe` | the 4 KB index (span 32 KB, `LAW` 15) | 260 of 260 exact | yes | 62 / 522 |
+| 4 x 64 KB (4,096) | `mm_bram_port_pipe` | a hit a view (span 512 KB, `LAW` 19) | 260 of 260 exact | yes | 62 / 522 |
+| 4 x 256 KB (16,384) | `mm_bram_port` | a hit a view (span 2 MB, `LAW` 21) | 260 of 260 exact | yes | 62 / 761 |
+| 4 x 256 KB (16,384) | `mm_bram_port_pipe` | a hit a view (span 2 MB, `LAW` 21) | 260 of 260 exact | yes | 62 / 522 |
+
+(xsim 2025.1. The 260 words: a block of 32 sample words at the start and one at the end of every bank,
+read back bank by bank -- the end block's last word each bank's last -- the register view's status
+(`WideStat(words=64, mark=0)`, at the view's status offset), and the hole's first two words and its last
+(the span's last word), zeros; the refused command wrote and forwarded nothing; every response checked
+field by field. The last response at cycle 145 in every run.)
+
+- **The size-compare decoder costs no cycle**: at the full-rate leaf the run is cycle for cycle the same
+  with 4 KB, 64 KB and 256 KB banks (522), the hit a view against the 4 KB index. The half-rate leaf
+  takes two cycles a word within a burst (761), as in `plans/bram_window_port_b.md`.
+- **The hole answers and the run goes on**: three reads of the hole returned zeros and the reader kept
+  reading. The decoder answers them with `rsp_err` (SLVERR); that the response carried SLVERR was not
+  looked at (no trace): Vitis's `m_axi` read passes the data on whatever `RRESP` says.
+- csynth's estimated clock (Vitis HLS 2025.1, not implementation): the writer 2.246 ns at every depth,
+  the reader 2.920 ns, against 4 ns. The write loop `write_block` is II=1 at every depth; Vitis scales the
+  `bram` ports' addresses `<< 4`, the system top's `>> 4`.
+
+**Gates**: `tests/examples/test_wide_ring_xsi.py`, 17 -- every word bit-exact against the scenario,
+pysim's recordings equal to the RTL's, the last cycle exact (4); each bank's last word, the status and
+the hole's zeros where the layout puts them, read from the RTL's recording (4); the csynth'd writer's
+`s_data_TDATA` 512 bits and the system top's port too, beside 128-bit ones (3); the write loop's II (3);
+Vitis's address shift (3). `WANT_XSI_GATES` 342 -> 359 (the floor holds: 342 collected and 17 quarantined;
+`test_xsi_session_gate.py` passes). From an empty build root: 17 passed in 3 min 25 s (codegen, four
+csynths, the crossbar IP, four xsim runs). Again after the change, the earlier XSI gates touching an
+adaptor, a register bank or a window: 79 passed in 59 s (`test_bram_access_xsi` 12, `test_mm_bram_order_xsi`
+4, `test_mm_bram_pipe_xsi` 6, `test_bram_window_calib_xsi` 12, `test_bram_window_contention_xsi` 13,
+`test_bram_ring_xsi` 16 -- its pinned cycles unchanged -- `test_mm_fir_xsi` 10, `test_mm_regbank_xsi`,
+`test_mm_queue_xsi`, `test_mm_queue_memw_xsi` 2 each). Fast `tests/hw`, `tests/build`, `tests/calib`,
+`tests/examples`, `tests/docs`: 4,434 passed, 98 skipped, 3 failed in 89 s (the three environmental ones).
+
+**Found on the way** (one hypothesis each, confirmed):
+
+- *The lane routines landed at the build root*, not in `include/`: an `ArrayUtilsStep` writes where its
+  element's `include_dir` says, and `bram.word_element` names none. The build generates them from a
+  128-bit unsigned element naming `include/` (the same C++ type and namespace); the kernel's ports keep
+  `word_element(128)`.
+- *The writer's own csynth top was refused* (`_check_boundary_depth`: `s_cfg` on a link of depth 1): a
+  device's links are bound on the kernel, and a top's boundary carries no depth. Elaborated as the system
+  top does, from a fresh kernel (`bind_window_twins`), the two specs are one.
+
+**Stopped here, as asked: Stage 4 (the docs) and Stage 5 are not done.**
