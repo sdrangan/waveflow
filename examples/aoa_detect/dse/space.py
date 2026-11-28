@@ -16,8 +16,13 @@ the DSPs, the URAM and the LUTs it uses (:func:`resources`).  Every number says 
   estimate off those two points).  The units' kernels and readers: **estimates**, 3,000 LUTs a systolic
   unit's control and 1,500 a vector unit's, plus a reader's 600 at 128 bits and 1,800 at 512 (to replace
   with the csynth reports of ``plans/aoa_devices_rtl.md``).
+* **FFs**: the crossbar's, measured beside its LUTs (935 at 128 bits, 2,895 at 512, 4 masters), scaled
+  the same way; the units' an estimate (as many as their LUTs).
+* **BRAM**: a systolic unit buffers its block, 16 KB, 4 BRAM36 (an estimate); nothing else (the ring is
+  URAM, the header memory LUTRAM).
 
-The part (``xczu48dr-ffvg1517-2-e``): 4,272 DSPs, 80 URAM blocks, 425,280 LUTs.
+The part (``xczu48dr-ffvg1517-2-e``): 4,272 DSPs, 80 URAM blocks, 425,280 LUTs, 850,560 FFs and 1,080
+BRAM36.  The cost is the largest fraction over all five (the metric of the ``waveflow-eval`` studies).
 """
 from __future__ import annotations
 
@@ -27,7 +32,7 @@ from dataclasses import asdict, dataclass
 
 from waveflow.linalg.cost import form4_dsps_per_element
 
-PART = {"dsp": 4272, "uram": 80, "lut": 425_280}
+PART = {"dsp": 4272, "uram": 80, "lut": 425_280, "ff": 850_560, "bram": 1080}
 
 
 @dataclass(frozen=True)
@@ -76,9 +81,13 @@ def resources(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     w = (d.bank_bits - 128) / (512 - 128)
     xbar = (1368 + w * (4524 - 1368)) * masters / 4
     reader = 600 + w * (1800 - 600)
-    lut = xbar + d.n_search * (3000 + reader) + d.n_check * (1500 + reader)
-    util = max(dsp / PART["dsp"], uram / PART["uram"], lut / PART["lut"])
-    return {"dsp": dsp, "uram": uram, "lut": round(lut), "util": util}
+    units_lut = d.n_search * (3000 + reader) + d.n_check * (1500 + reader)
+    lut = xbar + units_lut
+    ff = (935 + w * (2895 - 935)) * masters / 4 + units_lut
+    bram = 4 * d.n_search
+    used = {"dsp": dsp, "uram": uram, "lut": round(lut), "ff": round(ff), "bram": bram}
+    util = max(used[k] / PART[k] for k in PART)
+    return {**used, "util": util}
 
 
 __all__ = ["PART", "SPACE", "Design", "designs", "resources"]
