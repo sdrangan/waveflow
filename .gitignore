@@ -435,3 +435,7 @@ examples/cg_pool/gen/
 examples/cg_pool/*_proj/
 examples/cg_pool/xsi_work/
 examples/cg_pool/logs/
+# examples/bram_ring (plans/bram_window_port_b.md): the body is src/; its build roots, one a width
+# (w128/, w512/: the generated headers and tops, the csynth projects, the system runs), are output.
+examples/bram_ring/w*/
+examples/bram_ring/logs/

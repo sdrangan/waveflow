@@ -183,3 +183,61 @@ sionna"`): 4,271 passed, 96 skipped, 3 failed in 82 s -- the three need build ou
 does not have, and fail on `origin/main` alike: `test_xsi_workspace_copies.py::test_there_are_workspaces_to_check`
 (as in `plans/bram_fullrate_port.md`) and two `test_markov_figures.py` tests (`docs/examples/markov/images/sync_status.json`
 is not tracked).
+
+### Stage 2 (2026-11-28): the lowering and the hazard manifest
+
+**The test device** (`examples/bram_ring/`, new): `ring_writer(n_banks, bram_leaf)` is a kernel type
+with `n_banks` ring ports (`BramIFMaster`, write) and, in its `mm_views`, one `BramWindow` a bank
+(`port=ring_b<b>`, `access="write"`), so `build_mm_device` puts the banks in one adaptor, port B the
+kernel's. Banks of `512 / n_banks` bits (the bus width: a window's port A is a bus word), one 4 KB view
+each (64 words at 512 bits, 256 at 128). One command (`RingCmd`) writes a block, a word a cycle round
+robin over the banks, and forwards a read of it per bank to a `MemRStream` (an `MRCmd` on an internal
+stream) after the block is written -- or before (`rfirst`), for the collision scenario; a `RingResp`
+echoes the `tx_id`, and a command leaving a bank is refused whole. The system (`ring_system`): the
+writer's device and the reader on a crossbar, drivers and sinks the testbench. Its pysim runs at 1 and 4
+banks, both leaves, every word read equal to what was written. The HLS body is Stage 3's.
+
+**`system_top`** (`waveflow/build/system_top.py`):
+
+- `_view_of` makes a window's view, `BRAM_VIEWS[bram_leaf]`, its port-B nets named for `b_port`
+  (`<window>_b_*`); a window not the bus width is refused.
+- The walk records each window whose port B a kernel holds as a `BramPortB` (`SystemTopSpec.bram_b`,
+  new, default `()`): the kernel instance and port, the view, the nets, the width, the access, the
+  memory. The kernel must be its device's (refused otherwise). A window no kernel holds goes on
+  `idle_memory_ports`: port B tied as an on-chip memory's is, the tie in its identity.
+- `kernel_pins` knows a `bram` port (the halves its pragma declares, `Dout` the only input), and
+  `_instance` wires it as `wrapper_gen` wires a `T2pBram`: `Addr_A` and `WEN_A` to `<kport>_baddr` /
+  `<kport>_wen`, which the sub-top adapts (`addr = baddr >> log2(W/8)`, `we = {2{|wen}}`), `Din_A` /
+  `Dout_A` straight; a `ram_1wnr` B half open with `Dout_B` driven 0; `Clk` / `Rst` open. A `bram` port
+  on no window of its device is refused by name.
+- `_rtl_of` elaborates a **fresh** kernel for its ports, and a fresh kernel's `bram` ports are unbound,
+  so their `latency=` pragma has no memory to read it from: `bind_window_twins` binds each to a twin of
+  the window the real port reaches (same width, depth, element, access, leaf), so the pragma is
+  `bram_t2p.v`'s `READ_LATENCY`, as for the real binding. The kernel's own csynth top is generated the
+  same way (`bram_ring.kernel_top_spec`: the kernel in a device of its own, its streams free).
+- **The hazard manifest**: a device holding such a window gets one (`hazard_manifests`), its scope the
+  device's sub-top, one memory a window: port B (the kernel) the write side, port A (the leaf's
+  `<view>_a_*`) the read side -- swapped for a kernel that only reads; both word addresses already
+  (`addr_shift` 0). A `"readwrite"` kernel is scanned as the writer: a bus write during its read is not.
+  `trace_scopes()` dumps that sub-top whole (of two nested scopes xsim dumps the outer only), and the
+  other kernels as before.
+
+**The byte-identical gate** (`tests/build/test_system_top_unchanged.py`, new): every system an example's
+build DAG holds (24 example DAGs, probes variants included, and the two systolic harnesses) and the BRAM
+fixtures' (each window memory's calibration and check, both leaves at 128 and 512 bits; the contention
+runs) -- 75 system tops, 386 cases: each top, each sub-top alone, the inventory's parameters and ties,
+the trace scopes both ways, the hazard manifests. Recorded on `origin/main` (`f4c0c798`) in a worktree
+of its own, then unchanged after Stages 1 and 2. `tests/build/test_adaptor_rtl_unchanged.py` passes too.
+
+**The new device's top generates** (`tests/build/test_system_top_port_b.py`, 11): at 1 and 4 banks and
+each leaf, each bank wired to its port (the shift is `>> 4` at 128 bits, `>> 6` at 512), the memories
+untied; the hazard manifest names nets the device sub-top declares; the kernel's top carries
+`ap_uint<128> ring_b3[256]` with `storage_type=ram_1wnr latency=1`; a spare window no kernel holds is
+tied idle and has no hazard entry; a `bram` port on no window is refused; a window not the bus width is
+refused.
+
+**Fast suite** (`tests/hw`, `tests/build`, `tests/calib`, `tests/examples`, `-m "not vitis and not xsi
+and not gem5 and not sionna"`): 4,284 passed, 96 skipped, 3 failed in 84 s -- the same three as Stage 1.
+Each full run also rewrites two tracked platform files with floating-point noise
+(`waveflow/calib/platforms/rfsoc4x2_bfm_250mhz/components/vitis_fft_task_16_2_18_2_0_0.{ii,proc}/corpus.csv`,
+an FFT calibration test's side effect, not this work's): restored each time, never committed.

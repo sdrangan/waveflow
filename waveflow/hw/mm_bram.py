@@ -66,7 +66,6 @@ from waveflow.hw.hw_module import HwModule, HwParam
 from waveflow.hw.memif import MMIFSlave, Words
 from waveflow.simulation.simobj import ProcessGen
 
-
 #: The RTL leaves a BRAM window's port A may be (``MemSlaveBramWindow.bram_leaf``): ``mm_bram_port``
 #: reads a word every two cycles (one read in flight, ``LAT + 1``); ``mm_bram_port_pipe`` a word every
 #: cycle with a registered response, timing-closed (``plans/bram_fullrate_port.md``).
