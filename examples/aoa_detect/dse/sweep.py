@@ -11,7 +11,14 @@ import argparse
 import json
 from concurrent.futures import ProcessPoolExecutor
 
-from examples.aoa_detect.dse.oracle import CACHE, WORKLOAD, WORKLOADS, _cache_file, _load, _run
+from examples.aoa_detect.dse.oracle import (
+    CACHE,
+    WORKLOAD,
+    WORKLOADS,
+    _cache_file,
+    _load,
+    _run,
+)
 from examples.aoa_detect.dse.space import Design, designs
 
 

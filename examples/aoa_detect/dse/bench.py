@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from itertools import pairwise
 
 import numpy as np
 
@@ -106,7 +107,7 @@ def hypervolume(points: list[tuple], ref: tuple | None = None) -> float:
     r = (1.0, 1.0, 1.0)
     zs = np.unique(np.append(P[:, 2], r[2]))
     hv = 0.0
-    for z0, z1 in zip(zs[:-1], zs[1:]):
+    for z0, z1 in pairwise(zs):
         hv += (z1 - z0) * hv2(P[P[:, 2] <= z0][:, :2], r[:2])
     return hv
 
