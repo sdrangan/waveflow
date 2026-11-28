@@ -302,6 +302,31 @@ agent can afford 16 and does about as well alone. If it takes hours -- as a long
 design does in xsim -- the budget is one to four runs, and there the simulator is the difference
 between 70% and 5% of the front. Part E of `plans/aoa_devices_rtl.md` measures that cost.
 
+## The budget score: the best design at each resource level
+
+A score closer to how a design is chosen (`bench.best_under_caps`): the **resource level** is the
+largest fraction of any resource type the design uses, and at each level the score is the **lowest
+p99 among the method's designs that fit under it and lose at most 1%**, with its lowest loss beside
+it. The method proposes $K$ designs without running RTL, using whatever cheap tools it has; the
+designs are then run (here in truth), and its best kept at each level. Nobody has to wait for an RTL
+run to answer.
+
+$K = 4$ designs, pulsing workload (p99 in cycles; the lowest loss in brackets where no design meets
+1%):
+
+| Method | ≤ 0.25 | ≤ 0.3 | ≤ 0.5 | ≤ 1.0 |
+|---|---|---|---|---|
+| **true best** (all 408) | (3.47%) | (1.73%) | **4,908** | 4,908 |
+| agent with pysim | (3.96%) | (3.96%) | **4,908** | 4,908 |
+| blind, run 2 | (3.47%) | (3.47%) | (3.47%) | 8,430 |
+| blind, run 3 | (3.71%) | (3.71%) | 6,999 | 6,999 |
+| pysim, scripted | (3.96%) | (3.96%) | (1.24%) | (1.24%) |
+| random | almost never meets 1% | | | |
+
+At $K = 16$ both blind runs reach 6,999 cycles at 0.5, **43% slower** than the best; the agent with
+pysim has the best from its first 4. The 0.75 level adds nothing in this space: the DSPs step from one
+or two 16 × 16 arrays (0.5) straight to four (about 1). A richer space would make more levels count.
+
 ## What this does not yet show
 
 - **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
