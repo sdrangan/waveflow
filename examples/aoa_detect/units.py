@@ -149,6 +149,10 @@ class _Unit(FreeRunMod):
     def compute_cycles(self) -> int:
         raise NotImplementedError
 
+    def done_at(self, t0: float, t_read: float) -> float:
+        """When the result is ready: the compute after the block is read."""
+        return t_read + self.compute_scale * self.compute_cycles() * self.clk.period
+
     def result(self, job, re, im):
         raise NotImplementedError
 
@@ -158,7 +162,7 @@ class _Unit(FreeRunMod):
         re, im = yield from self._read(job)
         t_read = self.env.now
         ok = yield from self._header_ok(job)         # issued after the block's last word
-        rest = t_read + self.compute_scale * self.compute_cycles() * self.clk.period - self.env.now
+        rest = self.done_at(t0, t_read) - self.env.now
         if rest > 0:
             yield self.env.timeout(rest)
         res = self.result(job, re, im) if ok else self.Res(kind=self.KIND, tx_id=job.tx_id,
@@ -200,8 +204,19 @@ class CheckUnit(_Unit):
     Res: ClassVar[type] = DepartureResult
     KIND: ClassVar[Kind] = Kind.DEPARTURE
 
+    #: Complex multiply-accumulates a cycle: 16 lanes, a sample a cycle at 16 antennas, a sample every
+    #: ``n_rx / 16`` cycles beyond.
+    lanes: int = 16
+
     def compute_cycles(self) -> int:
         return TAIL_CYCLES
+
+    def done_at(self, t0: float, t_read: float) -> float:
+        """The computation follows the words as they arrive, a sample every ``n_rx / lanes`` cycles, so
+        it ends ``B * n_rx / lanes`` cycles after the read began at the earliest, then the tail."""
+        lay = self.layout
+        stream = t0 + lay.B * max(1, lay.n_rx // self.lanes) * self.clk.period
+        return max(t_read, stream) + self.compute_scale * self.compute_cycles() * self.clk.period
 
     def result(self, job, re, im):
         pb = self.golden.depart_stat(re, im, int(job.ell))
