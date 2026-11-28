@@ -26,7 +26,7 @@ All the constructors take `name`, `sim` and `clk` like any module, and these two
 | parameter | default | meaning |
 |---|---|---|
 | `mem_dwidth` | `64` | the bus width in bits; one bus word |
-| `window` | `4096` | the window size in bytes: a power of two, at least 4 KB. Inside a `MemSlaveAdaptor` it must be 4096 |
+| `window` | `4096` | the window size in bytes: a power of two, at least 4 KB. A queue, register bank or credit view is 4 KB; a BRAM window is its memory's bytes (what `build_mm_device` gives it). Inside a `MemSlaveAdaptor` each view is placed by its size ([Where each view sits](./slave.md#where-each-view-sits)) |
 
 How the views are built in RTL, and why they behave as they do, is in
 [Slave adaptor — how it works](./slave_howitworks.md).
@@ -270,7 +270,11 @@ bi.bind(ep_name="slave", endpoint=bram.b_port)
   `bram.port_b_write(i, value)`: untimed, the address wrapped modulo the depth, as the RTL's
   `mem[addr[AW-1:0]]` does.
 - **A banked memory is several windows**: `n` banks of `1/n` the width, one window each, all in the
-  kernel's adaptor, each on its own `BramIFMaster`. A window is at most 4 KB inside an adaptor.
+  kernel's adaptor, each on its own `BramIFMaster`. Each window is its memory's size -- 16,384 words of
+  128 bits is a 256 KB window -- placed in the adaptor by size beside 4 KB views
+  ([Where each view sits](./slave.md#where-each-view-sits)). But behind one front the banks take turns:
+  readers of four 128-bit banks share one 128-bit port, so a bank of the whole width reads a block faster
+  than `n` narrow ones ([the emitter example's results](../../../examples/aoa_detect/results.md#the-shared-front-what-the-rtl-device-does-to-four-banks)).
 
 **What the system top wires.** The kernel's `bram` port goes to the window memory's port B inside the
 device's sub-top, as a wrapper wires a `T2pBram`: Vitis addresses a `mode=bram` port in bytes and
@@ -283,7 +287,10 @@ be scanned with `waveflow.utils.bram_trace.find_read_during_write`
 a traced run dumps the device's sub-top. Gated at RTL by `examples/bram_ring` (a kernel writes a
 banked ring through port B while a `MemRStream` reads it back through port A over the crossbar; 1 bank
 of 512 bits and 4 of 128, each leaf, every word read back bit-exact, a deliberate collision seen and the
-normal run clean; xsim 2025.1, `tests/examples/test_bram_ring_xsi.py`).
+normal run clean; xsim 2025.1, `tests/examples/test_bram_ring_xsi.py`), and windows larger than 4 KB by
+its wide ring (`examples/bram_ring/wide_ring.py`: four banks of 4 KB, 64 KB and 256 KB beside a 4 KB
+register view in one adaptor, each bank's last word and the hole read back where the layout puts them;
+xsim 2025.1, `tests/examples/test_wide_ring_xsi.py`).
 
 **The bus side** is a `Region` — the same element-indexed view of memory a kernel uses through
 its `m_axi` port:

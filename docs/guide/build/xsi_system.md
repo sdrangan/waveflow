@@ -179,7 +179,7 @@ What the walk emits, element by element:
 | a crossbar master inside the cut | an SI slot on internal wires |
 | a crossbar master outside the cut | a top AXI4 slave port group |
 | a crossbar slave | an MI slot: one view, an adaptor's views, or an on-chip memory as a BRAM window |
-| a `StreamIF` between two of them | stream nets, named after the channel; a deep link between two *kernels* gets an `mm_sync_fifo` (a view's link *is* the view's FIFO) |
+| a `StreamIF` between two of them | stream nets, named after the channel, the bus width or the link's if it is wider ([stream widths](#stream-widths)); a deep link between two *kernels* gets an `mm_sync_fifo` (a view's link *is* the view's FIFO) |
 | a routed credit stream | its two writers (`mm_writer_gen`), each `target` from the address map |
 | an `IrqIF` leaving the cut | a top output |
 
@@ -190,6 +190,23 @@ The **tie-off rules** live once, in [`system_top.py`](../../../waveflow/build/sy
 the crossbar lacks tied low or left open; a Vitis master's one-bit IDs against the crossbar's wider ones;
 a stream input nothing drives (`TLAST` low, `TKEEP`/`TSTRB` all ones); padded crossbar slots answering
 nothing.
+
+### Stream widths
+
+A stream net is **the bus width, or its link's width if that is wider** (`system_top.net_width`: the
+pysim `StreamIF.bitwidth`, rounded up to bytes as Vitis rounds TDATA). A link at or below the bus width
+keeps a bus-width net, on which a narrower kernel port takes the low bits and its other bits are driven
+0. A wider link -- a 512-bit sample stream on a 128-bit system -- gets a net of its own width: its wires,
+its FIFO (`W` = the width + 1, TLAST beside the data), its TKEEP / TSTRB ties and, when it leaves the cut,
+the top's port and the testbench model, which takes its width from the participant (an `AxisMaster` of
+8 chunks a beat beside 2 on the 128-bit ports).
+
+A kernel's stream ports are the bus width in its csynth top unless its class sets
+`endpoint_port_widths` (each port its endpoint's width). So the walk refuses, by the link's name, what
+would not meet at RTL: a kernel port on a wide link that is not the link's width, a port wider than its
+net, and a view on a wide link (a view's leaf is the bus width). Gated without tools by
+`tests/build/test_system_top_width.py`, and at RTL by `examples/bram_ring/wide_ring.py` (xsim 2025.1,
+`tests/examples/test_wide_ring_xsi.py`).
 
 ### Generating the Verilog
 

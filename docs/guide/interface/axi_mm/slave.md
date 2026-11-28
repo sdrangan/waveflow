@@ -49,9 +49,10 @@ several: a kernel with a register bank and two input queues has three views. Thr
 reach the kernel as streams. The BRAM window is the exception: the kernel reads and writes the memory
 directly, and learns that new data is ready from a message on another view (a doorbell).
 
-On the bus side each view occupies its own window of at least 4 KB. A window is more than one address
-because HLS `m_axi` issues only INCR bursts, so the address moves every beat, and an AXI burst may not
-cross a 4 KB boundary.
+On the bus side each view occupies its own window of at least 4 KB: 4 KB for a queue, a register bank or
+a credit view, a BRAM window's memory's size for a window ([where each view sits](#where-each-view-sits)).
+A window is more than one address because HLS `m_axi` issues only INCR bursts, so the address moves
+every beat, and an AXI burst may not cross a 4 KB boundary.
 
 ## The structure
 
@@ -132,8 +133,9 @@ and puts them behind one `MemSlaveAdaptor` (`one_front=True`) or gives each its 
 
 The views can also be built one by one — their constructors are with each view, in
 [Slave adaptor views](./slave_views.md) — and put behind a `MemSlaveAdaptor(views=[...])`, whose one bus
-port `adaptor.s_mem` spans the views (view *k* at `k × 4 KB`; the span is the view count rounded up to
-a power of two, times 4 KB).
+port `adaptor.s_mem` spans the views, each where [the layout rule](#where-each-view-sits) puts it (with
+every view 4 KB, view *k* at `k × 4 KB` and the span the view count rounded up to a power of two, times
+4 KB).
 
 ## The address map: a layout per type, a base per instance
 
@@ -162,6 +164,41 @@ bases only) — combined in C++ by `wfbfm::at(view, base)`. `bus_address_headers
 finds both by walking a crossbar: every device bound to it, one layout header per type, and each
 instance's base from where its port was placed. And the RTL crossbar is configured from the same pysim
 crossbar ([AXI crossbar](crossbar.md#describing-one)), so an address is written once.
+
+### Where each view sits
+
+One rule lays out a slave's views, `waveflow.hw.mm_adaptor.place_views`, and both decoders apply it:
+pysim's `MemSlaveAdaptor` routes by it, and the RTL decoder (`render_adaptor_slot`) is generated from it,
+so the two cannot disagree on an address.
+
+- **A view's window** is a power of two, at least 4 KB: 4 KB for a queue, a register bank or a credit
+  view; a BRAM window's memory's bytes, `nelem × mem_dwidth / 8`, rounded up (`mm_device.view_window`).
+- **Largest first.** The views are placed largest first (equal sizes in declaration order), each right
+  after the one before. Every offset is then a multiple of its own window -- **natural alignment** --
+  with no padding between them, so a view is selected by comparing the address bits above its own size
+  with one constant.
+- **The span** is the smallest power of two that holds them all: the crossbar's range, and the front's
+  `2^LAW` bytes. What is left after the last view is the **hole**; a read there is answered SLVERR with
+  data 0, never left hanging.
+
+With every view 4 KB this is the layout of before: view *k* at `k × 4 KB`. Four BRAM banks of 16,384
+128-bit words and a register bank, in that order:
+
+| view | window | offset |
+|---|---|---|
+| `ring0` .. `ring3` | 256 KB each | `0x00000`, `0x40000`, `0x80000`, `0xC0000` |
+| `regs` | 4 KB | `0x100000` |
+| the hole | | `0x101000` up to the span, 2 MB |
+
+The layout (`MemSlaveLayout.of`, `slave_map()`, the C++ layout header) gives each view its offset and its
+`window`, and a device without one front (`one_front=False`) gives each view's own bus port the same
+window at the same offset. The check that pysim's route and the RTL's select agree on every view's first
+and last word and on the hole is `tests/build/test_view_placement.py`; at RTL, the wide ring
+(`examples/bram_ring/wide_ring.py`, `tests/examples/test_wide_ring_xsi.py`).
+
+**One front, shared.** The views of one adaptor share its front, which serves one transaction at a
+time: readers of different views take turns, so the views together have the front's bandwidth, a bus
+word a cycle at most. Four 128-bit banks behind one front read as one 128-bit port ([the emitter example](../../../examples/aoa_detect/results.md#the-shared-front-what-the-rtl-device-does-to-four-banks)).
 
 ## Reaching the views from a bus master
 
@@ -478,7 +515,9 @@ send the configuration to one stage and the samples to another. What it cannot a
   headers found by `bus_address_headers`), not yet for real host software or for a Vitis kernel acting
   as the bus master.
 - The BRAM window's kernel side (port B, a `BramIF`) has no ownership (lock) stream: who may write
-  which words when is the design's, and a traced run's hazard scan is the check.  A window is at most
-  4 KB inside a multi-view adaptor (every view is a 4 KB window there).
+  which words when is the design's, and a traced run's hazard scan is the check.
+- A device is one front for all its views or a bus port for every view (`one_front`); a device with
+  some views behind a front and others (a large window) on ports of their own is not built, so the views
+  of one device always share one front's bandwidth or none.
 - Queue out does not carry packet boundaries to the bus side, and the request bus has no write-error
   path from a view (a write to queue out is dropped silently).

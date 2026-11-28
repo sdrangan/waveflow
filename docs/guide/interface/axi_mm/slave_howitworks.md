@@ -57,11 +57,23 @@ and a refused burst completes at full speed with SLVERR.
 
 ### The decoder
 
-With several views behind one front (`render_adaptor_slot`), view *k* answers local addresses
-`[k × 4 KB, (k+1) × 4 KB)`. The decoder routes a request by the address bits above 12, takes the read
-response from the view that accepted the read (one read outstanding, so a latched select is enough),
-and answers an address in the span's unused tail with SLVERR so a stray read cannot hang the bus. The
-span is the view count rounded up to a power of two, because the select field is whole bits.
+With several views behind one front (`render_adaptor_slot`), each view answers its window where
+[the layout rule](./slave.md#where-each-view-sits) puts it -- the rule pysim's adaptor routes by. The
+decoder routes a request to its view, passing the view's own low address bits on as its local address;
+takes the read response from the view that accepted the read (one read outstanding, so a latched select
+is enough); and answers an address in the span's unused tail, the hole, with SLVERR so a stray read
+cannot hang the bus. The span is a power of two, because the decoder's fields are whole bits.
+
+The select has two forms, both a table:
+
+- **Every view 4 KB** -- view *k* at `[k × 4 KB, (k+1) × 4 KB)` -- the view index is the address bits
+  above 12, and the hole is an index past the last view. This is the decoder as it was before views had
+  sizes, byte for byte (`tests/build/test_adaptor_rtl_unchanged.py`).
+- **Views of their own sizes** -- each view has a **hit**, the address bits above its own size compared
+  with one constant, `req_addr[LAW-1:law_k] == offset_k >> law_k`; natural alignment makes that one
+  compare enough, and at most one view hits. The index is the hit's, the hole is no hit, and each
+  view's leaf is given `law_k` bits. Measured at RTL (xsim 2025.1, the wide ring at 4 KB, 64 KB and 256
+  KB banks): the compare costs no cycle over the index.
 
 **The order FIFO.** At `RD_OUTST > 1` a latched select is not enough, and the decoder keeps instead a
 FIFO of the view -- or the unused tail -- each outstanding read went to, oldest first: pushed at the
@@ -80,7 +92,7 @@ single-view slot needs none, and the front's ports stay as they are.
 
 A bus master's endpoints ([Reaching the views](./slave.md#reaching-the-views-from-a-bus-master))
 turn each call into reads and writes at these offsets from the start of the view's window
-(`W` = the window size, 4 KB inside an adaptor). The endpoints are in
+(`W` = the view's window: 4 KB but for a BRAM window, its memory's size). The endpoints are in
 [`waveflow/hw/mm_host.py`](../../../../waveflow/hw/mm_host.py), and the offsets are written once, on
 `ViewEntry` (`commit_addr`, `status_addr`, `max_burst`). Anything driving the bus without the
 endpoints — a C++ testbench today, real host software later — follows the same table.
