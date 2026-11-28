@@ -191,6 +191,48 @@ by hypervolume contribution, which depends on the reference point.)
   $R = 4$. A four-bank design appears on each summed front, but only as the cheapest design of all, at
   96% loss: the bank width is still not a real trade.
 
+## The blind control: an agent without pysim
+
+A fresh agent, with no tools (so no access to this repository's results), was given what a designer
+has before any timed simulation: the system as described on these pages, each block's time alone, the
+workload's statistics (job rates, the largest bursts, emitter lengths, the pulsing episodes), the
+costs, the space and the objectives. It was asked for the 16 designs it would evaluate, in order
+(`dse/blind/run1_designs.txt`). Scored exactly as the other methods, on the pulsing workload:
+
+| Cost, reference | Method | 1 | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|---|---|
+| max, (0.5, 30,000) | blind agent | 0.56 | 0.84 | 0.84 | 0.87 | 0.96 |
+| | pysim | 0.75 | 0.82 | 0.92 | 0.97 | 0.98 |
+| max, (0.05, 15,000) | blind agent | 0.58 | 0.67 | 0.67 | 0.77 | **0.985** |
+| | pysim | 0.70 | 0.70 | 0.81 | 0.82 | 0.83 |
+| sum, (0.05, 15,000) | blind agent | 0.54 | 0.61 | 0.61 | 0.69 | 0.95 |
+| | pysim | 0.77 | 0.77 | 0.87 | 0.91 | 0.92 |
+
+**The agent did about as well as pysim.** It reasoned out what matters: one bank, because the one
+adaptor front makes four 128-bit banks one slow port; catch-up and 16 credits in nearly every design;
+the 16 × 16 array at the knee. Its first design is truth's zero-loss design (0.00% at half the
+part). pysim leads up to 8 evaluations; at 16 the agent's spread of designs covers the strict front
+better. It reached the constrained optimum (1.24%) only with its 15th design.
+
+**Its numbers were wrong where pysim's were not.** It predicted a 99th percentile of about 1,000 to
+1,300 cycles at its best points and 1 to 3% loss; truth gives 2,583 to 8,430 cycles and 0 to 1.7%. Its
+order of the designs was good, its levels poor -- the reverse of pysim's errors. A requirement on the
+latency (a p99 within two blocks) is where that shows: the agent's own designs meet it only with
+catch-up off, which it proposed last.
+
+**This is not yet a fair test of the hypothesis**, and it errs in the agent's favour:
+
+- **The brief carried what pysim found.** It was written after the study, so it explained the one
+  adaptor front (found at RTL), the pending state and what catch-up does. **The space itself is
+  post hoc**: catch-up is a parameter only because pysim found the blind time. An agent at the start
+  had neither.
+- **One agent, one run.** Agents vary; this needs several runs and several briefs.
+
+A fair version gives the agent the brief **as it stood before the timed study** -- `arch.md` and
+`timing.md` at their first versions, the per-block analysis that recommended four banks -- and a
+space that includes the options a designer would have thought of then. It then has to find the
+blind time itself, as pysim did. That is the next control to run.
+
 ## What this does not yet show
 
 - **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
@@ -202,5 +244,4 @@ by hypervolume contribution, which depends on the reference point.)
 - **The truth oracle's errors are assumed**, and the xsim speed. `plans/aoa_devices_rtl.md` measures
   both; the scores are then recomputed from the cache with the new values.
 - **Two workloads.** A lower load, or 16 channels, would move the front again.
-- **The methods are scripted.** The blind control -- a fresh agent with the problem and the per-block
-  timing table, without pysim, choosing its own designs -- is the next method to score.
+- **The blind control is informed** (above): a fair one starts from the pre-study brief.
