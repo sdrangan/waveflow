@@ -192,8 +192,9 @@ it, or not at all. That is the timing loss, which step 4 scores against the trut
    answered within its block, its result messages are exactly the golden's decisions, through pools of
    one and of two (the dispatcher and arbiter timed at 128 bits); a search's decision takes 3,144
    cycles alone ([below](#at-the-block-rate-first-numbers)).
-4. **The whole**, on the timing workload: the decision time, drops and late reads, and the timing loss
-   against the golden on the same samples.
+4. ~~**The whole**~~, on the timing workload: **run** (`examples/aoa_detect/study.py`,
+   `tests/examples/test_aoa_study.py`), scored against the truth with the timing loss and the
+   proxies: [First results](results.md).
 5. **RTL**: each block's HLS body, csynth, and a gate of the whole against pysim. Until then every
    analytic number above is an estimate.
 
