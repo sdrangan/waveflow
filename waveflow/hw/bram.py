@@ -223,14 +223,15 @@ def _wide_chunks(element_type: type[DataSchema]) -> int:
     A word wider than 64 bits with no numpy dtype of its own (a raw ``word_element(128)``, a packed
     sample word) is held as ``ceil(bits / 64)`` ``uint64`` chunks, **lowest first**: the convention of
     the bus side (``MemSlaveBramWindow``, ``MemoryMod``: bus words are ``(n, k)`` arrays) and of the
-    array utilities at a word width above 64 (``write_array(..., word_bw=W)``).  So a memory's word,
-    a bus word and a packed array's word are the same row, and nothing is truncated.  Only whole
-    64-bit multiples: a 96-bit word has no such layout and is refused as before.
+    array utilities at a word width above 64 (``write_array(..., word_bw=W)``): the
+    :data:`~waveflow.hw.dataschema.Words` layout.  So a memory's word, a bus word and a packed array's
+    word are the same row, and nothing is truncated.  The chunk count is the bus side's rule
+    (``waveflow.hw.memory._chunks``): ``ceil(bits / 64)``, the top chunk's spare bits zero.
     """
     if native_dtype(element_type) is not None:
         return 0
     bits = int(element_type().get_bitwidth())
-    return bits // 64 if bits > 64 and bits % 64 == 0 else 0
+    return -(-bits // 64) if bits > 64 else 0
 
 
 def _storage_dtype(element_type: type[DataSchema], owner: str) -> np.dtype:

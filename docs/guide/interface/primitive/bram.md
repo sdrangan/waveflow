@@ -95,7 +95,8 @@ self.add_rtl_if(w_if)               # a WRAPPER WIRE, not an internal channel
   **lowest first**: the convention of the bus side and of the array utilities at that word width
   (`write_array(x, elem_type=T, word_bw=W)` produces those rows; `read_array(rows, ...)` reads them).
   `read` returns a row, `read_pipelined` the `(count, k)` rows, and a write takes a row or a Python
-  `int`. Only whole multiples of 64 bits; anything else is refused as before.
+  `int`. This is the `Words` layout of the bus side and the array utilities: `ceil(bits / 64)` chunks
+  a word, as `MemoryMod` stores them.
 * **An element that is not a power-of-two byte count is refused where it is declared**, not at
   wrapper generation. Vitis scales a `mode=bram` address in *bytes* by a **shift**, so a 14-bit
   element (the RFdc dense-14 sample) has no expressible scaling — pack it into a word first. Both

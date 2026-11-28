@@ -70,9 +70,11 @@ def test_samples_round_trip_through_the_array_utilities_with_their_cycles(bits):
     assert times["r"] == pytest.approx(1 + nw)             # READ_LATENCY, then a word a cycle
 
 
-def test_a_width_that_is_not_a_multiple_of_64_is_still_refused():
+def test_a_width_that_is_not_a_power_of_two_bytes_is_refused_at_declaration():
+    """96 bits (12 bytes) is refused by the port's own rule (Vitis scales a bram address by a shift),
+    so every width that reaches the storage is a power of two bytes, a multiple of 64 above 64 bits."""
     sim = Simulation()
-    with pytest.raises(ValueError):
+    with pytest.raises(Exception, match="power of two"):
         T2pBram(name="m", sim=sim, element_type=word_element(96), nelem=8)
 
 
