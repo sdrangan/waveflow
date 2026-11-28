@@ -97,3 +97,31 @@ filed by the first plan, as `plans/dse_cg.md` re-keyed the retired core's.
 - `examples/bram_access/` and its tests (`tests/examples/test_bram_access*.py`)
 - `docs/guide/interface/primitive/bram.md`, `docs/guide/interface/axi_mm/slave_views.md`
 - `plans/bram_fullrate_port.md` (the leaf this one must also work with)
+
+## Record
+
+### Stage 0 (2026-11-28): the baseline
+
+On the lab machine (Ubuntu 24.04, 8 cores), branch `lab/bram-port-b` from `origin/main` `f4c0c798`, the
+venv's Python 3.12; Vitis HLS / Vivado xsim 2025.1, system g++ 13.3.
+
+| Run | Passed | Skipped | Time |
+|---|---|---|---|
+| `tests/hw/test_mm_bram.py` | 11 | 0 | |
+| `tests/examples/test_bram_access.py` | 18 | 0 | |
+| `tests/examples/test_bram_access_system.py` | 2 | 0 | |
+| `tests/build/test_mm_adaptor_gen.py` | 13 | 0 | |
+| the four together | 44 | 0 | 0.60 s |
+| `-m xsi` `tests/examples/test_bram_access_xsi.py` | 12 | 0 | |
+| `-m xsi` `tests/build/test_mm_bram_order_xsi.py` | 4 | 0 | |
+| `-m xsi` `tests/build/test_mm_bram_pipe_xsi.py` | 6 | 0 | |
+| the three together | 22 | 0 | 25 s |
+| `-m xsi` `tests/build/test_bram_window_calib_xsi.py` | 12 | 0 | |
+| `-m xsi` `tests/build/test_bram_window_contention_xsi.py` | 13 | 0 | |
+| the two together | 25 | 0 | 21 s |
+
+`examples/bram_access` had no csynth in this worktree (gitignored output): built first with
+`python -m examples.bram_access.bram_access_build --through csynth` (Vitis HLS 2025.1, the example's
+own `xc7z020clg484-1` at 10 ns, 14 s). The window gates reused the xsim builds this worktree kept from
+`plans/bram_fullrate_port.md` (their `_xsi_work` is cached by the RTL's content). bram_access's pinned
+completion cycle is unchanged: 568 (xsim 2025.1). `WANT_XSI_GATES` is 326.
