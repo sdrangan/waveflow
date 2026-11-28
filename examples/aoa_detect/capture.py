@@ -53,7 +53,9 @@ its ring windows, header window and register bank in one adaptor -- is :func:`ca
 **Timing.**  The kernel writes a slot's headers when the block's **first** word arrives (``wait_any``
 with ``begun=True``), so a reader of the slot ``R`` blocks earlier sees its header change from that
 moment, and its samples as the words arrive (anchored there: the writes overlap the arrival, a word a
-cycle).  A reader checks the header before and after its read (``arch.md``, *The ring*).  The end of the block (the comparisons, the notifications) costs :data:`END_CYCLES`.
+cycle).  A reader checks the header before and after its read (``arch.md``, *The ring*).  The end of
+the block (the comparisons, the notifications) runs in the decide stage while the next block arrives,
+each notification leaving when :data:`END_CYCLES`'s model, measured at RTL, says.
 """
 from __future__ import annotations
 
@@ -83,10 +85,34 @@ from waveflow.hw.mem_stream import KernelTask
 
 #: The message streams' word width: every message is one 128-bit word.
 MSG_BW = 128
-#: The end of a block: ``C`` comparisons and the notifications, analytic (``timing.md``).
-END_CYCLES = 16
+#: The end of a block, measured at RTL (``plans/aoa_capture_rtl.md``, Stage 3: Vitis HLS / xsim 2025.1,
+#: ``xczu48dr`` at 4 ns, the decide stage of ``src/aoa_capture_task.h``): a notification leaves
+#: ``END_CYCLES + ANSWER_CYCLES * (the answers that block's end drained) + its send slot`` cycles after
+#: its block's last word, its slot the channel for a departure and ``C + (channel - rr) % C`` for an
+#: arrival (the decide stage walks every slot in that order, a cycle each) -- counted to the cycle the
+#: notification reaches the controller.  The design's point: one bank, catch-up, 16 credits.  Without
+#: catch-up, :data:`END_CYCLES_NO_CATCH_UP` (the window's scan costs 3 cycles).  Fitted on the 46
+#: notifications of the ``golden`` scenario and the 4 of ``catchup`` (no residual over a cycle); it was
+#: 16, analytic, before.
+END_CYCLES = 41
+END_CYCLES_NO_CATCH_UP = 38
+ANSWER_CYCLES = 1
+#: Four banks of 128 bits: the sample loop's last three cycles (each bank finishing its last word)
+#: delay the block's message, and so every notification, by this much (fitted on ``golden`` at four
+#: banks: 44 + answers + slot).
+FOUR_BANK_CYCLES = 3
+#: The credits the body is built for change the answers loop's bound, and its fixed cost: measured at
+#: 16 (the design's) and 1 (the drops' gate: 39 + answers + slot); another count is taken as 16's.
+CREDIT_CYCLES = {16: 0, 1: -2}
 #: The link between the capture's two stages: one :class:`BlockEnergy` a block, two words.
 BLK_BW = 512
+
+
+def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int) -> int:
+    """The measured model of a block's end: from its last word to the first send slot (:data:`END_CYCLES`
+    by variant, xsim 2025.1)."""
+    base = END_CYCLES if catch_up else END_CYCLES_NO_CATCH_UP
+    return base + (FOUR_BANK_CYCLES if n_banks == 4 else 0) + CREDIT_CYCLES.get(int(n_cred), 0)
 
 
 class ChanState:
@@ -116,6 +142,10 @@ class _CaptureStage(FreeRunMod):
     n_cred: int = 16
     catch_up: bool = False
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
+    #: From a block's last word to its end's first send slot: ``None``, the measured model
+    #: (:func:`end_cycles_of`); a number, an override (a study's perturbation, ``system.AoaSystem``).
+    #: pysim only -- the HLS body is what it is.
+    end_cycles: float | None = None
 
     def _sizes(self) -> None:
         self.layout = RingLayout(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks)
@@ -189,11 +219,13 @@ class CaptureSamples(_CaptureStage):
 class CaptureDecide(_CaptureStage):
     """The capture's second stage, a firing a block's :class:`BlockEnergy`: the end of the block --
     the answers, the thresholds, the block's two bits, the notifications, the counters -- while the
-    next block's samples arrive.  Its cost is :data:`END_CYCLES`."""
+    next block's samples arrive.  Its timing is :data:`END_CYCLES`'s model, measured at RTL."""
 
     def __post_init__(self) -> None:
         super().__post_init__()
         self._sizes()
+        if self.end_cycles is None:
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred)
         self.s_blk = FramedStreamIFSlave(name=f"{self.name}_s_blk", sim=self.sim, bitwidth=BLK_BW)
         self.s_cfg = FramedStreamIFSlave(name=f"{self.name}_s_cfg", sim=self.sim,
                                          bitwidth=self.bank_bits)
@@ -231,22 +263,22 @@ class CaptureDecide(_CaptureStage):
 
     def run_iter(self):
         blk = yield from self.s_blk.get_schema(self.blk_type)
+        # The block's last word came in the message's own transfer (a word a cycle) ago.
+        t_last = self.env.now - self.blk_type.nwords_per_inst(BLK_BW) * self.clk.period
         n = int(blk.block)
         energy = np.asarray(blk.energy, dtype=np.int64).reshape(-1)
         self.energies.append(energy)
-        # END_CYCLES runs from the block's last word, and the message's own transfer (a word a cycle,
-        # from the sample stage) is part of it: wait the rest.
-        rest = END_CYCLES - self.blk_type.nwords_per_inst(BLK_BW)
-        yield self.env.timeout(max(rest, 0) * self.clk.period)
-        yield from self._end_of_block(n, n % self.R, energy)
+        yield from self._end_of_block(n, n % self.R, energy, t_last)
         self.block += 1
 
-    def _end_of_block(self, n: int, slot: int, energy: np.ndarray):
+    def _end_of_block(self, n: int, slot: int, energy: np.ndarray, t_last: float):
         # 1. the controller's answers: each ends a channel's pending state and returns a credit
+        drained = 0
         while True:
             msg = yield from self.s_state.get_schema_nb(StateMsg)
             if msg is None:
                 break
+            drained += 1
             j = int(msg.channel)       # an index (leaves hardware semantics)
             self.state[j] = ChanState.ACTIVE if msg.state == ChState.ACTIVE else ChanState.ABSENT
             self.tx_of[j] = -1
@@ -271,13 +303,20 @@ class CaptureDecide(_CaptureStage):
         for j, b in hit.items():
             if b is None:
                 self.since[j] = n + 1                     # nothing crossed: compared up to n
-        self.rr = (self.rr + 1) % self.C
+        rr, self.rr = self.rr, (self.rr + 1) % self.C
+        # The model counts to the controller: each notification is written its own transfer (a word)
+        # earlier.
+        words = Notification.nwords_per_inst(MSG_BW)
+        t0 = t_last + (self.end_cycles + ANSWER_CYCLES * drained - words) * self.clk.period
         for kind, chans in ((Kind.DEPARTURE, departs), (Kind.ARRIVAL, arrivals)):
             for j in chans:
                 b = hit[j]
                 if self.outstanding >= self.n_cred:
                     self.counts["dropped"] += 1
                     continue
+                at = t0 + (j if kind == Kind.DEPARTURE else self.C + (j - rr) % self.C) * self.clk.period
+                if at > self.env.now:                     # its send slot (END_CYCLES)
+                    yield self.env.timeout(at - self.env.now)
                 tx = self.next_tx & 0xFFFF
                 self.next_tx += 1
                 yield from self.m_notif.write(Notification(
@@ -320,8 +359,11 @@ class CaptureKernel(_CaptureStage):
     def __post_init__(self) -> None:
         super().__post_init__()
         self._sizes()
+        if self.end_cycles is None:
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred)
         kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
-                  n_banks=self.n_banks, n_cred=self.n_cred, catch_up=self.catch_up)
+                  n_banks=self.n_banks, n_cred=self.n_cred, catch_up=self.catch_up,
+                  end_cycles=self.end_cycles)
         self.samples = CaptureSamples(name=f"{self.name}_samples", **kw)
         self.decide = CaptureDecide(name=f"{self.name}_decide", **kw)
         self.add_comp(self.samples)

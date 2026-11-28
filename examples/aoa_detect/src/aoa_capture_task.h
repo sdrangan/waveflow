@@ -105,7 +105,12 @@ samples:
 #pragma HLS ARRAY_PARTITION variable=x complete dim=1
         streamutils::tlast_status tl;
         cu::read_boundary_lane<WORD>(s_samp, x, NRX, tl);
-        if (i == 0) ring_hdr[n % R] = hw;         // the header with the block's first word
+        // The header with the block's first word -- its enable taken from that word's TLAST (a block's
+        // first word is not its last), a value only the read gives, so the store cannot be scheduled
+        // before the read: with `i == 0` alone Vitis 2025.1 issued it a state earlier, and a firing
+        // waiting for a block that had not come wrote that block's header.  (A test the compiler can
+        // prove, `tl != tlast_early`, was folded away and moved nothing.)
+        if (i == 0 && tl == streamutils::tlast_status::no_tlast) ring_hdr[n % R] = hw;
         const int j = i % C, s = i / C;
         ap_uint<WORD> bw;
         cu::write_array_lane<WORD>(x, &bw, NRX);
@@ -148,7 +153,8 @@ samples:
 #pragma HLS ARRAY_PARTITION variable=x complete dim=1
             streamutils::tlast_status tl;
             cu::read_boundary_lane<WORD>(s_samp, x, NRX, tl);
-            if (t == 0) ring_hdr[n % R] = hw;     // the header with the block's first word
+            // the header with the block's first word, its enable from that word's read (as samples_1b)
+            if (t == 0 && tl == streamutils::tlast_status::no_tlast) ring_hdr[n % R] = hw;
             const int j = t % C, s = t / C;
             for (int b = 0; b < NB; b++) {        // the word's bank, j % 4 = t % 4
 #pragma HLS UNROLL

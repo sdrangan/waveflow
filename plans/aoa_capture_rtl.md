@@ -293,3 +293,117 @@ differing as in pysim; each system's top generating (the 512-bit sample net, por
 window and the header window, the register bank, the front's `LAW` 21); the windows placed by size.
 `tests/examples/test_aoa_*.py`: 47 passed, unchanged. The Stage 1 gate on the two-stage body: passed
 again (26, Vitis HLS 2025.1).
+
+### Stage 3 (2026-11-28): the XSI gates
+
+**What runs** (`tests/examples/test_aoa_capture_xsi.py`, `-m xsi`; `examples/aoa_detect/capture_system_build.py`,
+roots `rtl512/` and `rtl128/`): each system of Stage 2 through the system flow -- csynth of the capture's
+two stages, the reader and the writer (Vitis HLS 2025.1, `xczu48dr-ffvg1517-2-e` at 4 ns), the Verilog top
+with AMD's `axi_crossbar`, xsim 2025.1, `compare` -- and three readers systems: the four-bank device with
+two `MemRStream`s reading two channels' blocks of block 0 at the same cycle, of different banks (`diff4`,
+channels 0 and 1) and of one bank (`same4`, 0 and 4), and the same pair on one 512-bit bank (`pair1`).
+
+| gate | systems | result (xsim 2025.1) |
+|---|---|---|
+| Notifications equal pysim's | `golden` at 1 and 4 banks | 46 notifications each, word for word the golden's jobs, RTL = pysim |
+| Catch-up | `catchup` with catch-up on / off | on: the golden's 4 jobs; off: 3, the later edges late; RTL = pysim both |
+| No credit, a drop | `nocredit` (one credit) | 1 notification, 10 drops (the counters read back), the sample path never stalled |
+| The ring read back | `golden` at 1 and 4 banks | every word of the last 8 blocks (64 channel blocks), their headers and the counters: 16,393 words of 512 bits, 65,545 of 128, equal to the samples |
+| The sample path never stalls | all six | after block 0 every word taken the cycle it is offered, blocks 2,083 cycles apart; block 0 one word a cycle late (the first firing after reset, `START_UP_STALLS`) |
+| The end of the block's cost | all six | every notification's cycle after its block's last word within a cycle of pysim's (the model below); exact in four of six, 1 cycle in the two `golden` runs |
+| Readers of two banks | `diff4`, `same4`, `pair1` | the shared front (below) |
+
+Each system's last notification and last read-back word are pinned exactly (`WANT_LAST`).
+
+**The end of the block, measured** (one bank, catch-up, `golden` and `catchup`: 50 notifications): a
+notification reaches the controller **41 + (the answers that block's end drained) + its send slot** cycles
+after its block's last word -- the slot its channel for a departure, `C + (channel - rr) % C` for an
+arrival, as the decide stage walks every slot in that order a cycle each -- with no residual over a cycle.
+Without catch-up the base is **38** (the window's scan costs 3), at four banks **44** (the stagger's three
+drain cycles before the block's message), with one credit **39** (the answers loop's bound). The model's
+analytic `END_CYCLES = 16` was 25 cycles short, and missed the slots.
+
+**Refitted** (`capture.py`, a constant with its source, per the plan's *Platform files*; Stage 4 says why
+not a platform record): `END_CYCLES = 41`, `END_CYCLES_NO_CATCH_UP = 38`, `ANSWER_CYCLES = 1`,
+`FOUR_BANK_CYCLES = 3`, `CREDIT_CYCLES = {16: 0, 1: -2}`; the decide stage now drains the answers when the
+block's message comes (a few cycles in, as at RTL, not after the wait) and writes each notification at
+its slot, its own word earlier so it *arrives* when the model says. Two pysim tests stated the old
+constant and moved with it, their tolerances unchanged: `test_aoa_capture.py::test_notifications_leave_at_the_block_end`
+(now the model's time, the same 4-cycle band) and `test_aoa_system.py`'s `ALONE` (3,144 = its other terms
+plus the old 16; now those terms, the variant's base and an arrival's earliest send slot, `C` = 8 --
+3,174 without catch-up, 3,177 with; the four measured minima 3,170, 3,178, 3,181 and 3,179, within 5,
+inside its ±12). A first form of `alone()` left the slot out and the shared-front case missed by a
+cycle (3,179 against 3,166 ± 12): the model's minimum includes the slot, so the test does too. **pysim's
+decision times all move by +22 to +25 cycles** (of ~3,100), which `docs/examples/aoa_detect/results.md`'s
+numbers were taken before.
+
+**The shared front, measured** (block 0's channel blocks, two readers starting together):
+
+| pair | RTL (cycles, xsim 2025.1) | pysim, shared front | pysim, per-bank ports |
+|---|---|---|---|
+| `diff4`: two banks of four | 2,430 / 2,449 | 2,425 / 2,445 | 1,228 each (`READ_ALONE`) |
+| `same4`: one bank of four | 2,430 / 2,449 | 2,425 / 2,445 | 2,380-2,480 |
+| `pair1`: one 512-bit bank | 606 / 625 | 601 / 621 | -- |
+
+Two readers of different banks take exactly as long as two of the same bank: the adaptor's one front
+serves them in turn. pysim's shared front (`MemSlaveAdaptor`, now) leads each by 4-5 cycles at either
+width (its crossbar settings are the 128-bit ones: the plan's 512-bit settings are Stage 4's). **So the
+four-bank points of `results.md`, which assumed a port per bank, are not reachable with the device as
+built**: two concurrent reads of four banks cost what they cost on one bank, while one 512-bit bank reads
+the pair four times faster. Reaching them would need the mixed device (the banks on crossbar ports of
+their own, the rest behind a front), not built (`plans/stream_width_and_views.md`, Stage 2).
+
+**Found on the way** (each cause confirmed before its fix; at most two hypotheses each):
+
+- *The header written before its block.* The first RTL run's read-back differed in one word: slot 0's
+  header said block 24 of 24 blocks. Cause (confirmed in csynth's schedule report): the header's store,
+  enabled by `i == 0` alone, depends on nothing the stream read gives, and Vitis 2025.1 issued it a state
+  before the read, so a firing waiting for a block that never came wrote its header. First fix, a test
+  the compiler could prove (`tl != tlast_early`): folded away, the schedule unchanged. Second, the
+  enable from the first word's actual TLAST (`tl == no_tlast`: a block's first word is not its last):
+  the store issued after the read, the run exact.
+- *A scripted controller cannot keep its schedule at RTL.* A stream driver playing the answers at the
+  bench's cycles: its gaps count from each word's taking, the capture takes answers only at a block's
+  end, and a testbench port has no FIFO -- each held answer pushed the next back, and after the refit
+  moved the schedule one landed a block late (RTL 41 notifications against pysim's 46; the earlier pass
+  was luck). The controller is now a stand-in with an RTL twin of its own,
+  `examples/aoa_detect/controller_script.py` / `controller_script.h` (`ControllerScript`, a local
+  `BfmModel` header): the bench's controller -- one notification at a time, its answer `delay` cycles
+  after taking it, from the bench's table by order -- with its answers queued until the capture takes
+  each, in both backends. Part C's unit stand-ins are the same shape.
+- *The answers link.* At 2 deep (pysim's default), three answers due at one block's end left the third
+  in the driver past the decide stage's drain: 64 deep, as the bench's (Stage 2).
+
+**Gates**: `tests/examples/test_aoa_capture_xsi.py`, 22 -- notifications (2), catch-up both ways (2), the
+drop (1), the read-back (2), the sample path (6), the end of the block's cost (6), the shared front (3).
+`WANT_XSI_GATES` 359 -> 381. From empty build roots (`rtl512/`, `rtl128/` deleted): 22 passed in 8 min
+41 s, the csynths, crossbar IPs and xsim (2025.1) included.
+
+**The fast suite** (`-m "not vitis and not xsi and not gem5 and not sionna"`): 6,284 passed, 140 skipped,
+8 xfailed, 1 xpassed; 10 failed, of which one was this stage's (`test_aoa_system`'s shared-front minimum,
+above, fixed) and nine are not: `test_xsi_workspace_copies::test_there_are_workspaces_to_check` and the
+two `test_markov_figures` (environmental, as at the earlier baselines); the four `tests/mcp/test_init_project.py`
+(on a Linux venv, `waveflow/scripts/waveflow_mcp_setup.py:127` resolves `sys.executable`'s symlink to
+`/usr/bin/python3.12`, outside the venv, which has no `mcp` -- not this plan's, left as found);
+`test_index_builds_in_under_three_seconds` (3.01 s, with Vitis running beside it) and
+`test_generated_code_is_excluded_by_default` (it needs the poly kernel's generated files,
+`examples/stream_kernel/gen/` and `include/`, which exist only where that example was built: in the main
+checkout, not in this worktree).
+
+**Stopped here, per the plan, with this report; Stage 4 (the platform files, the docs) and Stage 5 go with
+`plans/aoa_devices_rtl.md`'s Part F.** For the user / the planning session:
+
+- **The four-bank points of `results.md` are unreachable as built** (the shared front, above): the choice of
+  one 512-bit bank stands; whether to build the mixed device (a crossbar port per bank) for the four-bank
+  design is a decision this plan does not make.
+- **pysim's capture timing changed** (`END_CYCLES` 16 -> 41 and its slots): every decision time moves by
+  about +25 cycles; `results.md`'s tables predate it.
+- **The capture is a composite now** (Stage 2): its ports and attributes are as before, its HLS top two
+  tasks.
+- **Merging with main** (main moved on after this branch forked: the design-space study, PRs #371-374).
+  `capture.py` keeps main's `end_cycles=` override (a field of both stages: `None`, the measured
+  model, `end_cycles_of`; a number, a study's perturbation), so `AoaSystem.perturb["end_cycles"]` still
+  works -- but it now replaces the measured 41 rather than the analytic 16, and the send slots stay.
+  The study's cache (`examples/aoa_detect/dse/cache/pysim*.jsonl`, `truth*.jsonl`) was taken with the
+  old model, so its numbers move with this branch: **whether to rerun the study on the refitted model is
+  the user's decision.** `capture.py` and `tests/conftest.py` (`WANT_XSI_GATES`) will conflict.

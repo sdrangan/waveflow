@@ -96,15 +96,18 @@ def test_with_no_credit_a_notification_is_dropped_and_counted():
 
 
 def test_notifications_leave_at_the_block_end():
-    """With blocks paced at the block period, a notification leaves END_CYCLES after its block's last
-    word (plus the links' cycle)."""
+    """With blocks paced at the block period, a notification leaves when the end of the block's model,
+    measured at RTL, says (``capture.END_CYCLES``): its block's last word, the decide stage's base, its
+    send slot -- an arrival's is ``C + (channel - rr) % C`` -- plus the links' cycle."""
     sc = [Emitter(channel=1, start=2, end=None, phi=0.0, eps=-0.05, snr_db=10.0)]
     blocks = list(Workload(WorkloadConfig(seed=6), script=sc).blocks(6))
     g = AoaGolden(GoldenConfig())
     b = CaptureBench().run(blocks, _thresholds(g), lambda m: None, block_cycles=2083)
-    ((n, _, _, cyc),) = b.notifications
+    ((n, ch, _, cyc),) = b.notifications
     assert n == 2
-    assert 2 * 2083 + 2048 + 16 <= cyc <= 2 * 2083 + 2048 + 16 + 4
+    slot = b.k.C + (ch - n % b.k.C) % b.k.C                # rr is the block's index mod C here
+    at = 2 * 2083 + 2048 + b.k.decide.end_cycles + slot
+    assert at <= cyc <= at + 4
 
 
 @pytest.mark.parametrize("n_banks", [1, 2, 4])

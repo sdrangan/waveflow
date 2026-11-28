@@ -6,21 +6,21 @@ with its ring windows, header window and register bank in one adaptor, port A th
 on a crossbar with two more kernels: a ``MemWStream`` the testbench uses as the host to write the
 thresholds into the register bank and commit them, and a ``MemRStream`` that reads the ring back after
 the run, and the counters.  The testbench: the sample source (each block one burst, paced at
-``block_cycles``), the controller as a script -- a driver on ``s_state`` playing the answers at the
-cycles a reactive controller would send them, and a sink on ``m_notif`` -- and the writer's and the
-reader's command drivers and the reader's sink::
+``block_cycles``), the controller stand-in on ``m_notif`` and ``s_state``
+(:class:`~examples.aoa_detect.controller_script.ControllerScript`, its RTL twin beside it), and the
+writer's and the reader's command drivers and the reader's sink::
 
-    samp_drv -> s_samp +-----------------+ m_notif -> notif_snk
-    state_drv -> s_state| the front end  |
-                        |  (cap + views) |<-- the crossbar <-- wr (MemWStream) <- wcmd, wdat
-                        +-----------------+                <-- rd (MemRStream) <- rcmd;  rd -> out_snk
+    samp_drv -> s_samp  +-----------------+ m_notif -> ctl (ControllerScript)
+           ctl -> s_state|  the front end  |
+                         |  (cap + views)  |<-- the crossbar <-- wr (MemWStream) <- wcmd, wdat
+                         +-----------------+                <-- rd (MemRStream) <- rcmd;  rd -> out_snk
 
-**The controller's script.**  A testbench at RTL cannot react (no model answers a notification), so
-the answers are scheduled: :func:`answer_schedule` runs the pysim ``CaptureBench`` with the scenario's
-reactive controller and takes each answer's cycle -- ``ANSWER_AFTER`` cycles after its notification for
-an answer "at once" (well after the RTL's notification, well before the next block's end), or the
-scenario's ``answer_cycles``.  The decide stage reads answers only at a block's end, so a few cycles
-either way change nothing.
+**The controller's script.**  :func:`answer_schedule` runs the pysim ``CaptureBench`` with the
+scenario's reactive controller and keeps its answers, in the order its notifications came; the stand-in
+answers each notification in turn from that table, ``answer_cycles`` after taking it, as the bench's
+controller does -- in both backends.  (A driver playing the answers at fixed cycles was the first form:
+its gaps count from each word's taking, the capture takes an answer only at a block's end, and at RTL a
+held answer pushed the later ones a block late.)
 
 **What is checked** (:func:`check`): the notifications word for word against the reactive bench's (the
 golden, for the ``golden`` scenario), the counters (the register bank's last status, read back), and the
@@ -40,10 +40,6 @@ from waveflow.hw.arrayutils import write_array
 
 #: The clock (``xczu48dr`` at 4 ns).
 FREQ = 250e6
-#: An answer "at once": this long after its notification.  The decide stage takes answers only at a
-#: block's end, so any time between the notification (the RTL's comes some tens of cycles after
-#: pysim's) and the next block's end is the same answer.
-ANSWER_AFTER = 600
 #: The pysim crossbar at 250 MHz (``bram_window_contention.XBAR_SETTINGS``, measured at 128 bits).
 XBAR = {"latency_init": 2.0, "latency_travel": 2.0, "latency_read_return": 1.0}
 #: Where the device sits on the bus.
@@ -55,7 +51,7 @@ LINK_DEPTH = 64
 @dataclass(frozen=True)
 class Scenario:
     """The blocks, the thresholds, the controller (``Notification -> ChState | None``, answering
-    ``answer_cycles`` after each notification, or :data:`ANSWER_AFTER` when 0), the pacing."""
+    ``answer_cycles`` after each notification it takes, one at a time), the pacing."""
 
     name: str
     blocks: list
@@ -114,35 +110,25 @@ def scenario(name: str) -> Scenario:
 
 
 def answer_schedule(variant, sc: Scenario):
-    """The reactive pysim bench on *sc*: ``(bench, the notifications as sent, [(cycle, StateMsg)])`` --
-    each answer at the cycle the scripted controller sends it."""
+    """The reactive pysim bench on *sc*: ``(bench, the notifications as sent, the answers, each
+    notification's answer index or -1)`` -- the table the controller stand-in answers from, in the
+    order the notifications come (:class:`~examples.aoa_detect.controller_script.ControllerScript`)."""
     nb, cu, nc = variant
-    sent, answers = [], []
+    sent, answers, index = [], [], []
     bench = CaptureBench(kernel_kw={"n_banks": nb, "catch_up": cu, "n_cred": nc}, ring="window")
 
     def answer(m):
         sent.append(m)
         st = sc.answer(m)
+        index.append(len(answers) if st is not None else -1)
         if st is not None:
-            delay = sc.answer_cycles or ANSWER_AFTER
-            answers.append((round(bench.sim.env.now * FREQ) + delay,
-                            StateMsg(tx_id=m.tx_id, channel=m.channel, state=st)))
+            answers.append(StateMsg(tx_id=m.tx_id, channel=m.channel, state=st))
         return st
 
-    # The bench answers as pysim's own gates do (at once, or answer_cycles later, one at a time);
-    # the script sends each "at once" answer ANSWER_AFTER after its own notification -- the same block
-    # end takes it either way, and no answer waits on another's.
     bench.run(sc.blocks, sc.thresholds, answer, block_cycles=sc.block_cycles,
               answer_cycles=sc.answer_cycles)
     bench.sent_messages = sent
-    return bench, sent, sorted(answers, key=lambda a: a[0])
-
-
-def _gaps(times: list[int], words: int = 1) -> tuple[int, list[int]]:
-    """``(start gap, gaps between bursts)`` for one-burst messages sent at *times*."""
-    if not times:
-        return 0, []
-    return int(times[0]), [int(b - a - words) for a, b in zip(times, times[1:])]
+    return bench, sent, answers, index
 
 
 @dataclass
@@ -153,7 +139,8 @@ class Plan:
     sc: Scenario
     bench: object
     sent: list
-    answers: list
+    answers: list          # the StateMsg answers, in the order they are sent
+    answer_index: list     # per notification, its answer's index in ``answers``, or -1
     reads: list            # (addr, len) of each read-back command, in order
     want_out: np.ndarray   # the words the reader returns
     read_start: int        # the cycle the reader's commands start
@@ -162,7 +149,7 @@ class Plan:
 def plan(variant, sc: Scenario) -> Plan:
     """The scenario's answers (from the reactive bench), the read-back commands and their words."""
     nb, cu, nc = variant
-    bench, sent, answers = answer_schedule(variant, sc)
+    bench, sent, answers, index = answer_schedule(variant, sc)
     k = bench.k
     lay = k.layout
     cls = capture_kernel(nb, cu, nc)
@@ -188,8 +175,8 @@ def plan(variant, sc: Scenario) -> Plan:
     out.append(np.asarray(bench.counters[-1].serialize(word_bw=lay.bank_bits),
                           dtype=np.uint64).reshape(nstat, -1))
     period = sc.block_cycles or (k.C * k.B + 64)
-    read_start = nblk * period + max(sc.answer_cycles, ANSWER_AFTER) + 2000
-    return Plan(variant, sc, bench, sent, answers, reads, np.concatenate(out), read_start)
+    read_start = nblk * period + sc.answer_cycles + 2000
+    return Plan(variant, sc, bench, sent, answers, index, reads, np.concatenate(out), read_start)
 
 
 def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycles: int | None = None):
@@ -235,11 +222,12 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
     samp_drv = StreamDriver(name="samp_drv", sim=sim, bitwidth=512, in_bundle="vectors/samp",
                             has_tlast=True, burst_gap_cycles=max(sc.block_cycles - nw, 0),
                             accept_bundle="vectors/samp_acc")
-    start, gaps = _gaps([t for t, _ in p.answers])
-    state_drv = StreamDriver(name="state_drv", sim=sim, bitwidth=MSG_BW, in_bundle="vectors/state",
-                             has_tlast=True, start_gap_cycles=start, burst_gaps=gaps)
-    notif_snk = StreamSink(name="notif_snk", sim=sim, bitwidth=MSG_BW, out_bundle="vectors/notif",
-                           has_tlast=True, queue_size=64)
+    from examples.aoa_detect.controller_script import ControllerScript
+
+    # The controller: the bench's, one notification at a time, from its table (its arrivals timed).
+    ctl = ControllerScript(name="ctl", sim=sim, in_bundle="vectors/state",
+                           answer_index=list(p.answer_index), delay=int(sc.answer_cycles),
+                           out_bundle="vectors/notif", bitwidth=MSG_BW)
     regs = dev.layout["regs"]
     wcmd = StreamDriver(name="wcmd", sim=sim, bitwidth=bw, in_bundle="vectors/wcmd")
     wdat = StreamDriver(name="wdat", sim=sim, bitwidth=bw, in_bundle="vectors/wdat")
@@ -248,12 +236,12 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
     out_snk = StreamSink(name="out_snk", sim=sim, bitwidth=bw, out_bundle="vectors/out",
                          queue_size=max(k.layout.chan_words, 64))
     link("samp_if", samp_drv.stream_ep, k.s_samp, 512)
-    # The controller's links as the bench's (64 deep).  At RTL there is no FIFO on a testbench port:
-    # the driver offers each answer the cycle after the last is taken and the decide stage drains them
-    # a cycle each, so every answer sent before a block's end is seen there -- which a 2-deep pysim link
-    # (the default) would not model: an answer behind two queued ones would wait a block.
-    link("state_if", state_drv.stream_ep, k.s_state, MSG_BW, depth=LINK_DEPTH)
-    link("notif_if", k.m_notif, notif_snk.stream_ep, MSG_BW, depth=LINK_DEPTH)
+    # The controller's links as the bench's (64 deep).  At RTL a testbench port has no FIFO: the
+    # stand-in keeps its own queue of answers sent and presents each until taken, and the decide stage
+    # drains them a cycle each -- every answer sent before a block's end is seen there, as through the
+    # bench's 64-deep link.
+    link("state_if", ctl.m_state, k.s_state, MSG_BW, depth=LINK_DEPTH)
+    link("notif_if", k.m_notif, ctl.s_notif, MSG_BW, depth=LINK_DEPTH)
     link("wcmd_if", wcmd.stream_ep, wr.s_cmd, bw)
     link("wdat_if", wdat.stream_ep, wr.s_in, bw)
     link("rcmd_if", rcmd.stream_ep, rd.s_cmd, bw)
@@ -275,7 +263,7 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
         samp = [np.asarray(write_array(sample_burst(re, im), elem_type=CInt16, word_bw=512),
                            dtype=np.uint64).reshape(-1, 8) for _n, re, im in sc.blocks]
         write_burst_bundle(samp, v / "samp", word_chunks=8)
-        write_burst_bundle([rows(m, MSG_BW) for _t, m in p.answers], v / "state", word_chunks=2)
+        write_burst_bundle([rows(m, MSG_BW) for m in p.answers], v / "state", word_chunks=2)
         write_burst_bundle([rows(c, bw) for c in wcmds], v / "wcmd", word_chunks=kc)
         write_burst_bundle(wdata, v / "wdat", word_chunks=kc)
         write_burst_bundle([rows(MRCmd(addr=a, len=n), bw) for a, n in p.reads], v / "rcmd",
@@ -285,7 +273,7 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
         return np.concatenate(sink.words) if sink.words else np.zeros((0, kk), dtype=np.uint64)
 
     def check_run(sysm):
-        check(words(notif_snk, 2), words(out_snk, kc), p, where="pysim: ")
+        check(words(ctl, 2), words(out_snk, kc), p, where="pysim: ")
         return sysm
 
     if n_cycles is None:
@@ -294,8 +282,170 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
                     fresh=lambda: capture_system(variant, scenario_name, n_cycles))
     sysm.clk, sysm.data_width = clk, bw
     sysm.plan, sysm.kernel, sysm.device, sysm.writer, sysm.reader = p, k, dev, wr, rd
-    sysm.notif_snk, sysm.out_snk, sysm.samp_drv = notif_snk, out_snk, samp_drv
+    sysm.ctl, sysm.notif_snk, sysm.out_snk, sysm.samp_drv = ctl, ctl, out_snk, samp_drv
     return sysm
+
+
+#: The readers gate: each pair's channels (the first and second reader's) and the bank count.
+PAIRS = {"diff4": (4, (0, 1)), "same4": (4, (0, 4)), "pair1": (1, (0, 1))}
+#: The cycle both readers' commands start: block 0 written (2,048 words from cycle 0) and a margin.
+READERS_START = 2400
+
+
+def readers_system(pair: str = "diff4", n_cycles: int | None = None):
+    """The readers gate (``plans/aoa_capture_rtl.md``): the front-end device of *pair*'s bank count
+    fills block 0 (one burst, no thresholds: no notification), then two ``MemRStream``\\ s each read one
+    channel's block of it at the same cycle, :data:`READERS_START` -- channels 0 and 1 (``diff4``: two
+    banks; ``pair1``: one 512-bit bank holds both) or 0 and 4 (``same4``: one bank of four).  Each
+    read's time is its command's acceptance to its last word.  The windows are timed from the platform
+    (``units.PLATFORM``), so pysim's front is the one the views share (``MemSlaveAdaptor``)."""
+    from examples.aoa_detect.units import PLATFORM
+    from waveflow.calib.fixtures.bram_window_contention import TimedSink
+    from waveflow.hw.clock import Clock
+    from waveflow.hw.hw_system import DutTop, HwSystem
+    from waveflow.hw.interface import StreamIF
+    from waveflow.hw.mem_stream import MemRStream, MRCmd
+    from waveflow.hw.memif import AXIMMCrossBarIF, assign_address_ranges
+    from waveflow.hw.mm_device import build_mm_device, layout_of
+    from waveflow.simulation.simulation import Simulation
+    from waveflow.simulation.stream_tb import StreamDriver
+    from waveflow.utils.burst_io import write_burst_bundle
+
+    from examples.aoa_detect.workload import Workload, WorkloadConfig
+
+    nb, chans = PAIRS[pair]
+    variant = (nb, True, 16)
+    sim = Simulation()
+    clk = Clock(freq=FREQ)
+    k = capture_kernel(*variant)(name="cap", sim=sim, clk=clk)
+    bw, kc = k.bank_bits, k.bank_bits // 64
+    dev = build_mm_device(k, sim=sim, clk=clk, mem_dwidth=bw, prefix="cap_")
+    for v in dev.views.values():
+        if hasattr(v, "b_port"):
+            v.calib_dir = PLATFORM
+    readers = [MemRStream(name=f"rd{i}", sim=sim, mem_dwidth=bw, clk=clk) for i in range(2)]
+    xbar = AXIMMCrossBarIF(name="xbar", sim=sim, clk=clk, nports_master=2, nports_slave=1,
+                           bitwidth=bw, **XBAR)
+    for i, r in enumerate(readers):
+        xbar.bind(f"master_{i}", r.m_mem)
+    slaves, ranges = dev.ranges(DEV_BASE)
+    for i, sl in enumerate(slaves):
+        xbar.bind(f"slave_{i}", sl)
+    assign_address_ranges(slaves, ranges)
+
+    def link(name, master, slave, bits, depth=None):
+        i = StreamIF(name=name, sim=sim, clk=clk, bitwidth=bits, **({} if depth is None else {"depth": depth}))
+        i.bind(ep_name="master", endpoint=master)
+        i.bind(ep_name="slave", endpoint=slave)
+
+    (n, re, im), = list(Workload(WorkloadConfig(seed=5)).blocks(1))
+    samp_drv = StreamDriver(name="samp_drv", sim=sim, bitwidth=512, in_bundle="vectors/samp",
+                            has_tlast=True)
+    state_drv = StreamDriver(name="state_drv", sim=sim, bitwidth=MSG_BW, in_bundle="vectors/state",
+                             has_tlast=True)
+    from waveflow.simulation.stream_tb import StreamSink
+
+    notif_snk = StreamSink(name="notif_snk", sim=sim, bitwidth=MSG_BW, out_bundle="vectors/notif",
+                           has_tlast=True, queue_size=64)
+    link("samp_if", samp_drv.stream_ep, k.s_samp, 512)
+    link("state_if", state_drv.stream_ep, k.s_state, MSG_BW, LINK_DEPTH)
+    link("notif_if", k.m_notif, notif_snk.stream_ep, MSG_BW, LINK_DEPTH)
+    lay, dl = k.layout, layout_of(type(k), mem_dwidth=bw)
+    bpw = lay.word_bytes
+    cmds, sinks, drivers = [], [], []
+    for i, (r, j) in enumerate(zip(readers, chans)):
+        d = StreamDriver(name=f"rcmd{i}", sim=sim, bitwidth=bw, in_bundle=f"vectors/rcmd{i}",
+                         start_gap_cycles=READERS_START, accept_bundle=f"vectors/rcmd{i}_acc")
+        s = TimedSink(name=f"out{i}", sim=sim, bitwidth=bw, out_bundle=f"vectors/out{i}",
+                      queue_size=lay.chan_words)
+        link(f"rcmd{i}_if", d.stream_ep, r.s_cmd, bw)
+        link(f"out{i}_if", r.m_out, s.stream_ep, bw)
+        bank = dl[f"ring{lay.bank_of(j)}"].base
+        cmds.append(MRCmd(addr=(DEV_BASE + bank) // bpw + lay.chan_addr(0, j), len=lay.chan_words))
+        sinks.append(s)
+        drivers.append(d)
+    dut = DutTop.of(f"rd{nb}b", sim, comps=[dev, *readers], ifs=[xbar])
+    want = [np.asarray(lay.block_words(re[j], im[j]), dtype=np.uint64).reshape(lay.chan_words, -1)
+            for j in chans]
+
+    def inputs(root) -> None:
+        v = Path(root) / "vectors"
+        samp = [np.asarray(write_array(sample_burst(re, im), elem_type=CInt16, word_bw=512),
+                           dtype=np.uint64).reshape(-1, 8)]
+        write_burst_bundle(samp, v / "samp", word_chunks=8)
+        write_burst_bundle([], v / "state", word_chunks=2)
+        for i, c in enumerate(cmds):
+            write_burst_bundle([np.asarray(c.serialize(word_bw=bw), dtype=np.uint64).reshape(-1, kc)],
+                               v / f"rcmd{i}", word_chunks=kc)
+
+    def check_run(sysm):
+        for i, (s, w) in enumerate(zip(sinks, want)):
+            got = np.concatenate(s.words).reshape(-1, kc) if s.words else np.zeros((0, kc), np.uint64)
+            if got.shape != w.shape or not np.array_equal(got, w):
+                raise AssertionError(f"pysim: reader {i} returned {got.shape[0]} words, not channel "
+                                     f"{chans[i]}'s block")
+        return sysm
+
+    if n_cycles is None:
+        n_cycles = READERS_START + 4 * lay.chan_words + 3000
+    sysm = HwSystem(sim, dut, n_cycles=int(n_cycles), inputs=inputs, check=check_run,
+                    fresh=lambda: readers_system(pair, n_cycles))
+    sysm.clk, sysm.data_width = clk, bw
+    sysm.kernel, sysm.device, sysm.readers, sysm.sinks, sysm.drivers = k, dev, readers, sinks, drivers
+    sysm.want, sysm.chans, sysm.pair = want, chans, pair
+    return sysm
+
+
+def pysim_read_times(sysm) -> list[float]:
+    """Each reader's read in pysim (*sysm* run): :data:`READERS_START` to its block's last word, in
+    cycles -- as ``bram_window_contention`` measures."""
+    period = 1.0 / FREQ
+    out = []
+    for s in sysm.sinks:
+        if sum(w for _t, w in s.arrivals) != sysm.kernel.layout.chan_words:
+            raise RuntimeError(f"{s.name}: not a whole channel block in pysim")
+        out.append(s.arrivals[-1][0] / period - READERS_START)
+    return out
+
+
+def rtl_read_times(work, sysm) -> list[int]:
+    """Each reader's read at RTL: :data:`READERS_START` to its block's last word (its sink's per-word
+    cycles, ``vectors/out<k>/cycles.bin`` of the run)."""
+    run = Path(work) / "xsi_run" / "vectors"
+    out = []
+    for k in range(len(sysm.sinks)):
+        cyc = np.fromfile(run / f"out{k}" / "cycles.bin", dtype=np.uint64)
+        if len(cyc) != sysm.kernel.layout.chan_words:
+            raise RuntimeError(f"out{k}: {len(cyc)} words at RTL, not a channel block")
+        out.append(int(cyc[-1]) - READERS_START)
+    return out
+
+
+def pysim_notif_latency(sysm) -> list[int]:
+    """Each notification's cycle after its block's last word, in pysim (*sysm* run): the block whose end
+    sent it is the latest whose last word came before it (block *n*'s last word in at ``n * block_cycles
+    + C * B`` in pysim's count, the source never stalled)."""
+    k, sc = sysm.kernel, sysm.plan.sc
+    last = [n * sc.block_cycles + k.C * k.B for n in range(len(sc.blocks))]
+    out = []
+    for t, _w in sysm.notif_snk.arrivals:
+        c = t * FREQ
+        e = max(i for i, x in enumerate(last) if x < c)
+        out.append(round(c - last[e]))
+    return out
+
+
+def rtl_notif_latency(work, sysm) -> list[int]:
+    """Each notification's cycle after its block's last word at RTL: its sink's cycles against the
+    sample driver's acceptance of each block's last word (``samp_acc``)."""
+    v = Path(work) / "xsi_run" / "vectors"
+    nw = sysm.kernel.C * sysm.kernel.B
+    last = np.fromfile(v / "samp_acc" / "cycles.bin", dtype="<u8").astype(int).reshape(-1, nw)[:, -1]
+    out = []
+    for c in np.fromfile(v / "notif" / "cycles.bin", dtype="<u8").astype(int):
+        e = int(np.searchsorted(last, c) - 1)
+        out.append(int(c - last[e]))
+    return out
 
 
 def check(notif_words, out_words, p: Plan, where: str = "") -> None:
@@ -321,5 +471,6 @@ def check(notif_words, out_words, p: Plan, where: str = "") -> None:
                              f"{p.want_out.shape[0]})")
 
 
-__all__ = ["ANSWER_AFTER", "FREQ", "Plan", "Scenario", "answer_schedule", "capture_system", "check",
-           "plan", "scenario"]
+__all__ = ["FREQ", "PAIRS", "Plan", "READERS_START", "Scenario", "answer_schedule",
+           "capture_system", "check", "plan", "pysim_notif_latency", "pysim_read_times", "readers_system",
+           "rtl_notif_latency", "rtl_read_times", "scenario"]

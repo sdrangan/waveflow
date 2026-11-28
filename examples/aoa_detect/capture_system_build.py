@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from examples.aoa_detect import capture_build as cb
-from examples.aoa_detect.capture_system import capture_system
+from examples.aoa_detect.capture_system import PAIRS, capture_system, readers_system
 from waveflow.build.build import BuildConfig, BuildDag, BuildStep
 from waveflow.build.composite_gen import GEN_DIR, INCLUDE_DIR
 
@@ -30,6 +30,15 @@ SRC_DIR = "src"
 #: one, catch-up off on its own scenario, one credit on the drops'.
 RUNS = (((1, True, 16), "golden"), ((4, True, 16), "golden"), ((1, True, 16), "catchup"),
         ((1, False, 16), "catchup"), ((1, True, 1), "nocredit"), ((1, True, 16), "endcost"))
+
+
+#: The readers gate's systems (``capture_system.PAIRS``): two readers of two banks of four, of one
+#: bank of four, and the same pair on one 512-bit bank.
+READER_RUNS = ("diff4", "same4", "pair1")
+
+
+def reader_top(pair: str) -> str:
+    return f"rd_{pair}"
 
 
 def top(variant, scenario: str) -> str:
@@ -56,23 +65,36 @@ class CaptureCodegenStep(BuildStep):
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR, "src": root / SRC_DIR}
 
 
-def build_dag(n_banks: int, runs=None, work_dir=WORK_DIR) -> tuple[BuildDag, dict]:
+def build_dag(n_banks: int, runs=None, work_dir=WORK_DIR, readers=None) -> tuple[BuildDag, dict]:
     """``codegen`` and the system steps of each ``(variant, scenario)`` of *runs* (default: those of
-    :data:`RUNS` at *n_banks*), each prefixed by its top: ``(dag, {(variant, scenario): prefix})``.
+    :data:`RUNS` at *n_banks*) and of each readers pair of *readers* (default: those of
+    :data:`READER_RUNS` at *n_banks*), each prefixed by its top: ``(dag, {run or pair: prefix})``.
     Run it with ``root_dir=capture_build.root_of(n_banks)``."""
     from waveflow.build.system_dag import add_system_steps
 
-    runs = [r for r in (runs or RUNS) if r[0][0] == n_banks]
+    runs = [r for r in (RUNS if runs is None else runs) if r[0][0] == n_banks]
+    pairs = [q for q in (READER_RUNS if readers is None else readers) if PAIRS[q][0] == n_banks]
+    variants = [v for v, _ in runs] + [(n_banks, True, 16)] * bool(pairs)
     dag = BuildDag()
     dag.add(CaptureCodegenStep(name="codegen", n_banks=int(n_banks),
-                               variants=tuple(dict.fromkeys(v for v, _ in runs))))
+                               variants=tuple(dict.fromkeys(variants))))
     prefixes = {}
     for variant, scenario in runs:
         t = top(variant, scenario)
         add_system_steps(dag, capture_system(variant, scenario), work_dir=work_dir, top=t,
                          prefix=f"{t}_", sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
         prefixes[(variant, scenario)] = f"{t}_"
+    for q in pairs:
+        t = reader_top(q)
+        add_system_steps(dag, readers_system(q), work_dir=work_dir, top=t, prefix=f"{t}_",
+                         sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
+        prefixes[q] = f"{t}_"
     return dag, prefixes
+
+
+def reader_work_of(pair: str, work_dir=WORK_DIR) -> Path:
+    t = reader_top(pair)
+    return cb.root_of(PAIRS[pair][0]) / work_dir / f"{t}_{t}"
 
 
 def work_of(variant, scenario: str, work_dir=WORK_DIR) -> Path:
@@ -87,15 +109,21 @@ def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by 
     ap.add_argument("--cred", type=int, default=16)
     ap.add_argument("--scenario", default="golden")
     ap.add_argument("--through", default="compare")
+    ap.add_argument("--readers", default=None, help="a readers pair instead (diff4, same4, pair1)")
     a = ap.parse_args(argv)
-    run = ((a.banks, not a.no_catch_up, a.cred), a.scenario)
-    dag, prefixes = build_dag(a.banks, [run])
+    if a.readers:
+        run = a.readers
+        dag, prefixes = build_dag(PAIRS[run][0], [], readers=[run])
+        a.banks = PAIRS[run][0]
+    else:
+        run = ((a.banks, not a.no_catch_up, a.cred), a.scenario)
+        dag, prefixes = build_dag(a.banks, [run], readers=[])
     p = prefixes[run]
     res = dag.run(BuildConfig(root_dir=cb.root_of(a.banks), params={}), through=f"{p}{a.through}")
     bad = {k: r.message for k, r in res.items() if not r.success}
     if bad:
         raise SystemExit(f"{p}: {bad}")
-    print(f"{p}{a.through} ok: {work_of(*run)}")
+    print(f"{p}{a.through} ok: {reader_work_of(run) if a.readers else work_of(*run)}")
 
 
 if __name__ == "__main__":     # pragma: no cover
