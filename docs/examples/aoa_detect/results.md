@@ -195,6 +195,14 @@ For a search's decision time (from `study.py`, the same jobs):
 | 16 × 16, 4 banks, 4, 4 | 1,862 | 1,862, 1,862 | 1,862, 1,862 | 3,079, 3,091 |
 | 16 × 16, 1 bank, 2, 2 | 949 | 949, 1,769 | 1,269, 2,138 | 2,017, 3,056 |
 | 16 × 16, 1 bank, 4, 4 | 950 | 950, 950 | 950, 950 | 2,130, 2,728 |
+| **Recommended**: 16 × 16, 1 bank, 2, 2, catch-up, one front | 949 | 949, 1,759 | 2,138, 2,138 | 3,308, 6,336 |
+| The same at 8 lanes | 1,205 | 1,367, 2,365 | 2,650, 2,932 | 5,677, 14,009 |
+| The same with 8 × 8 | 2,231 | 3,705, 5,557 | 5,105, 9,697 | 11,791, 16,343 |
+
+(The first six rows have per-bank ports and no catch-up. With catch-up a search can name a block a
+channel's job made it miss, so pysim's time from that block's arrival includes the wait for the job
+before -- the time the edge was really seen -- which the proxies, fed by the notifications, do not
+count either.)
 
 - **The job time alone** predicts no tail at all.
 - **The average-rate queue is wrong in both directions.**
@@ -218,4 +226,3 @@ For a search's decision time (from `study.py`, the same jobs):
   (`plans/aoa_capture_rtl.md` measures them).
 - **The capture's end-of-block cost** is analytic (16 cycles); `plans/aoa_capture_rtl.md` measures it,
   and the catch-up history adds a little to it.
-- **The proxies' rows** above are per-bank ports, before the shared front was modelled.
