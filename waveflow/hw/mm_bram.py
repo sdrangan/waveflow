@@ -31,8 +31,19 @@ behind one :class:`~waveflow.hw.mm_adaptor.MemSlaveAdaptor` and a doorbell writt
 cannot reach the kernel before it; put them on separate bus ports and nothing orders them.  The RTL
 pair is ``tests/build/test_mm_bram_order_xsi.py``; the pysim pair is ``tests/hw/test_mm_bram.py``.
 
-Not yet joined to :class:`~waveflow.hw.bram.T2pBram` / ``BramIF`` (the kernel-side port B as a
-declared endpoint, so a generated kernel can bind it) -- a follow-up the plan records.
+**Port B is a declared endpoint** (``plans/bram_window_port_b.md``): :attr:`MemSlaveBramWindow.b_port`,
+a :class:`~waveflow.hw.bram.BramIFSlave`, which a kernel's
+:class:`~waveflow.hw.bram.BramIFMaster` binds through a :class:`~waveflow.hw.bram.BramIF` -- as a kernel
+binds a :class:`~waveflow.hw.bram.T2pBram`'s port, so a kernel written against ``T2pBram`` banks binds a
+window unchanged.  The window is then the memory the port reads and writes (it serves the accessor's
+calls through :class:`~waveflow.hw.bram.BramStore`, the storage ``T2pBram`` uses): untimed, an address
+outside the memory refused, a word wider than 64 bits a row of 64-bit chunks.  ``BramIF.bind`` checks
+the two ends against each other: the element (so the width), the depth and the access.  The element is
+the window's raw bus word, ``word_element(mem_dwidth)``, unless given; :attr:`port_b_access` is what
+the kernel does through the port.  In a device, ``mm_views``' ``BramWindow(..., port=...)`` makes the
+bind (:func:`~waveflow.hw.mm_device.build_mm_device`), and ``system_top`` wires the kernel's ``bram``
+port to the memory's port B.  :meth:`port_b_read` / :meth:`port_b_write` stay, for a model that holds
+the window itself (they wrap an address modulo the depth, as the RTL's ``mem[addr[AW-1:0]]`` does).
 """
 from __future__ import annotations
 
@@ -41,6 +52,15 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from waveflow.hw.bram import (
+    BramIFSlave,
+    BramStore,
+    _storage_dtype,
+    _wide_chunks,
+    check_bram_access,
+    native_dtype,
+    word_element,
+)
 from waveflow.hw.clock import Clock
 from waveflow.hw.hw_module import HwModule, HwParam
 from waveflow.hw.memif import MMIFSlave, Words
@@ -81,8 +101,9 @@ def window_memory(bram_leaf: str, mem_dwidth: int, sim=None, *, name: str = "mem
 
 
 @dataclass
-class MemSlaveBramWindow(HwModule):
-    """A BRAM of ``nelem`` words: port A on the bus (:attr:`s_mem`), port B for the kernel."""
+class MemSlaveBramWindow(BramStore, HwModule):
+    """A BRAM of ``nelem`` words: port A on the bus (:attr:`s_mem`), port B for the kernel
+    (:attr:`b_port`)."""
 
     #: What a bus master reaches this view as -- see :class:`~waveflow.hw.mm_host.MemSlaveMap`.
     view_kind: ClassVar[str] = "bram"
@@ -99,6 +120,15 @@ class MemSlaveBramWindow(HwModule):
     #: Where the bus side's timing record is looked up (see the module docstring): the record of
     #: :func:`window_memory` ``(bram_leaf, mem_dwidth)``.  ``None``: the bus side costs nothing.
     calib_dir: Any = None
+    #: What the kernel on port B does through it: ``"read"``, ``"write"`` or ``"readwrite"``
+    #: (:data:`~waveflow.hw.bram.BRAM_ACCESS`).  A statement the kernel's ``BramIFMaster`` must make
+    #: identically (``BramIF.bind``), as for a ``T2pBram`` port: the capture writes its ring, so its
+    #: windows say ``"write"``.
+    port_b_access: str = "readwrite"
+    #: Port B's element: what one word holds.  ``None`` (the default) is the raw bus word,
+    #: ``word_element(mem_dwidth)``; another type must be ``mem_dwidth`` bits and stored as a raw
+    #: unsigned word (the bus side moves the same words).
+    element_type: Any = None
 
     #: Run-time state, not structure (``waveflow.calib.phases.module_identity``): the contents, the
     #: errors a run recorded, and the timing a run loaded.
@@ -106,6 +136,7 @@ class MemSlaveBramWindow(HwModule):
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        owner = f"{type(self).__name__} '{self.name}'"
         if self.bram_leaf not in BRAM_WINDOW_LEAVES:
             raise ValueError(f"{type(self).__name__}: bram_leaf must be one of {BRAM_WINDOW_LEAVES}, "
                              f"got {self.bram_leaf!r}")
@@ -117,16 +148,64 @@ class MemSlaveBramWindow(HwModule):
         if n * self._bpw > int(self.window):
             raise ValueError(f"{self.name}: {n} words of {self._bpw} bytes exceed the "
                              f"{int(self.window)}-byte window")
-        self._dt = np.dtype(np.uint32) if dw <= 32 else np.dtype(np.uint64)
-        #: 64-bit chunks a word: 1 up to 64 bits, else ``ceil(dw / 64)`` (a word is a row).
-        self._k = 1 if dw <= 64 else -(-dw // 64)
-        self.mem = np.zeros(n if self._k == 1 else (n, self._k), dtype=self._dt)
+        check_bram_access(self.port_b_access, f"{owner} port B")
+        if self.element_type is None:
+            self.element_type = word_element(dw)
+        elem = self.element_type
+        ebits = int(elem().get_bitwidth())
+        if ebits != dw:
+            raise ValueError(
+                f"{owner}: port B's element {elem.__name__} is {ebits} bits but the memory's words are "
+                f"{dw} (mem_dwidth): bram_t2p has one width, DW, on both ports.  A kernel writing "
+                f"narrower words through a wider window would need a byte-lane write the port does "
+                f"not have; split the memory into banks of the kernel's width instead.")
+        dt = native_dtype(elem)
+        if dt is not None and np.dtype(dt).kind != "u":
+            raise ValueError(
+                f"{owner}: port B's element {elem.__name__} is stored as {np.dtype(dt)}, but a "
+                f"window's words are raw bus words (port A moves them as unsigned integers).  Use "
+                f"word_element({dw}), and convert inside the kernel.")
+        #: The store: ``nelem`` words, or ``(nelem, k)`` 64-bit chunk rows for a word wider than 64
+        #: bits (``_k`` chunks a word; 0 for a word held as one value) -- the
+        #: :class:`~waveflow.hw.bram.T2pBram` layout, so a port reads either memory the same way.
+        self._k = _wide_chunks(elem)
+        self._dt = _storage_dtype(elem, owner)
+        self.mem = np.zeros(n if not self._k else (n, self._k), dtype=self._dt)
         self.s_mem = MMIFSlave(name=f"{self.name}_s_mem", sim=self.sim, bitwidth=dw,
                                rx_write_proc=self._on_write, rx_read_proc=self._on_read,
                                peek_read=self._peek)
         self.add_endpoint(self.s_mem)
+        #: Port B, the kernel's: a :class:`~waveflow.hw.bram.BramIFSlave` a kernel's
+        #: ``BramIFMaster`` binds through a ``BramIF``.  Unbound, port B is idle (tied off at RTL).
+        self.b_port = BramIFSlave(name=f"{self.name}_b", sim=self.sim, element_type=elem, nelem=n,
+                                  access=self.port_b_access)
+        self.add_endpoint(self.b_port)
         self.errors: list[tuple[float, str, int]] = []
         self._mem_timing: dict | None = None
+
+    # -- the memory a bound port reads and writes (BramStore) ---------------------------------------
+    @property
+    def storage(self) -> np.ndarray:
+        """The store (:attr:`mem`), under the name :class:`~waveflow.hw.bram.BramStore` uses."""
+        return self.mem
+
+    @property
+    def addr_bits(self) -> int:
+        """The memory's address width, ``log2(nelem)`` (``bram_t2p``'s ``AW``)."""
+        return int(self.nelem).bit_length() - 1
+
+    @property
+    def read_latency(self) -> int:
+        """Port B's read latency: ``bram_t2p.v``'s published ``READ_LATENCY``, the one number a bound
+        kernel's ``latency=`` pragma is emitted from (``BramIF.read_latency``)."""
+        from waveflow.build.mm_adaptor_gen import bram_read_latency
+
+        return bram_read_latency()
+
+    def bound_kernel_port(self):
+        """The kernel endpoint bound to port B (a ``BramIFMaster``), or ``None``."""
+        iface = self.b_port.interface
+        return iface.endpoints.get("master") if iface is not None else None
 
     def pre_sim(self) -> None:
         super().pre_sim()
@@ -157,12 +236,12 @@ class MemSlaveBramWindow(HwModule):
     # -- kernel side: port B -------------------------------------------------------------------------
     def port_b_read(self, i: int) -> int:
         w = self.mem[int(i) % int(self.nelem)]
-        if self._k == 1:
+        if not self._k:
             return int(w)
         return sum(int(c) << (64 * j) for j, c in enumerate(w))
 
     def port_b_write(self, i: int, value: int) -> None:
-        if self._k == 1:
+        if not self._k:
             self.mem[int(i) % int(self.nelem)] = value
         else:
             v = int(value)
@@ -172,7 +251,7 @@ class MemSlaveBramWindow(HwModule):
     # -- bus side: port A ----------------------------------------------------------------------------
     def _rows(self, words: Words) -> np.ndarray:
         a = np.asarray(words, dtype=self._dt)
-        return a.reshape(-1) if self._k == 1 else a.reshape(-1, self._k)
+        return a.reshape(-1) if not self._k else a.reshape(-1, self._k)
 
     def _on_write(self, words: Words, local_addr: int) -> ProcessGen[None]:
         rows = self._rows(words)
@@ -195,7 +274,7 @@ class MemSlaveBramWindow(HwModule):
 
     def _peek(self, nwords: int, local_addr: int) -> Words:
         w0 = int(local_addr) // self._bpw
-        out = np.zeros(int(nwords) if self._k == 1 else (int(nwords), self._k), dtype=self._dt)
+        out = np.zeros(int(nwords) if not self._k else (int(nwords), self._k), dtype=self._dt)
         for i in range(int(nwords)):
             if w0 + i < int(self.nelem):
                 out[i] = self.mem[w0 + i]

@@ -125,3 +125,61 @@ venv's Python 3.12; Vitis HLS / Vivado xsim 2025.1, system g++ 13.3.
 own `xc7z020clg484-1` at 10 ns, 14 s). The window gates reused the xsim builds this worktree kept from
 `plans/bram_fullrate_port.md` (their `_xsi_work` is cached by the RTL's content). bram_access's pinned
 completion cycle is unchanged: 568 (xsim 2025.1). `WANT_XSI_GATES` is 326.
+
+### Stage 1 (2026-11-28): the binding and its checks
+
+**The form: `MemSlaveBramWindow.b_port`, a `BramIFSlave`, bound by a kernel's `BramIFMaster` through a
+`BramIF`** -- the binding decided above, and the reasons it holds up in code:
+
+- it is the binding a kernel already makes with a `T2pBram` (the capture's bench), so the capture
+  kernel binds a window **unchanged** (`CaptureBench(ring="window")`); `BramIF.bind` is the one place
+  the two ends are checked against each other (the element, and so the width; the depth; the access),
+  at bind time;
+- the window is then the memory the accessor's calls reach (`BramIFMaster._memory()` is the slave's
+  owner). Rather than a second copy of `T2pBram`'s storage methods, they moved, unchanged, into a mixin
+  `waveflow.hw.bram.BramStore` that both use (`store` / `load` / `store_block` / `load_block` /
+  `block_ref` and the range checks): an access outside the memory is refused, a word wider than 64 bits
+  a `(k,)` row of `uint64` chunks, lowest first -- the `Words` layout, which the window's store already
+  used. The window's `_k` now means what `T2pBram`'s does (0 for a word held as one value; it was 1),
+  its store's dtype is its element's (unchanged at 32, 64 and above), and it publishes `read_latency`
+  (`bram_t2p.v`'s, through `mm_adaptor_gen.bram_read_latency`) and `addr_bits`;
+- **in a device the kernel type says it**: `mm_views`' `BramWindow(name, nelem, port=..., access=...,
+  bram_leaf=...)`, as `QueueIn(port=...)` names a stream. `build_mm_device` makes the window with the
+  kernel port's element, binds the `BramIF` and registers it on the device with `add_rtl_if` (a wire to
+  a memory, not a channel; created lazily, so a device without one keys as before). `bram_leaf` on the
+  spec is new: a device could not choose the full-rate leaf before.
+
+New window fields: `port_b_access` (default `"readwrite"`: what `port_b_read` / `port_b_write` already
+allowed) and `element_type` (default `word_element(mem_dwidth)`). `port_b_read` / `port_b_write` stay
+as they were (untimed, the address wrapped modulo the depth), for the models that hold the window
+itself (`tests/hw/test_mm_bram.py`, `tests/hw/test_mm_host.py`).
+
+**The checks**, each refused when the window is made or bound, never at RTL
+(`tests/hw/test_mm_bram_port_b.py`): an element not `mem_dwidth` bits (`bram_t2p` has one `DW`), an
+element not stored as a raw unsigned word (port A moves raw words), an unknown access; at the bind a
+different element (so width), depth or access; in `build_mm_device` a `port` that is not a
+`BramIFMaster`.
+
+**Banked.** `n_banks` windows in one adaptor, each with the kernel on its port B: built and checked at 1
+and 4 banks, with each leaf (what the kernel writes in bank *b*, the bus reads at view *b*).
+
+**Found: the capture's banks were not a power of two deep.** A bank is `R * (1 + (C / n_banks) *
+chan_words)` words (16,392 at the example's sizes), and a slot's header word makes that odd times `R`,
+never a power of two -- which a `bram_t2p` (a window's, or a `T2pBram` at RTL) needs (`mem[addr[AW-1:0]]`).
+The window refuses it, as it should. `CaptureKernel.ring_words` (new) is the bank's depth, `bank_words`
+rounded up to a power of two, declared on the ring ports and on the bench's memories; the ring still
+uses the first `bank_words`. At the example's sizes that is 32,768 words a bank, **twice** what the ring
+uses -- a cost for `docs/examples/aoa_detect` to weigh (a slot of `2^k - 1` sample words and its header,
+or the headers in a bank of their own), not decided here.
+
+**Identity.** The window's identity moves (a new endpoint, two fields). No record is filed under it: a
+window's timing records are its memory's (`window_memory`, unchanged), and no window or adaptor key is
+pinned in `tests/calib/test_key_stability.py` or held by the platform. Nothing to re-key.
+
+**Gates.** `tests/hw/test_mm_bram_port_b.py`: 13 passed. `tests/examples/test_aoa_capture.py`: the ring
+gate runs on `T2pBram` banks and on windows, at 1, 2 and 4 banks (9 passed). Fast `tests/hw`,
+`tests/build`, `tests/calib`, `tests/examples` (`-m "not vitis and not xsi and not gem5 and not
+sionna"`): 4,271 passed, 96 skipped, 3 failed in 82 s -- the three need build outputs a fresh worktree
+does not have, and fail on `origin/main` alike: `test_xsi_workspace_copies.py::test_there_are_workspaces_to_check`
+(as in `plans/bram_fullrate_port.md`) and two `test_markov_figures.py` tests (`docs/examples/markov/images/sync_status.json`
+is not tracked).

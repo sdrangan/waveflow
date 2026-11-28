@@ -743,84 +743,20 @@ def ramb18_count(depth: int, dwidth: int) -> int:
     return min(ceil(dwidth / w) * ceil(depth / d) for w, d in _RAMB18_ASPECTS)
 
 
-@dataclass
-class T2pBram(HwModule):
-    """A true-dual-port on-chip memory: one port written, one port read, **realized as Verilog**.
+class BramStore:
+    """The **pysim storage** of a true-dual-port memory, and the calls a bound
+    :class:`BramIFMaster` makes on it (:meth:`BramIFMaster._memory`).
 
-    The first consumer of :meth:`~waveflow.hw.hw_module.HwModule.rtl_module`, and the module the
-    witness proves: two free-running ``hls::task`` bodies, one writing at a running pointer and one
-    reading at an address it is told, sharing this memory through two sized ``bram`` ports.  In xsim
-    the reader returned ``100, 101, 107, 355, 228`` for addresses ``0, 1, 7, 255, 128`` against a
-    ramp written by the writer — **values, not plumbing**, because the likeliest failure (a read
-    latency that disagrees with the pragma) shifts the data by one and passes a constant check.
+    Two memories have it: :class:`T2pBram` (a memory beside a kernel) and
+    :class:`~waveflow.hw.mm_bram.MemSlaveBramWindow` (a memory whose port A is on the bus and whose
+    port B a kernel holds).  One implementation, so a kernel's port reads and writes either the same
+    way: an access outside ``0..nelem-1`` is refused rather than wrapped, a word wider than 64 bits is
+    a row of ``k`` 64-bit chunks, lowest first (:func:`_wide_chunks`).
 
-    **The design invariant lives in the Verilog.**  ``bram_t2p.v`` ``$error``s when the read port
-    touches the address the write port is writing that cycle — for a circular buffer, *"rd trails
-    wr"*.  Nothing else would check it: if it fails, the data is whatever the BRAM's
-    read-during-write mode happens to be and no tool says a word.  A hand-written memory is *more*
-    verifiable than an emulated one, which is worth stating out loud.
-
-    **The pysim side is a numpy array, and untimed** — the plan's open question, answered the way it
-    guessed.  A BRAM access is a deterministic one-cycle answer with no arbitration and no queue, so
-    a discrete-event model of it would add a timestep and no fidelity; the latency that matters is
-    the one the RTL enforces, and it is published by the Verilog
-    (:attr:`read_latency`).  Which endpoint "carries" the access latency turned out to be the wrong
-    question: neither does, because the number belongs to the memory and both ports read it from
-    there.
+    The class provides the methods; the memory provides ``storage`` (``nelem`` elements, or
+    ``(nelem, k)`` chunk rows), ``_k`` (0 for a word held as one value, else the chunks a word),
+    ``nelem`` and ``name``.
     """
-
-    #: What one address holds.  A **plain field, not an** ``HwParam``: a type is not a build-time
-    #: integer knob, and the param machinery bakes values into artifacts by name.  The width the
-    #: Verilog is parameterized by is :attr:`dwidth`, derived from this.
-    element_type: type[DataSchema] = _DEFAULT_ELEMENT
-    #: Elements.  1024 in the witness — exactly one RAMB18 at 16 bits wide.  One address holds one
-    #: element, so this is the memory's depth; there is one name for it, not two.
-    nelem: HwParam[int] = 1024
-    #: What the accessor does through each port, ``(port A, port B)``.  The default is the 1R1W usage
-    #: the witness has.  ``bram_t2p.v`` is symmetric — both ports carry ``din``, ``we`` *and*
-    #: ``dout`` — so this describes how a design **uses** the memory, never a limit the hardware
-    #: imposes; port A may also be ``"readwrite"``.
-    #:
-    #: **Port B may not write, and that is refused rather than left to go wrong.**  The ``$error``
-    #: in ``bram_t2p.v`` is written one-sided — *A writes while B touches the same address* — so a
-    #: writing B port would be invisible to the design's only real check.  Lifting the restriction
-    #: means making that assertion symmetric, which edits ``bram_t2p.v`` and therefore every
-    #: example's copied ``xsi/bram_t2p.v``; see ``plans/typed_transfer_codec.md`` S5.
-    port_access: tuple[str, str] = ("write", "read")
-
-    def __post_init__(self) -> None:
-        super().__post_init__()
-        owner = f"{type(self).__name__} '{self.name}'"
-        check_bram_element(self.element_type, owner)
-        a_access, b_access = (check_bram_access(x, f"{owner} port {side}")
-                              for x, side in zip(self.port_access, "AB"))
-        if b_access != "read":
-            raise ValueError(
-                f"{owner}: port_access={tuple(self.port_access)!r} lets port B write. bram_t2p.v's "
-                f"$error asserts 'A writes while B touches the same address' — one-sided — so a "
-                f"write on B is the read-during-write collision the memory would NOT catch. Put the "
-                f"writing port on A, or make that assertion symmetric first (one line, but it "
-                f"changes every example's copied xsi/bram_t2p.v).")
-        d = int(self.nelem)
-        #: Port A — the accessor writes through it, and may read it too.
-        self.wr_port = BramIFSlave(sim=self.sim, name=f"{self.name}_wr",
-                                   element_type=self.element_type, nelem=d, access=a_access)
-        #: Port B — the accessor reads through it.
-        self.rd_port = BramIFSlave(sim=self.sim, name=f"{self.name}_rd",
-                                   element_type=self.element_type, nelem=d, access=b_access)
-        self.add_endpoint(self.wr_port)
-        self.add_endpoint(self.rd_port)
-        #: The storage, for pysim — ``nelem`` **elements**, in the element's own dtype rather than a
-        #: uniform word.  A ``Float32`` memory holds float32s here, not a packing of them, which is
-        #: what makes a stored value readable as itself and (later) referenceable in place; over a
-        #: word element it is the array it always was.  Zeroed, like the RTL's uninitialized array is
-        #: *not* — reading a word that was never written gives 0 here and X (or stale data) there,
-        #: which is why the design, not the memory, is what has to guarantee "rd trails wr".
-        #: A word wider than 64 bits is a row of ``k`` 64-bit chunks, lowest first (:func:`_wide_chunks`):
-        #: the storage is then ``(nelem, k)``, a load returns the row, a block load ``(count, k)``.
-        self._k = _wide_chunks(self.element_type)
-        shape = (d, self._k) if self._k else d
-        self.storage = np.zeros(shape, dtype=_storage_dtype(self.element_type, owner))
 
     def store(self, addr: int, value) -> None:
         """pysim write.  Refuses an out-of-range address rather than wrapping it, because the RTL
@@ -906,6 +842,86 @@ class T2pBram(HwModule):
                 f"{type(self).__name__} '{self.name}': address {addr} is outside 0..{int(self.nelem)-1}. "
                 f"The RTL would index mem[addr[AW-1:0]] and alias it onto a live word without a word "
                 f"of warning; pysim refuses instead.")
+
+
+@dataclass
+class T2pBram(BramStore, HwModule):
+    """A true-dual-port on-chip memory: one port written, one port read, **realized as Verilog**.
+
+    The first consumer of :meth:`~waveflow.hw.hw_module.HwModule.rtl_module`, and the module the
+    witness proves: two free-running ``hls::task`` bodies, one writing at a running pointer and one
+    reading at an address it is told, sharing this memory through two sized ``bram`` ports.  In xsim
+    the reader returned ``100, 101, 107, 355, 228`` for addresses ``0, 1, 7, 255, 128`` against a
+    ramp written by the writer — **values, not plumbing**, because the likeliest failure (a read
+    latency that disagrees with the pragma) shifts the data by one and passes a constant check.
+
+    **The design invariant lives in the Verilog.**  ``bram_t2p.v`` ``$error``s when the read port
+    touches the address the write port is writing that cycle — for a circular buffer, *"rd trails
+    wr"*.  Nothing else would check it: if it fails, the data is whatever the BRAM's
+    read-during-write mode happens to be and no tool says a word.  A hand-written memory is *more*
+    verifiable than an emulated one, which is worth stating out loud.
+
+    **The pysim side is a numpy array, and untimed** — the plan's open question, answered the way it
+    guessed.  A BRAM access is a deterministic one-cycle answer with no arbitration and no queue, so
+    a discrete-event model of it would add a timestep and no fidelity; the latency that matters is
+    the one the RTL enforces, and it is published by the Verilog
+    (:attr:`read_latency`).  Which endpoint "carries" the access latency turned out to be the wrong
+    question: neither does, because the number belongs to the memory and both ports read it from
+    there.
+    """
+
+    #: What one address holds.  A **plain field, not an** ``HwParam``: a type is not a build-time
+    #: integer knob, and the param machinery bakes values into artifacts by name.  The width the
+    #: Verilog is parameterized by is :attr:`dwidth`, derived from this.
+    element_type: type[DataSchema] = _DEFAULT_ELEMENT
+    #: Elements.  1024 in the witness — exactly one RAMB18 at 16 bits wide.  One address holds one
+    #: element, so this is the memory's depth; there is one name for it, not two.
+    nelem: HwParam[int] = 1024
+    #: What the accessor does through each port, ``(port A, port B)``.  The default is the 1R1W usage
+    #: the witness has.  ``bram_t2p.v`` is symmetric — both ports carry ``din``, ``we`` *and*
+    #: ``dout`` — so this describes how a design **uses** the memory, never a limit the hardware
+    #: imposes; port A may also be ``"readwrite"``.
+    #:
+    #: **Port B may not write, and that is refused rather than left to go wrong.**  The ``$error``
+    #: in ``bram_t2p.v`` is written one-sided — *A writes while B touches the same address* — so a
+    #: writing B port would be invisible to the design's only real check.  Lifting the restriction
+    #: means making that assertion symmetric, which edits ``bram_t2p.v`` and therefore every
+    #: example's copied ``xsi/bram_t2p.v``; see ``plans/typed_transfer_codec.md`` S5.
+    port_access: tuple[str, str] = ("write", "read")
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        owner = f"{type(self).__name__} '{self.name}'"
+        check_bram_element(self.element_type, owner)
+        a_access, b_access = (check_bram_access(x, f"{owner} port {side}")
+                              for x, side in zip(self.port_access, "AB"))
+        if b_access != "read":
+            raise ValueError(
+                f"{owner}: port_access={tuple(self.port_access)!r} lets port B write. bram_t2p.v's "
+                f"$error asserts 'A writes while B touches the same address' — one-sided — so a "
+                f"write on B is the read-during-write collision the memory would NOT catch. Put the "
+                f"writing port on A, or make that assertion symmetric first (one line, but it "
+                f"changes every example's copied xsi/bram_t2p.v).")
+        d = int(self.nelem)
+        #: Port A — the accessor writes through it, and may read it too.
+        self.wr_port = BramIFSlave(sim=self.sim, name=f"{self.name}_wr",
+                                   element_type=self.element_type, nelem=d, access=a_access)
+        #: Port B — the accessor reads through it.
+        self.rd_port = BramIFSlave(sim=self.sim, name=f"{self.name}_rd",
+                                   element_type=self.element_type, nelem=d, access=b_access)
+        self.add_endpoint(self.wr_port)
+        self.add_endpoint(self.rd_port)
+        #: The storage, for pysim — ``nelem`` **elements**, in the element's own dtype rather than a
+        #: uniform word.  A ``Float32`` memory holds float32s here, not a packing of them, which is
+        #: what makes a stored value readable as itself and (later) referenceable in place; over a
+        #: word element it is the array it always was.  Zeroed, like the RTL's uninitialized array is
+        #: *not* — reading a word that was never written gives 0 here and X (or stale data) there,
+        #: which is why the design, not the memory, is what has to guarantee "rd trails wr".
+        #: A word wider than 64 bits is a row of ``k`` 64-bit chunks, lowest first (:func:`_wide_chunks`):
+        #: the storage is then ``(nelem, k)``, a load returns the row, a block load ``(count, k)``.
+        self._k = _wide_chunks(self.element_type)
+        shape = (d, self._k) if self._k else d
+        self.storage = np.zeros(shape, dtype=_storage_dtype(self.element_type, owner))
 
     @property
     def dwidth(self) -> int:
