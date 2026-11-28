@@ -36,7 +36,8 @@ m_result   out: :class:`ResultMsg`                      the host's results queue
   notifies again on its next block, and the lateness is counted.
 * **Timing, analytic**: :data:`MSG_CYCLES` a message handled (a table lookup, a compare, a message out).
 
-Not here yet: the summary record to the A53 every ``P`` blocks.
+Not modelled: the summary record to the A53 every ``P`` blocks.  A deployed design has it; the study's
+metrics do not need it (``arch.md``, *The testbench*).
 """
 from __future__ import annotations
 
@@ -99,6 +100,9 @@ class Controller(FreeRunMod):
         self.state = np.full(self.C, ChState.ABSENT, dtype=np.int64)
         self.track = np.full(self.C, -1, dtype=np.int64)
         self.pend: dict[int, tuple[int, int, Kind]] = {}     # tx_id -> (channel, block, kind)
+        #: Per job, for the study: ``[kind, channel, block, cycle notified, cycle answered, late]``.
+        self.job_log: list[list] = []
+        self._log_of: dict[int, list] = {}
         self.counts = {"searches": 0, "checks": 0, "detections": 0, "stops": 0, "late": 0,
                        "answered": 0}
 
@@ -120,6 +124,9 @@ class Controller(FreeRunMod):
         if tx in self.pend:
             raise RuntimeError(f"{self.name}: tx_id {tx} already pending -- more than the table holds")
         self.pend[tx] = (j, int(m.block), m.kind)
+        rec = [Kind(int(m.kind)), j, int(m.block), self.env.now * self.clk.freq, None, False]
+        self.job_log.append(rec)
+        self._log_of[tx] = rec
         if m.kind == Kind.ARRIVAL:
             self.counts["searches"] += 1
             yield from self.m_ajob.write(ArrivalJob(tx_id=tx, channel=j, slot=m.slot, block=m.block))
@@ -130,6 +137,8 @@ class Controller(FreeRunMod):
 
     def _result(self, r):
         j, n, kind = self.pend.pop(int(r.tx_id))
+        rec = self._log_of.pop(int(r.tx_id))
+        rec[4], rec[5] = self.env.now * self.clk.freq, r.status == ReadStatus.LATE
         if r.status == ReadStatus.LATE:
             self.counts["late"] += 1
         elif kind == Kind.ARRIVAL:

@@ -41,6 +41,7 @@ against RTL simulation alone.
 | [The workload](workload.md) | How a test drives the receiver: emitters placed on the ground in a sector with free-space path loss, switched on and off by a Gilbert–Elliott process with bursts, the samples and their truth log, and the scenarios. |
 | [The parameters](param.md) | Every parameter with a proposed value and whether it is explored: algorithm, number formats, memory and queues, credits, units, policies, and the load they imply. |
 | [The timing](timing.md) | The cycle model of every block for the timed simulation and where each number comes from (calibrated, measured elsewhere, analytic); the half-rate read port that shapes the design; the decision time with no contention. |
+| [First results](results.md) | The whole design in pysim at eleven design points, scored against the truth: the timing loss is the channels' blind time while their jobs run, set by the search's length, the checks' queue and the ring's port; and four proxies for the decision time, none of which without pysim predicts a missed emitter. |
 
 ## Code
 

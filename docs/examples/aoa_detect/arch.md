@@ -2,7 +2,7 @@
 title: The architecture
 parent: Emitter detection and AoA
 nav_order: 3
-summary: "The architecture. A capture and power detector takes every channel's samples at line rate, writes them into a ring of block slots in a true dual-port BRAM through its own port, sums each channel's energy as they pass, and notifies a hardware controller on a credit stream when a channel's energy crosses its threshold (absent, active and pending states; a drop, never a stall, when no credit is free). The controller keeps a table per channel, dispatches arrival jobs to a pool of systolic units (Gram matrix and direction scan, Q̂ kept inside the unit) and departure jobs to a pool of vector units (power in the tracked direction), runs the final tests, emits a result message for every decision (the decision time ends there), answers the detector, and sends the A53 a summary every P blocks. Every job reads its channel's block over the crossbar from the ring's other port and checks the slot's header last, so a block overwritten during its read is reported late, never used. The DUT is four kinds of device (the front end, the controller with the pools' dispatchers and arbiters, and each unit with its memory reader) on the crossbar; the host and the sample source are the testbench."
+summary: "The architecture. A capture and power detector takes every channel's samples at line rate, writes them into a ring of block slots in a true dual-port BRAM through its own port, sums each channel's energy as they pass, and notifies a hardware controller on a credit stream when a channel's energy crosses its threshold (absent, active and pending states; a drop, never a stall, when no credit is free). The controller keeps a table per channel, dispatches arrival jobs to a pool of systolic units (Gram matrix and direction scan, Q̂ kept inside the unit) and departure jobs to a pool of vector units (power in the tracked direction), runs the final tests, emits a result message for every decision (the decision time ends there), answers the detector, and (in a deployed design, not modelled in the study) sends the A53 a summary every P blocks. Every job reads its channel's block over the crossbar from the ring's other port and checks the slot's header last, so a block overwritten during its read is reported late, never used. The DUT is four kinds of device (the front end, the controller with the pools' dispatchers and arbiters, and each unit with its memory reader) on the crossbar; the testbench injects the samples, writes the thresholds once and captures the result messages."
 ---
 
 # The architecture
@@ -36,10 +36,18 @@ controller's device held the units, changing $N_s$ would synthesize every unit a
 devices, a unit is synthesized and calibrated once, and a pool of any size instantiates copies of the
 same sub-top: every pool size in the exploration reuses that synthesis and its calibration records.
 
-**The testbench**, outside the DUT: the **sample source**, which drives the front end's sample stream
-(the workload's samples, replayed from a file at RTL), and the **host**, the A53 as a `SwHost` thread
-(with its generated C++ twin at RTL), which sets the thresholds and reads the results and summaries
-through the crossbar.
+**The testbench**, outside the DUT, is three things:
+
+- **the sample source**, which drives the front end's sample stream (the workload's samples, replayed
+  from a file at RTL), with the truth log beside it;
+- **the thresholds**, written once before the first block;
+- **the results capture**: every result message, with the cycle it arrived. Every metric is a comparison
+  of these with the truth log.
+
+**The host is not modelled.** A deployed design has the A53 set the thresholds and drain the results and
+the summaries over the crossbar. The study needs none of it: the summary enters no metric, and its
+traffic (a few words every $P$ blocks, to the controller's own adaptor) never meets the ring's banks.
+So there is no `SwHost` thread, no C++ host twin and no interrupt path to build.
 
 **Port B is joined** (`plans/bram_window_port_b.md`): the capture kernel's ring ports are
 `BramIFMaster`s bound to the windows' port B, in pysim and in the generated system top. **Two gaps
@@ -277,8 +285,8 @@ A search that finds nothing, or a departure check that finds the emitter still t
 and emits nothing. The **decision time** is measured from the arrival of the block to this message
 ([what is measured](problem.md#what-is-measured)).
 
-The result messages go to a host-readable queue that the A53 drains without an interrupt per message.
-**Every $P$ blocks** the controller also writes a **summary record** (each channel's state,
+**Not modelled in the study** (above, *The testbench*): the result messages go to a host-readable
+queue that the A53 drains without an interrupt per message, and **every $P$ blocks** the controller also writes a **summary record** (each channel's state,
 $\hat{\theta}$ and $\hat{\gamma}$, and the counters since the last record) and raises **one interrupt**,
 so the host reads the results and the summary together. $P$ sets how stale the host's view is against
 how often it is interrupted; it does not enter the decision time.
@@ -337,7 +345,7 @@ block n complete ─► detector: channel j past its threshold, credit free ─�
    ─► controller: arrival → systolic pool / departure → vector pool
    ─► a free unit reads slot n's channel-j block over the crossbar, computes, reads the header
    ─► result ─► controller: the test → state message to the detector, credit returned
-   ─► on a decision: a result message (the decision time ends here); the next summary interrupts the A53
+   ─► on a decision: a result message (the decision time ends here)
 ```
 
 The **decision time** runs from block $n$'s arrival (its last sample written) to the result message:
@@ -360,5 +368,5 @@ notification was dropped, whose channel was `pending`, or whose read was late.
 - The sample word's layout: one channel's antennas per word is assumed.
 - The notification order when credits are short.
 - The sizes: the credit pool, the ring's depth $R$, the number of units of each type, the systolic
-  array's shape, and the summary period $P$.
+  array's shape (and, deployed, the summary period $P$).
 - Whether the thresholds become per channel.
