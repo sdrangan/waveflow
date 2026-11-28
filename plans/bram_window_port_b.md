@@ -29,11 +29,16 @@ bus. Standard hardware; Waveflow has each half but not the join:
 
 ## What to build
 
-1. **The binding in Python.** A kernel declares its port-B access in a way the system-top walk can
-   find: either the window's port B as a `BramIFSlave` endpoint that the kernel's `BramIFMaster` binds
-   (`waveflow/hw/bram.py`, as a `T2pBram` is bound in `examples/bram_access`), or the window naming the
-   kernel and its port. Choose in Stage 1, with the reason; keep the accesses untimed either way, and
-   keep `port_b_read` / `port_b_write` working for existing code (`tests/hw/test_mm_bram.py`).
+1. **The binding in Python: the window's port B as a `BramIFSlave`** that a kernel's `BramIFMaster`
+   binds (`waveflow/hw/bram.py`, as a `T2pBram` is bound in `examples/bram_access`). Decided
+   2026-11-28: the emitter example's capture kernel (`examples/aoa_detect/capture.py`) already writes
+   its ring through `BramIFMaster` ports, today bound to `T2pBram` banks in its bench; the window must
+   take the same binding. Its words are 128 or 512 bits: `T2pBram` stores such words as `Words` rows
+   (`uint64` chunks, lowest first; commit `790a52cb`), the same layout the window's store uses since
+   `plans/bram_fullrate_port.md`, so the two agree. Keep the accesses untimed, and keep `port_b_read` /
+   `port_b_write` working for existing code (`tests/hw/test_mm_bram.py`).
+   **The ring is banked** (`arch.md`): `n_banks` windows of `512 / n_banks` bits, so a device's slave
+   adaptor may hold several windows, each with the kernel on its port B; test with 1 and 4.
 2. **The lowering.** `system_top._view_of` builds the `BramView` for a window bound to a kernel: the
    kernel's `bram` port wired to the window memory's port B inside the device's sub-top, port A to the
    slave adaptor's leaf (`mm_bram_port`, `mm_bram_port_p1`, or the full-rate leaf of the first plan).
