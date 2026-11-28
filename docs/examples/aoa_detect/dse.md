@@ -59,8 +59,9 @@ oracle**: the same pysim system with the **errors pysim is expected to make** (`
 prove nothing. So truth differs from the designer's pysim in kind as well as in size:
 
 - **Biases per block type** on the analytic numbers: the systolic compute 15% slower, the vector unit's
-  tail 40% longer, the controller 6 cycles a message instead of 4, the capture's end of block 32 cycles
-  instead of 16.
+  tail 40% longer, the controller 6 cycles a message instead of 4. (The capture's end of block was 32
+  cycles in truth against pysim's analytic 16 when the sweeps below were run. It is now measured at
+  RTL, 41 cycles with catch-up, and shared by both; the cached sweeps predate that.)
 - **A hidden effect the designer's model lacks**: `SystolicEngine` is characterized only up to 8 lanes,
   so truth runs a 16 × 16 array at 8 lanes, with its scan's tiles draining in 32 cycles rather than 16
   ([the proposal](../../../plans/aoa_search_engine.md)).

@@ -25,7 +25,9 @@ from __future__ import annotations
 
 from enum import IntEnum
 
-from waveflow.hw.dataschema import DataList, EnumField, IntField
+from functools import cache
+
+from waveflow.hw.dataschema import DataArray, DataList, EnumField, IntField
 
 U8 = IntField.specialize(bitwidth=8, signed=False)
 U16 = IntField.specialize(bitwidth=16, signed=False)
@@ -159,3 +161,36 @@ class SlotHeader(DataList):
     """The first word of a ring slot in every bank: the block it holds (``arch.md``, the ring's contract)."""
 
     elements = {"block": {"schema": U32, "description": "the block index; written before the block's samples"}}
+
+
+class EnergyArray(DataArray):
+    """The ``C`` channels' energy sums of one block, exact (``param.md``: 44 bits used)."""
+
+    nchan = 8
+    element_type = U48
+    static = True
+    max_shape = (8,)
+    cpp_storage = "raw"
+
+
+class BlockEnergy(DataList):
+    """Inside the capture kernel, its sample task to its decide task: a block's index and each
+    channel's energy (``capture.py``: the end of a block overlaps the next block's samples)."""
+
+    elements = {
+        "block": {"schema": U32, "description": "the block index"},
+        "energy": {"schema": EnergyArray, "description": "each channel's exact energy sum over the block"},
+    }
+
+
+@cache
+def block_energy(C: int) -> type[BlockEnergy]:
+    """:class:`BlockEnergy` for *C* channels (the class itself at the design's 8)."""
+    if int(C) == 8:
+        return BlockEnergy
+    arr = type(f"EnergyArray{C}", (EnergyArray,), {"__module__": __name__, "nchan": int(C),
+                                                    "max_shape": (int(C),)})
+    return type(f"BlockEnergy{C}", (BlockEnergy,), {
+        "__module__": __name__,
+        "elements": {"block": BlockEnergy.elements["block"],
+                     "energy": {"schema": arr, "description": BlockEnergy.elements["energy"]["description"]}}})

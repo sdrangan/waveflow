@@ -1,0 +1,130 @@
+"""capture_system_build.py -- the front-end device's systems through the system flow
+(``plans/aoa_capture_rtl.md``, Stage 3).
+
+One build root a bus width (``capture_build.root_of``: ``rtl512/`` for one bank, ``rtl128/`` for four),
+shared with the body's csim and csynth: ``codegen`` (:func:`examples.aoa_detect.capture_build.generate`)
+and, for each ``(variant, scenario)`` of :data:`RUNS`, the system steps of
+:func:`~examples.aoa_detect.capture_system.capture_system` prefixed by its top -- csynth (the capture's
+top, the reader's and the writer's), the Verilog top with AMD's crossbar, the scenario, pysim, xsim
+2025.1 and ``compare``.
+
+    python -m examples.aoa_detect.capture_system_build --banks 1 --scenario golden
+
+The gate is ``tests/examples/test_aoa_capture_xsi.py``.
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, ClassVar
+
+from examples.aoa_detect import capture_build as cb
+from examples.aoa_detect.capture_system import PAIRS, capture_system, readers_system
+from waveflow.build.build import BuildConfig, BuildDag, BuildStep
+from waveflow.build.composite_gen import GEN_DIR, INCLUDE_DIR
+
+WORK_DIR = "xsi_work"
+SRC_DIR = "src"
+#: The gates' systems: the design (one bank, catch-up) on every scenario, four banks on the golden
+#: one, catch-up off on its own scenario, one credit on the drops'.
+RUNS = (((1, True, 16), "golden"), ((4, True, 16), "golden"), ((1, True, 16), "catchup"),
+        ((1, False, 16), "catchup"), ((1, True, 1), "nocredit"), ((1, True, 16), "endcost"))
+
+
+#: The readers gate's systems (``capture_system.PAIRS``): two readers of two banks of four, of one
+#: bank of four, and the same pair on one 512-bit bank.
+READER_RUNS = ("diff4", "same4", "pair1")
+
+
+def reader_top(pair: str) -> str:
+    return f"rd_{pair}"
+
+
+def top(variant, scenario: str) -> str:
+    nb, cu, nc = variant
+    return f"cap{nb}b" + ("cu" if cu else "") + ("" if nc == 16 else f"c{nc}") + f"_{scenario}"
+
+
+@dataclass(kw_only=True)
+class CaptureCodegenStep(BuildStep):
+    """``codegen``: the headers, the body, every variant's top under one root.  Never fresh."""
+
+    description = "Generate the headers, the body, the capture's, the reader's and the writer's tops."
+    params: ClassVar[dict] = {}
+    produces: ClassVar[dict] = {"include": Path(INCLUDE_DIR), "gen": Path(GEN_DIR),
+                                "src": Path(SRC_DIR)}
+    n_banks: int = 1
+    variants: tuple = field(default_factory=tuple)
+
+    def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
+        return False
+
+    def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
+        root = cb.generate(self.n_banks, list(self.variants), Path(config.root_dir))
+        return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR, "src": root / SRC_DIR}
+
+
+def build_dag(n_banks: int, runs=None, work_dir=WORK_DIR, readers=None) -> tuple[BuildDag, dict]:
+    """``codegen`` and the system steps of each ``(variant, scenario)`` of *runs* (default: those of
+    :data:`RUNS` at *n_banks*) and of each readers pair of *readers* (default: those of
+    :data:`READER_RUNS` at *n_banks*), each prefixed by its top: ``(dag, {run or pair: prefix})``.
+    Run it with ``root_dir=capture_build.root_of(n_banks)``."""
+    from waveflow.build.system_dag import add_system_steps
+
+    runs = [r for r in (RUNS if runs is None else runs) if r[0][0] == n_banks]
+    pairs = [q for q in (READER_RUNS if readers is None else readers) if PAIRS[q][0] == n_banks]
+    variants = [v for v, _ in runs] + [(n_banks, True, 16)] * bool(pairs)
+    dag = BuildDag()
+    dag.add(CaptureCodegenStep(name="codegen", n_banks=int(n_banks),
+                               variants=tuple(dict.fromkeys(variants))))
+    prefixes = {}
+    for variant, scenario in runs:
+        t = top(variant, scenario)
+        add_system_steps(dag, capture_system(variant, scenario), work_dir=work_dir, top=t,
+                         prefix=f"{t}_", sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
+        prefixes[(variant, scenario)] = f"{t}_"
+    for q in pairs:
+        t = reader_top(q)
+        add_system_steps(dag, readers_system(q), work_dir=work_dir, top=t, prefix=f"{t}_",
+                         sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
+        prefixes[q] = f"{t}_"
+    return dag, prefixes
+
+
+def reader_work_of(pair: str, work_dir=WORK_DIR) -> Path:
+    t = reader_top(pair)
+    return cb.root_of(PAIRS[pair][0]) / work_dir / f"{t}_{t}"
+
+
+def work_of(variant, scenario: str, work_dir=WORK_DIR) -> Path:
+    t = top(variant, scenario)
+    return cb.root_of(variant[0]) / work_dir / f"{t}_{t}"
+
+
+def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by hand
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--banks", type=int, choices=(1, 4), default=1)
+    ap.add_argument("--no-catch-up", action="store_true")
+    ap.add_argument("--cred", type=int, default=16)
+    ap.add_argument("--scenario", default="golden")
+    ap.add_argument("--through", default="compare")
+    ap.add_argument("--readers", default=None, help="a readers pair instead (diff4, same4, pair1)")
+    a = ap.parse_args(argv)
+    if a.readers:
+        run = a.readers
+        dag, prefixes = build_dag(PAIRS[run][0], [], readers=[run])
+        a.banks = PAIRS[run][0]
+    else:
+        run = ((a.banks, not a.no_catch_up, a.cred), a.scenario)
+        dag, prefixes = build_dag(a.banks, [run], readers=[])
+    p = prefixes[run]
+    res = dag.run(BuildConfig(root_dir=cb.root_of(a.banks), params={}), through=f"{p}{a.through}")
+    bad = {k: r.message for k, r in res.items() if not r.success}
+    if bad:
+        raise SystemExit(f"{p}: {bad}")
+    print(f"{p}{a.through} ok: {reader_work_of(run) if a.readers else work_of(*run)}")
+
+
+if __name__ == "__main__":     # pragma: no cover
+    main()

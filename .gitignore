@@ -439,3 +439,7 @@ examples/cg_pool/logs/
 # (w128/, w512/: the generated headers and tops, the csynth projects, the system runs), are output.
 examples/bram_ring/w*/
 examples/bram_ring/logs/
+# examples/aoa_detect (plans/aoa_capture_rtl.md): the capture's body is src/; its build roots, one a bus
+# width (rtl512/, rtl128/: headers, tops, csynth projects, csim, the system runs), are output.
+examples/aoa_detect/rtl*/
+examples/aoa_detect/logs/

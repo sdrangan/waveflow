@@ -11,10 +11,11 @@ memory, never waits on an output and never stalls the sample path.
 port       stream                                  outside the kernel
 ========== ======================================= =================================================
 s_samp     in, framed, one burst per block         the sample source (the testbench)
-s_cfg      in: :class:`Thresholds`                 a register bank's settings
+s_cfg      in: :class:`Thresholds`, a bus word     a register bank's settings
 s_state    in: :class:`StateMsg`                   the controller
 m_notif    out: :class:`Notification`              the controller
-m_count    out: :class:`Counters`, once a block    the register bank's status
+m_count    out: :class:`Counters`, once a block,   the register bank's status
+           a bus word
 ring_b<i>  ``BramIFMaster``, write, one per bank   the ring's banks (port B)
 ring_hdr   ``BramIFMaster``, write                 the ring's header memory (port B)
 ========== ======================================= =================================================
@@ -36,37 +37,82 @@ bank_bits`` words -- 16,384 at the defaults, for every ``n_banks`` -- a power of
 needs, with nothing padded.  The layout is :class:`~examples.aoa_detect.ring.RingLayout`'s, which the
 units read by.
 
+**The register bank's streams** (``s_cfg``, ``m_count``) are a bus word wide, ``bank_bits``: a view's leaf
+moves bus words, and the bus is a bank's width (each bank's port A is a bus word).  The controller's
+streams (``s_state``, ``m_notif``) are :data:`MSG_BW`.
+
+**Catch-up keeps two bits a block and channel** (``results.md``, *Catch-up notifications*): at each
+block's end, after the thresholds are read, whether its energy is below the departure threshold and
+whether it is at or above the arrival one -- what the hardware keeps, ``R`` blocks deep, beside the
+energies a notification carries.  An earlier block's bits are not re-evaluated against thresholds
+changed since.
+
+**At RTL** the body is ``src/aoa_capture_task.h`` (:meth:`CaptureKernel.kernel_task`); a device type --
+its ring windows, header window and register bank in one adaptor -- is :func:`capture_kernel`.
+
 **Timing.**  The kernel writes a slot's headers when the block's **first** word arrives (``wait_any``
 with ``begun=True``), so a reader of the slot ``R`` blocks earlier sees its header change from that
 moment, and its samples as the words arrive (anchored there: the writes overlap the arrival, a word a
-cycle).  A reader checks the header before and after its read (``arch.md``, *The ring*).  The end of the block (the comparisons, the notifications) costs :data:`END_CYCLES`.
+cycle).  A reader checks the header before and after its read (``arch.md``, *The ring*).  The end of
+the block (the comparisons, the notifications) runs in the decide stage while the next block arrives,
+each notification leaving when :data:`END_CYCLES`'s model, measured at RTL, says.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cache
 from typing import ClassVar
 
 import numpy as np
 
 from examples.aoa_detect.ring import CInt16, RingLayout
 from examples.aoa_detect.schemas import (
+    BlockEnergy,
     ChState,
     Counters,
     Kind,
     Notification,
     StateMsg,
     Thresholds,
+    block_energy,
 )
 from waveflow.hw.arrayutils import array
 from waveflow.hw.bram import BramIFMaster, word_element
 from waveflow.hw.clock import Clock
 from waveflow.hw.hw_freerun import FreeRunMod
-from waveflow.hw.interface import FramedStreamIFMaster, FramedStreamIFSlave, wait_any
+from waveflow.hw.interface import FramedStreamIFMaster, FramedStreamIFSlave, StreamIF, wait_any
+from waveflow.hw.mem_stream import KernelTask
 
 #: The message streams' word width: every message is one 128-bit word.
 MSG_BW = 128
-#: The end of a block: ``C`` comparisons and the notifications, analytic (``timing.md``).
-END_CYCLES = 16
+#: The end of a block, measured at RTL (``plans/aoa_capture_rtl.md``, Stage 3: Vitis HLS / xsim 2025.1,
+#: ``xczu48dr`` at 4 ns, the decide stage of ``src/aoa_capture_task.h``): a notification leaves
+#: ``END_CYCLES + ANSWER_CYCLES * (the answers that block's end drained) + its send slot`` cycles after
+#: its block's last word, its slot the channel for a departure and ``C + (channel - rr) % C`` for an
+#: arrival (the decide stage walks every slot in that order, a cycle each) -- counted to the cycle the
+#: notification reaches the controller.  The design's point: one bank, catch-up, 16 credits.  Without
+#: catch-up, :data:`END_CYCLES_NO_CATCH_UP` (the window's scan costs 3 cycles).  Fitted on the 46
+#: notifications of the ``golden`` scenario and the 4 of ``catchup`` (no residual over a cycle); it was
+#: 16, analytic, before.
+END_CYCLES = 41
+END_CYCLES_NO_CATCH_UP = 38
+ANSWER_CYCLES = 1
+#: Four banks of 128 bits: the sample loop's last three cycles (each bank finishing its last word)
+#: delay the block's message, and so every notification, by this much (fitted on ``golden`` at four
+#: banks: 44 + answers + slot).
+FOUR_BANK_CYCLES = 3
+#: The credits the body is built for change the answers loop's bound, and its fixed cost: measured at
+#: 16 (the design's) and 1 (the drops' gate: 39 + answers + slot); another count is taken as 16's.
+CREDIT_CYCLES = {16: 0, 1: -2}
+#: The link between the capture's two stages: one :class:`BlockEnergy` a block, two words.
+BLK_BW = 512
+
+
+def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int) -> int:
+    """The measured model of a block's end: from its last word to the first send slot (:data:`END_CYCLES`
+    by variant, xsim 2025.1)."""
+    base = END_CYCLES if catch_up else END_CYCLES_NO_CATCH_UP
+    return base + (FOUR_BANK_CYCLES if n_banks == 4 else 0) + CREDIT_CYCLES.get(int(n_cred), 0)
 
 
 class ChanState:
@@ -85,48 +131,110 @@ def sample_burst(re: np.ndarray, im: np.ndarray):
 
 
 @dataclass
-class CaptureKernel(FreeRunMod):
-    """The capture and power detector.  One firing = one block."""
-
-    cpp_kernel_name: ClassVar[str | None] = "aoa_capture"
+class _CaptureStage(FreeRunMod):
+    """What both stages of the capture kernel are built with: the sizes, the credits, catch-up."""
 
     C: int = 8
     n_rx: int = 16
     B: int = 256
-    R: int = 8                 # ring slots
+    R: int = 8
     n_banks: int = 4
-    n_cred: int = 16           # notifications outstanding at most
-    #: Catch-up: when a channel's answer comes, notify the earliest block since its job whose energy
-    #: crossed the threshold of its new state, if that block is still in the ring (``results.md``,
-    #: the blind time).  ``False``: only the current block is compared.
+    n_cred: int = 16
     catch_up: bool = False
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
-    #: The end of a block's cycles (analytic, :data:`END_CYCLES`; a study may perturb it).
-    end_cycles: float = END_CYCLES
+    #: From a block's last word to its end's first send slot: ``None``, the measured model
+    #: (:func:`end_cycles_of`); a number, an override (a study's perturbation, ``system.AoaSystem``).
+    #: pysim only -- the HLS body is what it is.
+    end_cycles: float | None = None
+
+    def _sizes(self) -> None:
+        self.layout = RingLayout(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks)
+        self.bank_bits = self.layout.bank_bits
+        self.blk_type = block_energy(self.C)
+
+    def _check_hls(self) -> None:
+        if self.n_rx != 16 or self.n_banks not in (1, 4) or self.C != 8:
+            raise ValueError(f"{self.name}: the HLS body is built for C = 8, n_rx = 16 and 1 or 4 banks, "
+                             f"got C = {self.C}, n_rx = {self.n_rx}, n_banks = {self.n_banks}")
+
+
+@dataclass
+class CaptureSamples(_CaptureStage):
+    """The capture's first stage, a firing a block: the samples into the ring (the slot's header
+    with the block's first word), each channel's energy summed in the same pass, and the block's
+    :class:`BlockEnergy` to the decide stage when its last word is in."""
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        self.layout = RingLayout(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks)
-        word_bits = 32 * self.n_rx
-        self.bank_bits = self.layout.bank_bits
-        self.s_samp = FramedStreamIFSlave(name=f"{self.name}_s_samp", sim=self.sim, bitwidth=word_bits)
-        self.s_cfg = FramedStreamIFSlave(name=f"{self.name}_s_cfg", sim=self.sim, bitwidth=MSG_BW)
-        self.s_state = FramedStreamIFSlave(name=f"{self.name}_s_state", sim=self.sim, bitwidth=MSG_BW)
-        self.m_notif = FramedStreamIFMaster(name=f"{self.name}_m_notif", sim=self.sim, bitwidth=MSG_BW)
-        self.m_count = FramedStreamIFMaster(name=f"{self.name}_m_count", sim=self.sim, bitwidth=MSG_BW)
-        for ep in (self.s_samp, self.s_cfg, self.s_state, self.m_notif, self.m_count):
-            self.add_endpoint(ep)
+        self._sizes()
+        self.s_samp = FramedStreamIFSlave(name=f"{self.name}_s_samp", sim=self.sim,
+                                          bitwidth=32 * self.n_rx)
+        self.add_endpoint(self.s_samp)
         self.bank_elem = word_element(self.bank_bits)
+        self.ring_hdr = BramIFMaster(name=f"{self.name}_ring_hdr", sim=self.sim,
+                                     element_type=self.bank_elem, nelem=self.R, access="write")
+        self.add_endpoint(self.ring_hdr)
         self.ring = []
         for b in range(self.n_banks):
             ep = BramIFMaster(name=f"{self.name}_ring_b{b}", sim=self.sim, element_type=self.bank_elem,
-                              nelem=self.bank_words, access="write")
+                              nelem=self.layout.bank_words, access="write")
+            setattr(self, f"ring_b{b}", ep)
             self.add_endpoint(ep)
             self.ring.append(ep)
-        self.ring_hdr = BramIFMaster(name=f"{self.name}_ring_hdr", sim=self.sim, element_type=self.bank_elem,
-                                     nelem=self.R, access="write")
-        self.add_endpoint(self.ring_hdr)
-        # state
+        self.m_blk = FramedStreamIFMaster(name=f"{self.name}_m_blk", sim=self.sim, bitwidth=BLK_BW)
+        self.add_endpoint(self.m_blk)
+        self.block = 0
+        self.energies: list[np.ndarray] = []                    # per block, for tests and traces
+
+    def kernel_task(self) -> KernelTask:
+        """``aoa_capture_samples_<n>b_task`` (``src/aoa_capture_task.h``): a body a bank count."""
+        self._check_hls()
+        return KernelTask(task_fn=f"aoa_capture_samples_{self.n_banks}b_task",
+                          header="aoa_capture_task.h",
+                          signature=("s_samp", "ring_hdr", *(f"ring_b{b}" for b in range(self.n_banks)),
+                                     "m_blk"),
+                          template_args=(self.C, self.B, self.R), framed=("s_samp", "m_blk"))
+
+    def run_iter(self):
+        lay = self.layout
+        yield from wait_any(self.s_samp, begun=True)       # the block's first word is here
+        t0 = self.env.now
+        n, slot = self.block, self.block % self.R
+        self.ring_hdr.write(lay.header_addr(slot), lay.header_word(n)[0])  # the header first
+        nsamp = self.C * self.B * self.n_rx
+        x = yield from self.s_samp.get_array(CInt16, nsamp)  # the whole block, delivered
+        v = x.val.reshape(self.B, self.C, self.n_rx)
+        re, im = v["re"].astype(np.int64), v["im"].astype(np.int64)
+        energy = (re * re + im * im).sum(axis=(0, 2))        # exact, per channel
+        self.energies.append(energy)
+        for j in range(self.C):                              # the samples, overlapped with arrival
+            words = lay.block_words(re[:, j, :], im[:, j, :])
+            yield from self.ring[lay.bank_of(j)].write_pipelined(words, lay.chan_addr(slot, j), t_start=t0)
+        arr = self.blk_type.elements["energy"]["schema"]
+        yield from self.m_blk.write(self.blk_type(block=n, energy=arr(energy.astype(np.int64))))
+        self.block += 1
+
+
+@dataclass
+class CaptureDecide(_CaptureStage):
+    """The capture's second stage, a firing a block's :class:`BlockEnergy`: the end of the block --
+    the answers, the thresholds, the block's two bits, the notifications, the counters -- while the
+    next block's samples arrive.  Its timing is :data:`END_CYCLES`'s model, measured at RTL."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self._sizes()
+        if self.end_cycles is None:
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred)
+        self.s_blk = FramedStreamIFSlave(name=f"{self.name}_s_blk", sim=self.sim, bitwidth=BLK_BW)
+        self.s_cfg = FramedStreamIFSlave(name=f"{self.name}_s_cfg", sim=self.sim,
+                                         bitwidth=self.bank_bits)
+        self.s_state = FramedStreamIFSlave(name=f"{self.name}_s_state", sim=self.sim, bitwidth=MSG_BW)
+        self.m_notif = FramedStreamIFMaster(name=f"{self.name}_m_notif", sim=self.sim, bitwidth=MSG_BW)
+        self.m_count = FramedStreamIFMaster(name=f"{self.name}_m_count", sim=self.sim,
+                                            bitwidth=self.bank_bits)
+        for ep in (self.s_blk, self.s_cfg, self.s_state, self.m_notif, self.m_count):
+            self.add_endpoint(ep)
         self.state = np.full(self.C, ChanState.ABSENT, dtype=np.int64)
         self.tx_of = np.full(self.C, -1, dtype=np.int64)       # the pending notification's tx_id
         self.blk_of = np.full(self.C, -1, dtype=np.int64)      # ... and its block
@@ -138,49 +246,39 @@ class CaptureKernel(FreeRunMod):
         self.next_tx = 0
         self.rr = 0                                             # the round-robin start for arrivals
         self.counts = {"blocks": 0, "notified": 0, "dropped": 0}
-        self.energies: list[np.ndarray] = []                    # per block, for tests and traces
+        self.energies: list[np.ndarray] = []                    # per block, as received
+        #: Per block, at its end: (below the departure threshold, at or above the arrival one), per
+        #: channel -- the two bits catch-up keeps.
+        self.bits: list[tuple[np.ndarray, np.ndarray]] = []
 
-    # -- the ring's layout (RingLayout's) -----------------------------------------------------------
-    chan_words = property(lambda self: self.layout.chan_words)
-    slot_words = property(lambda self: self.layout.slot_words)
-    bank_words = property(lambda self: self.layout.bank_words)
+    def kernel_task(self) -> KernelTask:
+        """``aoa_capture_decide_task`` (``src/aoa_capture_task.h``), templated on the credits, catch-up
+        and the register bank's word."""
+        self._check_hls()
+        return KernelTask(task_fn="aoa_capture_decide_task", header="aoa_capture_task.h",
+                          signature=("s_blk", "s_cfg", "s_state", "m_notif", "m_count"),
+                          template_args=(self.C, self.R, self.n_cred, int(bool(self.catch_up)),
+                                         self.bank_bits),
+                          framed=("s_blk", "s_cfg", "s_state", "m_notif", "m_count"))
 
-    def bank_of(self, channel: int) -> int:
-        return self.layout.bank_of(channel)
-
-    def chan_addr(self, slot: int, channel: int) -> int:
-        return self.layout.chan_addr(slot, channel)
-
-    def header_addr(self, slot: int) -> int:
-        return self.layout.header_addr(slot)
-
-    # -- one block -------------------------------------------------------------------------------
     def run_iter(self):
-        yield from wait_any(self.s_samp, begun=True)       # the block's first word is here
-        t0 = self.env.now
-        n, slot = self.block, self.block % self.R
-        self.ring_hdr.write(self.header_addr(slot), self.layout.header_word(n)[0])  # the header first
-
-        nsamp = self.C * self.B * self.n_rx
-        x = yield from self.s_samp.get_array(CInt16, nsamp)  # the whole block, delivered
-        v = x.val.reshape(self.B, self.C, self.n_rx)
-        re, im = v["re"].astype(np.int64), v["im"].astype(np.int64)
-        energy = (re * re + im * im).sum(axis=(0, 2))        # exact, per channel
+        blk = yield from self.s_blk.get_schema(self.blk_type)
+        # The block's last word came in the message's own transfer (a word a cycle) ago.
+        t_last = self.env.now - self.blk_type.nwords_per_inst(BLK_BW) * self.clk.period
+        n = int(blk.block)
+        energy = np.asarray(blk.energy, dtype=np.int64).reshape(-1)
         self.energies.append(energy)
-        for j in range(self.C):                              # the samples, overlapped with arrival
-            words = self.layout.block_words(re[:, j, :], im[:, j, :])
-            yield from self.ring[self.bank_of(j)].write_pipelined(words, self.chan_addr(slot, j), t_start=t0)
-
-        yield self.env.timeout(self.end_cycles * self.clk.period)
-        yield from self._end_of_block(n, slot, energy)
+        yield from self._end_of_block(n, n % self.R, energy, t_last)
         self.block += 1
 
-    def _end_of_block(self, n: int, slot: int, energy: np.ndarray):
+    def _end_of_block(self, n: int, slot: int, energy: np.ndarray, t_last: float):
         # 1. the controller's answers: each ends a channel's pending state and returns a credit
+        drained = 0
         while True:
             msg = yield from self.s_state.get_schema_nb(StateMsg)
             if msg is None:
                 break
+            drained += 1
             j = int(msg.channel)       # an index (leaves hardware semantics)
             self.state[j] = ChanState.ACTIVE if msg.state == ChState.ACTIVE else ChanState.ABSENT
             self.tx_of[j] = -1
@@ -192,6 +290,8 @@ class CaptureKernel(FreeRunMod):
             if cfg is None:
                 break
             self.arrival, self.departure = int(cfg.arrival), int(cfg.departure)
+        # ... and this block's two bits, against them
+        self.bits.append((energy < self.departure, energy >= self.arrival))
         # 3. which channels to notify, and for which block: departures first, then arrivals
         #    round-robin.  Without catch-up, the current block; with it, the earliest block since the
         #    channel's last job whose energy crossed its state's threshold, kept in the ring.
@@ -203,13 +303,20 @@ class CaptureKernel(FreeRunMod):
         for j, b in hit.items():
             if b is None:
                 self.since[j] = n + 1                     # nothing crossed: compared up to n
-        self.rr = (self.rr + 1) % self.C
+        rr, self.rr = self.rr, (self.rr + 1) % self.C
+        # The model counts to the controller: each notification is written its own transfer (a word)
+        # earlier.
+        words = Notification.nwords_per_inst(MSG_BW)
+        t0 = t_last + (self.end_cycles + ANSWER_CYCLES * drained - words) * self.clk.period
         for kind, chans in ((Kind.DEPARTURE, departs), (Kind.ARRIVAL, arrivals)):
             for j in chans:
                 b = hit[j]
                 if self.outstanding >= self.n_cred:
                     self.counts["dropped"] += 1
                     continue
+                at = t0 + (j if kind == Kind.DEPARTURE else self.C + (j - rr) % self.C) * self.clk.period
+                if at > self.env.now:                     # its send slot (END_CYCLES)
+                    yield self.env.timeout(at - self.env.now)
                 tx = self.next_tx & 0xFFFF
                 self.next_tx += 1
                 yield from self.m_notif.write(Notification(
@@ -225,11 +332,140 @@ class CaptureKernel(FreeRunMod):
         """The block to notify channel *j* for at the end of block *n*, or ``None``.  In hardware a bit
         per block and channel (did it cross each threshold), ``R`` deep."""
         first = max(int(self.since[j]), n - (self.R - 2)) if self.catch_up else n
+        below = self.state[j] == ChanState.ACTIVE
         for b in range(first, n + 1):
-            e = int(self.energies[b][j])
-            if (e < self.departure) if self.state[j] == ChanState.ACTIVE else (e >= self.arrival):
+            if self.bits[b][0 if below else 1][j]:
                 return b
         return None
+
+
+@dataclass
+class CaptureKernel(_CaptureStage):
+    """The capture and power detector: a composite of two stages joined by one :class:`BlockEnergy` a
+    block -- :class:`CaptureSamples` (the samples, the ring, the energies) and :class:`CaptureDecide`
+    (the end of the block) -- so the end of one block overlaps the next block's samples and the sample
+    path never waits on it.  Its ports are its stages'; its state is read through them."""
+
+    cpp_kernel_name: ClassVar[str | None] = "aoa_capture"
+    #: Each stream port its endpoint's width in the csynth top: the samples 512 bits, the register
+    #: bank's a bus word, the controller's 128 (``plans/stream_width_and_views.md``, Part A).
+    endpoint_port_widths: ClassVar[bool] = True
+    #: What a fresh copy (a system's csynth spec) is built with: every structural field.
+    build_fields: ClassVar[tuple] = ("C", "n_rx", "B", "R", "n_banks", "n_cred", "catch_up")
+    #: Notifications outstanding at most (``n_cred``); catch-up: when a channel's answer comes,
+    #: notify the earliest block since its job whose energy crossed the threshold of its new state, if
+    #: that block is still in the ring (``results.md``, the blind time).
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self._sizes()
+        if self.end_cycles is None:
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred)
+        kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
+                  n_banks=self.n_banks, n_cred=self.n_cred, catch_up=self.catch_up,
+                  end_cycles=self.end_cycles)
+        self.samples = CaptureSamples(name=f"{self.name}_samples", **kw)
+        self.decide = CaptureDecide(name=f"{self.name}_decide", **kw)
+        self.add_comp(self.samples)
+        self.add_comp(self.decide)
+        # One message a block, taken within the next block's END_CYCLES: two deep is one in hand and
+        # one arriving.
+        link = StreamIF(name=f"{self.name}_blk_if", sim=self.sim, clk=self.clk, bitwidth=BLK_BW,
+                        framed=True, depth=2)
+        link.bind("master", self.samples.m_blk)
+        link.bind("slave", self.decide.s_blk)
+        self.add_if(link)
+        rings = [f"ring_b{b}" for b in range(self.n_banks)]
+        self.boundary = ["s_samp", "ring_hdr", *rings, "s_cfg", "s_state", "m_notif", "m_count"]
+        self.s_samp, self.ring_hdr, self.ring = self.samples.s_samp, self.samples.ring_hdr, self.samples.ring
+        for r in rings:
+            setattr(self, r, getattr(self.samples, r))
+        d = self.decide
+        self.s_cfg, self.s_state, self.m_notif, self.m_count = d.s_cfg, d.s_state, d.m_notif, d.m_count
+        self.bank_elem = self.samples.bank_elem
+
+    # -- the ring's layout (RingLayout's) -----------------------------------------------------------
+    chan_words = property(lambda self: self.layout.chan_words)
+    slot_words = property(lambda self: self.layout.slot_words)
+    bank_words = property(lambda self: self.layout.bank_words)
+
+    def bank_of(self, channel: int) -> int:
+        return self.layout.bank_of(channel)
+
+    def chan_addr(self, slot: int, channel: int) -> int:
+        return self.layout.chan_addr(slot, channel)
+
+    def header_addr(self, slot: int) -> int:
+        return self.layout.header_addr(slot)
+
+    # -- the state, the decide stage's ---------------------------------------------------------------
+    energies = property(lambda self: self.decide.energies)
+    bits = property(lambda self: self.decide.bits)
+    counts = property(lambda self: self.decide.counts)
+    block = property(lambda self: self.decide.block)
+    state = property(lambda self: self.decide.state)
+    since = property(lambda self: self.decide.since)
+    outstanding = property(lambda self: self.decide.outstanding)
+
+
+# --- the device type: the kernel with its views, at RTL ------------------------------------------
+
+
+def capture_kernel(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16,
+                   bram_leaf: str = "mm_bram_port_pipe") -> type[CaptureKernel]:
+    """The capture kernel type of the front-end device (``plans/aoa_capture_rtl.md``): its
+    ``mm_views`` -- a window a bank (port B ``ring_b<b>``, write), the header window (port B
+    ``ring_hdr``), and a register bank ``regs`` (``s_cfg`` its settings, :class:`Thresholds`; ``m_count``
+    its status, :class:`Counters`) -- in one adaptor, placed by size; port A is *bram_leaf*.  The
+    defaults are the design to build: one 512-bit bank, catch-up on.  The csynth'd top is named for what
+    its body is built with: ``aoa_capture_<n_banks>b``, ``_cu`` with catch-up, ``_c<n_cred>`` for other
+    than 16 credits.  An instance must keep the type's values (refused otherwise): the top's name says
+    them."""
+    return _capture_kernel(int(n_banks), bool(catch_up), int(n_cred), str(bram_leaf))
+
+
+@cache
+def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str) -> type[CaptureKernel]:
+    from waveflow.hw.mm_device import BramWindow, RegBank
+
+    lay = RingLayout(n_banks=n_banks)
+    views = tuple(BramWindow(f"ring{b}", nelem=lay.bank_words, port=f"ring_b{b}", access="write",
+                             bram_leaf=bram_leaf) for b in range(n_banks))
+    views += (BramWindow("hdr", nelem=lay.R, port="ring_hdr", access="write", bram_leaf=bram_leaf),
+              RegBank("regs", cfg_port="s_cfg", status_port="m_count", cfg_type=Thresholds,
+                      status_type=Counters))
+    top = f"aoa_capture_{n_banks}b" + ("_cu" if catch_up else "") + ("" if n_cred == 16 else f"_c{n_cred}")
+    leaf = {"mm_bram_port": "", "mm_bram_port_pipe": "Pipe"}[bram_leaf]
+    fixed = {"n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred}
+
+    def __post_init__(self) -> None:
+        CaptureKernel.__post_init__(self)
+        bad = {k: getattr(self, k) for k, v in fixed.items() if getattr(self, k) != v}
+        if bad:
+            raise ValueError(f"{type(self).__name__} is built with {fixed}; this instance has {bad}")
+
+    return dataclass(type(f"Capture{n_banks}b{'Cu' if catch_up else ''}C{n_cred}{leaf}", (CaptureKernel,), {
+        "__module__": __name__, "mm_views": views, "cpp_kernel_name": top, "bram_leaf": bram_leaf,
+        "__post_init__": __post_init__,
+        "__annotations__": {"n_banks": int, "catch_up": bool, "n_cred": int},
+        "n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred}))
+
+
+def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16):
+    """The capture's csynth top (``composite_top_spec``), elaborated as the system top elaborates it: a
+    fresh kernel of the type, its ring ports bound to twins of the windows a device of its own gives
+    it (``bind_window_twins``: each ``latency=`` pragma is its window's), its streams free."""
+    from waveflow.build.composite_gen import composite_top_spec
+    from waveflow.build.system_top import bind_window_twins
+    from waveflow.hw.mm_device import build_mm_device
+    from waveflow.simulation.simulation import Simulation
+
+    cls = capture_kernel(n_banks, catch_up, n_cred)
+    held = cls(name=cls.cpp_kernel_name, sim=Simulation())
+    build_mm_device(held, sim=held.sim, clk=held.clk, mem_dwidth=held.bank_bits)
+    fresh = cls(name=cls.cpp_kernel_name, sim=Simulation())
+    bind_window_twins(fresh, held)
+    return composite_top_spec(fresh, width=held.bank_bits, port_widths=None)
 
 
 # --- a bench: the kernel alone, its streams and its ring ------------------------------------------
@@ -268,15 +504,15 @@ class CaptureBench:
             i.bind("slave", s)
 
         self.src = FramedStreamIFMaster(name="src", sim=sim, bitwidth=wb)
-        self.cfg = FramedStreamIFMaster(name="cfg", sim=sim, bitwidth=MSG_BW)
+        self.cfg = FramedStreamIFMaster(name="cfg", sim=sim, bitwidth=k.bank_bits)
         self.st = FramedStreamIFMaster(name="st", sim=sim, bitwidth=MSG_BW)
         self.nt = FramedStreamIFSlave(name="nt", sim=sim, bitwidth=MSG_BW)
-        self.ct = FramedStreamIFSlave(name="ct", sim=sim, bitwidth=MSG_BW)
+        self.ct = FramedStreamIFSlave(name="ct", sim=sim, bitwidth=k.bank_bits)
         link("l_samp", self.src, k.s_samp, wb, k.C * k.B)
-        link("l_cfg", self.cfg, k.s_cfg, MSG_BW, self.link_depth)
+        link("l_cfg", self.cfg, k.s_cfg, k.bank_bits, self.link_depth)
         link("l_state", self.st, k.s_state, MSG_BW, self.link_depth)
         link("l_notif", k.m_notif, self.nt, MSG_BW, max(self.link_depth, k.n_cred))
-        link("l_count", k.m_count, self.ct, MSG_BW, self.link_depth)
+        link("l_count", k.m_count, self.ct, k.bank_bits, self.link_depth)
         if self.ring not in ("t2p", "window"):
             raise ValueError(f"CaptureBench: ring must be 't2p' or 'window', got {self.ring!r}")
         self.banks = []
