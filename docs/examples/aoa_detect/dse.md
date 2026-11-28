@@ -272,6 +272,36 @@ without it"**, on problems where reasoning from per-block numbers is hard: inter
 shows, quantitative requirements (a latency bound, a power budget) where levels matter, and larger
 spaces. That is the next experiment.
 
+## An agent with pysim, against the same agent without
+
+Two more runs on the pre-study brief: **run 3**, blind again (it was meant to carry the simulator's
+table but was sent without it, an error of the planning session's), and **run 4**, the same brief
+**plus the pre-study pysim's predictions** for about a hundred of the 408 designs
+(`dse/blind/run4_prestudy_with_pysim_designs.txt`; the rows were abridged by hand, with the results
+known, a possible bias). The strict reference, pulsing workload:
+
+| Cost | Method | 1 | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|---|---|
+| max | blind (run 2) | 0.02 | 0.04 | 0.26 | 0.85 | 0.96 |
+| | blind (run 3) | 0.02 | 0.02 | 0.65 | 0.83 | 0.93 |
+| | **agent with pysim** (run 4) | **0.70** | **0.70** | 0.74 | 0.84 | 0.85 |
+| | pysim, scripted | 0.70 | 0.70 | 0.81 | 0.82 | 0.83 |
+| sum | blind (run 2) | 0.07 | 0.11 | 0.28 | 0.78 | 0.88 |
+| | blind (run 3) | 0.07 | 0.07 | 0.59 | 0.76 | 0.84 |
+| | **agent with pysim** (run 4) | **0.77** | **0.77** | 0.80 | 0.91 | **0.94** |
+| | pysim, scripted | 0.77 | 0.77 | 0.87 | 0.91 | 0.92 |
+
+**What pysim buys is the first RTL runs.** With the simulator the agent's first design covers 70 to 77%
+of the strict front; without it, its first designs are the most expensive ones and cover 2 to 8%. From
+about 8 runs the blind agents catch up, and on the max cost pass it: the agent with pysim followed
+pysim's front, whose latencies truth's hidden 8-lane limit raises, while the blind agents spread wider.
+Every agent run found the constrained optimum (1.24%) by its 8th design.
+
+**So the value of pysim depends on what an RTL run costs.** If a run of the trace takes minutes, an
+agent can afford 16 and does about as well alone. If it takes hours -- as a long trace of the whole
+design does in xsim -- the budget is one to four runs, and there the simulator is the difference
+between 70% and 5% of the front. Part E of `plans/aoa_devices_rtl.md` measures that cost.
+
 ## What this does not yet show
 
 - **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
@@ -283,4 +313,6 @@ spaces. That is the next experiment.
 - **The truth oracle's errors are assumed**, and the xsim speed. `plans/aoa_devices_rtl.md` measures
   both; the scores are then recomputed from the cache with the new values.
 - **Two workloads.** A lower load, or 16 channels, would move the front again.
-- **Agents vary**: one run each of the two blind controls.
+- **Agents vary**: two blind runs on the pre-study brief, one with pysim; a few more of each would
+  give the spread.
+- **The simulator's table was abridged by hand** for run 4, with the results known.

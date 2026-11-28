@@ -1,0 +1,18 @@
+# Run 3: the same pre-study brief as run 2, meant to carry the pysim table, but sent with a
+# placeholder instead of it (an error of the cloud session's) -- so a second blind run.
+DESIGN n_banks=1 A=16 n_search=4 n_check=1 R=16 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=1 n_check=1 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=8 n_search=2 n_check=4 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=2 n_check=1 R=8 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=4 n_check=1 R=16 n_cred=16 catch_up=0
+DESIGN n_banks=1 A=16 n_search=1 n_check=1 R=4 n_cred=16 catch_up=0
+DESIGN n_banks=1 A=8 n_search=2 n_check=4 R=4 n_cred=16 catch_up=0
+DESIGN n_banks=1 A=16 n_search=2 n_check=1 R=8 n_cred=16 catch_up=0
+DESIGN n_banks=4 A=16 n_search=4 n_check=1 R=16 n_cred=16 catch_up=0
+DESIGN n_banks=1 A=8 n_search=2 n_check=4 R=8 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=1 n_check=1 R=8 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=4 n_check=1 R=16 n_cred=4 catch_up=0
+DESIGN n_banks=4 A=16 n_search=1 n_check=1 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=1 n_check=2 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=4 A=8 n_search=2 n_check=4 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=8 n_search=4 n_check=4 R=4 n_cred=16 catch_up=1

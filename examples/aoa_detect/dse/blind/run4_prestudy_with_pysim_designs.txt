@@ -1,0 +1,19 @@
+# Run 4: the pre-study brief plus the pre-study pysim's predictions (pysim0, per-bank ports) for about
+# a hundred of the 408 designs that fit, abridged by hand by the cloud session (a possible bias: the
+# rows kept were chosen with the study's results known).  A fresh agent with no tools.
+DESIGN n_banks=1 A=16 n_search=2 n_check=1 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=1 n_check=1 R=4 n_cred=16 catch_up=0
+DESIGN n_banks=1 A=16 n_search=1 n_check=1 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=8 n_search=2 n_check=1 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=4 n_check=1 R=4 n_cred=4 catch_up=0
+DESIGN n_banks=1 A=16 n_search=2 n_check=1 R=8 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=2 n_check=1 R=4 n_cred=16 catch_up=0
+DESIGN n_banks=1 A=16 n_search=1 n_check=1 R=8 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=8 n_search=4 n_check=1 R=4 n_cred=4 catch_up=0
+DESIGN n_banks=1 A=8 n_search=2 n_check=1 R=4 n_cred=4 catch_up=0
+DESIGN n_banks=1 A=8 n_search=2 n_check=1 R=4 n_cred=16 catch_up=0
+DESIGN n_banks=1 A=16 n_search=4 n_check=1 R=4 n_cred=16 catch_up=0
+DESIGN n_banks=1 A=16 n_search=2 n_check=1 R=4 n_cred=4 catch_up=0
+DESIGN n_banks=1 A=16 n_search=1 n_check=2 R=4 n_cred=16 catch_up=1
+DESIGN n_banks=1 A=16 n_search=1 n_check=1 R=4 n_cred=4 catch_up=0
+DESIGN n_banks=1 A=16 n_search=4 n_check=1 R=4 n_cred=16 catch_up=1
