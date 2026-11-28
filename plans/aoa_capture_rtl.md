@@ -118,3 +118,24 @@ Stop and report after Stage 3, before the docs, with the gate results.
 - `docs/guide/vectorization/hls/loop_optimization.md`, the `waveflow-kernel-hls` and `waveflow-device`
   skills
 - `plans/stream_width_and_views.md` (its *Record*), `plans/bram_window_port_b.md`
+
+## Record
+
+### Stage 0 (2026-11-28): the baseline
+
+On the lab machine (Ubuntu 24.04, 8 cores), branch `lab/aoa-capture-rtl` from `origin/main` `71694a35`, the
+venv's Python 3.12; Vitis HLS / Vivado xsim 2025.1, system g++ 13.3. No other tool job running.
+`plans/stream_width_and_views.md`'s Stages 4 and 5 were finished first, on its branch
+(`lab/stream-width-views`, `c0a6cb17`), not yet in `main`.
+
+| Run | Passed | Time |
+|---|---|---|
+| `tests/examples/test_aoa_capture.py` | 14 | 1.2 s |
+| `tests/examples/test_aoa_detect.py` | 14 | 6.5 s |
+| `tests/examples/test_aoa_study.py` | 2 | 7.1 s |
+| `tests/examples/test_aoa_system.py` | 7 | 10.0 s |
+| `tests/examples/test_aoa_units.py` | 10 | 1.9 s |
+| `-m xsi` `tests/examples/test_wide_ring_xsi.py` | 17 | 5.7 s |
+
+No skips, no failures. The wide-ring gates reused this worktree's builds (`examples/bram_ring/wide128/`,
+rebuilt from empty in `plans/stream_width_and_views.md`, Stage 3). `WANT_XSI_GATES` is 359.
