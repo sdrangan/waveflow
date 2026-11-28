@@ -4,7 +4,7 @@
     python -m examples.aoa_detect.capture_csim --banks 1 --case golden
 
 For one variant ``(n_banks, catch_up, n_cred)`` and one case: writes the blocks' sample words, the
-thresholds and the answers as text, a design file that instantiates ``aoa_capture_<n>b_task`` on
+thresholds and the answers as text, a design file that calls the two stages' bodies on
 top-level AXI-Stream words and plain arrays for the ring, and a testbench that pushes the thresholds,
 then for each block its words, fires the body once (one block), and answers each notification the body
 sent -- after that firing, or after the next (``delay``) -- from the answer table; then dumps every
@@ -39,8 +39,13 @@ typedef streamutils::axi4s_word<128> msg_t;
 void capture_csim(hls::stream<samp_t>& s_samp, hls::stream<bank_t>& s_cfg, hls::stream<msg_t>& s_state,
                   hls::stream<msg_t>& m_notif, hls::stream<bank_t>& m_count,
                   ap_uint<{BW}> ring_hdr[{R}]{BANK_PARAMS}) {{
-    aoa_capture_{NB}b_task<{C}, {B}, {R}, {NCRED}, {CU}, samp_t, bank_t, msg_t, msg_t, bank_t>(
-        s_samp, s_cfg, s_state, m_notif, m_count, ring_hdr{BANK_ARGS});
+    // The two stages, one firing each a block, on the internal link's word (as the generator gives
+    // a composite's internal edge).
+    typedef streamutils::framed_word<512> blk_t;
+    static hls::stream<blk_t> blk("blk");
+    aoa_capture_samples_{NB}b_task<{C}, {B}, {R}, samp_t, blk_t>(s_samp, ring_hdr{BANK_ARGS}, blk);
+    aoa_capture_decide_task<{C}, {R}, {NCRED}, {CU}, {BW}, blk_t, bank_t, msg_t, msg_t, bank_t>(
+        blk, s_cfg, s_state, m_notif, m_count);
 }}
 """
 

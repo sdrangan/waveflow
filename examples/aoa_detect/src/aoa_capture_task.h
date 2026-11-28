@@ -4,32 +4,37 @@
 // through BRAM windows' port B, each channel's energy summed in the same pass, and at the block's end
 // the comparisons, the notifications and the counters (plans/aoa_capture_rtl.md).
 //
-// Its Python twin is `CaptureKernel.run_iter` (examples/aoa_detect/capture.py), the pysim golden and
-// NOT the source of this file.  One firing is one block, a straight-line body (the loop-optimization
-// guide's default shape):
+// Its Python twin is `CaptureKernel` (examples/aoa_detect/capture.py), the pysim golden and NOT the
+// source of this file: a composite of two stages, a task each, joined by one `BlockEnergy` message a
+// block, so the end of one block runs while the next block's samples arrive -- in series it would add
+// its 55-76 cycles (csynth's estimate) to the 2,049 of the sample loop, slower than a block every 2,083
+// cycles.  Each task fires once a block, a straight-line body (the loop-optimization guide's shape):
 //
+// The sample task (`aoa_capture_samples_<n>b_task`, CaptureSamples.run_iter):
 //   1. the samples, C * B sample words of 512 bits (16 complex int16 antennas a word, sample after
 //      sample, channel after channel within a sample), a word a cycle (II=1), each unpacked by the
 //      generated lane routine into its 16 samples: |x|^2 summed into its channel's accumulator, and
 //      the samples packed by the same routines into the bank word(s) at its channel's address.  The
 //      slot's header (`SlotHeader`, the block index) is written with the first word -- the block's
 //      first blocking read comes first;
-//   2. at the block's end, never blocking: the controller's answers (`StateMsg`: a channel's state,
-//      and a credit back), then the thresholds (`Thresholds`, from the register bank), then this
-//      block's energies and two bits a channel (below the departure threshold, at or above the
-//      arrival one) kept R blocks deep;
-//   3. which channels to notify, decided before the sends: a channel not pending whose bit for its
+//   2. the block's `BlockEnergy` (its index, each channel's sum) to the decide task.
+//
+// The decide task (`aoa_capture_decide_task`, CaptureDecide.run_iter), on each `BlockEnergy`:
+//   1. never blocking: the controller's answers (`StateMsg`: a channel's state, and a credit back),
+//      then the thresholds (`Thresholds`, from the register bank), then this block's energies and two
+//      bits a channel (below the departure threshold, at or above the arrival one) kept R blocks deep;
+//   2. which channels to notify, decided before the sends: a channel not pending whose bit for its
 //      state is set -- for the current block, or with catch-up (CU) the earliest block in
 //      [max(since, n - R + 2), n] -- departures first by channel, then arrivals round-robin; the
 //      credits free counted once, a notification only with one, otherwise a drop counted;
-//   4. the counters (`Counters`), on the register bank's status stream.
+//   3. the counters (`Counters`), on the register bank's status stream.
 //
-// State kept across blocks, as the golden keeps it, each cleared by the kernel's reset: every
-// channel's state, its pending block and `since`, the thresholds, the credits out, the next tx_id,
-// the round-robin start, the counters and the block index; the last R blocks' energies and bits need
-// no reset (only blocks already written are read).
+// State kept across blocks, as the golden keeps it, each cleared by the kernel's reset: the sample
+// task's block index; the decide task's every channel's state, its pending block and `since`, the
+// thresholds, the credits out, the next tx_id, the round-robin start and the counters.  The last R
+// blocks' energies and bits need no reset (only blocks already written are read).
 //
-// Two bodies, one a bank count -- their bank-write loops differ, and so do their ports:
+// Two sample bodies, one a bank count -- their bank-write loops differ, and so do their ports:
 //   * one bank of 512 bits: each sample word is one bank word, written the cycle it arrives;
 //   * four banks of 128 bits: channel j's words go to bank j % 4, a 512-bit word every fourth cycle
 //     into each bank, which writes it as four 128-bit words, one a cycle: every bank writes lane
@@ -38,6 +43,7 @@
 #include "hls_stream.h"
 #include <ap_int.h>
 
+#include "block_energy.h"
 #include "ch_state.h"
 #include "complex__int16_array_utils.h"
 #include "counters.h"
@@ -275,76 +281,97 @@ notify:
     streamutils::write_msg<BW>(ct, m_count);
 }
 
+/// A block's energies, as the sample task sends them.
+template <int C>
+BlockEnergy block_message(ap_uint<32> n, const energy_t acc[C]) {
+#pragma HLS INLINE
+    BlockEnergy m;
+    m.block = n;
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        m.energy.data[j] = acc[j];
+    }
+    return m;
+}
+
 }  // namespace aoa_capture
 
-// The statics a body keeps, and their reset (a macro only to state them once for both bodies).
-#define AOA_CAPTURE_STATE(C, R)                                                                     \
-    static ap_uint<2> state[C];                                                                     \
-    _Pragma("HLS ARRAY_PARTITION variable=state complete dim=1")                                    \
-    _Pragma("HLS reset variable=state")                                                             \
-    static ap_uint<32> blk_of[C];                                                                   \
-    _Pragma("HLS ARRAY_PARTITION variable=blk_of complete dim=1")                                   \
-    _Pragma("HLS reset variable=blk_of")                                                            \
-    static ap_uint<32> since[C];                                                                    \
-    _Pragma("HLS ARRAY_PARTITION variable=since complete dim=1")                                    \
-    _Pragma("HLS reset variable=since")                                                             \
-    static aoa_capture::energy_t ehist[R][C];                                                       \
-    static ap_uint<1> below[R][C];                                                                  \
-    _Pragma("HLS ARRAY_PARTITION variable=below complete dim=0")                                    \
-    static ap_uint<1> above[R][C];                                                                  \
-    _Pragma("HLS ARRAY_PARTITION variable=above complete dim=0")                                    \
-    static aoa_capture::energy_t arrival = ~aoa_capture::energy_t(0);                               \
-    _Pragma("HLS reset variable=arrival")                                                           \
-    static aoa_capture::energy_t departure = 0;                                                     \
-    _Pragma("HLS reset variable=departure")                                                         \
-    static ap_uint<8> outstanding = 0;                                                              \
-    _Pragma("HLS reset variable=outstanding")                                                       \
-    static ap_uint<16> next_tx = 0;                                                                 \
-    _Pragma("HLS reset variable=next_tx")                                                           \
-    static ap_uint<8> rr = 0;                                                                       \
-    _Pragma("HLS reset variable=rr")                                                                \
-    static ap_uint<32> c_blocks = 0, c_notified = 0, c_dropped = 0;                                 \
-    _Pragma("HLS reset variable=c_blocks")                                                          \
-    _Pragma("HLS reset variable=c_notified")                                                        \
-    _Pragma("HLS reset variable=c_dropped")                                                         \
-    static ap_uint<32> block = 0;                                                                   \
-    _Pragma("HLS reset variable=block")
-
-/// One bank of 512 bits.
-template <int C, int B, int R, int NCRED, int CU, typename TSamp, typename TCfg, typename TState,
-          typename TNotif, typename TCount>
-void aoa_capture_1b_task(hls::stream<TSamp>& s_samp, hls::stream<TCfg>& s_cfg,
-                         hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
-                         hls::stream<TCount>& m_count, ap_uint<512> ring_hdr[R],
-                         ap_uint<512> ring_b0[R * C * B]) {
-    AOA_CAPTURE_STATE(C, R)
+/// The sample task, one bank of 512 bits.
+template <int C, int B, int R, typename TSamp, typename TBlk>
+void aoa_capture_samples_1b_task(hls::stream<TSamp>& s_samp, ap_uint<512> ring_hdr[R],
+                                 ap_uint<512> ring_b0[R * C * B], hls::stream<TBlk>& m_blk) {
+    static ap_uint<32> block = 0;
+#pragma HLS reset variable=block
     aoa_capture::energy_t acc[C];
 #pragma HLS ARRAY_PARTITION variable=acc complete dim=1
     for (int j = 0; j < C; j++) acc[j] = 0;
     aoa_capture::samples_1b<C, B, R>(s_samp, ring_hdr, ring_b0, block, acc);
-    aoa_capture::end_of_block<C, R, NCRED, CU, 512>(
-        s_cfg, s_state, m_notif, m_count, acc, block, state, blk_of, since, ehist, below, above,
-        arrival, departure, outstanding, next_tx, rr, c_blocks, c_notified, c_dropped);
+    streamutils::write_msg<512>(aoa_capture::block_message<C>(block, acc), m_blk);
     block++;
 }
 
-/// Four banks of 128 bits.
-template <int C, int B, int R, int NCRED, int CU, typename TSamp, typename TCfg, typename TState,
-          typename TNotif, typename TCount>
-void aoa_capture_4b_task(hls::stream<TSamp>& s_samp, hls::stream<TCfg>& s_cfg,
-                         hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
-                         hls::stream<TCount>& m_count, ap_uint<128> ring_hdr[R],
-                         ap_uint<128> ring_b0[R * C * B], ap_uint<128> ring_b1[R * C * B],
-                         ap_uint<128> ring_b2[R * C * B], ap_uint<128> ring_b3[R * C * B]) {
-    AOA_CAPTURE_STATE(C, R)
+/// The sample task, four banks of 128 bits.
+template <int C, int B, int R, typename TSamp, typename TBlk>
+void aoa_capture_samples_4b_task(hls::stream<TSamp>& s_samp, ap_uint<128> ring_hdr[R],
+                                 ap_uint<128> ring_b0[R * C * B], ap_uint<128> ring_b1[R * C * B],
+                                 ap_uint<128> ring_b2[R * C * B], ap_uint<128> ring_b3[R * C * B],
+                                 hls::stream<TBlk>& m_blk) {
+    static ap_uint<32> block = 0;
+#pragma HLS reset variable=block
     aoa_capture::energy_t acc[C];
 #pragma HLS ARRAY_PARTITION variable=acc complete dim=1
     for (int j = 0; j < C; j++) acc[j] = 0;
     aoa_capture::samples_4b<C, B, R>(s_samp, ring_hdr, ring_b0, ring_b1, ring_b2, ring_b3, block, acc);
-    aoa_capture::end_of_block<C, R, NCRED, CU, 128>(
-        s_cfg, s_state, m_notif, m_count, acc, block, state, blk_of, since, ehist, below, above,
-        arrival, departure, outstanding, next_tx, rr, c_blocks, c_notified, c_dropped);
+    streamutils::write_msg<512>(aoa_capture::block_message<C>(block, acc), m_blk);
     block++;
+}
+
+/// The decide task: the end of each block, its BlockEnergy read first (the firing's blocking read).
+/// BW: the register bank's word (the bus width).
+template <int C, int R, int NCRED, int CU, int BW, typename TBlk, typename TCfg, typename TState,
+          typename TNotif, typename TCount>
+void aoa_capture_decide_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+                             hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                             hls::stream<TCount>& m_count) {
+    static ap_uint<2> state[C];
+#pragma HLS ARRAY_PARTITION variable=state complete dim=1
+#pragma HLS reset variable=state
+    static ap_uint<32> blk_of[C];
+#pragma HLS ARRAY_PARTITION variable=blk_of complete dim=1
+#pragma HLS reset variable=blk_of
+    static ap_uint<32> since[C];
+#pragma HLS ARRAY_PARTITION variable=since complete dim=1
+#pragma HLS reset variable=since
+    static aoa_capture::energy_t ehist[R][C];
+    static ap_uint<1> below[R][C];
+#pragma HLS ARRAY_PARTITION variable=below complete dim=0
+    static ap_uint<1> above[R][C];
+#pragma HLS ARRAY_PARTITION variable=above complete dim=0
+    static aoa_capture::energy_t arrival = ~aoa_capture::energy_t(0);
+#pragma HLS reset variable=arrival
+    static aoa_capture::energy_t departure = 0;
+#pragma HLS reset variable=departure
+    static ap_uint<8> outstanding = 0;
+#pragma HLS reset variable=outstanding
+    static ap_uint<16> next_tx = 0;
+#pragma HLS reset variable=next_tx
+    static ap_uint<8> rr = 0;
+#pragma HLS reset variable=rr
+    static ap_uint<32> c_blocks = 0, c_notified = 0, c_dropped = 0;
+#pragma HLS reset variable=c_blocks
+#pragma HLS reset variable=c_notified
+#pragma HLS reset variable=c_dropped
+    BlockEnergy blk;
+    streamutils::read_msg<512>(blk, s_blk);
+    aoa_capture::energy_t acc[C];
+#pragma HLS ARRAY_PARTITION variable=acc complete dim=1
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        acc[j] = blk.energy.data[j];
+    }
+    aoa_capture::end_of_block<C, R, NCRED, CU, BW>(
+        s_cfg, s_state, m_notif, m_count, acc, blk.block, state, blk_of, since, ehist, below, above,
+        arrival, departure, outstanding, next_tx, rr, c_blocks, c_notified, c_dropped);
 }
 
 #endif  // AOA_CAPTURE_TASK_H

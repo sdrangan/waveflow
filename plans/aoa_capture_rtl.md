@@ -223,3 +223,73 @@ names, a mismatched instance refused; each port's width and pragma in the top at
 csim inputs are the bench's); `-m vitis` 22 in 3 min -- csim equal to pysim on every variant and case (17,
 Vitis HLS 2025.1, 13 s each), and each variant's csynth meeting 4 ns with the sample loop at II=1 (5).
 Before Vitis, the same 17 through g++ 13.3 against the HLS headers: the same results.
+
+### Stage 2 (2026-11-28): two stages, the device, the systems
+
+**Found first: the end of the block, in series, is slower than the samples.** Stage 1's body ran the
+end of the block after the sample loop, in one firing: 2,049 + 55-76 cycles a block (csynth's estimate;
+its *minimum* is 55). The samples come a block every 2,083 cycles (2,048 words and 35 idle), so the
+kernel would fall behind every block -- against the model's own rule, *never stalls the sample path*.
+pysim did not show it: it reads a buffered block's words without charging their 2,048 cycles, so its
+end of the block overlaps the next block's arrival as if the hardware did. **The form chosen: the
+hardware overlaps too** -- the kernel is a composite of two stages, a task each (the pipeline skill's
+first rule: split for concurrency), joined by one message a block:
+
+- `CaptureSamples` (`aoa_capture_samples_<n>b_task`): the sample loop, the ring and its headers, and the
+  block's `BlockEnergy` (its index and each channel's energy: a new schema, `schemas.py`, a
+  `DataArray` of `C` 48-bit sums; two 512-bit words, as an array field takes whole words) when its last
+  word is in;
+- `CaptureDecide` (`aoa_capture_decide_task`): on each `BlockEnergy`, the end of the block, unchanged.
+- In pysim the composite keeps every port and attribute the other modules and tests read
+  (`CaptureKernel.counts`, `.energies`, `.block`, the ring ports, ...), and its timing: `END_CYCLES`
+  still runs from the block's last word, the message's own two words counted inside it. Every
+  `test_aoa_*` result is unchanged (47 passed).
+- csynth (Vitis HLS 2025.1, `xczu48dr` at 4 ns): the sample task **2,057 cycles a block** at one bank,
+  2,060 at four -- inside 2,083, 26 and 23 cycles to spare -- and the decide task 57-80 beside it; the
+  clock 2.896 ns (catch-up) and 2.839 ns (without), as before; at the design point 32 DSP, 6,297 FF,
+  8,465 LUT, 2 BRAM18 (+520 FF, +135 LUT for the second task and its message). The 17 csims (now the
+  two stages, fired in turn) and the 5 csynths of Stage 1's gate: passed again.
+- Not the alternatives: a faster end of the block in series would have to fit 34 cycles in the worst
+  case (16 answers and 8 notifications in one block's end), which its six short loops' fills alone
+  exceed; a single-firing state machine interleaving the two would be the guide's last resort.
+
+**The device** (`capture_kernel(...)` in `build_mm_device`, `mem_dwidth` the bank's width): the ring's
+windows and the header window (port B the sample stage's, port A `mm_bram_port_pipe`) and the register
+bank `regs` in one adaptor, placed by size -- at one bank the 1 MB bank at 0, the header window at 1 MB,
+the register bank at 1 MB + 4 KB, a 2 MB span; at four, four 256 KB banks first. The thresholds in and
+the counters out: **a `RegBank` view feeding a stream, as `mm_fir`** (its `regs`), the kernel taking a
+commit at a block's end.
+
+**The systems** (`examples/aoa_detect/capture_system.py`): the device, a `MemWStream` and a `MemRStream`
+on a crossbar, as `bram_window_contention`'s fixture puts a writer and readers in the cut:
+
+- **The host's two writes** -- the thresholds into the register bank's shadow, then COMMIT -- are the
+  `MemWStream`'s, its command and data from two testbench drivers (the fixture's pattern: a scripted
+  `SwHost` would make the run a host's).
+- **The controller is a script.** No testbench model reacts to a notification at RTL, so the answers
+  are scheduled: the reactive pysim `CaptureBench` runs the scenario, and each answer is sent
+  `ANSWER_AFTER = 600` cycles after its notification ("at once": well after the RTL's notification,
+  well before the next block's end, which is where the decide stage takes it) or the scenario's
+  `answer_cycles` later. A driver on `s_state` plays them (`start_gap_cycles`, `burst_gaps`).
+- **The controller's links are 64 deep, as the bench's.** At the default 2, three answers due at one
+  block's end found the third still in the driver when the decide stage drained the link, and a
+  channel stayed pending a block (found by the first pysim run: 39 notifications against the bench's
+  46). At RTL a testbench port has no FIFO, but the driver offers each answer the cycle after the last
+  is taken and the decide stage drains a cycle each, so every answer sent before a block's end is seen:
+  the deep link is what models that.
+- **The read-back**: after the run, the reader's commands (`start_gap_cycles` past the last block) read
+  every channel block of the last `R` blocks and their headers, then the register bank's status (the
+  last `Counters`).
+- **Scenarios** (each paced at 2,083 cycles a block): `golden` (24 blocks of seed 5, the golden's
+  thresholds and decisions, answered at once: 46 notifications), `catchup` (the pysim catch-up gate's:
+  4 notifications with catch-up, 3 without), `nocredit` (one credit, never answered: 1 notification,
+  10 drops), `endcost` (one emitter from block 2, never answered).
+- `examples/aoa_detect/capture_system_build.py`: `codegen` and the system steps of each run, prefixed
+  by its top, on the body's build root.
+
+**Gates.** `tests/examples/test_aoa_capture_system.py` (new, 14): each of the six systems in pysim equal to
+the bench -- every notification word, every read-back word -- with its counts; catch-up on and off
+differing as in pysim; each system's top generating (the 512-bit sample net, port B bound on every ring
+window and the header window, the register bank, the front's `LAW` 21); the windows placed by size.
+`tests/examples/test_aoa_*.py`: 47 passed, unchanged. The Stage 1 gate on the two-stage body: passed
+again (26, Vitis HLS 2025.1).

@@ -45,8 +45,10 @@ def top_of(n_banks: int, catch_up: bool, n_cred: int = 16) -> str:
 def schema_classes():
     """Every message the body and its benches serialize, dependencies first."""
     from examples.aoa_detect.schemas import (
+        BlockEnergy,
         ChStateField,
         Counters,
+        EnergyArray,
         KindField,
         Notification,
         SlotHeader,
@@ -54,7 +56,8 @@ def schema_classes():
         Thresholds,
     )
 
-    return [KindField, ChStateField, Notification, StateMsg, Thresholds, Counters, SlotHeader]
+    return [KindField, ChStateField, Notification, StateMsg, Thresholds, Counters, SlotHeader,
+            EnergyArray, BlockEnergy]
 
 
 def sample_element():
@@ -81,8 +84,13 @@ def generate(n_banks: int, variants=None, root: Path | None = None) -> Path:
     widths = sorted({128, bw, 512})
     inner = BuildDag()
     inner.add(StreamUtilsStep(output_dir=INCLUDE_DIR))
+    from waveflow.hw.dataschema import DataList
+
     for cls in schema_classes():
-        inner.add(DataSchemaStep(cls, word_bw_supported=widths, include_dir=INCLUDE_DIR))
+        # Every message framed too (read / write_framed_stream): BlockEnergy crosses the kernel's
+        # internal edge, and a composite of the design's devices carries the others on its own.
+        inner.add(DataSchemaStep(cls, word_bw_supported=widths, include_dir=INCLUDE_DIR,
+                                 framed=issubclass(cls, DataList)))
     inner.add(ArrayUtilsStep(sample_element(), widths))
     res = inner.run(BuildConfig(root_dir=root, params={}), force=True)
     bad = [n for n, r in res.items() if not r.success]
