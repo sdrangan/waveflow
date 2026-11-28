@@ -22,6 +22,9 @@ Window layout (local byte addresses, ``W = window``):
 ``[3W/4, W)``          status: word *i* of the most recent COMPLETE message; read-only.
 =====================  ===========================================================================
 
+**Words wider than 64 bits** (a 128-bit bus) are ``(k,)`` rows of 64-bit chunks, lowest first, on the
+bus and on both streams -- the ``Words`` layout every wide port uses; each register is held as one int.
+
 **Snapshot isolation**: the packet carries the shadow as it was at the commit.  **A commit is never
 merged or dropped**: if the previous packet has not been taken, the commit's write waits (the
 crossbar's write channel is held, so the host stalls — in RTL, WREADY low).
@@ -64,6 +67,9 @@ class MemSlaveRegBank(HwModule):
         dw = int(self.mem_dwidth)
         self._bpw = dw // 8
         self._dt = np.dtype(np.uint32) if dw <= 32 else np.dtype(np.uint64)
+        #: 64-bit chunks a word wider than 64 bits is held as on the bus (a ``(k,)`` row, lowest
+        #: first: the ``Words`` layout); 0 for a word held as one value.  Each register is an int.
+        self._k = -(-dw // 64) if dw > 64 else 0
         self.ncfg = int(self.cfg_type.nwords_per_inst(dw))
         self.nstat = int(self.status_type.nwords_per_inst(dw))
         if self.ncfg * self._bpw > w // 2 or self.nstat * self._bpw > w // 4:
@@ -99,8 +105,24 @@ class MemSlaveRegBank(HwModule):
 
     def status(self) -> DataSchema:
         """The latest complete status message, decoded."""
-        return self.status_type().deserialize(np.asarray(self._pub, dtype=self._dt),
-                                              word_bw=int(self.mem_dwidth))
+        return self.status_type().deserialize(self._words(self._pub), word_bw=int(self.mem_dwidth))
+
+    def _ints(self, words) -> list[int]:
+        """Bus words (``(n,)`` values, or ``(n, k)`` chunk rows for a word wider than 64 bits) as
+        one int each."""
+        a = np.asarray(words)
+        if not self._k:
+            return [int(x) for x in a.reshape(-1).tolist()]
+        rows = a.astype(np.uint64).reshape(-1, self._k).tolist()
+        return [sum(int(c) << (64 * j) for j, c in enumerate(r)) for r in rows]
+
+    def _words(self, values) -> Words:
+        """Ints as bus words: :meth:`_ints`' inverse."""
+        if not self._k:
+            return np.asarray(values, dtype=self._dt)
+        m = (1 << 64) - 1
+        return np.array([[(int(v) >> (64 * j)) & m for j in range(self._k)] for v in values],
+                        dtype=np.uint64).reshape(-1, self._k)
 
     def _region(self, a: int) -> str:
         q = (a * 4) // int(self.window)
@@ -123,7 +145,7 @@ class MemSlaveRegBank(HwModule):
     def run_proc(self) -> ProcessGen[None]:
         while True:
             burst = yield from self.s_status.get()
-            words = [int(x) for x in np.asarray(burst).tolist()]
+            words = self._ints(burst)
             for j, w in enumerate(words):
                 self._live[self._st_i] = w
                 # A message completes on its NSTAT-th word or at the burst's end (TLAST).
@@ -135,7 +157,7 @@ class MemSlaveRegBank(HwModule):
 
     # -- bus side ------------------------------------------------------------------------------------
     def _on_write(self, words: Words, local_addr: int) -> ProcessGen[None]:
-        for i, w in enumerate(np.asarray(words).tolist()):
+        for i, w in enumerate(self._ints(words)):
             a = int(local_addr) + i * self._bpw
             region = self._region(a)
             if region == "cfg":
@@ -152,8 +174,7 @@ class MemSlaveRegBank(HwModule):
                 # Early-anchored so only the wait for room is charged to the bus write: in RTL the
                 # commit is accepted at once and the packet goes out afterwards, from the snapshot.
                 yield from self.m_cfg.write_pipelined(
-                    np.asarray(snap, dtype=self._dt),
-                    t_out_start=self.env.now - self.ncfg * self.clk.period)
+                    self._words(snap), t_out_start=self.env.now - self.ncfg * self.clk.period)
                 self.ncommit += 1
                 self.commits.append((self.env.now, snap))
         yield self.env.timeout(0)
@@ -163,7 +184,7 @@ class MemSlaveRegBank(HwModule):
         return self._peek(nwords, local_addr)
 
     def _peek(self, nwords: int, local_addr: int) -> Words:
-        out = np.zeros(int(nwords), dtype=self._dt)
+        out = [0] * int(nwords)
         for i in range(int(nwords)):
             a = int(local_addr) + i * self._bpw
             region = self._region(a)
@@ -175,7 +196,7 @@ class MemSlaveRegBank(HwModule):
             else:
                 idx = (a - self.status_offset()) // self._bpw
                 out[i] = self._pub[idx] if idx < self.nstat else 0
-        return out
+        return self._words(out)
 
 
 __all__ = ["MemSlaveRegBank"]

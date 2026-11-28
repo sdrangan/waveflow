@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from waveflow.hw.mm_adaptor import VIEW_BYTES
+from waveflow.hw.mm_adaptor import VIEW_BYTES, ViewPlacement, place_views
 
 from waveflow.build.axi_xbar import axi_signals
 
@@ -289,7 +289,7 @@ def order_fifo_params(views) -> dict[str, int] | None:
     rd = rd_outst_of(views)
     if rd == 1:
         return None
-    sb = adaptor_law(len(views)) - VIEW_LAW
+    sb = view_index_bits(len(views))
     depth = 2
     while depth < rd + 1:
         depth *= 2
@@ -418,19 +418,28 @@ def render_queue_slot(view: QueueView, axi: str, data_width: int, addr_width: in
 # Shape 2: several views behind one front (Stage 4)
 # ---------------------------------------------------------------------------
 
-#: Every view window is 4 KB in a multi-view adaptor: the view index is the address above bit 12.
-#: Derived from the pysim adaptor's ``VIEW_BYTES`` -- ONE definition of the rule both decoders apply
-#: (``plans/bus_address_map.md`` D4).
+#: The smallest view window's address bits: 12, a 4 KB view.  Derived from the pysim adaptor's
+#: ``VIEW_BYTES`` -- ONE definition both decoders apply (``plans/bus_address_map.md`` D4).
 VIEW_LAW = VIEW_BYTES.bit_length() - 1
 assert 1 << VIEW_LAW == VIEW_BYTES, "VIEW_BYTES must be a power of two"
 
 
+def adaptor_placement(views) -> ViewPlacement:
+    """Where the RTL *views* of one adaptor sit: :func:`~waveflow.hw.mm_adaptor.place_views` of their
+    windows (``2**view.law`` bytes each) -- the rule pysim's ``MemSlaveAdaptor`` applies to the same
+    views' ``window``\\ s (``plans/stream_width_and_views.md``, Part B)."""
+    return place_views(1 << int(v.law) for v in views)
+
+
 def adaptor_law(nviews: int) -> int:
-    """Local address bits of an adaptor holding *nviews* 4 KB windows (a power-of-two span)."""
-    k = 0
-    while (1 << k) < nviews:
-        k += 1
-    return VIEW_LAW + k
+    """Local address bits of an adaptor holding *nviews* 4 KB windows (a power-of-two span); for views
+    of other sizes, :func:`adaptor_placement`'s ``law``."""
+    return place_views([VIEW_BYTES] * int(nviews)).law
+
+
+def view_index_bits(nviews: int) -> int:
+    """Bits of the decoder's view index (its select and the order FIFO's entry): ``ceil(log2 n)``."""
+    return max(int(nviews) - 1, 0).bit_length()
 
 
 def _mux(views, sig: str, sel: str, default: str) -> str:
@@ -444,10 +453,14 @@ def render_adaptor_slot(name: str, views, axi: str, data_width: int, addr_width:
                         id_width: int) -> str:
     """Several views behind ONE front: the Stage 4 adaptor (``plans/mm_slave_adaptor.md``).
 
-    View *k* occupies the 4 KB window at local offset ``k * 0x1000``.  The generated decoder:
+    Each view sits where :func:`adaptor_placement` puts its window (``2**view.law`` bytes: largest
+    first, each aligned to its size; every view 4 KB is view *k* at ``k * 0x1000``) -- the rule pysim's
+    ``MemSlaveAdaptor`` routes by.  The generated decoder:
 
-    * routes a request to the view its address selects (``req_addr[LAW-1:12]``), passing the low 12
-      bits as the view-local address;
+    * routes a request to the view its address selects, passing the view's own low bits as its local
+      address.  Every view 4 KB: the view index is ``req_addr[LAW-1:12]`` (the decoder as it always
+      was).  Otherwise each view has a hit, ``req_addr[LAW-1:law_k] == offset_k >> law_k`` -- the bits
+      above its own size against one constant -- and the index is the hit's;
     * takes the read response from the view that accepted the read, selected by a register latched at
       the request handshake -- correct because the front has at most one read outstanding.  When a
       view needs more (``RD_OUTST > 1``, :func:`rd_outst_of`), the select is an **order FIFO**
@@ -455,8 +468,9 @@ def render_adaptor_slot(name: str, views, axi: str, data_width: int, addr_width:
       outstanding read, oldest first, pushed at the request and popped as its response is taken, so
       each response is taken from the view it is owed by, in request order, and every read of the
       hole is answered;
-    * accepts an address in the span's unused tail (when the view count is not a power of two) and
-      answers a read there SLVERR with data 0, so a stray read cannot hang the bus.
+    * accepts an address in the span's unused tail (the hole, past the last view: when the windows do
+      not fill a power of two) and answers a read there SLVERR with data 0, so a stray read cannot hang
+      the bus.
 
     ORDERING -- the plan's guarantee 1 -- is the front's: it serves one AXI transaction at a time, so a
     write to one view has reached it before a later transaction is even decoded.
@@ -467,24 +481,44 @@ def render_adaptor_slot(name: str, views, axi: str, data_width: int, addr_width:
     names = [v.name for v in views]
     if len(set(names)) != len(names):
         raise ValueError(f"view names must be unique, got {names}")
-    for v in views:
-        if v.law != VIEW_LAW:
-            raise ValueError(f"view '{v.name}': a multi-view adaptor uses 4 KB windows (law 12)")
+    place = adaptor_placement(views)
     dw, n = data_width, name
-    law = adaptor_law(len(views))
-    sb = law - VIEW_LAW
+    law = place.law
+    sb = view_index_bits(len(views))
     sel, rsel, hole, hole_rsp = f"{n}_sel", f"{n}_rsel", f"{n}_hole", f"{n}_hole_rsp"
     zero_dw = "{" + str(dw) + "{1'b0}}"
     rd = rd_outst_of(views)
     order = order_fifo_params(views)
 
+    def hit(k: int) -> str:
+        """Request *k*'s select: the hit of view *k* (its index bits, when every view is 4 KB)."""
+        return f"({sel} == {k})" if place.uniform else f"{n}_hit{k}"
+
     lines = [f"  // --- adaptor '{n}': {len(views)} views behind one front (LAW {law}) ---"]
     lines += _req_wires(n, law, dw)
     lines += _front_inst(n, law, axi, dw, addr_width, id_width, rd)
     rng = f"[{sb - 1}:0] " if sb else ""
-    lines.append(f"  wire {rng}{sel} = " + (f"{n}_req_addr[{law - 1}:{VIEW_LAW}];" if sb else "1'b0;"))
+    if place.uniform:
+        lines.append(f"  wire {rng}{sel} = " + (f"{n}_req_addr[{law - 1}:{VIEW_LAW}];" if sb else "1'b0;"))
+    else:
+        # Views of their own sizes: each hit compares the address bits above the view's own size
+        # with its offset's (natural alignment makes that one constant); the index is the hit's.
+        for k in range(len(views)):
+            b = place.bits(k)
+            lines.append(f"  wire {n}_hit{k} = " + (
+                f"({n}_req_addr[{law - 1}:{b}] == {law - b}'d{place.select(k)});" if b < law
+                else "1'b1;") + f"   // {views[k].name}: 0x{place.offsets[k]:x}, {place.sizes[k]} bytes")
+        idx = "1'b0" if not sb else "".join(f"{n}_hit{k} ? {sb}'d{k} : " for k in range(len(views) - 1)) \
+            + f"{sb}'d{len(views) - 1}"
+        lines.append(f"  wire {rng}{sel} = {idx};")
     lines.append(f"  {'reg ' if order is None else 'wire'} {rng}{rsel};")
-    lines.append(f"  wire {hole} = " + (f"({sel} >= {len(views)});" if (1 << sb) > len(views) else "1'b0;"))
+    if place.uniform:
+        lines.append(f"  wire {hole} = " + (f"({sel} >= {len(views)});" if (1 << sb) > len(views)
+                                            else "1'b0;"))
+    else:
+        lines.append(f"  wire {hole} = " + ("!(" + " || ".join(f"{n}_hit{k}" for k in range(len(views)))
+                                            + ");" if place.used < place.span else "1'b0;")
+                     + f"   // past 0x{place.used:x}: no view")
     if order is None:
         lines.append(f"  reg  {hole_rsp};")
     else:
@@ -502,13 +536,13 @@ def render_adaptor_slot(name: str, views, axi: str, data_width: int, addr_width:
             f"  wire {hole_rsp} = !{oe} && {oh};",
         ]
     for k, v in enumerate(views):
-        vn = v.name
-        lines.append(f"  // view {k}: {_title(v)} at local 0x{k << VIEW_LAW:x}")
-        lines += _req_wires(vn, VIEW_LAW, dw)
+        vn, b = v.name, place.bits(k)
+        lines.append(f"  // view {k}: {_title(v)} at local 0x{place.offsets[k]:x}")
+        lines += _req_wires(vn, b, dw)
         lines += [
-            f"  assign {vn}_req_valid = {n}_req_valid && ({sel} == {k});",
+            f"  assign {vn}_req_valid = {n}_req_valid && {hit(k)};",
             f"  assign {vn}_req_we    = {n}_req_we;",
-            f"  assign {vn}_req_addr  = {n}_req_addr[{VIEW_LAW - 1}:0];",
+            f"  assign {vn}_req_addr  = {n}_req_addr[{b - 1}:0];",
             f"  assign {vn}_req_wdata = {n}_req_wdata;",
             f"  assign {vn}_rsp_ready = {n}_rsp_ready && !{hole_rsp} && ({rsel} == {k});",
         ]

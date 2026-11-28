@@ -55,13 +55,23 @@ def test_adaptor_decoder_routes_by_window():
     assert v.count("axi_slave_front") == 1                # ONE front
 
 
-def test_adaptor_refuses_duplicate_names_and_odd_windows():
+def test_adaptor_refuses_duplicate_names_and_windows_off_the_rule():
+    """Names must be unique.  A view's window is a power of two of at least 4 KB -- an RTL view's
+    ``law`` is at least 12 by construction, and the placement refuses any other size -- and, since
+    ``plans/stream_width_and_views.md`` (Part B), one larger than 4 KB is placed, not refused: an 8 KB
+    queue view alone is the adaptor's whole span (LAW 13)."""
     from waveflow.build.mm_adaptor_gen import render_adaptor_slot
+    from waveflow.hw.mm_adaptor import place_views
     with pytest.raises(ValueError, match="unique"):
         render_adaptor_slot("ad", [QueueView("q", "in", axis="a"), QueueView("q", "out", axis="b")],
                             "mi0_axi", 64, 32, 1)
-    with pytest.raises(ValueError, match="4 KB"):
-        render_adaptor_slot("ad", [QueueView("q", "in", axis="a", law=13)], "mi0_axi", 64, 32, 1)
+    with pytest.raises(ValueError, match="at least 4 KB"):
+        QueueView("q", "in", axis="a", law=11)
+    for bad in (2048, 12288):
+        with pytest.raises(ValueError, match="power of two of at least 4096"):
+            place_views([4096, bad])
+    v = render_adaptor_slot("ad", [QueueView("q", "in", axis="a", law=13)], "mi0_axi", 64, 32, 1)
+    assert "(LAW 13)" in v and "wire ad_hit0 = 1'b1;" in v and "assign q_req_addr  = ad_req_addr[12:0];" in v
 
 
 def test_bram_view_renders_memory_and_reads_latency_from_the_verilog():
