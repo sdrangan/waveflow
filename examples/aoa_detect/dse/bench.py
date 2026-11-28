@@ -165,6 +165,24 @@ def random_orders(n: int = 50, seed: int = 0) -> list[list[Design]]:
 # --- scoring -------------------------------------------------------------------------------------
 
 
+#: The resource levels of the budget score: the largest fraction of any resource type (Ali's metric).
+CAPS = (0.25, 0.3, 0.5, 0.75, 1.0)
+
+
+def best_under_caps(order: list[Design], truth: dict, k: int, caps=CAPS, max_loss: float = 0.01) -> list:
+    """The **budget score** of a method's first *k* designs: at each resource level, the lowest p99
+    among the designs it proposed that fit under the level and lose at most *max_loss*, and the lowest
+    loss under it -- ``[(p99 | None, loss | None), ...]``.  The agent proposes *k* designs without
+    running RTL; the designs are run (here, in truth) and its best kept at each level."""
+    out = []
+    for c in caps:
+        ok = [truth[d.key] for d in order[:k] if truth[d.key]["fits"] and truth[d.key]["util"] <= c]
+        p = [r["p99"] for r in ok if r["loss"] <= max_loss]
+        out.append((min(p) if p else None, min(r["loss"] for r in ok) if ok else None))
+    return out
+
+
+
 def score_order(order: list[Design], truth: dict, budgets) -> list[float]:
     ref_hv = hypervolume([objectives(r) for r in truth.values() if r["fits"]])
     out, seen = [], []
