@@ -176,6 +176,26 @@ Within the characterized range (8 × 8) catch-up still cuts the loss by four (20
 to build** is one 512-bit bank, catch-up, two systolic and two vector units, and the largest array the
 engine can be calibrated at; its search compute is the number to measure first.
 
+## The ring's depth and the credits
+
+At the design to build, with the slower array (16 × 16 at 8 lanes, one 512-bit bank, catch-up, one
+front, two and two units), the two sizes [the parameters](param.md) expected to be non-monotone:
+
+| Ring slots $R$ | Credits | Timing misses, seed 1 | Seed 2 | Late reads | Dropped notifications |
+|---|---|---|---|---|---|
+| 4 | 16 | 27 | 21 | 13, 10 | 0 |
+| **8** | 16 | 5 | 0 | 1, 0 | 0 |
+| 16 | 16 | 0 | 0 | 0 | 0 |
+| 8 | 2 | 203 | 231 | 0 | 2,223, 2,709 |
+| 8 | 4 | 44 | 17 | 6, 5 | 334, 281 |
+| 8 | **8** | 5 | 0 | 1, 0 | 0 |
+
+Both are monotone here. A shallow ring makes reads late, and catch-up's reach ($R - 2$ blocks) short;
+few credits drop notifications in the bursts. **$R = 8$ and 8 credits are enough**: a deeper ring
+(16 slots, 2 MB) removes the last few misses on seed 1. The non-monotone case `param.md` foresaw (more
+credits, more queued jobs, more late reads) would need a ring shallower than the queue the credits
+allow; at these sizes the port keeps up.
+
 ## The proxies: what an analysis without pysim predicts
 
 For a search's decision time (from `study.py`, the same jobs):
