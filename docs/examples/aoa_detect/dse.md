@@ -1,0 +1,168 @@
+---
+title: The design-space benchmark
+parent: Emitter detection and AoA
+nav_order: 8
+summary: "A test of design methods: find the Pareto front of detection loss, decision latency and cost (the tightest resource on the xczu48dr) over 432 designs of seven parameters, with a budget of RTL-equivalent evaluations. RTL is stood in for by a truth oracle: pysim with the errors pysim is expected to make, including one it cannot see. Three methods are scored by the fraction of the true front's hypervolume they find for what they spend: a per-block analyst, a pysim-guided designer, and random RTL-only search. pysim finds two-thirds of the strict front and the constrained optimum in 4 truth evaluations (44 minutes with its sweep); random search needs 64 (3.7 hours) for three-quarters; the per-block proxy stalls at a third."
+---
+
+# The design-space benchmark
+
+**Status: first results.** One workload; the truth oracle's errors and the RTL speed are assumptions,
+to be replaced by the lab's measurements (`examples/aoa_detect/dse/`).
+
+## Why a front, not a point
+
+[The first results](results.md) found one design that loses nothing. A test built on that is fragile:
+whichever method finds the ring's bank width first wins, and once found, the rest matters little. A
+real design is chosen against **cost**, and with cost the answer is not one point but a **Pareto front**
+-- the designs no other beats on every objective at once -- and every parameter moves along it.
+
+## The problem
+
+**Seven parameters**, 432 designs (`dse/space.py`):
+
+| Parameter | Values |
+|---|---|
+| The ring's banks | 1 of 512 bits, 4 of 128 |
+| The systolic array's side $A$ | 8, 16 |
+| Systolic units | 1, 2, 4 |
+| Vector units | 1, 2, 4 |
+| Ring slots $R$ | 4, 8, 16 |
+| Notification credits | 4, 16 |
+| Catch-up | off, on |
+
+**Three objectives**, all minimized:
+
+- **loss**: the fraction of the emitters the fixed-point golden detects that the system misses;
+- **p99**: a search's decision time, 99th percentile, from its block's arrival;
+- **util**: the utilization of the tightest resource on the xczu48dr, the largest of the fractions of
+  its 4,272 DSPs, 80 URAM blocks and 425,280 LUTs. A design above 1 does not fit (24 of the 432).
+
+**What costs what** (`resources()`; each number's source in `dse/space.py`):
+
+- the systolic arrays' DSPs: 4 a complex multiply-accumulate. Two 16 × 16 arrays are 48% of the part;
+- the ring's URAM: 32 blocks at $R = 8$, 64 at 16;
+- the crossbar's LUTs, **measured** at 1,368 with 128-bit readers and 4,524 at 512 bits (4 masters).
+
+On this part, then, the 512-bit bus is cheap (1% of the LUTs) and the DSPs and the ring's depth are
+what bind: the cost axis moves with the array, the pools and $R$.
+
+**The workload**: 500 blocks (4.2 ms) of the timing workload, seed 1, with its pulsing episodes. One
+workload for now; others follow.
+
+## The truth oracle: a stand-in for RTL
+
+An RTL simulation of a 500-block trace is about a million cycles of the whole design, minutes to hours
+in xsim, so the 432 designs cannot each be run at RTL. The benchmark stands in for it with a **truth
+oracle**: the same pysim system with the **errors pysim is expected to make** (`dse/oracle.py`,
+`TRUTH`). If it were pysim with random noise, pysim would be right by construction and the test would
+prove nothing. So truth differs from the designer's pysim in kind as well as in size:
+
+- **Biases per block type** on the analytic numbers: the systolic compute 15% slower, the vector unit's
+  tail 40% longer, the controller 6 cycles a message instead of 4, the capture's end of block 32 cycles
+  instead of 16.
+- **A hidden effect the designer's model lacks**: `SystolicEngine` is characterized only up to 8 lanes,
+  so truth runs a 16 × 16 array at 8 lanes, with its scan's tiles draining in 32 cycles rather than 16
+  ([the proposal](../../../plans/aoa_search_engine.md)).
+- **The crossbar at 512 bits**, measured only at 128: in truth 2 cycles more a request, 1 more a beat.
+
+They are hypotheses, sized to what is known (pysim's reads within 0.3% of RTL; the units' compute not
+yet measured). `plans/aoa_devices_rtl.md` measures each block and the whole design at RTL; the values
+are then replaced by what was measured.
+
+**What an evaluation costs.** A truth evaluation stands for an RTL simulation of the trace,
+$500 \times 2{,}083$ cycles at an assumed 5,000 cycles a second of xsim: about 3.5 minutes. A pysim
+evaluation costs its wall time, about 4 seconds. Both are to be replaced by measured numbers.
+
+## The methods
+
+Each proposes designs in its order of preference; each proposal is a truth evaluation
+(`dse/bench.py`).
+
+- **proxy**: the per-block analyst. From the golden's job rates and the per-block times it predicts,
+  for each design, whether every pool and the ring's port stay under 100% busy; if so it predicts no
+  loss and a decision time of a search alone, and proposes those designs by predicted latency, then cost.
+  It sees no reason for catch-up, a deeper ring or more credits, so it takes the cheapest.
+- **pysim**: sweeps the 408 designs that fit in the designer's pysim (its cost: the sweep's wall
+  time), then proposes its own Pareto front, spread out by hypervolume contribution, then the next
+  fronts.
+- **random**: designs that fit, in random order (the mean of 50 orders): an RTL-only flow without a
+  model.
+
+**The score** after $k$ truth evaluations: the hypervolume of the Pareto front among the truth results
+the method has, over the hypervolume of the true front (all 408 designs in truth), with the reference
+point (loss 0.5, p99 30,000 cycles, util 1). 1 is the whole front found.
+
+## Results
+
+Both sweeps of the 432 designs, 864 evaluations (`dse/cache/`): `python -m examples.aoa_detect.dse.bench`.
+Of the 408 designs that fit, **22 are on the true front**.
+
+**How much of the true front each method finds** after $k$ truth evaluations (the hypervolume found
+over the true front's), for three reference points -- the first lenient on the loss, the last asking
+for a loss under 5% and a 99th percentile within about 7 blocks:
+
+| Reference (loss, p99, util) | Method | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|---|
+| 0.5, 30,000, 1 | proxy | 0.77 | 0.77 | 0.86 | 0.86 | 0.86 | 0.93 | 0.93 |
+| | pysim | 0.75 | 0.82 | 0.92 | 0.97 | 0.98 | 0.99 | 1.00 |
+| | random | 0.21 | 0.37 | 0.52 | 0.71 | 0.81 | 0.92 | 0.96 |
+| 0.1, 30,000, 1 | proxy | 0.34 | 0.34 | 0.60 | 0.60 | 0.60 | 0.61 | 0.61 |
+| | pysim | 0.44 | 0.57 | 0.81 | 0.83 | 0.91 | 0.92 | 0.99 |
+| | random | 0.09 | 0.17 | 0.27 | 0.47 | 0.63 | 0.78 | 0.88 |
+| 0.05, 15,000, 1 | proxy | 0 | 0 | 0.34 | 0.35 | 0.35 | 0.35 | 0.35 |
+| | pysim | 0 | 0.12 | 0.66 | 0.67 | 0.82 | 0.86 | **0.995** |
+| | random | 0.02 | 0.03 | 0.07 | 0.20 | 0.38 | 0.58 | 0.75 |
+
+**A constrained question**: the least loss with at most half the part and a 99th percentile within two
+blocks (4,166 cycles). The true answer is **1.24%** (a 16 × 16 array, two systolic units, one vector
+unit, 16 credits). pysim finds it in 4 truth evaluations. The proxy's best is 2.97%, at every budget.
+Random search finds no design meeting the constraints at all in 98% of orders after 2 evaluations, 50%
+after 16, 4% after 64, and its median best is 2.97%.
+
+**What each costs**, in the units of the stand-in: a truth evaluation is 208 s of RTL simulation (at
+the assumed 5,000 cycles a second); pysim's whole sweep of 408 designs took 1,835 s of CPU, the price of
+about 9 truth evaluations. So:
+
+- **pysim**: 1,835 s + 4 × 208 s = **44 minutes** for two-thirds of the strict front and the
+  constrained optimum; with 64 confirmations, 4.3 hours for all of it;
+- **random**: 64 evaluations, **3.7 hours**, for three-quarters of the strict front and a constrained
+  best 2.4 times the optimum's loss;
+- **proxy**: nearly free, and stuck: the designs it proposes never include catch-up, more credits or
+  a deeper ring, because a per-block analysis sees no need for them.
+
+**pysim against truth.** Despite truth's biases and its hidden 8-lane limit, pysim ranks the designs
+nearly as truth does (Spearman 0.98 on the loss, 0.97 on the 99th percentile), with truth's 99th
+percentile a median 10% above pysim's, and 18 of truth's 22 front designs are on pysim's front. What
+pysim gets wrong is levels; what the method needs is the order.
+
+**The true front** (all with one 512-bit bank):
+
+| Array | Systolic, vector | $R$ | Credits | Catch-up | Loss | p99 (cycles) | Util |
+|---|---|---|---|---|---|---|---|
+| 8 × 8 | 2, 1 | 4 | 4 | off | 9.16% | 5,619 | 0.20 |
+| 8 × 8 | 2, 2 | 4 | 16 | on | 3.47% | 8,638 | 0.20 |
+| 8 × 8 | 4, 1 | 4 | 4 | off | 8.66% | 3,457 | 0.26 |
+| 8 × 8 | 4, 1 | 4 | 16 | on | 1.73% | 7,291 | 0.26 |
+| 8 × 8 | 4, 1 | 8 | 16 | on | 0.74% | 13,237 | 0.40 |
+| 16 × 16 | 2, 1 | 4 | 16 | off | 1.24% | 3,711 | 0.50 |
+| 16 × 16 | 2, 1 | 4 | 16 | on | 0.25% | 4,908 | 0.50 |
+| 16 × 16 | 2, 1 | 8 | 16 | on | **0.00%** | 6,999 | 0.50 |
+| 16 × 16 | 4, 1 | 4 | 16 | off | 1.73% | 2,583 | 0.97 |
+
+(and 13 more between these). Every parameter moves along it -- the array, both pools, the ring's depth,
+the credits, catch-up -- and catch-up trades latency for loss: it recovers missed edges, and the jobs
+it adds for them wait.
+
+## What this does not yet show
+
+- **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
+  behind the one adaptor front the generator builds. Every good method must find it first. A part on
+  which the 512-bit path is dear, or a 256-bit option, would make it a trade.
+- **The cost axis cannot see the ring's depth**: the tightest resource is the DSPs at every front
+  design, so $R = 4$, 8 and 16 tie on cost. A sum of the resources' fractions would count the URAM.
+- **The truth oracle's errors are assumed**, and the xsim speed. `plans/aoa_devices_rtl.md` measures
+  both; the scores are then recomputed from the cache with the new values.
+- **One workload.** The front with no pulsing, at a lower load, or with 16 channels will differ.
+- **The methods are scripted.** The blind control -- a fresh agent with the problem and the per-block
+  timing table, without pysim, choosing its own designs -- is the next method to score.

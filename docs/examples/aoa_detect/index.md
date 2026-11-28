@@ -42,6 +42,7 @@ against RTL simulation alone.
 | [The parameters](param.md) | Every parameter with a proposed value and whether it is explored: algorithm, number formats, memory and queues, credits, units, policies, and the load they imply. |
 | [The timing](timing.md) | The cycle model of every block for the timed simulation and where each number comes from (calibrated, measured elsewhere, analytic); the half-rate read port that shapes the design; the decision time with no contention. |
 | [First results](results.md) | The whole design in pysim at eleven design points, scored against the truth: the timing loss is the channels' blind time while their jobs run, set by the search's length, the checks' queue and the ring's port; and four proxies for the decision time, none of which without pysim predicts a missed emitter. |
+| [The design-space benchmark](dse.md) | A test of design methods on a Pareto front of loss, latency and cost over 432 designs, with a truth oracle standing in for RTL: how much of the front a per-block analyst, a pysim-guided designer and random RTL-only search find for what they spend. |
 
 ## Code
 

@@ -53,6 +53,10 @@ class AoaSystem:
     #: RTL builds: one front, readers of different banks take turns); ``"per_bank"``, each window its
     #: own crossbar port (a device shape the generator does not build yet).
     front: str = "per_bank"
+    #: Overrides of the blocks' cycle models, for a study's truth oracle (``dse/truth.py``): keys
+    #: ``search_scale``, ``check_scale``, ``msg_cycles``, ``end_cycles``, ``xbar`` (a dict of
+    #: ``XBAR_SETTINGS``' keys).  Empty: every block as modelled.
+    perturb: dict = field(default_factory=dict)
     calib: object = PLATFORM        # None: untimed memories and stream blocks
 
     def __post_init__(self) -> None:
@@ -70,11 +74,14 @@ class AoaSystem:
         self.clk = clk = Clock(freq=250e6)
         self.cap = cap = CaptureKernel(name="cap", sim=sim, C=c.C, n_rx=c.n_rx, B=c.B, R=self.R,
                                        n_banks=self.n_banks, n_cred=self.n_cred, clk=clk,
-                                       catch_up=self.catch_up)
+                                       catch_up=self.catch_up,
+                                       **({"end_cycles": self.perturb["end_cycles"]}
+                                          if "end_cycles" in self.perturb else {}))
         lay = cap.layout
         dw = lay.bank_bits
         self.ctl = ctl = Controller(name="ctl", sim=sim, C=c.C, n_cred=self.n_cred, golden=self.golden,
-                                    clk=clk)
+                                    clk=clk, **({"msg_cycles": self.perturb["msg_cycles"]}
+                                                if "msg_cycles" in self.perturb else {}))
 
         def link(name, m, s, bw=MSG_BW, depth=None, tlast=True):
             i = StreamIF(name=name, sim=sim, bitwidth=bw, clk=clk, depth=depth or max(64, self.n_cred),
@@ -110,11 +117,12 @@ class AoaSystem:
 
         # the pools
         n_units = self.n_search + self.n_check
+        xs = {**XBAR_SETTINGS, **self.perturb.get("xbar", {})}
         self.xbar = AXIMMCrossBarIF(name="xbar", sim=sim, clk=clk, nports_master=n_units,
                                     nports_slave=len(slaves), bitwidth=dw,
-                                    latency_init=XBAR_SETTINGS["xbar_latency"],
-                                    latency_travel=XBAR_SETTINGS["xbar_travel"],
-                                    latency_read_return=XBAR_SETTINGS["xbar_return"])
+                                    latency_init=xs["xbar_latency"],
+                                    latency_travel=xs["xbar_travel"],
+                                    latency_read_return=xs["xbar_return"])
         self.units: dict[str, list] = {"search": [], "check": []}
         self.pool_blocks = []
         port = 0
@@ -126,7 +134,8 @@ class AoaSystem:
             us = []
             for u in range(n):
                 k = cls(name=f"{kind}{u}", sim=sim, layout=lay, bank_bases=tuple(bank_bases),
-                        hdr_base=hdr_base, golden=self.golden, clk=clk, **kw)
+                        hdr_base=hdr_base, golden=self.golden, clk=clk,
+                        compute_scale=self.perturb.get(f"{kind}_scale", 1.0), **kw)
                 rd = MemRStream(name=f"rd_{kind}{u}", sim=sim, mem_dwidth=dw, clk=clk)
                 link(f"l_rcmd_{kind}{u}", k.m_rcmd, rd.s_cmd, dw, tlast=False)
                 link(f"l_data_{kind}{u}", rd.m_out, k.s_data, dw, depth=lay.chan_words, tlast=False)

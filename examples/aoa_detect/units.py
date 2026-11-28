@@ -102,6 +102,8 @@ class _Unit(FreeRunMod):
     hdr_base: int = 0
     golden: AoaGolden = field(default_factory=AoaGolden)
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
+    #: A factor on the analytic compute cycles (1: as modelled; a study may perturb it).
+    compute_scale: float = 1.0
 
     Job: ClassVar[type] = ArrivalJob
     Res: ClassVar[type] = ArrivalResult
@@ -156,7 +158,7 @@ class _Unit(FreeRunMod):
         re, im = yield from self._read(job)
         t_read = self.env.now
         ok = yield from self._header_ok(job)         # issued after the block's last word
-        rest = t_read + self.compute_cycles() * self.clk.period - self.env.now
+        rest = t_read + self.compute_scale * self.compute_cycles() * self.clk.period - self.env.now
         if rest > 0:
             yield self.env.timeout(rest)
         res = self.result(job, re, im) if ok else self.Res(kind=self.KIND, tx_id=job.tx_id,

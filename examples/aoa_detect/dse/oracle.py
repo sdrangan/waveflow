@@ -1,0 +1,148 @@
+"""oracle.py -- evaluating a design: the designer's pysim, and the stand-in for RTL ("truth").
+
+``evaluate(design, model)`` runs the whole DUT (``examples/aoa_detect/system.py``, behind the one adaptor
+front the generator builds) on a workload and returns the three objectives, all minimized:
+
+* ``loss``: the fraction of the emitters the fixed-point golden detects that the system misses;
+* ``p99``: the 99th percentile of a search's decision time, cycles (from its block's arrival);
+* ``util``: the tightest resource's utilization (:func:`~examples.aoa_detect.dse.space.resources`);
+  above 1 the design does not fit.
+
+**The two models.**
+
+* ``"pysim"``: what a designer runs -- every block as modelled (the windows, the crossbar and the stream
+  blocks calibrated; the units' compute, the controller and the capture's end-of-block analytic).
+* ``"truth"``: the stand-in for RTL until RTL runs of every point are affordable.  It is pysim with the
+  errors pysim is expected to make, so pysim is not right by construction (:data:`TRUTH`):
+
+  - **biases per block type** on the analytic numbers -- the systolic compute 15% slower, the vector
+    unit's tail 40% longer, the controller 6 cycles a message instead of 4, the capture's end of block
+    32 cycles instead of 16;
+  - **a hidden effect**: ``SystolicEngine`` is characterized up to 8 lanes, so truth runs a 16 x 16 array
+    at 8 lanes (its scan's tiles drain at 32 cycles, not 16), which the designer's pysim does not know;
+  - **the crossbar at 512 bits**, measured only at 128: 2 cycles more a request, 1 more a beat back.
+
+  These are hypotheses, sized to the errors seen so far (the reads within 0.3%, the units' compute
+  unmeasured); ``plans/aoa_devices_rtl.md`` measures each, and the values here are then replaced.
+
+**What an evaluation costs** (:func:`cost_seconds`): pysim's is its wall time. Truth's is what an RTL
+simulation of the same trace would take, ``cycles / XSIM_CYCLES_PER_S``, an assumption until Part E of
+``plans/aoa_devices_rtl.md`` times one.
+
+Evaluations are cached (``cache/<model>.jsonl``, keyed by the design, the model and the workload).
+"""
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+import numpy as np
+
+from examples.aoa_detect.dse.space import Design, resources
+from examples.aoa_detect.golden import AoaGolden, GoldenConfig
+from examples.aoa_detect.schemas import Kind
+from examples.aoa_detect.score import score
+from examples.aoa_detect.study import system_decisions
+from examples.aoa_detect.system import BLOCK_CYCLES, AoaSystem
+from examples.aoa_detect.workload import Workload, timing_workload
+
+CACHE = Path(__file__).resolve().parent / "cache"
+#: The truth oracle's deviations from the designer's pysim (see the module docstring).
+TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6, "end_cycles": 32,
+         "lanes_max": 8, "xbar_512": {"xbar_latency": 4.0, "xbar_travel": 4.0, "xbar_return": 2.0}}
+#: Assumed xsim speed on the whole design, cycles a second (to be measured, Part E).
+XSIM_CYCLES_PER_S = 5_000.0
+#: The workload of the benchmark: the timing workload, 500 blocks (4.2 ms), seed 1.
+WORKLOAD = {"seed": 1, "blocks": 500}
+
+_wl_cache: dict = {}
+
+
+def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"]):
+    k = (seed, n_blocks)
+    if k not in _wl_cache:
+        w = Workload(timing_workload(seed=seed))
+        blocks = list(w.blocks(n_blocks))
+        truth = w.finish()
+        gx = AoaGolden(GoldenConfig())
+        gx.run(blocks)
+        detected = np.asarray(score(gx.decisions, truth, n_blocks, 16).emitter_detected, dtype=bool)
+        _wl_cache[k] = (blocks, truth, detected)
+    return _wl_cache[k]
+
+
+def system_kw(d: Design, model: str) -> dict:
+    kw = dict(n_search=d.n_search, n_check=d.n_check, A=d.A, n_banks=d.n_banks, R=d.R,
+              n_cred=d.n_cred, catch_up=d.catch_up, front="shared")
+    if model == "truth":
+        p = {k: TRUTH[k] for k in ("search_scale", "check_scale", "msg_cycles", "end_cycles")}
+        if d.bank_bits == 512:
+            p["xbar"] = TRUTH["xbar_512"]
+        kw["perturb"] = p
+        if d.A > TRUTH["lanes_max"]:
+            kw["lanes"] = TRUTH["lanes_max"]
+    elif model != "pysim":
+        raise ValueError(f"model must be 'pysim' or 'truth', got {model!r}")
+    return kw
+
+
+def _run(d: Design, model: str, seed: int, n_blocks: int) -> dict:
+    res = resources(d)
+    out = {"design": asdict(d), "model": model, "seed": seed, "blocks": n_blocks, **res}
+    if res["util"] > 1.0:                           # does not fit: not simulated
+        out.update(loss=None, p99=None, wall_s=0.0, fits=False)
+        return out
+    blocks, truth, ref = workload(seed, n_blocks)
+    t0 = time.time()
+    s = AoaSystem(golden=AoaGolden(GoldenConfig()), **system_kw(d, model)).run(blocks, tail_blocks=20)
+    wall = time.time() - t0
+    det = np.asarray(score(system_decisions(s), truth, n_blocks, 16).emitter_detected, dtype=bool)
+    jobs = [r for r in s.ctl.job_log if r[0] == Kind.ARRIVAL and r[4] is not None]
+    t = np.array([r[4] - s.block_in[r[2]] for r in jobs]) if jobs else np.array([np.inf])
+    out.update(fits=True, loss=float((ref & ~det).sum() / max(1, ref.sum())), p99=float(np.percentile(t, 99)),
+               late=int(s.ctl.counts["late"]), dropped=int(s.cap.counts["dropped"]), wall_s=wall)
+    return out
+
+
+def _cache_file(model: str) -> Path:
+    return CACHE / f"{model}.jsonl"
+
+
+def _load(model: str) -> dict:
+    f = _cache_file(model)
+    if not f.is_file():
+        return {}
+    out = {}
+    for line in f.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        out[(Design(**r["design"]).key, r["seed"], r["blocks"])] = r
+    return out
+
+
+def evaluate(d: Design, model: str = "pysim", seed: int = WORKLOAD["seed"],
+             n_blocks: int = WORKLOAD["blocks"], cache: bool = True) -> dict:
+    """The design's objectives under *model* (cached)."""
+    if cache:
+        got = _load(model).get((d.key, seed, n_blocks))
+        if got is not None:
+            return got
+    r = _run(d, model, seed, n_blocks)
+    if cache:
+        CACHE.mkdir(exist_ok=True)
+        with _cache_file(model).open("a", encoding="utf-8") as f:
+            f.write(json.dumps(r) + "\n")
+    return r
+
+
+def cost_seconds(r: dict) -> float:
+    """What the evaluation costs: pysim's wall time, or the RTL simulation truth stands in for."""
+    if not r.get("fits", True):
+        return 0.0
+    if r["model"] == "truth":
+        return r["blocks"] * BLOCK_CYCLES / XSIM_CYCLES_PER_S
+    return float(r["wall_s"])
+
+
+__all__ = ["TRUTH", "WORKLOAD", "XSIM_CYCLES_PER_S", "cost_seconds", "evaluate", "system_kw", "workload"]
