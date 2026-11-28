@@ -55,7 +55,12 @@ from examples.aoa_detect.schemas import (
 )
 from waveflow.hw.clock import Clock
 from waveflow.hw.hw_freerun import FreeRunMod
-from waveflow.hw.interface import StreamIFMaster, StreamIFSlave
+from waveflow.hw.interface import (
+    FramedStreamIFMaster,
+    FramedStreamIFSlave,
+    StreamIFMaster,
+    StreamIFSlave,
+)
 from waveflow.hw.mem_stream import MRCmd
 
 #: The platform the ring's windows are timed from (their leaf's records).
@@ -98,8 +103,9 @@ class _Unit(FreeRunMod):
         if len(self.bank_bases) != lay.n_banks:
             raise ValueError(f"{self.name}: {len(self.bank_bases)} bank bases for {lay.n_banks} banks")
         dw = lay.bank_bits
-        self.s_job = StreamIFSlave(name=f"{self.name}_s_job", sim=self.sim, bitwidth=MSG_BW)
-        self.m_res = StreamIFMaster(name=f"{self.name}_m_res", sim=self.sim, bitwidth=MSG_BW)
+        # framed, a message a burst: what a pool's StreamDispatch and StreamArbiter carry
+        self.s_job = FramedStreamIFSlave(name=f"{self.name}_s_job", sim=self.sim, bitwidth=MSG_BW)
+        self.m_res = FramedStreamIFMaster(name=f"{self.name}_m_res", sim=self.sim, bitwidth=MSG_BW)
         # the reader's streams are packet-less, as MemRStream's are
         self.m_rcmd = StreamIFMaster(name=f"{self.name}_m_rcmd", sim=self.sim, bitwidth=dw,
                                      has_tlast=False)
@@ -240,8 +246,8 @@ class UnitBench:
             k = cls(name=f"u{u}", sim=sim, layout=lay, bank_bases=tuple(bank_bases),
                     hdr_base=hdr_base, golden=self.golden, clk=clk, **kw)
             rd = MemRStream(name=f"rd{u}", sim=sim, mem_dwidth=dw, clk=clk)
-            src = StreamIFMaster(name=f"job{u}", sim=sim, bitwidth=MSG_BW)
-            snk = StreamIFSlave(name=f"res{u}", sim=sim, bitwidth=MSG_BW)
+            src = FramedStreamIFMaster(name=f"job{u}", sim=sim, bitwidth=MSG_BW)
+            snk = FramedStreamIFSlave(name=f"res{u}", sim=sim, bitwidth=MSG_BW)
             link(f"l_job{u}", src, k.s_job, MSG_BW)
             link(f"l_res{u}", k.m_res, snk, MSG_BW)
             link(f"l_rcmd{u}", k.m_rcmd, rd.s_cmd, dw, tlast=False)

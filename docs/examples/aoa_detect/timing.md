@@ -153,6 +153,32 @@ About 1,870 cycles (0.9 block) with a 16 × 16 array; at the half-rate port it w
 blocks). An emitter lasts about 5 blocks, so with contention the decision time is a large part
 of its life: the timing changes what is detected.
 
+## At the block rate: first numbers
+
+The whole DUT in pysim (`AoaSystem`: the capture, the ring, the controller, the pools on the crossbar,
+every stream block and memory timed from the platform's records, the units' compute analytic), on 400
+blocks of the timing workload (`timing_workload()`, pulsing included), at one block every 2,083 cycles.
+A search's decision time, from its block's last word to the result message:
+
+| Systolic, vector units | Late reads | Median | 90th percentile | Largest |
+|---|---|---|---|---|
+| 1, 1 | 62 | 7,480 | 13,680 | 23,702 |
+| 2, 1 | 0 | 3,165 | 6,276 | 10,840 |
+| 2, 2 | 0 | 3,274 | 6,426 | 10,840 |
+| 4, 2 | 0 | 3,150 | 4,362 | 6,447 |
+
+Alone, a search takes 3,144 cycles. This workload asks for 0.78 searches a block, so an
+average-rate analysis ([the blocks](#the-blocks)) puts one systolic unit at 116% busy and two at 58%:
+two keep up, and the median agrees -- but one search in ten waits two more blocks, and the worst five.
+The arrivals come in clusters (the pulsing episodes, the bursts), and while they last the units are far
+more than 58% busy. A second vector unit makes it no better (it adds readers on the
+same banks); four systolic units take the tail to 1.4 times a search. With one systolic unit, over-full on average,
+the queue outlasts the ring: 62 reads came late.
+
+The decisions differ from the golden's even with nothing late: a channel is `pending` while its job runs
+(1.5 blocks for a search), so a pulse that ends meanwhile is checked a block later than the golden checks
+it, or not at all. That is the timing loss, which step 4 scores against the truth.
+
 ## What the timed simulation needs, in order
 
 1. **The capture and power detector**, with the ring (`MemSlaveBramWindow`, port B charged by the
@@ -161,8 +187,11 @@ of its life: the timing changes what is detected.
    `tests/examples/test_aoa_units.py`). Their results equal the golden's `search` and `depart_stat`, bit
    for bit; their reads reproduce the RTL's contention within 0.3%; an overwritten slot is reported
    late.
-3. **The controller**, with the pools (`StreamDispatch`, `StreamArbiter`). Gate: on a scripted
-   workload, its result messages equal the golden's decisions when nothing is late or dropped.
+3. ~~**The controller**~~, with the pools: **built** (`examples/aoa_detect/controller.py`, the DUT in
+   `system.py`, `tests/examples/test_aoa_system.py`). With the blocks paced so that every job is
+   answered within its block, its result messages are exactly the golden's decisions, through pools of
+   one and of two (the dispatcher and arbiter timed at 128 bits); a search's decision takes 3,144
+   cycles alone ([below](#at-the-block-rate-first-numbers)).
 4. **The whole**, on the timing workload: the decision time, drops and late reads, and the timing loss
    against the golden on the same samples.
 5. **RTL**: each block's HLS body, csynth, and a gate of the whole against pysim. Until then every
