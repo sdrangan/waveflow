@@ -54,8 +54,9 @@ its HLS body is `waveflow-kernel-hls`; the system around the devices (`HwSystem`
    gets its last word written whole: the spare lanes are overwritten. State it, and allocate whole words.
 6. **The host reaches a device through views, declared on the class**: `mm_views: ClassVar[tuple]`
    (`QueueIn`, `QueueOut`, `RegBank`, `CreditIn`, `BramWindow` from `waveflow.hw.mm_device`), each naming a
-   stream port of the class (a composite's ports may be its children's). `build_mm_device(dev, ...)`
-   builds them; `BoundMemSlaveAdaptor(device.layout.at(base), host.m)` gives the host its endpoints by
+   stream port of the class (a composite's ports may be its children's) -- a `BramWindow`'s `port=` names
+   the `BramIFMaster` that holds the window memory's port B (`access=` as on that port; `bram_leaf=` its
+   bus side). `build_mm_device(dev, ...)` builds them; `BoundMemSlaveAdaptor(device.layout.at(base), host.m)` gives the host its endpoints by
    view name.
 7. **Pick the view by what the host must do**:
    - sends jobs or data: a **queue in**; takes results: a **queue out**, which drops TLAST -- the host

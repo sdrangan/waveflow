@@ -4,15 +4,16 @@ parent: Primitive interfaces
 grand_parent: Interfaces
 nav_order: 3
 audience: python
-applies_to: [BramIF, BramIFMaster, BramIFSlave, T2pBram]
-summary: "BramIF connects a kernel task to an on-chip memory that lives OUTSIDE the kernel, as hand-written Verilog joined by a generated wrapper. Explains why a memory shared between two tasks cannot live inside a Vitis kernel — with the PIPO and dataflow-check evidence — and why a BramIF is registered with add_rtl_if rather than add_if, which is what keeps the accessor's port a boundary port."
+applies_to: [BramIF, BramIFMaster, BramIFSlave, T2pBram, BramStore, MemSlaveBramWindow]
+summary: "BramIF connects a kernel task to an on-chip memory that lives OUTSIDE the kernel, as hand-written Verilog joined by a generated wrapper -- a T2pBram beside the kernel, or a BRAM window whose other port is on the AXI bus. Explains why a memory shared between two tasks cannot live inside a Vitis kernel — with the PIPO and dataflow-check evidence — and why a BramIF is registered with add_rtl_if rather than add_if, which is what keeps the accessor's port a boundary port."
 ---
 
 # BRAM — memory between modules
 
 A `BramIF` connects one kernel task to one port of an on-chip memory. It is the only interface in
 this section whose far end is **not** inside the generated kernel: the memory is hand-written Verilog
-instantiated beside it, and a generated wrapper joins the two.
+instantiated beside it, and a generated wrapper joins the two -- or, for a
+[BRAM window](#a-bram-window) whose other port is on the bus, the device's sub-top.
 
 That is not a design preference. It is the only structure Vitis leaves available.
 
@@ -196,6 +197,31 @@ make the kernel's memory ports vanish into a FIFO that does not exist.
 The memory itself is registered with `add_rtl_mod` for the mirror-image reason: it is not a task, so
 no walk that emits `hls::task`s should ever meet it.
 
+## Port A on the bus: a BRAM window {#a-bram-window}
+
+A kernel's `BramIFMaster` binds one of two memories, the same way -- a `BramIF` from the accessor to
+a `BramIFSlave` -- and the kernel's code does not change between them:
+
+| memory | port A | port B | where the join is made | in a design |
+|---|---|---|---|---|
+| `T2pBram` | a kernel task (it writes; it may read) | a kernel task (it reads) | the kernel's wrapper (`add_rtl_mod`, `add_rtl_if`) | a memory two tasks of one kernel share; a [lock](../../rf/rfshotbuf/index.md) over one (`LockedT2pMemIF`) |
+| `MemSlaveBramWindow` | the **bus**: a slave-adaptor leaf, read and written by address | a kernel task, `port_b_access` (any of the three) | the device's sub-top (`mm_views`' `BramWindow(..., port=...)`, or a `BramIF` to `b_port`) | a memory a kernel fills and other units read over the crossbar (a ring, a frame), or a table the host writes |
+
+Both are `bram_t2p.v`, so a port's `latency=` pragma is the same `READ_LATENCY`; both store their words
+in pysim the same way (`BramStore`: an address outside the memory refused, a word wider than 64 bits a
+row of `uint64` chunks). A window's words are its bus words: its port B element is `mem_dwidth` bits, a
+raw word unless given. What differs is the other port. A window's port A belongs to the bus, so the
+window is a view of the kernel's [slave adaptor](../axi_mm/slave_views.md#bram-window) and the device's
+sub-top wires the kernel's `bram` port to the memory's port B -- the byte address shifted to a word
+address and the byte enables reduced, as [the wrapper does](#the-addressing-convention).
+
+Unlike `T2pBram`, a window's **port B may write**. `bram_t2p.v`'s `$error` is one-sided (*A writes
+while B touches*), so it would not see a kernel writing port B while the bus reads port A; the device's
+hazard manifest names that pair instead -- port B the write side, port A the read side -- for the
+waveform scan [below](#the-error-fires-and-in-this-flow-nothing-can-hear-it). (A kernel that only
+reads port B makes port A the write side; one that reads and writes is scanned as the writer, so a bus
+write during its read is not.)
+
 ## What the two backends model
 
 | | pysim | RTL |
@@ -211,7 +237,8 @@ one cycle, so a discrete-event model of it would add a timestep and no fidelity.
 When port A faces a bus instead of a kernel -- a [BRAM window](../axi_mm/slave_views.md#bram-window) the
 host or other kernels read by address -- it is driven by a slave-adaptor leaf, and that leaf sets how fast
 the bus reads it: `mm_bram_port.v` a word every two cycles, `mm_bram_port_pipe.v` a word a cycle with a
-registered response ([which leaf](../axi_mm/slave_views.md#which-leaf)).
+registered response ([which leaf](../axi_mm/slave_views.md#which-leaf)). A kernel holds its port B
+through a `BramIF`, as [above](#a-bram-window).
 
 **The correctness argument is yours.** `bram_t2p.v` `$error`s when port B reads the address port A is
 writing that cycle — for a circular buffer, *rd trails wr*. Nothing else would check it: if it fails,
@@ -358,6 +385,10 @@ wrapper wire, never a kernel port.
 
 - **HLS and the wrapper** — [Declaring an RTL module](../../comp_codegen/rtl_module.md), which is
   where the memory is placed beside the kernel and joined to it.
+- **A window's port B** — the device's sub-top, generated by `system_top` (`SystemTopSpec.bram_b`,
+  one `BramPortB` a window a kernel holds), with the same address and write-enable adaptation; the
+  kernel's top takes its `latency=` from the window's memory. Gated at RTL by `examples/bram_ring`
+  (`tests/examples/test_bram_ring_xsi.py`).
 - **BFM / XSI — there is no BFM dual, and that is the design.** A BRAM port's counterpart is the
   **wrapper**, which joins it to a memory compiled into the simulation beside the kernel
   (`bram_t2p.v`, visible in `rtl_<top>.f`). `BFM_DUALS` carries a `bram` row whose `needs_model` is

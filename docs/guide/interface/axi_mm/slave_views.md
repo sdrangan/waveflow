@@ -224,14 +224,66 @@ bram = MemSlaveBramWindow(name="bram", sim=sim, nelem=256, clk=clk)
 | `nelem` | `512` | the memory's size in bus words; a power of two, and `nelem × bytes-per-word` must fit in the window |
 | `bram_leaf` | `"mm_bram_port"` | port A's RTL leaf: `"mm_bram_port"` or `"mm_bram_port_pipe"` ([which](#which-leaf)) |
 | `calib_dir` | `None` | where the bus side's timing record is looked up ([timing](#the-bus-sides-timing)); `None`: the bus side costs nothing |
+| `port_b_access` | `"readwrite"` | what the kernel on port B does through it: `"read"`, `"write"` or `"readwrite"`; its port must say the same |
+| `element_type` | `None` | what a word holds on port B; `None` is a raw bus word, `word_element(mem_dwidth)`. Another type must be `mem_dwidth` bits and stored as an unsigned word |
 
-**The kernel side** is the memory's port B. In pysim it is two plain method calls, which take no
-simulated time (the kernel's own model accounts for the BRAM's one-word-per-cycle access):
+**The kernel side** is the memory's port B, `bram.b_port`: a `BramIFSlave` that a kernel's
+`BramIFMaster` binds, exactly as it binds a `T2pBram`'s port
+([BRAM — memory between modules](../primitive/bram.md#a-bram-window)). A
+kernel written against `T2pBram` banks binds a window unchanged. In a device, the kernel's class says
+which of its ports holds port B, in `mm_views`, and
+[`build_mm_device`](./slave.md#building-an-adaptor) makes the window and the bind:
 
+<!-- snippet: skip -->
 ```python
-x = bram.port_b_read(i)
-bram.port_b_write(i, value)
+@dataclass
+class Capture(FreeRunMod):
+    mm_views: ClassVar[tuple] = (
+        BramWindow("ring", nelem=256, port="ring_b", access="write", bram_leaf="mm_bram_port_pipe"),
+    )
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.ring_b = BramIFMaster(name=f"{self.name}_ring_b", sim=self.sim,
+                                   element_type=word_element(128), nelem=256, access="write")
+        self.add_endpoint(self.ring_b)
 ```
+
+Outside a device, bind it yourself, as for a `T2pBram`:
+
+<!-- snippet: skip -->
+```python
+bi = BramIF(name="ring_if", sim=sim, clk=clk)
+bi.bind(ep_name="master", endpoint=kernel.ring_b)
+bi.bind(ep_name="slave", endpoint=bram.b_port)
+```
+
+- **The bind checks the two ends against each other**, when it is made: the same element (so the same
+  width -- the bus width, since port A moves a bus word, and `bram_t2p` has one width on both ports),
+  the same depth, the same access. A mismatch is refused there, not found at RTL.
+- **The kernel reads and writes through its port** as through any `BramIFMaster`: `write` / `read`
+  untimed, `write_pipelined` / `read_pipelined` a word a cycle; a word wider than 64 bits is a row of
+  `uint64` chunks, lowest first. What the kernel writes, the bus reads, and the reverse. An address
+  outside the memory is refused rather than wrapped. Port B is untimed in pysim: the kernel's own model
+  charges its accesses.
+- **A model that holds the window itself** can still call `bram.port_b_read(i)` and
+  `bram.port_b_write(i, value)`: untimed, the address wrapped modulo the depth, as the RTL's
+  `mem[addr[AW-1:0]]` does.
+- **A banked memory is several windows**: `n` banks of `1/n` the width, one window each, all in the
+  kernel's adaptor, each on its own `BramIFMaster`. A window is at most 4 KB inside an adaptor.
+
+**What the system top wires.** The kernel's `bram` port goes to the window memory's port B inside the
+device's sub-top, as a wrapper wires a `T2pBram`: Vitis addresses a `mode=bram` port in bytes and
+enables bytes, so the kernel's address is shifted to a word address (`>> log2(W/8)`) and its byte
+enables are reduced to the memory's write enable; the B half of a `ram_1wnr` pair is left open, its
+`Dout` driven 0. A window no kernel holds keeps port B tied idle. The device also gets a **hazard
+manifest**: port B (the kernel) the write side, port A (the leaf) the read side, so a traced run can
+be scanned with `waveflow.utils.bram_trace.find_read_during_write`
+([the `$error` nobody hears](../primitive/bram.md#the-error-fires-and-in-this-flow-nothing-can-hear-it));
+a traced run dumps the device's sub-top. Gated at RTL by `examples/bram_ring` (a kernel writes a
+banked ring through port B while a `MemRStream` reads it back through port A over the crossbar; 1 bank
+of 512 bits and 4 of 128, each leaf, every word read back bit-exact, a deliberate collision seen and the
+normal run clean; xsim 2025.1, `tests/examples/test_bram_ring_xsi.py`).
 
 **The bus side** is a `Region` — the same element-indexed view of memory a kernel uses through
 its `m_axi` port:
@@ -247,11 +299,14 @@ An access beyond `nelem` is an error: a write there is dropped, and a read retur
 **The kernel is not told when the data changes.** This view moves data, not messages. To tell the
 kernel that new data is ready, the bus master writes the memory, then writes a doorbell — a packet to
 a queue in, or a commit to a register bank. For that order to hold, the BRAM window and the doorbell
-view must be **in the same adaptor**; see [Ordering](./slave.md#ordering).
+view must be **in the same adaptor**; see [Ordering](./slave.md#ordering). The other way round is the
+same: a kernel that writes the window through port B tells the reader with a message once the words
+are in (`examples/bram_ring`'s writer sends its reader the read command after the block).
 
 **RTL:** `BramView(name, kport, baw=9, law=12)`, where `baw` is log2 of the memory's size in words and
-`kport` names the kernel's port B nets; modules `mm_bram_port.v` and `bram_t2p.v`.  `BramViewP1` and
-`BramViewPipe` are the same with the other two leaves.
+`kport` names port B's nets (`system_top` names them for `b_port`, `<window>_b_*`); modules
+`mm_bram_port.v` and `bram_t2p.v`.  `BramViewP1` and `BramViewPipe` are the same with the other two
+leaves. A kernel on port B is a `BramPortB` of the system top's spec (`SystemTopSpec.bram_b`).
 
 ### Which leaf
 

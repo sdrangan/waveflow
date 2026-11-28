@@ -42,7 +42,7 @@ are four kinds:
 | **queue in** | a FIFO a bus master writes packets into | a stream the kernel reads | `MemSlaveWStream` |
 | **queue out** | a FIFO a bus master reads words out of | a stream the kernel writes | `MemSlaveRStream` |
 | **register bank** | configuration registers a bus master writes, and status it reads | a stream of config messages, one per commit, and a stream of status messages | `MemSlaveRegBank` |
-| **BRAM window** | a memory a bus master reads and writes by address | the memory's other port | `MemSlaveBramWindow` |
+| **BRAM window** | a memory a bus master reads and writes by address | the memory's other port, a `BramIFMaster` bound to its `b_port` | `MemSlaveBramWindow` |
 
 Each kind is one hand-written RTL module with one pysim class, and an adaptor holds one view or
 several: a kernel with a register bank and two input queues has three views. Three of the four kinds
@@ -111,9 +111,10 @@ class MmFir(FreeRunMod):
 | `QueueIn(name, port, depth)` | a stream slave | a queue in |
 | `QueueOut(name, port, depth)` | a stream master | a queue out |
 | `RegBank(name, cfg_port, status_port, cfg_type, status_type)` | a stream slave and a stream master | a register bank |
-| `BramWindow(name, nelem)` | — (the memory's port B) | a BRAM window |
+| `BramWindow(name, nelem, port=None, access="readwrite", bram_leaf="mm_bram_port")` | a `BramIFMaster` holding the memory's port B (or none: port B idle) | a BRAM window |
 
-The kernel stays streams only; the declaration is about how it is reached.
+The kernel stays streams only -- and, for a BRAM window, a memory port it reaches by address; the
+declaration is about how it is reached.
 
 **An instance gets its views built:**
 
@@ -312,7 +313,7 @@ declares the other end:
 | queue out (`MemSlaveRStream`) | `s_in` (receives) | a `StreamIFMaster`, e.g. `m_out` | words for the bus to pop |
 | register bank (`MemSlaveRegBank`) | `m_cfg` (sends) | a `StreamIFSlave`, e.g. `s_cfg` | one config message per COMMIT |
 | | `s_status` (receives) | a `StreamIFMaster`, e.g. `m_status` | status messages; the bank keeps the latest |
-| BRAM window (`MemSlaveBramWindow`) | the memory's port B | `port_b_read` / `port_b_write` in pysim | words, by address |
+| BRAM window (`MemSlaveBramWindow`) | `b_port`, the memory's port B (a `BramIFSlave`) | a `BramIFMaster` bound to it by a `BramIF` (`BramWindow(..., port=...)`) | words, by address |
 
 The view's prefix tells you its direction: `m_` sends, `s_` receives.
 
@@ -476,7 +477,8 @@ send the configuration to one stage and the samples to another. What it cannot a
 - The endpoints exist for pysim and for an XSI testbench (`xsi_mm_host.h`, with the layout and bases
   headers found by `bus_address_headers`), not yet for real host software or for a Vitis kernel acting
   as the bus master.
-- The BRAM window's kernel side is plain `port_b_read` / `port_b_write` in pysim, not yet a `BramIF`,
-  and has no ownership (lock) stream.
+- The BRAM window's kernel side (port B, a `BramIF`) has no ownership (lock) stream: who may write
+  which words when is the design's, and a traced run's hazard scan is the check.  A window is at most
+  4 KB inside a multi-view adaptor (every view is a 4 KB window there).
 - Queue out does not carry packet boundaries to the bus side, and the request bus has no write-error
   path from a view (a write to queue out is dropped silently).

@@ -301,3 +301,25 @@ contention 13), bram_access's 568 cycles unchanged.
 capture's sample input is 512 bits while a 4-bank ring's bus is 128, so its device needs either its
 input on a bus-width stream or wider stream nets -- not exercised here (the test device's streams are
 the bank width).
+
+### Stage 4 (2026-11-28): the docs
+
+| Page | What changed |
+|---|---|
+| `docs/guide/interface/axi_mm/slave_views.md` | *BRAM window*: the window's `port_b_access` and `element_type`; the kernel side is `b_port`, bound by a kernel's `BramIFMaster` (in a device by `mm_views`' `BramWindow(..., port=..., access=..., bram_leaf=...)`, else by a `BramIF`); what the bind checks; a banked memory as several windows (at most 4 KB each inside an adaptor); `port_b_read` / `port_b_write` kept; what the system top wires and the device's hazard manifest; the RTL gate and its result; telling the reader once a kernel's words are in; `BramPortB` |
+| `docs/guide/interface/primitive/bram.md` | *Port A on the bus: a BRAM window* (new): the two memories a kernel's port binds -- `T2pBram` (and a lock over one) in the kernel's wrapper, the window in the device's sub-top -- what they share (`bram_t2p.v`, its `READ_LATENCY`, `BramStore`) and what differs (port A the bus; port B may write, scanned through the device's hazard manifest); *How it lowers*: a window's port B |
+| `docs/guide/systems/devices.md` | the adaptor table: a slave adaptor's BRAM window is a memory port the kernel reads and writes directly |
+| `docs/guide/interface/axi_mm/slave.md` | `BramWindow`'s parameters in the `mm_views` table; the kernel-side tables; *What is not built yet*: the window's port B is a `BramIF` now (what remains: no ownership stream, 4 KB a window in an adaptor) |
+| `waveflow/skills/waveflow-device/SKILL.md` (and its copies, `waveflow skills install --dir . --force`) | a `BramWindow`'s `port=` names the `BramIFMaster` holding port B |
+| `waveflow/hw/mm_bram.py` docstring | "not yet joined to `T2pBram` / `BramIF`" replaced in Stage 1; the window's XSI gate named in Stage 3 |
+
+**Not changed, as decided 2026-11-28:** `docs/examples/aoa_detect/arch.md` (the plan listed *The DUT and
+its devices*: the gap closed) and `examples/aoa_detect`. The emitter example will move its slot headers
+into a header memory of their own and change its docs then. (Stage 1 already gave
+`examples/aoa_detect/capture.py` a `ring_words` depth and its bench a `ring="window"` option; see the
+summary.)
+
+`pytest tests/docs tests/mcp/test_skills.py`: 118 passed, 2 skipped. All of `tests/mcp`: 215 passed, 8
+skipped, 6 failed -- the six `plans/bram_fullrate_port.md` recorded for this machine (four `init` tests
+pick the system `python3.12`, which has no `mcp`; two index tests find no generated files a fresh
+worktree tracks), none in what this plan touched.
