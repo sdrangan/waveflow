@@ -1,0 +1,137 @@
+"""ring.py -- the ring's layout and memories (``docs/examples/aoa_detect/arch.md``, *The ring*).
+
+One definition of where every word is, shared by the writer (the capture kernel) and the readers (the
+units), so the two cannot disagree:
+
+* ``n_banks`` banks of ``bank_bits``-bit words, ``n_banks * bank_bits`` = one sample word
+  (``n_rx`` complex int16, 512 bits at ``n_rx = 16``).  Channel ``j`` is in bank ``j % n_banks``.
+* A bank holds ``R`` slots; a slot is its ``C / n_banks`` channels' blocks, channel after channel, each
+  ``B * n_rx`` samples (``[sample][antenna]``).  A bank is a power of two deep, with nothing padded.
+* The **header memory**: ``R`` words of ``bank_bits`` bits, one :class:`SlotHeader` a slot.  It is as
+  wide as a bank because each memory's port A is a bus word.
+
+On the bus every memory is a :class:`~waveflow.hw.mm_bram.MemSlaveBramWindow`; :func:`ring_memories`
+makes them and :meth:`RingLayout.bus_map` places them (each bank at a multiple of its size, the header
+memory after).  Addresses a unit sends a ``MemRStream`` are word offsets on that map.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from examples.aoa_detect.schemas import SlotHeader
+from waveflow.hw.arrayutils import array, write_array
+from waveflow.hw.complexfield import ComplexField
+from waveflow.hw.dataschema import IntField
+
+#: A sample: complex int16.
+CInt16 = ComplexField.specialize(IntField.specialize(16, signed=True))
+
+
+@dataclass(frozen=True)
+class RingLayout:
+    C: int = 8
+    n_rx: int = 16
+    B: int = 256
+    R: int = 8
+    n_banks: int = 4
+
+    def __post_init__(self) -> None:
+        word_bits = 32 * self.n_rx
+        if word_bits % self.n_banks or self.C % self.n_banks:
+            raise ValueError(f"n_banks must divide n_rx * 32 = {word_bits} and C = {self.C}")
+        if self.bank_bits % 64:
+            raise ValueError(f"a bank word of {self.bank_bits} bits is not a multiple of 64")
+        for what, v in (("R", self.R), ("a bank's depth", self.bank_words)):
+            if v & (v - 1):
+                raise ValueError(f"{what} = {v} is not a power of two (a bram_t2p's depth)")
+
+    @property
+    def bank_bits(self) -> int:
+        return 32 * self.n_rx // self.n_banks
+
+    @property
+    def word_bytes(self) -> int:
+        return self.bank_bits // 8
+
+    @property
+    def chan_words(self) -> int:
+        """Words one channel's block takes in its bank."""
+        return self.B * self.n_rx * 32 // self.bank_bits
+
+    @property
+    def slot_words(self) -> int:
+        """Words one slot takes in a bank: its ``C / n_banks`` channels' blocks."""
+        return (self.C // self.n_banks) * self.chan_words
+
+    @property
+    def bank_words(self) -> int:
+        """A bank's depth: ``R`` slots."""
+        return self.R * self.slot_words
+
+    def bank_of(self, channel: int) -> int:
+        return int(channel) % self.n_banks
+
+    def chan_addr(self, slot: int, channel: int) -> int:
+        """The first word of *channel*'s block in *slot* of its bank."""
+        return int(slot) * self.slot_words + (int(channel) // self.n_banks) * self.chan_words
+
+    def header_addr(self, slot: int) -> int:
+        """*slot*'s word in the header memory."""
+        return int(slot)
+
+    # -- on the bus --------------------------------------------------------------------------------
+    @property
+    def bank_bytes(self) -> int:
+        return self.bank_words * self.word_bytes
+
+    @property
+    def header_bytes(self) -> int:
+        """The header memory's window: at least 4 KB, a power of two."""
+        return max(4096, 1 << (self.R * self.word_bytes - 1).bit_length())
+
+    def bus_map(self, base: int = 0) -> tuple[list[int], int]:
+        """``(bank bases, header base)`` in bytes: bank ``b`` at ``base + b * bank_bytes``, the header
+        memory after the banks (every window aligned to its size)."""
+        banks = [int(base) + b * self.bank_bytes for b in range(self.n_banks)]
+        return banks, int(base) + self.n_banks * self.bank_bytes
+
+    # -- the words -----------------------------------------------------------------------------------
+    def block_words(self, re: np.ndarray, im: np.ndarray) -> np.ndarray:
+        """One channel's block ``(B, n_rx)`` as its bank's words (rows of 64-bit chunks)."""
+        x = np.zeros(re.shape, dtype=[("re", "i8"), ("im", "i8")])
+        x["re"], x["im"] = re, im
+        return write_array(array(CInt16, x.reshape(-1)), elem_type=CInt16, word_bw=self.bank_bits)
+
+    def header_word(self, block: int) -> np.ndarray:
+        return np.asarray(SlotHeader(block=int(block)).serialize(word_bw=self.bank_bits),
+                          dtype=np.uint64)
+
+
+def ring_memories(sim, layout: RingLayout, clk, *, calib_dir=None, leaf: str = "mm_bram_port_pipe"):
+    """The ring's ``n_banks`` bank windows and its header window, port B write (the capture's), port A
+    on the bus with leaf *leaf* (timed from the records in *calib_dir*, the platform directory)."""
+    from waveflow.hw.mm_bram import MemSlaveBramWindow
+
+    banks = [MemSlaveBramWindow(name=f"bank{b}", sim=sim, mem_dwidth=layout.bank_bits,
+                                nelem=layout.bank_words, window=layout.bank_bytes, bram_leaf=leaf,
+                                clk=clk, calib_dir=calib_dir, port_b_access="write")
+             for b in range(layout.n_banks)]
+    hdr = MemSlaveBramWindow(name="hdr", sim=sim, mem_dwidth=layout.bank_bits, nelem=layout.R,
+                             window=layout.header_bytes, bram_leaf=leaf, clk=clk, calib_dir=calib_dir,
+                             port_b_access="write")
+    return banks, hdr
+
+
+def fill_slot(layout: RingLayout, banks, hdr, block: int, re: np.ndarray, im: np.ndarray) -> None:
+    """Write block *block* (``(C, B, n_rx)`` integer parts) into its slot directly, as the capture
+    leaves it: for a unit's bench, which has no capture kernel."""
+    slot = int(block) % layout.R
+    hdr.mem[layout.header_addr(slot)] = layout.header_word(block).reshape(hdr.mem[0].shape)
+    for j in range(layout.C):
+        a = layout.chan_addr(slot, j)
+        banks[layout.bank_of(j)].mem[a:a + layout.chan_words] = layout.block_words(re[j], im[j])
+
+
+__all__ = ["CInt16", "RingLayout", "fill_slot", "ring_memories"]

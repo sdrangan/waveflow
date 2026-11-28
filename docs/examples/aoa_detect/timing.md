@@ -66,31 +66,52 @@ different banks do not share a port: one bank sees about a quarter of the jobs, 
 
 ### The units' readers
 
-**Analytic, with a calibration on another platform.** A unit reads its block through a memory reader
-(`MemRStream`, 16-beat bursts): at RTL $n_w + (n_{trans} - 1)$ plus about 16 cycles of fill. Its
-residual is calibrated only on a Zynq-7020 against a DDR model, so on this platform it runs without one
-until it is measured.
+**Measured, with the window.** A unit reads its block through a memory reader of its own
+(`MemRStream`, 16-beat bursts), over the crossbar. The read times above were measured with exactly that
+reader at RTL (`tests/build/test_bram_window_contention_xsi.py`), so the reader runs without a residual
+of its own: its pysim model with the window's records and the crossbar's settings gives 1,228 cycles for
+a block alone against the RTL's 1,233.
 
 ### Systolic unit: one search
 
-**Analytic.** The block is read into the unit's buffer (16 KB), then:
+**The computation is analytic; the read is measured.** In pysim: `SearchUnit`
+(`examples/aoa_detect/units.py`), its cycles `systolic_cycles`. The block is read into the unit's
+buffer (16 KB), then:
 
 | Step | 8 × 8 array | 16 × 16 array |
 |---|---|---|
-| Read (above, full-rate port, measured) | ~1,230 | ~1,230 |
-| $\hat{Q}$: the upper tiles of the 16 × 16 Gram, 256 cycles each plus fill | 3 tiles: ~820 | 1 tile: ~290 |
-| Scan $W = \hat{Q} U$: 16 × 256 outputs, 16 cycles a tile | 64 tiles: ~1,040 | 16 tiles: ~290 |
-| $p_\ell$ and the largest, pipelined behind the scan | ~20 | ~20 |
-| **A search** | **~3,110 (1.5 blocks)** | **~1,830 (0.9 block)** |
+| Read (above, full-rate port, measured) | 1,228 | 1,228 |
+| $\hat{Q}$: the upper tiles of the 16 × 16 Gram, $B + 2A + 1$ cycles each | 3 tiles: 819 | 1 tile: 289 |
+| Scan $W = \hat{Q} U$: 16 × 256 outputs, 16 cycles a tile, $2A + 1$ of fill | 64 tiles: 1,041 | 16 tiles: 289 |
+| $p_\ell$ and the largest, pipelined behind the scan | 20 | 20 |
+| **A search, alone** (pysim) | **3,109 (1.5 blocks)** | **1,826 (0.9 block)** |
 
 At 0.75 searches a block, one 8 × 8 unit would be 112% busy and one 16 × 16 unit 66%: **two 8 × 8
 units or one 16 × 16**. (At the half-rate port, ~2,180 cycles a read, they were 146% and 100%.)
 
 ### Vector unit: one departure check
 
-**Analytic.** Read-bound: each sample's 16 antennas arrive in 4 words, and $u^H x$ with its square takes
-the 16 lanes one cycle a sample, so the computation hides behind the read. A check is about the read
-plus 20 cycles: **~1,250 cycles** at the full-rate port (~2,210 at the half-rate one).
+**Analytic, behind the measured read.** In pysim: `CheckUnit`. Read-bound: each sample's 16 antennas arrive in 4 words, and $u^H x$ with its square takes
+the 16 lanes one cycle a sample, so the computation hides behind the read. A check is the read
+plus 20 cycles: **1,249 cycles** alone in pysim (~2,210 at the half-rate port).
+
+### The units together: the bank's port and the header memory
+
+The units alone on the ring, in pysim (`tests/examples/test_aoa_units.py`), each with its reader, on
+the crossbar at its measured settings, the windows timed from their records. From a job's start:
+
+| Jobs started together | Each read | The RTL's, measured (one window) |
+|---|---|---|
+| one | 1,228 | 1,233 |
+| two on one bank | 2,425, 2,445 | 2,430, 2,449 |
+| four on one bank | 4,819 to 4,879 | 4,824 to 4,881 |
+| two, or four, on different banks | 1,228 each | -- |
+
+**A job's time is not its own.** Two jobs on channels of one bank share its port burst by burst, and
+each read takes twice as long, four take four times; the same jobs on different banks do not touch.
+Which happens depends on which channels are busy at once, which a per-job model of average times cannot
+see. The four banks also all hold their headers in one memory, so four jobs on four banks still meet
+there: their results leave 5 to 10 cycles apart.
 
 ### Controller
 
@@ -124,7 +145,7 @@ A search, from the block's arrival to the result message, at the proposed values
 |---|---|
 | The block's end: comparisons and the notification | ~20 |
 | Controller and dispatcher | ~10 |
-| The unit: read and compute (8 × 8, full-rate port) | ~3,110 |
+| The unit: read and compute (8 × 8, full-rate port, alone) | 3,109 |
 | The arbiter and the controller's test | ~10 |
 | **Total** | **~3,150 cycles, 12.6 µs, about 1.5 blocks** |
 
@@ -136,9 +157,10 @@ of its life: the timing changes what is detected.
 
 1. **The capture and power detector**, with the ring (`MemSlaveBramWindow`, port B charged by the
    kernel). Gate: its notifications equal the golden's gate decisions, block by block.
-2. **The units**, each alone in its harness: a systolic unit and a vector unit reading a ring slot over
-   the crossbar, with the analytic models above. Gate: their results equal the golden's `search` and
-   `depart_stat`, bit for bit.
+2. ~~**The units**~~, each alone in its harness: **built** (`examples/aoa_detect/units.py`,
+   `tests/examples/test_aoa_units.py`). Their results equal the golden's `search` and `depart_stat`, bit
+   for bit; their reads reproduce the RTL's contention within 0.3%; an overwritten slot is reported
+   late.
 3. **The controller**, with the pools (`StreamDispatch`, `StreamArbiter`). Gate: on a scripted
    workload, its result messages equal the golden's decisions when nothing is late or dropped.
 4. **The whole**, on the timing workload: the decision time, drops and late reads, and the timing loss

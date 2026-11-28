@@ -160,7 +160,7 @@ slot.
   128 bits**), so a 512-bit sample word is written in one cycle across them. Channel $j$ is in bank
   $j \bmod n_{banks}$; a slot holds, in each bank, its $C / n_{banks}$ channels' blocks. A reader of one
   channel's block uses one bank, so jobs on channels in different banks do not share a port.
-- **The header memory.** The slots' headers are in a small memory of their own, $R$ words of 64 bits,
+- **The header memory.** The slots' headers are in a small memory of their own, $R$ words as wide as a bank (each memory's port A is a bus word),
   not in the banks. A bank then holds samples only, $R \cdot C\, B\, n_{rx} \cdot 32 / 512$ words:
   **16,384 at every `n_banks`**, a power of two, as a `bram_t2p` must be deep (it addresses
   `mem[addr[AW-1:0]]`). With a header word in each slot, a bank would be 16,392 words and need a
