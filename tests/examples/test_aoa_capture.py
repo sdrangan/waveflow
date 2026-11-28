@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-from examples.aoa_detect.capture import HDR_BW, CaptureBench, CaptureKernel, CInt16
+from examples.aoa_detect.capture import CaptureBench, CaptureKernel, CInt16
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.schemas import ChState, Kind, SlotHeader, Thresholds
 from examples.aoa_detect.workload import Emitter, Workload, WorkloadConfig
@@ -64,7 +64,7 @@ def test_energies_ring_and_notifications_equal_the_golden(n_banks, ring):
     for n, re, im in blocks[-k.R:]:
         slot = n % k.R
         hdr = np.asarray(b.hdr.load(k.header_addr(slot)), dtype=np.uint64)
-        assert int(SlotHeader().deserialize(hdr.reshape(-1), word_bw=HDR_BW).block) == n
+        assert int(SlotHeader().deserialize(hdr.reshape(1, -1), word_bw=k.bank_bits).block) == n
         for j in range(k.C):
             rows = b.banks[k.bank_of(j)].load_block(k.chan_addr(slot, j), k.chan_words)
             x = read_array(rows, elem_type=CInt16, word_bw=k.bank_bits, shape=k.B * k.n_rx).val

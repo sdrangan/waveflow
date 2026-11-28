@@ -31,9 +31,10 @@ applies at that block's end.
 a cycle across the banks.  Channel ``j`` is in bank ``j % n_banks``.  A bank holds ``R`` slots; a slot is
 each of its channels' ``B * n_rx`` samples in order, channel after channel
 (``slot[channel][sample][antenna]``).  The slots' :class:`SlotHeader` words are in a memory of their
-own, ``R`` words of :data:`HDR_BW` bits, so a bank is exactly ``R * (C / n_banks) * B * n_rx * 32 /
+own, ``R`` words of ``bank_bits`` bits, so a bank is exactly ``R * (C / n_banks) * B * n_rx * 32 /
 bank_bits`` words -- 16,384 at the defaults, for every ``n_banks`` -- a power of two as a ``bram_t2p``
-needs, with nothing padded.
+needs, with nothing padded.  The layout is :class:`~examples.aoa_detect.ring.RingLayout`'s, which the
+units read by.
 
 **Timing.**  The kernel writes a slot's headers when the block's **first** word arrives (``wait_any``
 with ``begun=True``), so a reader of the slot ``R`` blocks earlier sees its header change from that
@@ -47,31 +48,25 @@ from typing import ClassVar
 
 import numpy as np
 
+from examples.aoa_detect.ring import CInt16, RingLayout
 from examples.aoa_detect.schemas import (
     ChState,
     Counters,
     Kind,
     Notification,
-    SlotHeader,
     StateMsg,
     Thresholds,
 )
-from waveflow.hw.arrayutils import array, write_array
+from waveflow.hw.arrayutils import array
 from waveflow.hw.bram import BramIFMaster, word_element
 from waveflow.hw.clock import Clock
-from waveflow.hw.complexfield import ComplexField
-from waveflow.hw.dataschema import IntField
 from waveflow.hw.hw_freerun import FreeRunMod
 from waveflow.hw.interface import FramedStreamIFMaster, FramedStreamIFSlave, wait_any
 
-#: A sample: complex int16.
-CInt16 = ComplexField.specialize(IntField.specialize(16, signed=True))
 #: The message streams' word width: every message is one 128-bit word.
 MSG_BW = 128
 #: The end of a block: ``C`` comparisons and the notifications, analytic (``timing.md``).
 END_CYCLES = 16
-#: The header memory's word width: a :class:`SlotHeader` (a 32-bit block number) in one 64-bit word.
-HDR_BW = 64
 
 
 class ChanState:
@@ -105,12 +100,9 @@ class CaptureKernel(FreeRunMod):
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        self.layout = RingLayout(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks)
         word_bits = 32 * self.n_rx
-        if word_bits % self.n_banks or self.C % self.n_banks:
-            raise ValueError(f"{self.name}: n_banks must divide n_rx * 32 = {word_bits} and C = {self.C}")
-        self.bank_bits = word_bits // self.n_banks
-        if self.bank_bits % 64:
-            raise ValueError(f"{self.name}: a bank word of {self.bank_bits} bits is not a multiple of 64")
+        self.bank_bits = self.layout.bank_bits
         self.s_samp = FramedStreamIFSlave(name=f"{self.name}_s_samp", sim=self.sim, bitwidth=word_bits)
         self.s_cfg = FramedStreamIFSlave(name=f"{self.name}_s_cfg", sim=self.sim, bitwidth=MSG_BW)
         self.s_state = FramedStreamIFSlave(name=f"{self.name}_s_state", sim=self.sim, bitwidth=MSG_BW)
@@ -118,18 +110,14 @@ class CaptureKernel(FreeRunMod):
         self.m_count = FramedStreamIFMaster(name=f"{self.name}_m_count", sim=self.sim, bitwidth=MSG_BW)
         for ep in (self.s_samp, self.s_cfg, self.s_state, self.m_notif, self.m_count):
             self.add_endpoint(ep)
-        for what, v in (("R", self.R), ("a bank's depth", self.bank_words)):
-            if v & (v - 1):
-                raise ValueError(f"{self.name}: {what} = {v} is not a power of two (a bram_t2p's depth)")
         self.bank_elem = word_element(self.bank_bits)
-        self.hdr_elem = word_element(HDR_BW)
         self.ring = []
         for b in range(self.n_banks):
             ep = BramIFMaster(name=f"{self.name}_ring_b{b}", sim=self.sim, element_type=self.bank_elem,
                               nelem=self.bank_words, access="write")
             self.add_endpoint(ep)
             self.ring.append(ep)
-        self.ring_hdr = BramIFMaster(name=f"{self.name}_ring_hdr", sim=self.sim, element_type=self.hdr_elem,
+        self.ring_hdr = BramIFMaster(name=f"{self.name}_ring_hdr", sim=self.sim, element_type=self.bank_elem,
                                      nelem=self.R, access="write")
         self.add_endpoint(self.ring_hdr)
         # state
@@ -144,40 +132,26 @@ class CaptureKernel(FreeRunMod):
         self.counts = {"blocks": 0, "notified": 0, "dropped": 0}
         self.energies: list[np.ndarray] = []                    # per block, for tests and traces
 
-    # -- the ring's layout -------------------------------------------------------------------------
-    @property
-    def chan_words(self) -> int:
-        """Words one channel's block takes in its bank."""
-        return self.B * self.n_rx * 32 // self.bank_bits
-
-    @property
-    def slot_words(self) -> int:
-        """Words one slot takes in a bank: its ``C / n_banks`` channels' blocks."""
-        return (self.C // self.n_banks) * self.chan_words
-
-    @property
-    def bank_words(self) -> int:
-        """A bank's depth: ``R`` slots."""
-        return self.R * self.slot_words
+    # -- the ring's layout (RingLayout's) -----------------------------------------------------------
+    chan_words = property(lambda self: self.layout.chan_words)
+    slot_words = property(lambda self: self.layout.slot_words)
+    bank_words = property(lambda self: self.layout.bank_words)
 
     def bank_of(self, channel: int) -> int:
-        return int(channel) % self.n_banks
+        return self.layout.bank_of(channel)
 
     def chan_addr(self, slot: int, channel: int) -> int:
-        """The first word of *channel*'s block in *slot* of its bank."""
-        return int(slot) * self.slot_words + (int(channel) // self.n_banks) * self.chan_words
+        return self.layout.chan_addr(slot, channel)
 
     def header_addr(self, slot: int) -> int:
-        """*slot*'s word in the header memory."""
-        return int(slot)
+        return self.layout.header_addr(slot)
 
     # -- one block -------------------------------------------------------------------------------
     def run_iter(self):
         yield from wait_any(self.s_samp, begun=True)       # the block's first word is here
         t0 = self.env.now
         n, slot = self.block, self.block % self.R
-        hdr = SlotHeader(block=n).serialize(word_bw=HDR_BW)
-        self.ring_hdr.write(self.header_addr(slot), hdr[0])  # the header first
+        self.ring_hdr.write(self.header_addr(slot), self.layout.header_word(n)[0])  # the header first
 
         nsamp = self.C * self.B * self.n_rx
         x = yield from self.s_samp.get_array(CInt16, nsamp)  # the whole block, delivered
@@ -186,8 +160,7 @@ class CaptureKernel(FreeRunMod):
         energy = (re * re + im * im).sum(axis=(0, 2))        # exact, per channel
         self.energies.append(energy)
         for j in range(self.C):                              # the samples, overlapped with arrival
-            ch = np.ascontiguousarray(v[:, j, :]).reshape(-1)
-            words = write_array(array(CInt16, ch), elem_type=CInt16, word_bw=self.bank_bits)
+            words = self.layout.block_words(re[:, j, :], im[:, j, :])
             yield from self.ring[self.bank_of(j)].write_pipelined(words, self.chan_addr(slot, j), t_start=t0)
 
         yield self.env.timeout(END_CYCLES * self.clk.period)
@@ -294,11 +267,12 @@ class CaptureBench:
             bi.bind(ep_name="slave", endpoint=port)
             self.banks.append(mem)
         if self.ring == "t2p":
-            self.hdr = T2pBram(name="hdr", sim=sim, element_type=k.hdr_elem, nelem=k.R)
+            self.hdr = T2pBram(name="hdr", sim=sim, element_type=k.bank_elem, nelem=k.R)
             port = self.hdr.wr_port
         else:
-            self.hdr = MemSlaveBramWindow(name="hdr", sim=sim, mem_dwidth=HDR_BW, nelem=k.R,
-                                          window=k.R * HDR_BW // 8, clk=self.clk, port_b_access="write")
+            self.hdr = MemSlaveBramWindow(name="hdr", sim=sim, mem_dwidth=k.bank_bits, nelem=k.R,
+                                          window=k.layout.header_bytes, clk=self.clk,
+                                          port_b_access="write")
             port = self.hdr.b_port
         bi = BramIF(name="bi_hdr", sim=sim, clk=self.clk)
         bi.bind(ep_name="master", endpoint=k.ring_hdr)
