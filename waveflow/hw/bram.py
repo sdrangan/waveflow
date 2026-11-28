@@ -217,6 +217,23 @@ def check_array_ref_element(element_type: type[DataSchema], owner: str) -> np.dt
     return np.dtype(dtype)
 
 
+def _wide_chunks(element_type: type[DataSchema]) -> int:
+    """64-bit chunks a word of *element_type* is stored as, or 0 when it is stored as one value.
+
+    A word wider than 64 bits with no numpy dtype of its own (a raw ``word_element(128)``, a packed
+    sample word) is held as ``ceil(bits / 64)`` ``uint64`` chunks, **lowest first**: the convention of
+    the bus side (``MemSlaveBramWindow``, ``MemoryMod``: bus words are ``(n, k)`` arrays) and of the
+    array utilities at a word width above 64 (``write_array(..., word_bw=W)``): the
+    :data:`~waveflow.hw.dataschema.Words` layout.  So a memory's word, a bus word and a packed array's
+    word are the same row, and nothing is truncated.  The chunk count is the bus side's rule
+    (``waveflow.hw.memory._chunks``): ``ceil(bits / 64)``, the top chunk's spare bits zero.
+    """
+    if native_dtype(element_type) is not None:
+        return 0
+    bits = int(element_type().get_bitwidth())
+    return -(-bits // 64) if bits > 64 else 0
+
+
 def _storage_dtype(element_type: type[DataSchema], owner: str) -> np.dtype:
     """The numpy dtype one element is **stored as** in pysim.
 
@@ -229,6 +246,8 @@ def _storage_dtype(element_type: type[DataSchema], owner: str) -> np.dtype:
     if dtype is not None:
         return np.dtype(dtype)
     nbytes = int(element_type().get_bitwidth()) // 8
+    if _wide_chunks(element_type):
+        return np.dtype(np.uint64)              # one row of 64-bit chunks a word (_wide_chunks)
     if nbytes not in (1, 2, 4, 8):
         raise ValueError(
             f"{owner}: {element_type.__name__} has no numpy dtype and packs to {nbytes} bytes, "
@@ -490,6 +509,10 @@ class BramIFMaster(InterfaceEndpoint):
         yield self.timeout((int(self.read_latency) + n) * period)
         values = self._memory().load_block(int(addr), n)
         tstart = self.env.now - max(0, n - 1) * period
+        if self._memory()._k:
+            # A word wider than 64 bits has no element value of its own: the (count, k) chunk rows,
+            # which the array utilities read at that word width (read_array(..., word_bw=W)).
+            return values, tstart
         return array(element_type, values), tstart
 
     def write_pipelined(self, data, addr: int, t_start: float | None = None):
@@ -509,8 +532,9 @@ class BramIFMaster(InterfaceEndpoint):
             values = data.val
         else:
             values = data
-        values = np.asarray(values).reshape(-1)
-        dly = values.shape[0] / float(self._clk().freq)
+        k = self._memory()._k
+        values = np.asarray(values, dtype=np.uint64).reshape(-1, k) if k else np.asarray(values).reshape(-1)
+        dly = values.shape[0] / float(self._clk().freq)          # words, one a cycle
         if t_start is not None:
             dly = max(0.0, dly + (t_start - self.env.now))
         if dly > 0:
@@ -792,18 +816,43 @@ class T2pBram(HwModule):
         #: word element it is the array it always was.  Zeroed, like the RTL's uninitialized array is
         #: *not* — reading a word that was never written gives 0 here and X (or stale data) there,
         #: which is why the design, not the memory, is what has to guarantee "rd trails wr".
-        self.storage = np.zeros(d, dtype=_storage_dtype(self.element_type, owner))
+        #: A word wider than 64 bits is a row of ``k`` 64-bit chunks, lowest first (:func:`_wide_chunks`):
+        #: the storage is then ``(nelem, k)``, a load returns the row, a block load ``(count, k)``.
+        self._k = _wide_chunks(self.element_type)
+        shape = (d, self._k) if self._k else d
+        self.storage = np.zeros(shape, dtype=_storage_dtype(self.element_type, owner))
 
     def store(self, addr: int, value) -> None:
         """pysim write.  Refuses an out-of-range address rather than wrapping it, because the RTL
         wraps silently (``mem[addr[AW-1:0]]``) and a silent wrap is the bug this catches early."""
         self._check(addr)
+        if self._k:
+            self.storage[addr] = self._row(value)
+            return
         self.storage[addr] = value
 
     def load(self, addr: int):
-        """pysim read — one element, in the element's own Python type."""
+        """pysim read — one element, in the element's own Python type; a wide word as its row of
+        ``k`` 64-bit chunks, lowest first."""
         self._check(addr)
+        if self._k:
+            return np.array(self.storage[addr])
         return self.storage[addr].item()
+
+    def _row(self, value) -> np.ndarray:
+        """A wide word as its row of chunks: from a row as given, or from a Python ``int``."""
+        if isinstance(value, (int, np.integer)):
+            v = int(value)
+            if v < 0 or v >> (64 * self._k):
+                raise ValueError(f"{type(self).__name__} '{self.name}': {v:#x} does not fit "
+                                 f"{64 * self._k} bits")
+            return np.array([(v >> (64 * j)) & ((1 << 64) - 1) for j in range(self._k)],
+                            dtype=np.uint64)
+        row = np.asarray(value, dtype=np.uint64).reshape(-1)
+        if row.shape[0] != self._k:
+            raise ValueError(f"{type(self).__name__} '{self.name}': a word is {self._k} chunks, "
+                             f"got {row.shape[0]}")
+        return row
 
     # The vector twins.  Not a convenience over `store`/`load` in a loop: a per-element loop is what
     # the Case 2 ops exist to remove from design bodies, and it would be no better hidden inside the
@@ -812,7 +861,10 @@ class T2pBram(HwModule):
 
     def store_block(self, addr: int, values) -> None:
         """pysim write of a whole extent, starting at *addr*."""
-        arr = np.asarray(values).reshape(-1)
+        if self._k:
+            arr = np.asarray(values, dtype=np.uint64).reshape(-1, self._k)
+        else:
+            arr = np.asarray(values).reshape(-1)
         self._check_block(int(addr), int(arr.shape[0]))
         self.storage[int(addr):int(addr) + int(arr.shape[0])] = arr
 

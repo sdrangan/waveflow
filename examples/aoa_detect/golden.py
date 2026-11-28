@@ -201,6 +201,9 @@ class AoaGolden:
         self.track = np.full(c.C, -1, dtype=np.int64)   # the tracked grid index
         self.decisions: list[Decision] = []
         self.counts = {"blocks": 0, "gate": 0, "searches": 0, "checks": 0}
+        #: Every job the state machine ran: ``(block, channel, "search" | "check")`` -- what the
+        #: hardware's notifications must equal when nothing is dropped or late.
+        self.jobs: list[tuple[int, int, str]] = []
 
     def _grid(self):
         c = self.cfg
@@ -289,6 +292,7 @@ class AoaGolden:
                     continue
                 self.counts["gate"] += 1
                 self.counts["searches"] += 1
+                self.jobs.append((block, j, "search"))
                 p = self.search(re[j], im[j])
                 ell = int(np.argmax(p / self.p_scale))    # a.3: the direction of the largest uᴴQ̂u
                 if p[ell] >= self.tau_p[ell]:             # a.4: the detection test
@@ -299,6 +303,7 @@ class AoaGolden:
                 if e[j] >= self.tau_e_depart:
                     continue
                 self.counts["checks"] += 1
+                self.jobs.append((block, j, "check"))
                 ell = int(self.track[j])
                 pb = self.depart_stat(re[j], im[j], ell)
                 if pb < self.tau_pb[ell]:

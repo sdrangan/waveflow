@@ -67,6 +67,16 @@ class WorkloadConfig:
     p_off: float = 3 / 16
     p_burst: float = 1 / 50
     k_burst: int = 4
+    # pulsing episodes (off unless p_pulse_enter > 0): with p_pulse_enter a block, k_pulse channels not
+    # already pulsing start pulsing together; each leaves with p_pulse_leave a block.  While pulsing, a
+    # channel's one source (placed when it starts) switches on and off nearly every block (pulse_on,
+    # pulse_off), each pulse an emitter of its own in the truth log.  The mean load rises a little; the
+    # jobs come in clusters (workload.md, *Pulsing sources*).
+    p_pulse_enter: float = 0.0
+    k_pulse: int = 4
+    p_pulse_leave: float = 1 / 20
+    pulse_on: float = 0.9
+    pulse_off: float = 0.9
     seed: int = 0
 
     @property
@@ -103,8 +113,9 @@ def accuracy_workload(**kw) -> WorkloadConfig:
 
 def timing_workload(**kw) -> WorkloadConfig:
     """Phase 2, timed: the geometric mode, emitters out to 5 km, so the realistic mix of SNRs and
-    directions includes emitters near the detection limit."""
-    return WorkloadConfig(**{"mode": "geometric", **kw})
+    directions includes emitters near the detection limit; and the pulsing regime, so the jobs come in
+    clusters a per-block average does not show."""
+    return WorkloadConfig(**{"mode": "geometric", "p_pulse_enter": 1 / 200, **kw})
 
 
 def place_emitter(rng: np.random.Generator, cfg: WorkloadConfig) -> dict:
@@ -156,13 +167,16 @@ class Workload:
         self.block = 0
         self.truth: list[Emitter] = []
         self._active: list[Emitter | None] = [None] * self.cfg.C
+        #: Each channel's pulsing source while in the pulsing regime (its placement), else None.
+        self._pulsing: list[dict | None] = [None] * self.cfg.C
         self.clipped = np.zeros(self.cfg.C, dtype=np.int64)   # clipped real or imaginary parts
         if self.script is not None:
             self.truth = [Emitter(**vars(e)) for e in self.script]
 
     # -- the on/off process ------------------------------------------------------------------------
     def _new(self, j: int, n: int) -> Emitter:
-        e = Emitter(channel=j, start=n, end=None, **place_emitter(self.rng, self.cfg))
+        where = self._pulsing[j] or place_emitter(self.rng, self.cfg)
+        e = Emitter(channel=j, start=n, end=None, **where)
         self.truth.append(e)
         return e
 
@@ -176,13 +190,23 @@ class Workload:
                         raise ValueError(f"script: two emitters in channel {e.channel} at block {n}")
                     on[e.channel] = e
             return on
+        if cfg.p_pulse_enter > 0:                     # pulsing episodes, from block n - 1's state
+            for j in range(cfg.C):
+                if self._pulsing[j] is not None and self.rng.random() < cfg.p_pulse_leave:
+                    self._pulsing[j] = None
+            if self.rng.random() < cfg.p_pulse_enter:
+                calm = [j for j in range(cfg.C) if self._pulsing[j] is None]
+                for j in self.rng.permutation(calm)[: cfg.k_pulse]:
+                    self._pulsing[int(j)] = place_emitter(self.rng, cfg)
         was_off = [e is None for e in self._active]   # each transition from block n - 1's state
         for j, e in enumerate(self._active):          # off-transitions
-            if e is not None and self.rng.random() < cfg.p_off:
+            p = cfg.pulse_off if self._pulsing[j] is not None else cfg.p_off
+            if e is not None and self.rng.random() < p:
                 e.end = n
                 self._active[j] = None
         for j in range(cfg.C):                        # on-transitions
-            if was_off[j] and self.rng.random() < cfg.p_on:
+            p = cfg.pulse_on if self._pulsing[j] is not None else cfg.p_on
+            if was_off[j] and self.rng.random() < p:
                 self._active[j] = self._new(j, n)
         if self.rng.random() < cfg.p_burst:           # the burst trigger
             idle = [j for j in range(cfg.C) if was_off[j] and self._active[j] is None]

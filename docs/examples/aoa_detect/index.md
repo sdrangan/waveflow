@@ -51,7 +51,8 @@ In `examples/aoa_detect/`, so far the untimed half:
 - `golden.py`: the bit-exact golden, a class whose fields are every programmable parameter;
 - `score.py`: the accuracy metrics, result messages against the truth log;
 - `schemas.py`: every message, as a `DataList`;
+- `capture.py`: the capture and power detector in pysim, and a bench for it alone;
 - `array.py`: the URA's steering vector and the sector element, shared by both.
 
-Tests in `tests/examples/test_aoa_detect.py`. The first sketch of the idea is `idea.md` in the same
+Tests in `tests/examples/test_aoa_detect.py` and `tests/examples/test_aoa_capture.py`. The first sketch of the idea is `idea.md` in the same
 folder.
