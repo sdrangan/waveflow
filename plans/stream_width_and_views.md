@@ -131,3 +131,61 @@ The one failure is `test_xsi_workspace_copies.py::test_there_are_workspaces_to_c
 one `plans/bram_window_port_b.md` records (this worktree's build outputs, not the code). The XSI gates
 reused the csynth and xsim builds this worktree kept from `plans/bram_window_port_b.md` (gitignored,
 cached by the RTL's content). `WANT_XSI_GATES` is 342.
+
+### Stage 1 (2026-11-28): a stream net as wide as its link
+
+**The rule, as proposed: a net's width is the larger of the bus width and its link's** (`StreamIF.bitwidth`,
+rounded up to bytes): `waveflow.build.system_top.net_width`. Why the link and not the kernel ports' widths
+(the other candidate the code offers, `ExtPort.width`): pysim checks a link's width against both its
+endpoints at bind, so it is one number per link, known for a net that leaves the cut too (where one end
+has no port); the ports are then *checked* against it. Surveyed first: no system top of the
+byte-identical gate (75 tops) has a link or a kernel port wider than its bus, so the rule leaves every
+one of them as it was -- and a top whose port was wider than the bus would have been wired silently
+truncated before (the port joined to a bus-width net), which is now refused.
+
+- `StreamNet.width`, set by the walk; `_stream_wires`, `_axis_ports` (sub-top and top ports, so a net
+  leaving the cut is a top port of its width), `_fifo` / `fifo_params` (the inventory's `mm_sync_fifo`
+  parameters too), the TKEEP / TSTRB ties and `_instance`'s `_narrow_bits` / `_sig_width` take the net's
+  width, not `dw`.
+- **Refused at the walk, naming the link** (`_check_net_width`): a kernel port wider than its net; on a
+  net wider than the bus, a kernel port that is not the net's width (a kernel's ports are the bus width
+  in its csynth top unless its class sets `endpoint_port_widths`, so the two ends would differ at RTL) or
+  a view as an end (a view's leaf is the bus width; `build_mm_device` cannot make one, so this is a
+  guard).
+- **The testbench needed nothing**: `AxisMaster` / `AxisSlave` take their chunks from each
+  participant's own width (`stream_tb._chunk_args`), so the harness drives the 512-bit port with 8
+  chunks a beat beside 2 on the 128-bit ones; `render_system_ports_h` carries names only.
+
+**The test device** (`examples/bram_ring/wide_ring.py`, new; pysim only so far): `wide_ring_writer(bank_words,
+bram_leaf)`, a kernel type with `endpoint_port_widths`: a 512-bit `s_data` from the testbench, written a
+word a cycle across four 128-bit banks (lane *b* to bank *b*, all at `waddr + i`), each bank a BRAM window
+with the kernel on port B, and a register view `regs` (`WideCfg` in, `WideStat` out: the words written,
+published after every command) in the same adaptor. One command (`WideCmd`) writes a block and forwards
+`rcount` reads of `rlen` words from a bus word address in the device, each next one a bank further -- so
+one command type reads back every bank, the register view's status, or the adaptor's hole. The `edges`
+scenario takes every address from the adaptor's layout: a block at the start and at the end of every
+bank (the bank's last word), a refused block, the status, the hole's first two words and its last.
+Its pysim run passes at both leaves (260 words read back, both hole reads recorded by the adaptor).
+
+**Two pysim gaps it found, fixed** (each at its source, both at 128-bit words; the emitter's front end
+is a 128-bit bus with a register bank, so it would meet both):
+
+- `MemSlaveRegBank` kept its words as Python ints from a flat array: at 128 bits the status burst is
+  `(n, 2)` rows and it failed (`int()` of a list). It now converts rows to ints and back (`_ints` /
+  `_words`, the `Words` layout); at 64 bits and below nothing changes.
+- `MemSlaveAdaptor` answered a read of the hole with a flat `np.zeros(n)`, which a 128-bit reader
+  cannot deserialize: now `(n, k)` rows (`_zeros`).
+
+**Gates.** `tests/build/test_system_top_width.py` (new, 8): the rule; the device's 512-bit net -- top port,
+sub-top port, kernel pins unsliced, TKEEP / TSTRB 64 bits, every other net 128; the harness's chunks; a
+wide link between two kernels (a pass-through pair built in the test) as a 513-bit `mm_sync_fifo` in the
+top, its inventory parameters too, and the same pair at 64 bits on today's rule (128-bit nets, the low
+bits); the refusals (a 128-bit port on the 512-bit link, by name, end to end; a port wider than its net;
+a view on a wide link). `tests/examples/test_wide_ring.py` (new, 3): the device in pysim at both leaves,
+the bank's last word, the hole's two misses, the status; its reads are where the layout puts the views.
+`tests/hw/test_mm_regbank.py` +1: a bank of 128-bit words. The byte-identical gates
+(`test_system_top_unchanged.py`, `test_adaptor_rtl_unchanged.py`) and `test_system_top_port_b.py`: 15
+passed, unchanged. Fast `tests/hw`, `tests/build`, `tests/calib`, `tests/examples` (`-m "not vitis and not
+xsi and not gem5 and not sionna"`): 4,299 passed, 96 skipped, 3 failed in 84 s -- the three environmental
+ones `plans/bram_window_port_b.md` records (`test_there_are_workspaces_to_check`, two
+`test_markov_figures.py`). The run rewrote the two FFT corpus files it always does; restored.

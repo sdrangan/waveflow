@@ -61,6 +61,8 @@ class MemSlaveAdaptor(HwModule):
                                  f"{int(self.mem_dwidth)}")
         dw = int(self.mem_dwidth)
         self._dt = np.dtype(np.uint32) if dw <= 32 else np.dtype(np.uint64)
+        #: A word wider than 64 bits is a ``(k,)`` row of 64-bit chunks (the ``Words`` layout).
+        self._k = -(-dw // 64) if dw > 64 else 0
         self.s_mem = MMIFSlave(name=f"{self.name}_s_mem", sim=self.sim, bitwidth=dw,
                                rx_write_proc=self._on_write, rx_read_proc=self._on_read,
                                peek_read=self._peek, half_duplex=True,
@@ -105,14 +107,19 @@ class MemSlaveAdaptor(HwModule):
         if view is None:
             self.errors.append((self.env.now, "no_view", int(local_addr)))
             yield self.env.timeout(0)
-            return np.zeros(int(nwords), dtype=self._dt)
+            return self._zeros(nwords)
         return (yield from view.s_mem.rx_read_proc(nwords, off))
 
     def _peek(self, nwords: int, local_addr: int) -> Words:
         view, off = self._route(local_addr)
         if view is None:
-            return np.zeros(int(nwords), dtype=self._dt)
+            return self._zeros(nwords)
         return view.s_mem.peek_read(nwords, off)
+
+    def _zeros(self, nwords: int) -> Words:
+        """What a read of the hole returns: *nwords* zero bus words (the RTL answers SLVERR, data 0)."""
+        shape = (int(nwords), self._k) if self._k else int(nwords)
+        return np.zeros(shape, dtype=self._dt)
 
 
 __all__ = ["MemSlaveAdaptor", "VIEW_BYTES"]

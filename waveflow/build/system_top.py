@@ -48,7 +48,13 @@ BFM beside the top, and every endpoint bound to it becomes a top port.
   left open with its ``Dout`` driven 0.  The device then has a hazard manifest
   (:meth:`SystemTopSpec.hazard_manifests`) and a traced run dumps its sub-top.
 
-Stream nets are the bus width wide; a narrower kernel port takes the low bits.
+**A stream net's width** (``plans/stream_width_and_views.md``, Part A) is the larger of the bus width and
+its link's (the pysim ``StreamIF.bitwidth``, rounded up to whole bytes as Vitis rounds TDATA): a link at
+or below the bus width keeps a bus-width net, on which a narrower kernel port takes the low bits; a
+link wider than the bus gets a net of its own width -- its FIFO, its tie-offs and, leaving the cut, its
+top port too.  On such a net every kernel port must be the net's width (a kernel's ports are the bus
+width in its csynth top unless its class sets ``endpoint_port_widths``) and no view may be an end (a
+view's leaf is the bus width): either is refused by the link's name when the spec is walked.
 
 **The instance inventory.**  :meth:`SystemTopSpec.instances` lists every instance the top holds --
 kernel, hand-written leaf, vendor IP -- with its parameters, sources, identity and the pysim object it
@@ -245,6 +251,13 @@ class StreamNet:
     #: ``"in"`` / ``"out"`` when one end is **outside the cut** (a testbench participant): the net is
     #: then a top port of that direction, named for the net, and its other end a port of its sub-top.
     ext: str = ""
+    #: TDATA's width in bits: the larger of the bus width and the link's (:func:`net_width`), set by
+    #: the walk (:func:`system_top_spec`).  Its wires, its FIFO, its tie-offs and its ports take it.
+    width: int = 0
+
+    def __post_init__(self) -> None:
+        if int(self.width) < 1:
+            raise ValueError(f"stream net {self.name!r} has no width (system_top_spec sets it)")
 
     @property
     def group(self) -> str:
@@ -263,9 +276,17 @@ class StreamNet:
     def fifo_inst(self) -> str:
         return f"u_{self.name}_ff"
 
-    def fifo_params(self, dw: int) -> dict[str, int]:
-        """``mm_sync_fifo``'s parameters: TLAST rides beside TDATA."""
-        return {"W": dw + 1, "DEPTH": int(self.fifo_depth)}
+    def fifo_params(self) -> dict[str, int]:
+        """``mm_sync_fifo``'s parameters: TLAST rides beside the net's TDATA."""
+        return {"W": int(self.width) + 1, "DEPTH": int(self.fifo_depth)}
+
+
+def net_width(link_bits: int | None, dw: int) -> int:
+    """A stream net's width (``plans/stream_width_and_views.md``, Part A): the larger of the bus width
+    *dw* and the link's *link_bits* rounded up to whole bytes, as Vitis rounds an AXIS port's TDATA.  A
+    link at or below the bus width keeps a bus-width net, so every top built before the rule is
+    unchanged; a wider one gets a net of its own width."""
+    return max(int(dw), -(-int(link_bits or 0) // 8) * 8)
 
 
 @dataclass(frozen=True)
@@ -476,7 +497,7 @@ class SystemTopSpec:
                                identify_rtl(module, params, src, ties), owner,
                                self.sub_inst(group), tuple(ties))
 
-        out = [leaf(n.fifo_inst, "mm_sync_fifo", n.fifo_params(dw), n.owner, n.group)
+        out = [leaf(n.fifo_inst, "mm_sync_fifo", n.fifo_params(), n.owner, n.group)
                for n in self.nets if n.fifo_depth]
         if cfg is not None:
             out.append(RtlInstance(XBAR_INST, cfg.name, "ip", cfg.hw_params(), (), cfg.identity(),
@@ -832,13 +853,15 @@ def system_top_spec(xbar, inside, *, top: str = "system_top", xbar_name: str | N
             # A FIFO feeding (or fed by) a bus writer belongs to the writer's channel.
             ends = [e[0] for e in (prod, cons) if e]
             chan = next((e.owner for e in ends if isinstance(e.hw, MmStreamWriter)), None)
+            width = net_width(getattr(iface, "bitwidth", None), dw)
+            _check_net_width(iface, width, dw, prod, cons, ext)
             net = StreamNet(
                 iface.name, fifo_depth=fifo,
                 producer_tlast=(prod[1].axi4s if prod else True),       # every leaf drives TLAST
                 consumer_tlast=(cons[1].axi4s if cons else True),       # ...and reads it
                 producer_keep=(prod[1].axi4s if prod else ext == "in"),  # no leaf has TKEEP
                 consumer_keep=(cons[1].axi4s if cons else False),
-                owner=chan if chan is not None else iface, ext=ext)
+                owner=chan if chan is not None else iface, ext=ext, width=width)
             nets.append(net)
             net_ends.append((prod[0] if prod else None, cons[0] if cons else None))
             net_of[id(m_ep)] = net.name
@@ -946,6 +969,38 @@ def system_top_spec(xbar, inside, *, top: str = "system_top", xbar_name: str | N
                          ep_nets=tuple(net_of.items()), ep_si=tuple(ep_si), xbar_owner=xbar,
                          subs=tuple(subs), maxi_ext=tuple(maxi_ext), dw=dw, aw=aw, idw=idw,
                          bram_b=tuple(bram_b))
+
+
+def _check_net_width(iface, width: int, dw: int, prod, cons, ext: str) -> None:
+    """Refuse, naming the link, a stream net the top cannot wire at *width* bits (:func:`net_width`)
+    -- at the walk, never at RTL.  *prod* / *cons* are ``(KernelRtl, ExtPort)`` or ``None`` (a view,
+    or with *ext* a testbench participant).
+
+    * a kernel port wider than its net, whose high bits the net would drop;
+    * on a net wider than the bus: a kernel port that is not the net's width -- its csynth top's port
+      is the bus width unless the kernel's class sets ``endpoint_port_widths``, so the two ends of the
+      link would be different widths at RTL -- or a view as an end (a view's leaf is the bus width)."""
+    link = f"stream link '{iface.name}' ({getattr(iface, 'bitwidth', None)} bits, a {width}-bit net " \
+           f"on a {dw}-bit bus)"
+    for end in (prod, cons):
+        if end is None:
+            continue
+        k, p = end
+        bits = -(-int(p.width or 0) // 8) * 8
+        if bits > width:
+            raise LoweringError(f"{link}: {k.inst}.{p.name} is {p.width} bits, wider than the net; "
+                                f"its high bits would be dropped")
+        if width > dw and bits != width:
+            raise LoweringError(
+                f"{link}: {k.inst}.{p.name} is {p.width or '?'} bits in its csynth top, not the link's "
+                f"width -- a kernel's stream ports are the bus width unless its class sets "
+                f"endpoint_port_widths (each port its endpoint's bitwidth)")
+    if width > dw:
+        for end, side, outside in ((prod, "producer", ext == "in"), (cons, "consumer", ext == "out")):
+            if end is None and not outside:
+                raise LoweringError(f"{link}: its {side} is a memory-mapped view, whose leaf is the "
+                                    f"bus width; a link wider than the bus joins kernels or leaves "
+                                    f"the top")
 
 
 def _render_direct_link(si: str, mi: str, dw: int, aw: int, idw: int) -> str:
@@ -1109,14 +1164,14 @@ def _stream_wires(net: str, dw: int) -> list[str]:
             f"  wire [{dw // 8 - 1}:0] {net}_TKEEP, {net}_TSTRB;"]
 
 
-def _fifo(net: StreamNet, dw: int) -> list[str]:
-    """``mm_sync_fifo`` from ``<net>`` to ``<net>_q``, carrying TLAST beside TDATA."""
-    n, q, d = net.name, net.consumer_net, int(net.fifo_depth)
+def _fifo(net: StreamNet) -> list[str]:
+    """``mm_sync_fifo`` from ``<net>`` to ``<net>_q``, carrying TLAST beside the net's TDATA."""
+    n, q, d, dw = net.name, net.consumer_net, int(net.fifo_depth), int(net.width)
     f = f"{n}_ff"
     return [
         f"  // {n}: a {d}-word FIFO between two kernels (the link's declared depth)",
         f"  wire [{dw}:0] {f}_dout; wire {f}_full, {f}_empty; wire [$clog2({d}):0] {f}_count;",
-        f"  mm_sync_fifo {verilog_params(net.fifo_params(dw))} {net.fifo_inst} (",
+        f"  mm_sync_fifo {verilog_params(net.fifo_params())} {net.fifo_inst} (",
         "    .clk(ap_clk), .rst_n(ap_rst_n),",
         f"    .push({n}_TVALID && !{f}_full), .din({{{n}_TLAST, {n}_TDATA}}),",
         f"    .pop({q}_TVALID && {q}_TREADY), .dout({f}_dout),",
@@ -1132,6 +1187,7 @@ def _instance(k: KernelRtl, spec: SystemTopSpec, dw: int, aw: int, idw: int) -> 
     """Instantiate *k*, connecting every pin of :func:`kernel_pins` by the rules in the module doc."""
     si_of = {port: p for inst, port, p in (*spec.maxi_si, *spec.maxi_ext) if inst == k.inst}
     net_of = {port: n for inst, port, n in spec.axis_nets if inst == k.inst}
+    width_of = {name: int(n.width) for n in spec.nets for name in (n.name, n.consumer_net)}
     ports = {p.name: p for p in k.ports}
     prefix_port = {p.xsi_prefix: p.name for p in k.ports if p.kind in ("maxi_read", "maxi_write")}
     si_sigs = {name for name, _w, _m in axi_signals(dw, aw, idw)}
@@ -1178,13 +1234,14 @@ def _instance(k: KernelRtl, spec: SystemTopSpec, dw: int, aw: int, idw: int) -> 
             if port not in ports or port not in net_of:
                 raise LoweringError(f"{k.inst}: pin {name!r} belongs to no wired stream port")
             net = net_of[port]
-            w = _narrow_bits(ports[port], sig, dw)
+            nw = width_of[net]
+            w = _narrow_bits(ports[port], sig, nw)
             if d == "output" and w:
-                # A kernel output narrower than the system's stream nets (a 32-bit status beside
-                # 184-bit data): it drives the low bits; the rest are driven 0 below, never left X.
+                # A kernel output narrower than its stream net (a 32-bit status beside 184-bit
+                # data): it drives the low bits; the rest are driven 0 below, never left X.
                 conns.append(f".{name}({net}_{sig}[{w - 1}:0])")
-                pads.append(f"  assign {net}_{sig}[{_sig_width(sig, dw) - 1}:{w}] = "
-                            f"{_sig_width(sig, dw) - w}'d0;")
+                pads.append(f"  assign {net}_{sig}[{_sig_width(sig, nw) - 1}:{w}] = "
+                            f"{_sig_width(sig, nw) - w}'d0;")
             else:
                 conns.append(f".{name}({net}_{sig})")
     return (f"  {k.module} {k.inst} (\n    " + ",\n    ".join(conns) + "\n  );"
@@ -1192,12 +1249,12 @@ def _instance(k: KernelRtl, spec: SystemTopSpec, dw: int, aw: int, idw: int) -> 
 
 
 def _sig_width(sig: str, dw: int) -> int:
-    """The width of stream signal *sig* on a ``dw``-bit net."""
+    """The width of stream signal *sig* on a ``dw``-bit net (the net's :attr:`StreamNet.width`)."""
     return dw if sig == "TDATA" else dw // 8 if sig in ("TKEEP", "TSTRB") else 1
 
 
 def _narrow_bits(port, sig: str, dw: int) -> int:
-    """How many bits of stream signal *sig* an AXIS *port* narrower than the ``dw``-bit nets has, or 0
+    """How many bits of stream signal *sig* an AXIS *port* narrower than its ``dw``-bit net has, or 0
     when it is as wide (or its width is not known).  Vitis rounds TDATA up to whole bytes."""
     if port.kind not in ("axis_in", "axis_out") or not port.width:
         return 0
@@ -1294,8 +1351,9 @@ def _render_modules(spec: SystemTopSpec, probes: dict | None = None) -> dict[str
         ports += axi_port_decls(p, axi_signals(dw, aw, idw), facing="slave")
     for _inst, _port, p in spec.maxi_ext:
         ports += axi_port_decls(p, axi_signals(dw, aw, idw), facing="master")
-    for name, direction in spec.ext_streams:
-        ports += _axis_ports(name, dw, drives=direction == "out")
+    for net in spec.nets:                         # spec.ext_streams, each at its net's width
+        if net.ext:
+            ports += _axis_ports(net.name, net.width, drives=net.ext == "out")
     ports += [f"output wire {o}" for o, _v in spec.irqs]
     ports += [f"output wire probe_{n}" for n in probes]
 
@@ -1323,32 +1381,32 @@ def _render_modules(spec: SystemTopSpec, probes: dict | None = None) -> dict[str
         if slot.group:
             sub_ports[slot.group] += axi_port_decls(p, mi_wire_signals(dw, aw, idw), facing="slave")
     for net in spec.nets:
-        g = net.group
+        g, nw = net.group, int(net.width)
         if not net.ext:                 # a net that leaves the top is a port, not a wire
-            bodies[g] += _stream_wires(net.name, dw)
+            bodies[g] += _stream_wires(net.name, nw)
             if net.fifo_depth:
-                bodies[g] += _stream_wires(net.consumer_net, dw)
+                bodies[g] += _stream_wires(net.consumer_net, nw)
         if not g:                       # a link between two sub-tops, or out of the top: a port of each
             if net.prod_group:
-                sub_ports[net.prod_group] += _axis_ports(net.name, dw, drives=True)
+                sub_ports[net.prod_group] += _axis_ports(net.name, nw, drives=True)
             if net.cons_group:
-                sub_ports[net.cons_group] += _axis_ports(net.consumer_net, dw, drives=False)
+                sub_ports[net.cons_group] += _axis_ports(net.consumer_net, nw, drives=False)
     for net in spec.nets:
-        g = net.group
+        g, nb = net.group, int(net.width) // 8
         drv = net.prod_group or g      # the producer's side holds its tie-offs
         if net.fifo_depth:
-            bodies[g] += _fifo(net, dw)
+            bodies[g] += _fifo(net)
             if not net.producer_tlast:
                 bodies[drv].append(f"  assign {net.name}_TLAST = 1'b0;")
             if net.consumer_keep:
-                bodies[g] += [f"  assign {net.consumer_net}_TKEEP = {{{dw // 8}{{1'b1}}}};",
-                              f"  assign {net.consumer_net}_TSTRB = {{{dw // 8}{{1'b1}}}};"]
+                bodies[g] += [f"  assign {net.consumer_net}_TKEEP = {{{nb}{{1'b1}}}};",
+                              f"  assign {net.consumer_net}_TSTRB = {{{nb}{{1'b1}}}};"]
             continue
         if net.consumer_tlast and not net.producer_tlast:
             bodies[drv].append(f"  assign {net.name}_TLAST = 1'b0;")
         if net.consumer_keep and not net.producer_keep:
-            bodies[drv] += [f"  assign {net.name}_TKEEP = {{{dw // 8}{{1'b1}}}};",
-                            f"  assign {net.name}_TSTRB = {{{dw // 8}{{1'b1}}}};"]
+            bodies[drv] += [f"  assign {net.name}_TKEEP = {{{nb}{{1'b1}}}};",
+                            f"  assign {net.name}_TSTRB = {{{nb}{{1'b1}}}};"]
     if cfg is not None and cfg.direct:
         # A direct link (D9): the one master group wired straight to the one slave slot.
         body.append(_render_direct_link(spec.si[0][0], mi[0], dw, aw, idw))
@@ -1737,5 +1795,5 @@ def render_system_tb(spec: SystemTopSpec, tb, n_max: int = 1_000_000) -> tuple[s
 
 __all__ = ["KernelRtl", "MiSlot", "Probe", "RtlInstance", "StreamNet", "SubTop", "SystemTopSpec",
            "VITIS_MAXI_PINS", "XBAR_INST", "beat",
-           "default_id_width", "field_position", "kernel_pins", "last", "render_system_ports_h",
+           "default_id_width", "field_position", "kernel_pins", "last", "net_width", "render_system_ports_h",
            "render_sub_top", "render_system_tb", "render_system_top", "stall", "system_tb_spec", "system_top_spec"]

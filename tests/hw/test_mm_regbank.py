@@ -187,3 +187,57 @@ def test_pysim_timing_tracks_the_rtl_gate():
             assert 0 <= rtl - dur <= Cfg4.nwords_per_inst(DW) + 2, f"c2: pysim {dur} vs RTL {rtl}"
             continue
         assert abs(dur - rtl) <= 2, f"{name}: pysim {dur} cycles vs RTL {rtl}"
+
+
+def test_a_bank_of_words_wider_than_64_bits():
+    """A 128-bit bus (the emitter's front end, ``plans/stream_width_and_views.md``): each register is
+    a ``(2,)`` row of 64-bit chunks, lowest first -- the ``Words`` layout -- on the bus and on the
+    kernel's streams alike: the config packet a commit sends, the shadow read back, the commit count
+    and the latest status."""
+    W = 128
+
+    class Cfg(DataList):
+        elements = {"a": U64, "b": U16}                         # 80 bits: one 128-bit word
+
+    class Stat(DataList):
+        elements = {"x": U64, "y": U64, "z": U16}               # 144 bits: two words
+
+    @dataclass
+    class Ends(SimObj):
+        def __post_init__(self) -> None:
+            super().__post_init__()
+            self.cfg = StreamIFSlave(name=f"{self.name}_cfg", sim=self.sim, bitwidth=W, has_tlast=True)
+            self.st = StreamIFMaster(name=f"{self.name}_st", sim=self.sim, bitwidth=W, has_tlast=True)
+            self.m = MMIFMaster(name=f"{self.name}_m", sim=self.sim, bitwidth=W)
+            self.got: list = []
+            self.reads: list = []
+
+        def run_proc(self):
+            yield from self.st.write(Stat(x=(1 << 63) | 5, y=6, z=7))
+            yield from self.m.write(np.asarray(Cfg(a=(1 << 63) | 9, b=0xBEEF).serialize(word_bw=W),
+                                               dtype=np.uint64), REGS)
+            yield from self.m.write(np.asarray([[1, 0]], dtype=np.uint64), COMMIT)
+            self.got.append((yield from self.cfg.get_schema(Cfg)))
+            for addr, n in ((REGS, 1), (COMMIT, 1), (STATUS, 2)):
+                self.reads.append(np.asarray((yield from self.m.read(n, addr))))
+
+    sim = Simulation()
+    regs = MemSlaveRegBank(name="regs", sim=sim, cfg_type=Cfg, status_type=Stat, mem_dwidth=W, clk=CLK)
+    e = Ends(name="e", sim=sim)
+    for name, m, s, d in (("c", regs.m_cfg, e.cfg, regs.ncfg), ("s", e.st, regs.s_status, 8)):
+        i = StreamIF(name=name, sim=sim, clk=CLK, bitwidth=W, depth=d)
+        i.bind(ep_name="master", endpoint=m)
+        i.bind(ep_name="slave", endpoint=s)
+    xbar = AXIMMCrossBarIF(name="xbar", sim=sim, clk=CLK, nports_master=1, nports_slave=1, bitwidth=W)
+    xbar.bind("master_0", e.m)
+    xbar.bind("slave_0", regs.s_mem)
+    assign_address_ranges([regs.s_mem], [(0, 0x1000)])
+    sim.run_sim()
+    (cfg,) = e.got
+    assert (int(cfg.a), int(cfg.b)) == ((1 << 63) | 9, 0xBEEF)
+    shadow, ncommit, status = e.reads
+    assert shadow.shape == (1, 2) and shadow.tolist() == [[(1 << 63) | 9, 0xBEEF]]
+    assert ncommit.tolist() == [[1, 0]]
+    assert status.shape == (2, 2)
+    st = regs.status()
+    assert (int(st.x), int(st.y), int(st.z)) == ((1 << 63) | 5, 6, 7)
