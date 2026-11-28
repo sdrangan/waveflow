@@ -139,3 +139,87 @@ venv's Python 3.12; Vitis HLS / Vivado xsim 2025.1, system g++ 13.3. No other to
 
 No skips, no failures. The wide-ring gates reused this worktree's builds (`examples/bram_ring/wide128/`,
 rebuilt from empty in `plans/stream_width_and_views.md`, Stage 3). `WANT_XSI_GATES` is 359.
+
+### Stage 1 (2026-11-28): the body, its csim and csynth
+
+**The body** (`examples/aoa_detect/src/aoa_capture_task.h`): one firing a block, two functions a bank
+count (`aoa_capture_1b_task`, `aoa_capture_4b_task`: their bank-write loops and their ports differ)
+sharing the energy, the header and the end of the block, templated on `C`, `B`, `R`, the credits and
+catch-up (`CU`, 0 or 1: the same body with the history's window one block wide), and on each framed
+port's word type (the generator supplies `axi4s_word` at a top).
+
+- **The sample loop**, II=1: each 512-bit word unpacked by the generated lane routine
+  (`complex__int16_array_utils::read_boundary_lane<512>`) into its 16 complex samples; $|x|^2$ summed
+  exactly (36 bits a word) into its channel's accumulator; the samples packed by the same routines into
+  the bank word(s). The header (`SlotHeader::write_array`) is written with the block's first word, after
+  its blocking read, so the firing begins with a read.
+- **One bank**: each word is one bank word, written the cycle it arrives at
+  `slot * C * B + j * B + s`.
+- **Four banks**: channel $j$'s words go to bank $j \bmod 4$, so a bank receives a 512-bit word every
+  fourth cycle and must write it as four 128-bit words -- four writes, one port. The loop staggers them:
+  each bank keeps its last word as four packed bank words and writes lane $(t - b) \bmod 4$ of it at
+  cycle $t$, so every port writes a word every cycle; the loop runs three cycles longer to finish the
+  last words (2,052 cycles a block against 2,049 at one bank).
+- **The end of the block**, every read non-blocking (`empty()`), every loop bounded: the answers (at most
+  `NCRED`), the thresholds (at most 2: the register bank holds one snapshot at a time; pysim drains
+  however many), this block's energies and two bits per channel into an `R`-deep history, then the
+  decisions for every channel **before** any send (a hit and its block, catch-up's window a priority
+  scan of `R - 1` bits), the credits free counted once, and the sends in pysim's order (departures by
+  channel, then arrivals round-robin from `rr`).
+- **State** kept as the golden keeps it, every scalar and per-channel array under `#pragma HLS reset`;
+  the energies' and bits' history needs none (only blocks already written are read).
+
+**Changes to the pysim model** (`examples/aoa_detect/capture.py`), each to make the model and the body one
+algorithm, none changing a pysim result (`tests/examples/test_aoa_*.py`: 47 passed, unchanged):
+
+- **Catch-up keeps two bits a block**, computed at the block's end against the thresholds then
+  (`CaptureKernel.bits`), as the plan describes the hardware; pysim used to re-compare the stored
+  energies with the *current* thresholds. The two differ only when the thresholds change while a block is
+  in the window -- never in a gate -- and the bits are what an $R$-deep history costs in hardware (two
+  bits, not a comparator a block).
+- **`s_cfg` and `m_count` are a bus word wide** (`bank_bits`): they are the register bank's streams, and a
+  view's leaf moves bus words; at one bank the bus is 512 bits. `system.py`'s two stand-ins follow.
+- `endpoint_port_widths` (each port its endpoint's width at the top: the samples 512, the controller's
+  messages 128), `build_fields`, the ring ports as attributes `ring_b<b>`, and `kernel_task()`.
+- **The device type** `capture_kernel(n_banks=1, catch_up=True, n_cred=16, bram_leaf=...)`: its
+  `mm_views` -- a window a bank, the header window, a register bank `regs` (`Thresholds` in, `Counters`
+  out: the `mm_fir` pattern, a `RegBank` view feeding a stream) -- and its top's name
+  (`aoa_capture_1b_cu`, `_4b`, `_c1`, ...). An instance whose values differ from the type's is refused.
+  `kernel_top_spec` elaborates its csynth top as the system top does (a fresh kernel, the windows'
+  twins).
+
+**The build** (`examples/aoa_detect/capture_build.py`): one root a bus width (`rtl512/`, `rtl128/`,
+gitignored): the stream utilities, the schemas at 128 and the bus width, the complex int16 lane routines
+(generated from a `CInt16` that names `include/`), the reader's and writer's tops at the width, the body,
+each variant's top and `.tcl` (`xczu48dr-ffvg1517-2-e` at 4 ns).
+
+**csim** (`examples/aoa_detect/capture_csim.py`, `cg_pool`'s pattern): a design file instantiating the
+body on top-level AXI-Stream words and plain arrays; a testbench that pushes the thresholds, then each
+block's words, fires the body once a block, and answers each notification from a table pysim produced
+(by `tx_id`), after that firing or the next; then dumps every notification and counter word and the
+ring. Compared with the pysim `CaptureBench` (`ring="window"`) on the same blocks: every notification
+word, every counter word, every bank word and header. Cases: `every` (each absent channel notified each
+block, answered at once: every energy of 4 blocks seen), `golden` (24 blocks of seed 5, the golden's
+thresholds and answers), `catchup` (the pysim catch-up gate's scenario, answers a block late: 4
+notifications with catch-up, 3 without, as pysim), `nocredit` (never answered).
+
+**csynth** (Vitis HLS 2025.1, `xczu48dr` at 4 ns, estimates):
+
+| top | clock | DSP | FF | LUT | BRAM18 | samples (cycles) | end of block (cycles) |
+|---|---|---|---|---|---|---|---|
+| `aoa_capture_1b_cu` (the design) | 2.896 ns | 32 | 5,777 | 8,330 | 2 | 2,049 | 58-76 |
+| `aoa_capture_1b` | 2.839 ns | 32 | 3,453 | 4,331 | 2 | 2,049 | 55-73 |
+| `aoa_capture_4b_cu` | 2.896 ns | 32 | 7,492 | 10,489 | 2 | 2,052 | 58-76 |
+| `aoa_capture_4b` | 2.839 ns | 32 | 5,168 | 6,490 | 2 | 2,052 | 55-73 |
+| `aoa_capture_1b_cu_c1` | 2.896 ns | 32 | 5,737 | 8,237 | 2 | 2,049 | 54-56 |
+
+Every loop II=1, the sample loop among them. The 32 DSPs are the 16 antennas' two squares. Catch-up
+costs about 2,300 FF and 4,000 LUT (the bits' window scan and the energy history). **The end of the block
+is 55-76 cycles in csynth's estimate, against the model's analytic `END_CYCLES = 16`**: its six short
+loops each pay a pipeline fill; Stage 3 measures it at RTL and refits.
+
+**Gates.** `tests/examples/test_aoa_capture_hls.py` (new): without tools 4 (the device type's views and
+names, a mismatched instance refused; each port's width and pragma in the top at 1 and 4 banks; the
+csim inputs are the bench's); `-m vitis` 22 in 3 min -- csim equal to pysim on every variant and case (17,
+Vitis HLS 2025.1, 13 s each), and each variant's csynth meeting 4 ns with the sample loop at II=1 (5).
+Before Vitis, the same 17 through g++ 13.3 against the HLS headers: the same results.
