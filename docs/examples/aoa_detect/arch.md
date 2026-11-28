@@ -41,12 +41,11 @@ same sub-top: every pool size in the exploration reuses that synthesis and its c
 (with its generated C++ twin at RTL), which sets the thresholds and reads the results and summaries
 through the crossbar.
 
-**One gap remains:** the capture kernel writes the ring through port B, and a generated kernel cannot
-yet bind a BRAM window's port B as a declared endpoint (`MemSlaveBramWindow` is not yet joined to
-`BramIF`, `waveflow/hw/mm_bram.py`). Only the RTL waits on it: in pysim the kernel writes
-port B through the window's methods, untimed as a BRAM port should be, and its own model charges the
-cycles. The extension is planned in `plans/bram_window_port_b.md`, after the full-rate read port
-(`plans/bram_fullrate_port.md`).
+**Port B is joined** (`plans/bram_window_port_b.md`): the capture kernel's ring ports are
+`BramIFMaster`s bound to the windows' port B, in pysim and in the generated system top. **Two gaps
+remain, at RTL only**, both planned in `plans/stream_width_and_views.md`: the system top's stream nets
+are the bus width, so the 512-bit sample input has no net beside a 128-bit bus; and a view in a
+multi-view adaptor is 4 KB, while a bank is 256 KB. pysim runs the front end as it is.
 
 Two rules shape the design:
 
