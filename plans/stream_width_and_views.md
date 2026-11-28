@@ -112,3 +112,22 @@ record's key includes the window's size or the adaptor's layout, say so and re-k
   (its *Record*: *Seen, not built*)
 - `examples/bram_ring/` and `tests/build/test_system_top_port_b.py`
 - `examples/aoa_detect/capture.py` (the device this is for)
+
+## Record
+
+### Stage 0 (2026-11-28): the baseline
+
+On the lab machine (Ubuntu 24.04, 8 cores), branch `lab/stream-width-views` from `origin/main` `73b97430`,
+the venv's Python 3.12; Vitis HLS / Vivado xsim 2025.1, system g++ 13.3.  No other tool job running.
+
+| Run | Passed | Skipped | Failed | Time |
+|---|---|---|---|---|
+| `tests/build/test_system_top_unchanged.py` + `test_adaptor_rtl_unchanged.py` | 4 | 0 | 0 | 2.1 s |
+| `tests/hw/test_mm_*.py` | 71 | 0 | 0 | 0.7 s |
+| `tests/build` (`-m "not vitis and not xsi and not gem5 and not sionna"`) | 1,010 | 16 | 1 | 36 s |
+| `-m xsi`: `test_bram_access_xsi` 12, `test_mm_bram_order_xsi` 4, `test_mm_bram_pipe_xsi` 6, `test_bram_window_calib_xsi` 12, `test_bram_window_contention_xsi` 13, `test_bram_ring_xsi` 16 | 63 | 0 | 0 | 42 s |
+
+The one failure is `test_xsi_workspace_copies.py::test_there_are_workspaces_to_check`, the environmental
+one `plans/bram_window_port_b.md` records (this worktree's build outputs, not the code). The XSI gates
+reused the csynth and xsim builds this worktree kept from `plans/bram_window_port_b.md` (gitignored,
+cached by the RTL's content). `WANT_XSI_GATES` is 342.
