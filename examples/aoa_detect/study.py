@@ -92,6 +92,8 @@ class Point:
     catch_up: bool = False
     front: str = "per_bank"
     lanes: int | None = None
+    R: int = 8
+    n_cred: int = 16
     wall_s: float = 0.0
     counts: dict = field(default_factory=dict)
     score: Score | None = None
@@ -106,7 +108,8 @@ class Point:
 
 def run_point(n_search: int, n_check: int, A: int = 8, n_blocks: int = 2000, seed: int = 1,
               blocks=None, truth=None, n_banks: int = 4, catch_up: bool = False,
-              front: str = "per_bank", lanes: int | None = None) -> Point:
+              front: str = "per_bank", lanes: int | None = None, R: int = 8,
+              n_cred: int = 16) -> Point:
     """One design point on the timing workload (or on *blocks* with their *truth*)."""
     if blocks is None:
         w = Workload(timing_workload(seed=seed))
@@ -121,10 +124,11 @@ def run_point(n_search: int, n_check: int, A: int = 8, n_blocks: int = 2000, see
     gx.run(blocks)
     t0 = time.time()
     s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=n_search, n_check=n_check, A=A,
-                  n_banks=n_banks, catch_up=catch_up, front=front, lanes=lanes)
+                  n_banks=n_banks, catch_up=catch_up, front=front, lanes=lanes, R=R,
+                  n_cred=n_cred)
     s.run(blocks, tail_blocks=40)
     p = Point(n_search, n_check, A, n_blocks, wall_s=time.time() - t0, n_banks=n_banks,
-              catch_up=catch_up, front=front, lanes=lanes)
+              catch_up=catch_up, front=front, lanes=lanes, R=R, n_cred=n_cred)
     p.counts = {**s.ctl.counts, **{f"cap_{k}": v for k, v in s.cap.counts.items()}}
     sf, sx = score(gf.decisions, truth, n_blocks, n_rx), score(gx.decisions, truth, n_blocks, n_rx)
     p.score = score(system_decisions(s), truth, n_blocks, n_rx)
@@ -169,7 +173,7 @@ def summary(p: Point) -> dict:
     q = {k: (float(np.median(v)), float(np.percentile(v, 90)), float(np.percentile(v, 99)), float(v.max()))
          for k, v in p.search_time.items() if len(v)}
     return {
-        "pools": (p.n_search, p.n_check), "A": p.A, "lanes": p.lanes, "n_banks": p.n_banks, "catch_up": p.catch_up, "front": p.front, "blocks": p.blocks, "wall_s": round(p.wall_s, 1),
+        "pools": (p.n_search, p.n_check), "A": p.A, "lanes": p.lanes, "R": p.R, "n_cred": p.n_cred, "n_banks": p.n_banks, "catch_up": p.catch_up, "front": p.front, "blocks": p.blocks, "wall_s": round(p.wall_s, 1),
         "emitters": sc.emitters, "detected": sc.detected, "false_alarms": sc.false_alarms,
         "early_stops": sc.early_stops, "late": p.counts["late"], "dropped": p.counts["cap_dropped"],
         "timing_misses": p.timing_misses,
@@ -189,6 +193,8 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--A", type=int, default=8)
     ap.add_argument("--banks", type=int, default=4)
+    ap.add_argument("--R", type=int, default=8, help="ring slots")
+    ap.add_argument("--cred", type=int, default=16, help="notification credits")
     ap.add_argument("--lanes", type=int, default=None, help="the array's output lanes (default: A)")
     ap.add_argument("--front", default="per_bank", choices=["per_bank", "shared"],
                     help="the ring's windows each on a crossbar port, or behind one adaptor (the RTL's)")
@@ -203,7 +209,7 @@ def main(argv=None) -> None:
         ns, nc = (int(v) for v in pt.split(","))
         print(summary(run_point(ns, nc, a.A, blocks=blocks, truth=truth, seed=a.seed,
                                 n_banks=a.banks, catch_up=a.catch_up, front=a.front,
-                                lanes=a.lanes)), flush=True)
+                                lanes=a.lanes, R=a.R, n_cred=a.cred)), flush=True)
 
 
 if __name__ == "__main__":
