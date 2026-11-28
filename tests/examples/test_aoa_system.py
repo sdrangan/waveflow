@@ -29,12 +29,18 @@ def _answered_once(s: AoaSystem) -> None:
     assert c["searches"] + c["checks"] == c["answered"] == s.cap.counts["notified"]
 
 
-@pytest.mark.parametrize("n_search,n_check", [(1, 1), (2, 2)])
-def test_slow_blocks_give_the_goldens_decisions(n_search, n_check):
+@pytest.mark.parametrize("n_search,n_check,catch_up,front", [(1, 1, False, "per_bank"),
+                                                            (2, 2, False, "per_bank"),
+                                                            (2, 2, True, "per_bank"),
+                                                            (2, 2, False, "shared")])
+def test_slow_blocks_give_the_goldens_decisions(n_search, n_check, catch_up, front):
+    """(With catch-up the history holds only the current block when every job is answered within its
+    block, so the decisions are the golden's too; behind the shared front as well.)"""
     blocks = list(Workload(WorkloadConfig(seed=5)).blocks(40))
     g = AoaGolden(GoldenConfig())
     g.run(blocks)
-    s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=n_search, n_check=n_check)
+    s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=n_search, n_check=n_check,
+                  catch_up=catch_up, front=front)
     s.run(blocks, block_cycles=20000)
     want = sorted((d.block, d.channel, d.kind, d.ell) for d in g.decisions)
     assert sorted(s.decisions()) == want and len(want) > 30
@@ -84,3 +90,25 @@ def test_the_decision_time_has_a_tail(timing_runs):
     assert runs[(4, 2)].ctl.counts["late"] == 0
     assert np.median(four) == pytest.approx(ALONE, rel=0.02)
     assert 1.2 * ALONE < np.percentile(four, 90) < 2 * ALONE
+
+
+def test_the_shared_front():
+    """The ring's windows behind one adaptor (the RTL's device) or each on its own crossbar port: a job
+    alone takes the same time (the adaptor carries its views' measured turnaround), but two searches of
+    channels in different banks take turns at the one front, as the lab measured
+    (``plans/stream_width_and_views.md``), where per-bank ports read them at once."""
+    from examples.aoa_detect.workload import Emitter
+
+    sc = [Emitter(channel=c, start=0, end=None, phi=0.2 * c - 0.5, eps=-0.05, snr_db=10.0) for c in (0, 1)]
+    blocks = list(Workload(WorkloadConfig(seed=2), script=sc).blocks(1))
+    t = {}
+    for front in ("per_bank", "shared"):
+        for n in (1, 2):
+            s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=2, n_check=1, front=front)
+            blk = blocks if n == 2 else [(0, blocks[0][1] * (np.arange(8) == 0)[:, None, None],
+                                          blocks[0][2] * (np.arange(8) == 0)[:, None, None])]
+            s.run(blk, block_cycles=20000)
+            t[front, n] = max(s.decision_times())
+    assert t["per_bank", 1] == pytest.approx(t["shared", 1], abs=1)
+    assert t["per_bank", 2] < t["per_bank", 1] + 40              # banks 0 and 1 read at once
+    assert t["shared", 2] > t["shared", 1] + 1000                # ... or in turns at one front

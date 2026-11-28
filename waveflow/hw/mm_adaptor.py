@@ -180,8 +180,18 @@ class MemSlaveAdaptor(HwModule):
         k, off = self.placement.route(local_addr)
         return (self.views[k], off) if k is not None else (None, off)
 
+    def _front_timing(self, view) -> None:
+        """The front's turnaround for this transaction: the view's.  A view's measured turnaround
+        (``waveflow.calib.mem_timing.apply_mem_timing``: the front busy a few cycles after each burst) is
+        declared on the view's own ``s_mem``, which the adaptor bypasses; the front it describes is the
+        one the views share, so the adaptor's port takes it, for the view each transaction reaches.  The
+        port reads it when the transaction ends (``AXIMMCrossBarIF._release``), and it serves one
+        transaction at a time, so each sees its own view's."""
+        self.s_mem.turnaround = getattr(view.s_mem, "turnaround", None) if view is not None else None
+
     def _on_write(self, words: Words, local_addr: int) -> ProcessGen[None]:
         view, off = self._route(local_addr)
+        self._front_timing(view)
         if view is None:
             self.errors.append((self.env.now, "no_view", int(local_addr)))
             yield self.env.timeout(0)
@@ -190,6 +200,7 @@ class MemSlaveAdaptor(HwModule):
 
     def _on_read(self, nwords: int, local_addr: int) -> ProcessGen[Words]:
         view, off = self._route(local_addr)
+        self._front_timing(view)
         if view is None:
             self.errors.append((self.env.now, "no_view", int(local_addr)))
             yield self.env.timeout(0)
@@ -208,4 +219,4 @@ class MemSlaveAdaptor(HwModule):
         return np.zeros(shape, dtype=self._dt)
 
 
-__all__ = ["MemSlaveAdaptor", "VIEW_BYTES", "ViewPlacement", "place_views", "window_bytes"]
+__all__ = ["VIEW_BYTES", "MemSlaveAdaptor", "ViewPlacement", "place_views", "window_bytes"]

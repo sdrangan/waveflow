@@ -72,13 +72,24 @@ MSG_BW = 128
 TAIL_CYCLES = 20
 
 
-def systolic_cycles(n_rx: int, B: int, L: int, A: int) -> int:
-    """A search's computation on an ``A x A`` array, after the block is read (analytic)."""
+def systolic_cycles(n_rx: int, B: int, L: int, A: int, lanes: int | None = None) -> int:
+    """A search's computation on an ``A x A`` array, after the block is read (analytic).
+
+    A tile takes ``max(k, A*A/lanes, lanes)`` cycles -- its ``k`` inner steps, or the drain of its
+    ``A x A`` outputs at ``lanes`` a cycle -- the period rule of ``SystolicEngine``
+    (``waveflow.linalg.systolic_engine.period``), plus ``2A + 1`` of fill.  ``lanes`` defaults to ``A``,
+    where the drain never binds; ``SystolicEngine`` is characterized up to 8 lanes
+    (``plans/aoa_search_engine.md``), so a 16 x 16 array at ``lanes=8`` is the calibrated-range case."""
     if n_rx % A or L % A:
         raise ValueError(f"the array side {A} must divide n_rx = {n_rx} and L = {L}")
+    lanes = int(lanes or A)
     t = n_rx // A
-    gram = t * (t + 1) // 2 * (B + 2 * A + 1)
-    scan = t * (L // A) * n_rx + 2 * A + 1
+
+    def per(k: int) -> int:
+        return max(k, A * A // lanes, lanes)
+
+    gram = t * (t + 1) // 2 * (per(B) + 2 * A + 1)
+    scan = t * (L // A) * per(n_rx) + 2 * A + 1
     return gram + scan + TAIL_CYCLES
 
 
@@ -164,10 +175,11 @@ class SearchUnit(_Unit):
     KIND: ClassVar[Kind] = Kind.ARRIVAL
 
     A: int = 8
+    lanes: int | None = None        # the array's output lanes (None: A, the drain never binds)
 
     def compute_cycles(self) -> int:
         lay = self.layout
-        return systolic_cycles(lay.n_rx, lay.B, self.golden.cfg.L, self.A)
+        return systolic_cycles(lay.n_rx, lay.B, self.golden.cfg.L, self.A, self.lanes)
 
     def result(self, job, re, im):
         g = self.golden

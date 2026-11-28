@@ -2,12 +2,12 @@
 title: First results
 parent: Emitter detection and AoA
 nav_order: 7
-summary: "The whole design in pysim on 2,000 blocks of the timing workload, at eleven design points, scored against the truth. The timing loss is large and is not a queueing delay: a channel is pending while its job runs, and a new emitter following the last within a block or two is missed. The search's length, the departure checks' queue and the ring's port decide it, not the number of units. A 512-bit ring in one bank with a 16 x 16 array cuts the timing misses from 262 to 41, and adding units then makes it worse. Four proxies for the decision time -- the job alone, an average-rate queue, a queue fed by the real arrival times, and pysim -- disagree in both directions, and none of the three without pysim predicts a single missed emitter."
+summary: "The whole design in pysim on 2,000 blocks of the timing workload, scored against the truth, at some forty design points over three seeds. The timing loss is the channels' blind time while their jobs run, not queueing. Behind the one adaptor front the RTL builds, four 128-bit banks are one port and lose about 450 emitters at every point; one 512-bit bank loses 41. Catch-up notifications, which recover the edges a pending channel missed, then take it to zero -- but double the loss where the port has no room. The best point survives a slower array (0 to 5 misses at 8 lanes). Four proxies for the decision time disagree with pysim in both directions, and none without pysim predicts a missed emitter."
 ---
 
 # First results
 
-**Status: first runs.** One workload and seed, the units' computation analytic (`timing.md`), so the
+**Status: first runs.** One workload, three seeds, the units' computation analytic (`timing.md`), so the
 numbers are the model's until the units are synthesized. They are enough to say what matters.
 
 **The run.** The whole DUT in pysim (`AoaSystem`, `examples/aoa_detect/system.py`): the capture, the
@@ -84,6 +84,98 @@ and two's 41. More jobs start together and slow one another on the one port (a s
 from 1,254 to 1,520 cycles), and the extra units have nothing to gain. [The parameters](param.md)
 expected the credits and the ring's depth to be non-monotone. Here the pool's size is too.
 
+## Other seeds, and no pulsing
+
+The same points on two more seeds of the timing workload, and on seed 1 without the pulsing episodes
+(`--no-pulse`), 2,000 blocks each (timing misses; the fraction detected above 10 dB in brackets):
+
+| Array, ring | Systolic, vector | Seed 1 | Seed 2 | Seed 3 | Seed 1, no pulsing |
+|---|---|---|---|---|---|
+| 8 × 8, 4 × 128 | 2, 1 | 308 (0.861) | 351 (0.821) | 234 (0.852) | 126 (0.945) |
+| 8 × 8, 4 × 128 | 4, 2 | 262 (0.878) | 307 (0.847) | 200 (0.873) | 95 (0.952) |
+| 16 × 16, 4 × 128 | 4, 4 | 155 (0.927) | 136 (0.937) | 117 (0.913) | 28 (0.984) |
+| 16 × 16, 1 × 512 | 2, 2 | 41 (0.983) | 40 (0.977) | 33 (0.977) | 5 (0.997) |
+| 16 × 16, 1 × 512 | 4, 4 | 57 (0.972) | 51 (0.973) | 34 (0.990) | 4 (0.997) |
+
+The ranking holds on every seed. Four and four units on the one bank are never better than two and two
+with pulsing (on seed 3 about equal), and slightly better without it. The pulsing episodes cause most
+of the loss: without them the best points lose 4 or 5 emitters in 1,635, the 8 × 8 ones about 100.
+Seeds 2 and 3 have 1,932 and 1,765 emitters; no point has a false alarm, a late read or a dropped
+notification.
+
+## The shared front: what the RTL device does to four banks
+
+The runs above give each of the ring's windows **its own crossbar port** (`front="per_bank"`). The
+device the generator builds puts them all behind **one slave adaptor**, whose front serves one
+transaction at a time (found at RTL, `plans/stream_width_and_views.md`), so readers of different banks
+take turns. pysim models that too (`front="shared"`): every window a view of one `MemSlaveAdaptor`,
+which carries its views' measured turnaround (a job alone takes the same 3,144 cycles behind either
+front, `tests/examples/test_aoa_system.py`). Seed 1:
+
+| Array, ring | Systolic, vector | Timing misses, per-bank ports | Timing misses, one front | Detected above 10 dB, one front |
+|---|---|---|---|---|
+| 8 × 8, 4 × 128 | 2, 1 | 308 | 449 | 0.791 |
+| 8 × 8, 4 × 128 | 4, 2 | 262 | 451 | 0.788 |
+| 16 × 16, 4 × 128 | 2, 2 | 168 | 424 | 0.794 |
+| 16 × 16, 4 × 128 | 4, 4 | 155 | 427 | 0.777 |
+| 16 × 16, 1 × 512 | 2, 2 | 41 | 41 | 0.983 |
+| 16 × 16, 1 × 512 | 4, 4 | 57 | 58 | 0.972 |
+
+Behind one front, **four banks are one 128-bit port**: a block's read is 1,228 cycles and every job
+waits for every other, so the array and the pools stop mattering (about 425 to 450 misses at every
+four-bank point). The one 512-bit bank is one port either way and does not change. So four banks are
+worth anything only with a port per bank, which the generator does not build; one 512-bit bank is the
+better design on both counts.
+
+## Catch-up notifications
+
+The loss above is the channel's blind time. **Catch-up** (`CaptureKernel(catch_up=True)`) keeps it but
+loses nothing to it: the detector already computes every block's energy while a channel is pending; it
+keeps, per channel, which of the ring's last blocks crossed each threshold (two bits a block), and when
+the answer comes it notifies the **earliest** block since the job that crossed the threshold of the
+channel's new state, if that block is still in the ring. Paced slowly it is the golden again (the
+history holds the current block only). Timing misses (late reads in brackets), 2,000 blocks:
+
+| Array, ring, front | Systolic, vector | Without | With catch-up, seed 1 | Seed 2 |
+|---|---|---|---|---|
+| 16 × 16, 1 × 512, either front | 2, 2 | 41 | **0** (0) | **0** (0), per bank |
+| 16 × 16, 1 × 512, per bank | 4, 4 | 57 | 3 (0) | 0 (0) |
+| 16 × 16, 1 × 512, one front | 4, 4 | 58 | 5 (3) | -- |
+| 16 × 16, 4 × 128, per bank | 4, 4 | 155 | 109 (117) | 68 (94) |
+| 8 × 8, 4 × 128, per bank | 4, 2 | 262 | 131 (62) | 138 (69) |
+| 8 × 8, 4 × 128, per bank | 2, 1 | 308 | 272 (169) | 305 (231) |
+| 16 × 16, 4 × 128, one front | 4, 4 | 427 | 650 (842) | -- |
+| 8 × 8, 4 × 128, one front | 4, 2 | 451 | 597 (729) | -- |
+
+**With room to spare it removes the loss**: one 512-bit bank, a 16 × 16 array and two units of each
+type detect every emitter the fixed-point golden detects, on both seeds, 100% above 10 dB. **Without
+room it makes things worse**: catch-up adds jobs (each edge it recovers is one) and reads older blocks,
+so where the port is already the bottleneck the reads come late (up to 842) and behind one front the
+loss grows. The same feature is the best and the worst choice depending on the rest of the design --
+the kind of interaction no per-job analysis sees.
+
+## How much the best point rests on the 16 × 16 estimate
+
+The 16 × 16 array's 598 cycles assume it drains its outputs 16 lanes a cycle; `SystolicEngine`, which
+the unit should be built on, is characterized up to 8 lanes and 8 × 8 arrays
+(`plans/aoa_search_engine.md`). So the best point is rerun at **8 lanes** (a search's compute 854
+cycles, by the engine's period rule, `systolic_cycles(..., lanes=8)`) and with the **8 × 8** array,
+inside the characterized range -- all with one 512-bit bank **behind one front**, the RTL's device:
+
+| Array | Catch-up | Systolic, vector | Timing misses, seed 1 | Seed 2 | Detected above 10 dB |
+|---|---|---|---|---|---|
+| 16 × 16, 16 lanes | yes | 2, 2 | 0 | -- | 1.000 |
+| 16 × 16, 8 lanes | yes | 2, 2 | 5 (1 late) | 0 | 1.000, 1.000 |
+| 16 × 16, 8 lanes | yes | 4, 4 | 23 (15 late) | 0 | 1.000, 1.000 |
+| 8 × 8 | yes | 4, 2 | 39 | 50 | 0.972, 0.973 |
+| 8 × 8 | yes | 2, 2 | 73 (13 late) | 71 (11 late) | 0.965, 0.967 |
+| 8 × 8 | no | 4, 4 | 208 | 242 | 0.896, 0.884 |
+
+The conclusion does not rest on the estimate: at 8 lanes the best point still loses 0 to 5 emitters.
+Within the characterized range (8 × 8) catch-up still cuts the loss by four (208 to 50). **The design
+to build** is one 512-bit bank, catch-up, two systolic and two vector units, and the largest array the
+engine can be calibrated at; its search compute is the number to measure first.
+
 ## The proxies: what an analysis without pysim predicts
 
 For a search's decision time (from `study.py`, the same jobs):
@@ -120,11 +212,10 @@ For a search's decision time (from `study.py`, the same jobs):
 ## What is not settled
 
 - **The units' computation is analytic** (the Gram tiles and the scan); the reads, the crossbar and
-  the stream blocks are measured. The 16 × 16 array and the 512-bit path are the points to synthesize
-  first.
-- **The crossbar's settings** were measured with 128-bit readers; at 512 bits they are assumed equal.
-- **One seed, one workload.** The pulsing episodes drive most of the loss; with fewer of them the
-  ranking may change.
-- **The detector could notify while pending** (a second job queued behind the first), which would
-  address the blind time directly, at the cost of more jobs. That is a design change to try, now that
-  the cost of blindness is measured.
+  the stream blocks are measured. The systolic unit should be `SystolicEngine`, which changes the
+  golden's formats: `plans/aoa_search_engine.md`, a proposal awaiting a decision.
+- **The crossbar's settings** were measured with 128-bit readers; at 512 bits they are assumed equal
+  (`plans/aoa_capture_rtl.md` measures them).
+- **The capture's end-of-block cost** is analytic (16 cycles); `plans/aoa_capture_rtl.md` measures it,
+  and the catch-up history adds a little to it.
+- **The proxies' rows** above are per-bank ports, before the shared front was modelled.
