@@ -44,6 +44,12 @@ replaces the analytic end-of-block cost with a measured one.
      departures first and arrivals round-robin, a notification only with a credit free, otherwise a
      drop counted; then the `Counters` message. The messages' C++ from their schemas
      (`examples/aoa_detect/schemas.py`).
+   - **Catch-up** (`CaptureKernel(catch_up=True)`, added 2026-11-28, now part of the design to build:
+     `results.md`, *Catch-up notifications*): per channel, the ring's last `R` blocks' two crossing
+     bits (energy below the departure threshold, at or above the arrival one) and a `since` index set
+     when an answer lands; a notification names the earliest block in `[max(since, n - R + 2), n]`
+     whose bit for the channel's state is set, its slot `b % R` and its energy. Build it as a template
+     flag, so `catch_up=False` is the same body with the history off, and gate both.
    - Follow "do not decide, compute and commit in one iteration" for the end-of-block logic.
 2. **The front-end device**: the kernel, the ring's windows (port B the kernel's, port A on the bus,
    the full-rate leaf `mm_bram_port_pipe`), the header window, and whatever view carries the thresholds
@@ -62,6 +68,7 @@ replaces the analytic end-of-block cost with a measured one.
 |---|---|---|
 | The body's csim | the body on a block of samples: energies and the ring's words equal the pysim model's | `-m vitis` |
 | Notifications equal pysim's | 24 blocks of `Workload(WorkloadConfig(seed=5))`, the golden's thresholds, the controller answering at once as the golden decides (`tests/examples/test_aoa_capture.py`'s `_golden_answer`): every notification word for word, the counters, at 1 and 4 banks | `-m xsi` |
+| Catch-up | the pysim gate `test_catch_up_recovers_the_edges_a_pending_channel_missed`: a stand-in answering 3,200 cycles late; with catch-up the notifications are the golden's jobs, without it the later edges are seen late; RTL equal to pysim in both | `-m xsi` |
 | No credit, a drop | `n_cred=1`, never answered: one notification, the drops counted, the sample path never stalls (the pysim gate `test_with_no_credit_a_notification_is_dropped_and_counted`) | `-m xsi` |
 | The ring read back | after the run, a `MemRStream` reads the last `R` slots' blocks and headers over the crossbar: equal to the samples | `-m xsi` |
 | The end-of-block cost | blocks paced at 2,083 cycles: the notification's cycle after its block's last word, RTL against pysim; refit `END_CYCLES` to it | `-m xsi` |
