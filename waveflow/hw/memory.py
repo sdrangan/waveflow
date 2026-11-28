@@ -707,40 +707,22 @@ class MemoryMod(HwModule):
     def _apply_stored_timing(self) -> None:
         """Load this memory's calibrated timing (:attr:`calib_dir`), once, before the run: by the
         memory's identity as built, so nothing a run changes can move where it is looked up."""
-        self._mem_timing = None
-        if self.calib_dir is None:
-            return
-        from pathlib import Path
+        from waveflow.calib.mem_timing import apply_mem_timing, load_mem_timing
 
-        if not (Path(self.calib_dir) / "modules").is_dir():
-            return
-        from waveflow.calib.mem_timing import stored_mem_timing
-        from waveflow.calib.record_store import ModuleStore
-
-        from waveflow.calib.mem_timing import stored_mem_turnaround
-
-        # Both looked up before the port changes: the identity is the memory as built.
-        store = ModuleStore(self.calib_dir)
-        rec, turn = stored_mem_timing(store, self), stored_mem_turnaround(store, self)
-        if rec is None:
-            return
-        self._mem_timing = rec.payload
-        if rec.payload.get("serialize"):
-            # One transaction at a time, reads and writes alike: one channel, held for the transfer
-            # -- and busy a few cycles after each before the next can start, when measured.
-            self.s_mm.serialize_transactions = True
-            self.s_mm.write_channel = self.s_mm.read_channel
-            if turn is not None:
-                self.s_mm.turnaround = {k: max(0.0, float(v["cycles"]))
-                                        for k, v in turn.payload["turnaround"].items()}
+        # Looked up before the port changes: the identity is the memory as built.
+        found = load_mem_timing(self.calib_dir, self)
+        self._mem_timing = None if found is None else found[0]
+        if found is not None:
+            apply_mem_timing(self.s_mm, *found)
 
     def _access_delay(self, nwords: int, kind: str | None = None) -> float:
         """Modeled RAM access time (seconds) for an *nwords*-word transfer -- a ``"read"`` or a
         ``"write"``, from the calibrated record when there is one."""
+        from waveflow.calib.mem_timing import access_cycles
+
         t = getattr(self, "_mem_timing", None)
         if t is not None and kind is not None:
-            k = t[kind]
-            return (float(k["init"]) + nwords * float(k["per_word"])) / self.clk.freq
+            return access_cycles(t, nwords, kind) / self.clk.freq
         return (self.latency_init + nwords * self.latency_per_word) / self.clk.freq
 
     def _on_write(self, words: Any, local_addr: int) -> ProcessGen[None]:
@@ -802,12 +784,33 @@ class PipelinedMemoryMod(MemoryMod):
     ``mm_bram_port_p1.v`` (the memory's output register is the read response) where a
     :class:`MemoryMod`'s is ``mm_bram_port.v`` (a read word every ``LAT + 1`` cycles).
 
-    For a memory that is simulated, not synthesized -- a modelled memory in a system whose other
-    parts are built -- since that response path would not close timing as it stands.  Its own class,
-    so its identity and its timing record (``waveflow.calib.mem_timing``, measured in its harness
-    like any memory's) are its own, and every :class:`MemoryMod` keys as before.  pysim needs nothing
-    else: the stored timing is what makes it read faster.
+    Written for a memory that is simulated, not synthesized, on the expectation that its unregistered
+    response path (the BRAM's output to the read channel) would not close timing.  Measured, it closes
+    at 4 ns on ``xczu48dr`` (Vivado 2025.1, ``plans/bram_fullrate_port.md`` Stage 3): WNS +2.013 ns at
+    128 bits and +0.994 at 512 alone, +1.035 / +0.319 behind a 4-master ``axi_crossbar``.
+    :class:`FullRateMemoryMod` registers the response, for about 3 x the word width more flip-flops.
+    Its own class, so its identity and its timing record (``waveflow.calib.mem_timing``, measured in
+    its harness like any memory's) are its own, and every :class:`MemoryMod` keys as before.  pysim
+    needs nothing else: the stored timing is what makes it read faster.
     """
 
     #: The BRAM window leaf of :data:`~waveflow.build.mm_adaptor_gen.BRAM_VIEWS` (``system_top``).
     BRAM_LEAF: ClassVar[str] = "mm_bram_port_p1"
+
+
+@dataclass
+class FullRateMemoryMod(MemoryMod):
+    """A :class:`MemoryMod` whose RTL slave reads a word every cycle with a **registered response**: its
+    BRAM window is ``mm_bram_port_pipe.v`` -- the memory's output register, then a response register,
+    its reads pipelined behind a front that keeps two outstanding (``plans/bram_fullrate_port.md``).
+
+    The sibling of :class:`PipelinedMemoryMod`, whose leaf takes the memory's output straight to the
+    read channel.  Both close at 4 ns on ``xczu48dr`` (Vivado 2025.1): this one at +1.818 ns (128 bits)
+    / +1.052 (512) alone and +1.077 / +0.520 behind a 4-master ``axi_crossbar``, with no timing path from
+    the memory to the read data, for about 3 x the word width more flip-flops.  Its own class, so its
+    identity and its timing record (``waveflow.calib.mem_timing``, measured in its harness like any
+    memory's) are its own; pysim needs nothing else.
+    """
+
+    #: The BRAM window leaf of :data:`~waveflow.build.mm_adaptor_gen.BRAM_VIEWS` (``system_top``).
+    BRAM_LEAF: ClassVar[str] = "mm_bram_port_pipe"
