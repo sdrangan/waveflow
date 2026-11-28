@@ -190,6 +190,50 @@
       "values": {
         "residual": 7.0
       }
+    },
+    {
+      "point": [
+        2.0,
+        0.0,
+        128.0,
+        1.0
+      ],
+      "values": {
+        "residual": 2.0
+      }
+    },
+    {
+      "point": [
+        2.0,
+        1.0,
+        128.0,
+        1.0
+      ],
+      "values": {
+        "residual": 2.0
+      }
+    },
+    {
+      "point": [
+        4.0,
+        0.0,
+        128.0,
+        1.0
+      ],
+      "values": {
+        "residual": 2.0
+      }
+    },
+    {
+      "point": [
+        4.0,
+        1.0,
+        128.0,
+        1.0
+      ],
+      "values": {
+        "residual": 3.0
+      }
     }
   ],
   "_fit_summary": {
@@ -229,9 +273,9 @@
         7.0
       ]
     },
-    "n_points": 10,
+    "n_points": 14,
     "max_abs_residual": 0.0,
     "max_rel_residual": 0.0,
-    "n_free_params": 18
+    "n_free_params": 22
   }
 }
