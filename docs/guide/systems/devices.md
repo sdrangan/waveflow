@@ -72,7 +72,10 @@ it. With no adaptor, the sub-top is the HLS top.
   front and window, and is its own sub-top.
 - **The interconnect**: streams between devices, and the **crossbar** (`AXIMMCrossBarIF`) when there is
   a bus, joining devices and memories by an address map. It is an interface in Python and AMD's
-  `axi_crossbar`, vendor IP, at RTL.
+  `axi_crossbar`, vendor IP, at RTL. A stream is as wide as its words, not the bus: between kernels or
+  from the testbench it may be wider (a 512-bit sample stream beside a 128-bit bus), and its nets are
+  its own width ([the system top](../build/xsi_system.md#stream-widths)); only a view's stream is the bus
+  width, since a view moves bus words.
 
 The DUT is one module, or a `DutTop` grouping several with the interfaces between them. It is the same
 tree in pysim and at RTL; only the layer around it changes

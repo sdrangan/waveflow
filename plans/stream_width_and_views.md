@@ -336,4 +336,21 @@ adaptor, a register bank or a window: 79 passed in 59 s (`test_bram_access_xsi` 
   device's links are bound on the kernel, and a top's boundary carries no depth. Elaborated as the system
   top does, from a fresh kernel (`bind_window_twins`), the two specs are one.
 
-**Stopped here, as asked: Stage 4 (the docs) and Stage 5 are not done.**
+Stopped here, as asked; Stages 0-3 were merged to `main` (PR #360). Stages 4 and 5 continue on the same
+branch, fast-forwarded to `origin/main` `933fd43c` first (main had moved on: `docs/examples/aoa_detect`
+had rewritten pages this plan's docs table names, and `MemSlaveAdaptor` had gained the shared front's
+turnaround, `_front_timing`).
+
+### Stage 4 (2026-11-28): the docs
+
+| Page | What changed |
+|---|---|
+| `docs/guide/interface/axi_mm/slave.md` | a view's window (4 KB, or a BRAM window's memory's size); *Where each view sits* (new, under the address map): the rule (`place_views`), both decoders on it, the emitter's banks as the worked layout, the gates; *One front, shared* (readers of different views take turns); the adaptor's span; *What is not built yet*: the 4 KB limit gone, the mixed device (some views on a front, some on ports of their own) named instead |
+| `docs/guide/interface/axi_mm/slave_views.md` | the `window` parameter (no longer 4096 inside an adaptor); a banked memory: each window its own size, and the shared front's cost; the wide ring as the windows' second RTL gate |
+| `docs/guide/interface/axi_mm/slave_howitworks.md` | *The decoder*: placed by the rule, its two forms (the 4 KB index, unchanged; a hit a view), the measured cost of the compare (none); `W` in the endpoints' offset table |
+| `docs/guide/build/xsi_system.md` (the system top's page) | the walk's table: a stream net the bus width or its link's; *Stream widths* (new): the rule, the FIFO and ties, the testbench model's chunks, `endpoint_port_widths`, what is refused, the gates |
+| `docs/guide/systems/devices.md` | the interconnect: a stream may be wider than the bus, its nets its own width; a view's stream is the bus width |
+| `docs/examples/aoa_detect/arch.md` | *The DUT and its devices*: both RTL gaps closed, and where they are gated |
+
+`pytest tests/docs tests/mcp/test_skills.py`: 118 passed, 2 skipped. No skill states the 4 KB rule or the
+bus-width nets (`waveflow/skills/`), so none changed.

@@ -50,10 +50,12 @@ traffic (a few words every $P$ blocks, to the controller's own adaptor) never me
 So there is no `SwHost` thread, no C++ host twin and no interrupt path to build.
 
 **Port B is joined** (`plans/bram_window_port_b.md`): the capture kernel's ring ports are
-`BramIFMaster`s bound to the windows' port B, in pysim and in the generated system top. **Two gaps
-remain, at RTL only**, both planned in `plans/stream_width_and_views.md`: the system top's stream nets
-are the bus width, so the 512-bit sample input has no net beside a 128-bit bus; and a view in a
-multi-view adaptor is 4 KB, while a bank is 256 KB. pysim runs the front end as it is.
+`BramIFMaster`s bound to the windows' port B, in pysim and in the generated system top. **The two RTL
+gaps are closed** (`plans/stream_width_and_views.md`): a stream net is as wide as its link, so the
+512-bit sample input has its net beside a bus of any width; and each view of a multi-view adaptor is
+its own size, placed largest first, so a 256 KB bank is one window beside the 4 KB views. Both are
+gated at RTL by `examples/bram_ring/wide_ring.py` (a 512-bit input on a 128-bit bus, banks of 4 KB to
+256 KB; xsim 2025.1).
 
 Two rules shape the design:
 
