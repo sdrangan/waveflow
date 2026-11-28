@@ -2,7 +2,7 @@
 title: The timing
 parent: Emitter detection and AoA
 nav_order: 6
-summary: "The cycle model of every block for the timed simulation, and where each number comes from: calibrated on the xczu48dr platform (the dispatcher and the arbiter, the ring's read port and the crossbar), or analytic from loop counts (the new kernels), to be refitted to RTL. The ring's read port was the finding that shaped the design -- the BRAM window's bus port read at half rate, a block's read taking a whole block period -- and is resolved by a full-rate leaf, measured: a channel's block in 1,233 cycles, the port 88% busy at 1.5 jobs a block. Then the decision time with no contention, and the order in which the timed models are built."
+summary: "The cycle model of every block for the timed simulation, and where each number comes from: calibrated on the xczu48dr platform (the dispatcher and the arbiter at 128 bits, the ring's read port and the crossbar), or analytic from loop counts (the new kernels), to be refitted to RTL. The ring's read port was the finding that shaped the design -- the BRAM window's bus port read at half rate, a block's read taking a whole block period -- and is resolved by a full-rate leaf, measured: a channel's block in 1,233 cycles, the port 88% busy at 1.5 jobs a block. Then the decision time with no contention, and the order in which the timed models are built."
 ---
 
 # The timing
@@ -97,13 +97,19 @@ result), with a pipeline latency of about 8. Small against the units, but it ser
 
 ### Dispatchers and the arbiter
 
-**Calibrated, at other points.** Their decision cycles are filed on the platform
-(`waveflow/streams/timing.py`): the dispatcher 3 to 5 cycles a job at 2 to 4 workers, first free; the
-arbiter 2 to 3 cycles a frame at 2 to 4 inputs. They are measured at 32-bit, one-burst frames, and the
-arbiter's table is keyed by width and frame, so **our 128-bit messages are a point not yet measured**,
-and the blocks refuse it rather than guess. The fixture `python -m waveflow.calib.fixtures.stream_blocks`
-adds it (the lab machine: Vitis and Vivado). Until then the two blocks run untimed, which reads a few
-cycles short a job. The dispatcher is not needed at one unit a pool.
+**Calibrated**, at our 128-bit one-word messages, on `xczu48dr_250mhz_vitis2025_1` (Vitis and Vivado
+2025.1; the fixture `python -m waveflow.calib.fixtures.stream_blocks`, records under the
+platform's `stream_arbiter_task.decision`, read by `waveflow/streams/timing.py`):
+
+| | 2 inputs or workers | 4 inputs or workers |
+|---|---|---|
+| arbiter, priority: idle cycles a frame | 3 | 3 |
+| arbiter, round robin: idle cycles a frame | 3 | 4 |
+| dispatcher, first free: a job / a credit | 3 / 4 | 3 / 4 |
+
+The arbiter's 128-bit points were measured for this example (one-burst frames; one-word bursts give the
+same gaps). The dispatcher's gaps at 128 bits equal its 32-bit table, so no points were added. The
+dispatcher is not needed at one unit a pool.
 
 Inside a composite a decision can cost 2 to 4 cycles less than alone (`timing.py`); the whole design's
 gate against RTL is what settles it ([timing a composite](../../guide/timing_model/composites.md)).
@@ -143,5 +149,5 @@ of its life: the timing changes what is detected.
 - ~~**The read path: a full-rate port.**~~ Built and measured (`plans/bram_fullrate_port.md`): the
   full-rate leaf, the front's outstanding reads, the window's calibrated timing in pysim, its records
   and the crossbar's settings on the platform (above).
-- **The dispatcher's and arbiter's points at 128 bits**, to calibrate on the lab machine.
+- ~~**The dispatcher's and arbiter's points at 128 bits.**~~ Measured (above).
 - The crossbar's settings measured at 250 MHz on this part, once a design is on it.
