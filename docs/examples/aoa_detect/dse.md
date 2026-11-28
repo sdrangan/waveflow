@@ -154,15 +154,53 @@ pysim gets wrong is levels; what the method needs is the order.
 the credits, catch-up -- and catch-up trades latency for loss: it recovers missed edges, and the jobs
 it adds for them wait.
 
+## A second workload, and a cost axis that counts every resource
+
+The same benchmark on the timing workload **without pulsing episodes**
+(`dse/sweep.py --workload no_pulse`), and with the cost as the **sum** of the DSP, URAM and LUT fractions
+rather than the largest (`bench.py --cost sum`; its reference 2), so the ring's depth costs too. At the
+strict reference (loss 5%, p99 15,000 cycles), the fraction of the true front found:
+
+| Workload, cost | Front | Method | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|---|---|
+| pulsing, max | 22 | proxy | 0 | 0 | 0.34 | 0.35 | 0.35 | 0.35 | 0.35 |
+| | | pysim | 0.70 | 0.70 | 0.81 | 0.82 | 0.83 | 0.86 | 0.995 |
+| | | random | 0.02 | 0.03 | 0.07 | 0.20 | 0.38 | 0.58 | 0.75 |
+| pulsing, sum | 21 | proxy | 0 | 0 | 0.38 | 0.39 | 0.39 | 0.39 | 0.39 |
+| | | pysim | 0.77 | 0.77 | 0.87 | 0.91 | 0.92 | 0.97 | 1.00 |
+| | | random | 0.04 | 0.06 | 0.10 | 0.26 | 0.44 | 0.63 | 0.78 |
+| no pulsing, max | 25 | proxy | 0.27 | 0.27 | 0.64 | 0.64 | 0.64 | 0.64 | 0.64 |
+| | | pysim | 0.76 | 0.92 | 0.97 | 0.99 | 0.99 | 0.995 | 1.00 |
+| | | random | 0.10 | 0.19 | 0.33 | 0.55 | 0.74 | 0.87 | 0.94 |
+| no pulsing, sum | 18 | proxy | 0.25 | 0.25 | 0.68 | 0.71 | 0.71 | 0.71 | 0.71 |
+| | | pysim | 0.72 | 0.89 | 0.97 | 0.996 | 0.996 | 0.998 | 1.00 |
+| | | random | 0.13 | 0.24 | 0.38 | 0.60 | 0.76 | 0.87 | 0.93 |
+
+(The pulsing rows' pysim scores differ a little from the first table's: pysim's order spreads its front
+by hypervolume contribution, which depends on the reference point.)
+
+- **The ranking of the methods holds** on both workloads and both cost axes: pysim finds most of the
+  front in a handful of truth evaluations; random search needs tens; the proxy stops short.
+- **The proxy does better without the pulsing** (0.64 to 0.71 against 0.35 to 0.39): with arrivals
+  spread out, a per-block analysis is closer to the truth. It still stalls, because it never proposes
+  catch-up, more credits or a deeper ring.
+- **The front moves with the workload**: without pulsing it leans to the 16 × 16 array (17 of 25
+  designs) and catch-up is on in fewer of its designs (7 of 25), as there are fewer missed edges to
+  recover.
+- **With the summed cost the ring's depth counts**: 18 of the pulsing front's 21 designs take
+  $R = 4$. A four-bank design appears on each summed front, but only as the cheapest design of all, at
+  96% loss: the bank width is still not a real trade.
+
 ## What this does not yet show
 
 - **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
   behind the one adaptor front the generator builds. Every good method must find it first. A part on
   which the 512-bit path is dear, or a 256-bit option, would make it a trade.
-- **The cost axis cannot see the ring's depth**: the tightest resource is the DSPs at every front
-  design, so $R = 4$, 8 and 16 tie on cost. A sum of the resources' fractions would count the URAM.
+- **The cost axis**: with the tightest resource, the DSPs bind at every front design and the ring's
+  depth is free; with the sum it counts (above). Which is right depends on what the design shares the
+  part with.
 - **The truth oracle's errors are assumed**, and the xsim speed. `plans/aoa_devices_rtl.md` measures
   both; the scores are then recomputed from the cache with the new values.
-- **One workload.** The front with no pulsing, at a lower load, or with 16 channels will differ.
+- **Two workloads.** A lower load, or 16 channels, would move the front again.
 - **The methods are scripted.** The blind control -- a fresh agent with the problem and the per-block
   timing table, without pysim, choosing its own designs -- is the next method to score.

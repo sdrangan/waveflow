@@ -56,14 +56,16 @@ TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6, "end_cycles"
 XSIM_CYCLES_PER_S = 5_000.0
 #: The workload of the benchmark: the timing workload, 500 blocks (4.2 ms), seed 1.
 WORKLOAD = {"seed": 1, "blocks": 500}
+#: The workloads a benchmark can run on: ``timing_workload()`` with these overrides.
+WORKLOADS = {"timing": {}, "no_pulse": {"p_pulse_enter": 0.0}}
 
 _wl_cache: dict = {}
 
 
-def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"]):
-    k = (seed, n_blocks)
+def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], wl: str = "timing"):
+    k = (seed, n_blocks, wl)
     if k not in _wl_cache:
-        w = Workload(timing_workload(seed=seed))
+        w = Workload(timing_workload(seed=seed, **WORKLOADS[wl]))
         blocks = list(w.blocks(n_blocks))
         truth = w.finish()
         gx = AoaGolden(GoldenConfig())
@@ -88,13 +90,13 @@ def system_kw(d: Design, model: str) -> dict:
     return kw
 
 
-def _run(d: Design, model: str, seed: int, n_blocks: int) -> dict:
+def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") -> dict:
     res = resources(d)
-    out = {"design": asdict(d), "model": model, "seed": seed, "blocks": n_blocks, **res}
+    out = {"design": asdict(d), "model": model, "seed": seed, "blocks": n_blocks, "workload": wl, **res}
     if res["util"] > 1.0:                           # does not fit: not simulated
         out.update(loss=None, p99=None, wall_s=0.0, fits=False)
         return out
-    blocks, truth, ref = workload(seed, n_blocks)
+    blocks, truth, ref = workload(seed, n_blocks, wl)
     t0 = time.time()
     s = AoaSystem(golden=AoaGolden(GoldenConfig()), **system_kw(d, model)).run(blocks, tail_blocks=20)
     wall = time.time() - t0
@@ -106,12 +108,12 @@ def _run(d: Design, model: str, seed: int, n_blocks: int) -> dict:
     return out
 
 
-def _cache_file(model: str) -> Path:
-    return CACHE / f"{model}.jsonl"
+def _cache_file(model: str, wl: str = "timing") -> Path:
+    return CACHE / (f"{model}.jsonl" if wl == "timing" else f"{model}.{wl}.jsonl")
 
 
-def _load(model: str) -> dict:
-    f = _cache_file(model)
+def _load(model: str, wl: str = "timing") -> dict:
+    f = _cache_file(model, wl)
     if not f.is_file():
         return {}
     out = {}
@@ -122,16 +124,16 @@ def _load(model: str) -> dict:
 
 
 def evaluate(d: Design, model: str = "pysim", seed: int = WORKLOAD["seed"],
-             n_blocks: int = WORKLOAD["blocks"], cache: bool = True) -> dict:
+             n_blocks: int = WORKLOAD["blocks"], cache: bool = True, wl: str = "timing") -> dict:
     """The design's objectives under *model* (cached)."""
     if cache:
-        got = _load(model).get((d.key, seed, n_blocks))
+        got = _load(model, wl).get((d.key, seed, n_blocks))
         if got is not None:
             return got
-    r = _run(d, model, seed, n_blocks)
+    r = _run(d, model, seed, n_blocks, wl)
     if cache:
         CACHE.mkdir(exist_ok=True)
-        with _cache_file(model).open("a", encoding="utf-8") as f:
+        with _cache_file(model, wl).open("a", encoding="utf-8") as f:
             f.write(json.dumps(r) + "\n")
     return r
 

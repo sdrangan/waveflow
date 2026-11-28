@@ -27,9 +27,16 @@ from __future__ import annotations
 
 import argparse
 import json
+from itertools import pairwise
+
 import numpy as np
 
-from examples.aoa_detect.dse.oracle import XSIM_CYCLES_PER_S, _load, cost_seconds, workload
+from examples.aoa_detect.dse.oracle import (
+    XSIM_CYCLES_PER_S,
+    _load,
+    cost_seconds,
+    workload,
+)
 from examples.aoa_detect.dse.space import Design, designs, resources
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.system import BLOCK_CYCLES
@@ -43,8 +50,25 @@ OBJ = ("loss", "p99", "util")
 # --- the Pareto front and its hypervolume -----------------------------------------------------------
 
 
+#: The cost axis: ``"max"``, the tightest resource's utilization (what decides whether it fits), or
+#: ``"sum"``, the fractions of the DSPs, the URAM and the LUTs added (so every resource counts).
+COST = {"mode": "max"}
+PART = {"dsp": 4272, "uram": 80, "lut": 425_280}
+
+
+def cost_of(r: dict) -> float:
+    if COST["mode"] == "sum":
+        return sum(float(r[k]) / v for k, v in PART.items())
+    return float(r["util"])
+
+
 def objectives(r: dict) -> tuple[float, float, float]:
-    return (float(r["loss"]), float(r["p99"]), float(r["util"]))
+    return (float(r["loss"]), float(r["p99"]), cost_of(r))
+
+
+def ref() -> tuple:
+    """The reference point, (loss, p99 cycles, cost): the cost's reference 1 (max) or 2 (sum)."""
+    return (REF[0], REF[1], 2.0 if COST["mode"] == "sum" else REF[2])
 
 
 def pareto(points: list[tuple]) -> list[int]:
@@ -73,8 +97,9 @@ def hv2(points: np.ndarray, ref: tuple) -> float:
     return hv
 
 
-def hypervolume(points: list[tuple], ref: tuple = REF) -> float:
+def hypervolume(points: list[tuple], ref: tuple | None = None) -> float:
     """The exact hypervolume of *points* (3 objectives, minimized) up to *ref*, normalized by *ref*."""
+    ref = ref if ref is not None else globals()["ref"]()
     P = np.asarray([p for p in points if all(p[i] < ref[i] for i in range(3))], dtype=float)
     if not len(P):
         return 0.0
@@ -82,7 +107,7 @@ def hypervolume(points: list[tuple], ref: tuple = REF) -> float:
     r = (1.0, 1.0, 1.0)
     zs = np.unique(np.append(P[:, 2], r[2]))
     hv = 0.0
-    for z0, z1 in zip(zs[:-1], zs[1:]):
+    for z0, z1 in pairwise(zs):
         hv += (z1 - z0) * hv2(P[P[:, 2] <= z0][:, :2], r[:2])
     return hv
 
@@ -90,8 +115,8 @@ def hypervolume(points: list[tuple], ref: tuple = REF) -> float:
 # --- the methods' orders of proposal ---------------------------------------------------------------
 
 
-def proxy_order() -> list[Design]:
-    blocks, _truth, _ = workload()
+def proxy_order(wl: str = "timing") -> list[Design]:
+    blocks, _truth, _ = workload(wl=wl)
     g = AoaGolden(GoldenConfig())
     g.run(blocks)
     n = len(blocks)
@@ -110,12 +135,12 @@ def proxy_order() -> list[Design]:
         rho = (s_rate * search / d.n_search / BLOCK_CYCLES, c_rate * check / d.n_check / BLOCK_CYCLES,
                (s_rate + c_rate) * read / BLOCK_CYCLES)
         if max(rho) < 1.0:
-            rows.append((search + 35, res["util"], d))
+            rows.append((search + 35, cost_of(res), d))
     return [d for *_x, d in sorted(rows, key=lambda r: (r[0], r[1]))]
 
 
-def pysim_order() -> list[Design]:
-    have = {k[0]: r for k, r in _load("pysim").items()}
+def pysim_order(wl: str = "timing") -> list[Design]:
+    have = {k[0]: r for k, r in _load("pysim", wl).items()}
     rs = [have[d.key] for d in designs() if d.key in have and have[d.key]["fits"]]
     order, rest = [], list(range(len(rs)))
     pts = [objectives(r) for r in rs]
@@ -150,30 +175,38 @@ def score_order(order: list[Design], truth: dict, budgets) -> list[float]:
     return out
 
 
-def run(budgets=(1, 2, 4, 8, 16, 32, 64)) -> dict:
-    truth = {k[0]: r for k, r in _load("truth").items()}
-    pys = {k[0]: r for k, r in _load("pysim").items()}
+def run(budgets=(1, 2, 4, 8, 16, 32, 64), wl: str = "timing", refs=None) -> dict:
+    truth = {k[0]: r for k, r in _load("truth", wl).items()}
+    pys = {k[0]: r for k, r in _load("pysim", wl).items()}
     fit_truth = [r for r in truth.values() if r["fits"]]
-    ref = [fit_truth[i] for i in pareto([objectives(r) for r in fit_truth])]
-    truth_eval_s = workload()[0].__len__() * BLOCK_CYCLES / XSIM_CYCLES_PER_S
+    front = [fit_truth[i] for i in pareto([objectives(r) for r in fit_truth])]
+    truth_eval_s = len(workload(wl=wl)[0]) * BLOCK_CYCLES / XSIM_CYCLES_PER_S
     res = {
-        "space": len(designs()), "fit": len(fit_truth), "reference_front": len(ref),
+        "space": len(designs()), "fit": len(fit_truth), "reference_front": len(front),
         "truth_eval_s": truth_eval_s,
         "pysim_sweep_s": sum(cost_seconds(r) for r in pys.values()),
         "budgets": list(budgets),
-        "proxy": score_order(proxy_order(), truth, budgets),
-        "pysim": score_order(pysim_order(), truth, budgets),
+        "workload": wl, "cost": COST["mode"], "ref": ref(),
+        "proxy": score_order(proxy_order(wl), truth, budgets),
+        "pysim": score_order(pysim_order(wl), truth, budgets),
         "random": list(np.mean([score_order(o, truth, budgets) for o in random_orders()], axis=0)),
-        "front": sorted(({**r["design"], "loss": r["loss"], "p99": round(r["p99"]), "util": round(r["util"], 3)}
-                         for r in ref), key=lambda x: x["util"]),
+        "front": sorted(({**r["design"], "loss": r["loss"], "p99": round(r["p99"]), "util": round(r["util"], 3),
+                          "cost": round(cost_of(r), 3)}
+                         for r in front), key=lambda x: x["cost"]),
     }
     return res
 
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.parse_args(argv)
-    print(json.dumps(run(), indent=1, default=float))
+    ap.add_argument("--workload", default="timing")
+    ap.add_argument("--cost", default="max", choices=["max", "sum"])
+    ap.add_argument("--ref", type=float, nargs=2, default=list(REF[:2]), metavar=("LOSS", "P99"),
+                    help="the reference point's loss and p99 (default 0.5 30000)")
+    a = ap.parse_args(argv)
+    COST["mode"] = a.cost
+    globals()["REF"] = (a.ref[0], a.ref[1], REF[2])
+    print(json.dumps(run(wl=a.workload), indent=1, default=float))
 
 
 if __name__ == "__main__":
