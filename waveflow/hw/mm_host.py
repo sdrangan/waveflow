@@ -218,8 +218,10 @@ class MemSlaveLayout:
     * :meth:`of` -- from a kernel type's declared views (``mm_views``), no simulation needed;
     * :meth:`from_adaptor` -- from an adaptor instance's views.
 
-    ``span`` is the bytes the slave occupies: the view count rounded up to a power of two, times the
-    4 KB view window (the RTL decoder's select field is whole bits).
+    ``span`` is the bytes the slave occupies: its views' windows placed by
+    :func:`~waveflow.hw.mm_adaptor.place_views` (largest first, each aligned to its size), rounded up to
+    a power of two (the RTL decoder's address field is whole bits) -- for 4 KB views, the view count
+    rounded up to a power of two times 4 KB.  Each entry's ``window`` is its view's size.
     """
 
     views: dict[str, ViewEntry] = field(default_factory=dict)

@@ -189,3 +189,80 @@ passed, unchanged. Fast `tests/hw`, `tests/build`, `tests/calib`, `tests/example
 xsi and not gem5 and not sionna"`): 4,299 passed, 96 skipped, 3 failed in 84 s -- the three environmental
 ones `plans/bram_window_port_b.md` records (`test_there_are_workspaces_to_check`, two
 `test_markov_figures.py`). The run rewrote the two FFT corpus files it always does; restored.
+
+### Stage 2 (2026-11-28): views of their own sizes, one rule in both decoders
+
+**The form: naturally aligned views in one adaptor, as proposed** -- not a crossbar port per large window.
+What the code showed:
+
+- **The rule is needed either way.** A view's offset and size reach the crossbar's ranges (`bus_ports`,
+  `assign_address_ranges`), the address map (`layout_of`, `slave_map`, the C++ layout headers) and the
+  window's own range checks in both forms; only the one-front form also needs the decoder to select by
+  size. With the rule in hand that is small: one hit a view, and the leaves already take any `LAW`
+  (`mm_bram_port*.v`, `mm_regbank.v` and the queues size their local address by it).
+- **A port per window is not simpler**: a device today is all views behind one front or every view on
+  a port of its own (`build_mm_device(one_front=)`); the emitter's front end would need a third shape
+  (the banks on ports, the header memory and register bank behind a front), new in the device, the
+  walk and the address map. Every view on its own port does work, and now takes its window from the
+  same layout (gated in pysim and in its address ranges, not at RTL).
+- **One front keeps a device one bus slave**: one AXI4 group on its sub-top (what IP packaging,
+  `plans/ip_packaging_routes.md`, takes as the device's interface) and one crossbar MI where the front end
+  would take five; and ordering guarantee 1 (`plans/mm_slave_adaptor.md`: a write to one view reaches it
+  before a later transaction to another is decoded) holds across all of the device's views only behind
+  one front.
+- **The cost, for `docs/examples/aoa_detect` to weigh** (not decided here): one front serves one
+  transaction at a time, so readers of different banks take turns at it -- at most a word a cycle for
+  the whole device with the full-rate leaf (128 bits at 250 MHz, 4 GB/s), where ports of their own would
+  serve readers of different banks at once.
+
+**The rule** (`waveflow.hw.mm_adaptor.place_views`, beside `VIEW_BYTES`): every window a power of two of at
+least 4 KB, placed largest first (equal sizes in declaration order), each right after the one before --
+so each offset is a multiple of its own size, without padding -- in the smallest power-of-two span that
+holds them; `[used, span)` is the hole, answered SLVERR as before. The result, `ViewPlacement`, carries the
+sizes, offsets, span, `used`, each view's address bits, the constant its higher bits have in it
+(`select`) and `route(addr)`. Every view 4 KB places view *k* at `k * 4 KB`, as before.
+
+- **A view's size** (`mm_device.view_window`): a BRAM window's memory's bytes (`nelem * DW / 8`) rounded up
+  to a power of two, at least 4 KB (`window_bytes`); a queue, register bank or credit view 4 KB.
+  `build_mm_device` gives the window module that size (`window=`), so pysim's view and the type's layout
+  agree; at 4 KB or below it is the old default, 4096.
+- **pysim** (`MemSlaveAdaptor`): `placement = place_views(view windows)`; `span`, `offset_of` and `_route`
+  read it. The refusal "a multi-view adaptor uses 4 KB windows" is gone; a window off the rule is refused
+  by the placement, naming the views' windows.
+- **The type's layout** (`layout_of`): each `ViewEntry` at its placed offset with its window; the span is
+  the placement's. `bus_ports` without one front gives each view its window, not 4 KB.
+- **RTL** (`render_adaptor_slot`, `adaptor_placement(views)` = `place_views(2**view.law)`): every view 4
+  KB renders the decoder as before, byte for byte. Otherwise each view has a hit,
+  `req_addr[LAW-1:law_k] == offset_k >> law_k`, the index is the hit's (priority, though at most one can
+  hit), the hole is no hit, each view's request carries `req_addr[law_k-1:0]`, and its leaf `LAW = law_k`.
+  The read-response select and the order FIFO hold the view's **index** (`view_index_bits`, `ceil(log2
+  n)`), as they did -- so the FIFO's width is unchanged. The front's `LAW` (and the inventory's) is the
+  placement's. `adaptor_law(n)` stays, for `n` 4 KB views.
+- At the emitter's sizes (four banks of 16,384 x 128 bits and a 4 KB register view): banks at 0, 0x40000,
+  0x80000, 0xC0000 (256 KB each), `regs` at 0x100000, span 2 MB (the front's `LAW` 21, the crossbar's range
+  `2^21`), the hole from 0x101000. *Seen, not built:* the front end's header memory (`R = 8` words of
+  `HDR_BW = 64` bits, `examples/aoa_detect/capture.py`) would be a 4 KB view placed like `regs`, but a
+  window's port A is a bus word, and it refuses a memory narrower than its 128-bit bus (`_view_of`, from
+  `plans/bram_window_port_b.md`): its words would be 128 bits, or the window would need a narrow port A.
+
+**Changed, deliberately:** `tests/build/test_mm_adaptor_gen.py::test_adaptor_refuses_duplicate_names_and_odd_windows`
+asserted the old refusal of an 8 KB view in an adaptor. It is now
+`..._and_windows_off_the_rule`: an 8 KB view renders (`LAW 13`), a window that is not a power of two of
+at least 4 KB is refused by the placement, names must still be unique.
+
+**Platform files: none.** A window's timing record is its memory's (`window_memory(bram_leaf,
+mem_dwidth)`, a fixed depth), keyed by neither its size nor its offset; no window or adaptor key is pinned
+in `tests/calib/test_key_stability.py`. Every existing window is still 4 KB (the byte-identical gate holds),
+so no identity moved.
+
+**Gates.** `tests/build/test_view_placement.py` (new, 28): the rule (aligned, largest first, back to back,
+the span a power of two) over six mixes of 4 KB to 256 KB; every view 4 KB is `k * 4 KB` (n = 1..9); off
+the rule refused; **pysim's route and the RTL decoder agree** on every view's first and last word and on
+the hole's, for each mix -- the decoder's select read back from the generated Verilog and evaluated, not
+recomputed (a wrong constant or a wrong local-address slice planted in the text is caught: checked by
+hand); each leaf's `LAW`; the order FIFO's width; the device at 4 KB, 64 KB and 256 KB banks -- the
+type's layout, the adaptor's placement, its slave map, the system top's decoder and the front's `LAW`
+one layout; views on ports of their own at their windows. `tests/examples/test_wide_ring.py`: pysim at 4
+KB, 64 KB and 256 KB banks, both leaves (7). The byte-identical gates and `test_mm_adaptor_gen.py`: pass.
+Fast `tests/hw`, `tests/build`, `tests/calib`, `tests/examples`: 4,331 passed, 96 skipped, 3 failed in 83
+s (the three environmental ones). `tests/docs`: 103 passed, 2 skipped.

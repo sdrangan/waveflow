@@ -101,7 +101,7 @@ from waveflow.build.mm_adaptor_gen import (
     CreditInView,
     QueueView,
     RegBankView,
-    adaptor_law,
+    adaptor_placement,
     front_inst,
     front_params,
     leaf_module_sources,
@@ -505,7 +505,7 @@ class SystemTopSpec:
         for slot in self.mi:
             if slot.kind == "stub":
                 continue
-            law = adaptor_law(len(slot.views)) if slot.kind == "adaptor" else slot.views[0].law
+            law = adaptor_placement(slot.views).law if slot.kind == "adaptor" else slot.views[0].law
             out.append(leaf(front_inst(slot.name), "axi_slave_front",
                             front_params(dw, aw, idw, law, rd_outst_of(slot.views)), slot.owner,
                             slot.group))

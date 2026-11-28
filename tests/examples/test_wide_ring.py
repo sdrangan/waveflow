@@ -20,7 +20,7 @@ from examples.bram_ring.wide_ring import (
 )
 
 LEAVES = ("mm_bram_port", "mm_bram_port_pipe")
-BANKS = (256,)
+BANKS = (256, 4096, 16384)          # 4 KB, 64 KB and 256 KB banks
 
 
 @pytest.mark.parametrize("leaf", LEAVES)

@@ -21,7 +21,9 @@ adaptor's pysim modules), the stream channels joining each to the kernel's named
 :class:`~waveflow.hw.mm_adaptor.MemSlaveAdaptor` in front of them all or one bus port per view.  The
 kernel itself is unchanged -- still streams only.
 
-View *k* sits at ``k * 4 KB`` within the slave, in declaration order, as the RTL decoder lays it out.
+Each view's window is 4 KB, or a BRAM window's memory's bytes (:func:`view_window`), and they sit
+where :func:`~waveflow.hw.mm_adaptor.place_views` puts them -- largest first, each aligned to its
+size; every view 4 KB is view *k* at ``k * 4 KB`` -- as the RTL decoder lays them out.
 """
 from __future__ import annotations
 
@@ -32,7 +34,7 @@ from waveflow.hw.bram import BramIF, BramIFMaster
 from waveflow.hw.clock import Clock
 from waveflow.hw.hw_module import HwModule
 from waveflow.hw.interface import StreamIF
-from waveflow.hw.mm_adaptor import VIEW_BYTES, MemSlaveAdaptor
+from waveflow.hw.mm_adaptor import VIEW_BYTES, MemSlaveAdaptor, place_views, window_bytes
 from waveflow.hw.mm_bram import MemSlaveBramWindow
 from waveflow.hw.mm_credit import MemSlaveCreditIn
 from waveflow.hw.mm_host import MemSlaveLayout, ViewEntry
@@ -121,20 +123,25 @@ def _specs(kernel_type) -> tuple:
     return specs
 
 
-def _span(nviews: int) -> int:
-    k = 1
-    while k < nviews:
-        k *= 2
-    return k * VIEW_BYTES
+def view_window(spec, mem_dwidth: int) -> int:
+    """The window view *spec* takes in its slave (``plans/stream_width_and_views.md``, Part B): a BRAM
+    window's memory's bytes, ``nelem * mem_dwidth / 8``, as :func:`~waveflow.hw.mm_adaptor.window_bytes`
+    rounds them (a power of two, at least 4 KB); a queue, register bank or credit view 4 KB."""
+    if spec.view_kind == "bram":
+        return window_bytes(int(spec.nelem) * int(mem_dwidth) // 8)
+    return VIEW_BYTES
 
 
 def layout_of(kernel_type, *, mem_dwidth: int = 64) -> MemSlaveLayout:
-    """The address layout *kernel_type* declares: each view at ``k * 4 KB``, no base."""
+    """The address layout *kernel_type* declares: each view's window (:func:`view_window`) at the
+    offset :func:`~waveflow.hw.mm_adaptor.place_views` gives it, no base."""
     dw = int(mem_dwidth)
     out: dict[str, ViewEntry] = {}
     specs = _specs(kernel_type)
+    windows = [view_window(sp, dw) for sp in specs]
+    placed = place_views(windows)
     for k, sp in enumerate(specs):
-        common = dict(name=sp.name, kind=sp.view_kind, base=k * VIEW_BYTES, window=VIEW_BYTES,
+        common = dict(name=sp.name, kind=sp.view_kind, base=placed.offsets[k], window=windows[k],
                       mem_dwidth=dw)
         if sp.view_kind in ("queue_in", "queue_out"):
             out[sp.name] = ViewEntry(**common, depth=int(sp.depth))
@@ -146,7 +153,7 @@ def layout_of(kernel_type, *, mem_dwidth: int = 64) -> MemSlaveLayout:
             out[sp.name] = ViewEntry(**common)
         else:
             out[sp.name] = ViewEntry(**common, nelem=int(sp.nelem))
-    return MemSlaveLayout(out, span=_span(len(specs)))
+    return MemSlaveLayout(out, span=placed.span)
 
 
 # ---------------------------------------------------------------------------
@@ -188,10 +195,10 @@ class MmSlaveDevice(HwModule):
 
     def bus_ports(self) -> list[tuple[Any, int, int]]:
         """``(slave endpoint, offset within the device, size)`` for every bus port: the adaptor's one
-        port spanning the whole layout, or one 4 KB port per view at its offset."""
+        port spanning the whole layout, or one port per view, its window at its offset."""
         if self.adaptor is not None:
             return [(self.adaptor.s_mem, 0, self.layout.span)]
-        return [(v.s_mem, self.layout[n].base, VIEW_BYTES) for n, v in self.views.items()]
+        return [(v.s_mem, self.layout[n].base, self.layout[n].window) for n, v in self.views.items()]
 
     def ranges(self, base: int) -> tuple[list, list[tuple[int, int]]]:
         """The slaves and their ``(base, size)`` ranges for ``assign_address_ranges``, with the
@@ -274,6 +281,7 @@ def build_mm_device(kernel, *, sim, clk: Clock, mem_dwidth: int = 64, one_front:
             # one that is not its bus width (bram_t2p has one width), and the bind refuses a depth or
             # an access that disagrees.
             v = MemSlaveBramWindow(name=vname, sim=sim, mem_dwidth=dw, nelem=sp.nelem, clk=clk,
+                                   window=layout[sp.name].window,
                                    bram_leaf=sp.bram_leaf, port_b_access=sp.access,
                                    element_type=None if kport is None else kport.element_type)
             if kport is not None:
