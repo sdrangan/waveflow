@@ -44,9 +44,15 @@ class AoaSystem:
     n_search: int = 2
     n_check: int = 1
     A: int = 8                      # the systolic array's side
+    lanes: int | None = None        # its output lanes (None: A)
     n_banks: int = 4
     R: int = 8
     n_cred: int = 16
+    catch_up: bool = False          # the capture's catch-up notifications
+    #: The ring on the bus: ``"shared"``, every window a view of one slave adaptor (the device the
+    #: RTL builds: one front, readers of different banks take turns); ``"per_bank"``, each window its
+    #: own crossbar port (a device shape the generator does not build yet).
+    front: str = "per_bank"
     calib: object = PLATFORM        # None: untimed memories and stream blocks
 
     def __post_init__(self) -> None:
@@ -63,7 +69,8 @@ class AoaSystem:
         self.sim = sim = Simulation()
         self.clk = clk = Clock(freq=250e6)
         self.cap = cap = CaptureKernel(name="cap", sim=sim, C=c.C, n_rx=c.n_rx, B=c.B, R=self.R,
-                                       n_banks=self.n_banks, n_cred=self.n_cred, clk=clk)
+                                       n_banks=self.n_banks, n_cred=self.n_cred, clk=clk,
+                                       catch_up=self.catch_up)
         lay = cap.layout
         dw = lay.bank_bits
         self.ctl = ctl = Controller(name="ctl", sim=sim, C=c.C, n_cred=self.n_cred, golden=self.golden,
@@ -82,7 +89,20 @@ class AoaSystem:
             bi.bind(ep_name="master", endpoint=ep)
             bi.bind(ep_name="slave", endpoint=mem.b_port)
         mems = [*self.banks, self.hdr]
-        bank_bases, hdr_base = lay.bus_map()
+        if self.front == "shared":
+            from waveflow.hw.mm_adaptor import MemSlaveAdaptor
+
+            self.ring_mm = MemSlaveAdaptor(name="ring_mm", sim=sim, views=mems, mem_dwidth=dw)
+            slaves = [self.ring_mm.s_mem]
+            bank_bases = [self.ring_mm.offset_of(b) for b in self.banks]
+            hdr_base = self.ring_mm.offset_of(self.hdr)
+            ranges = [(0, self.ring_mm.span())]
+        elif self.front == "per_bank":
+            slaves = [m.s_mem for m in mems]
+            bank_bases, hdr_base = lay.bus_map()
+            ranges = [*((b, lay.bank_bytes) for b in bank_bases), (hdr_base, lay.header_bytes)]
+        else:
+            raise ValueError(f"front must be 'shared' or 'per_bank', got {self.front!r}")
 
         # the capture <-> the controller
         link("l_notif", cap.m_notif, ctl.s_notif)
@@ -91,7 +111,7 @@ class AoaSystem:
         # the pools
         n_units = self.n_search + self.n_check
         self.xbar = AXIMMCrossBarIF(name="xbar", sim=sim, clk=clk, nports_master=n_units,
-                                    nports_slave=len(mems), bitwidth=dw,
+                                    nports_slave=len(slaves), bitwidth=dw,
                                     latency_init=XBAR_SETTINGS["xbar_latency"],
                                     latency_travel=XBAR_SETTINGS["xbar_travel"],
                                     latency_read_return=XBAR_SETTINGS["xbar_return"])
@@ -102,7 +122,7 @@ class AoaSystem:
                                            ("check", self.n_check, CheckUnit, ctl.m_djob, ctl.s_dres)):
             if n < 1:
                 raise ValueError(f"a pool needs a unit: n_{kind} = {n}")
-            kw = {"A": self.A} if kind == "search" else {}
+            kw = {"A": self.A, "lanes": self.lanes} if kind == "search" else {}
             us = []
             for u in range(n):
                 k = cls(name=f"{kind}{u}", sim=sim, layout=lay, bank_bases=tuple(bank_bases),
@@ -130,10 +150,9 @@ class AoaSystem:
             link(f"l_res_{kind}", arb.m_out, s_res)
             link(f"l_free_{kind}", arb.m_sel, dsp.s_free)
             self.pool_blocks += [dsp, arb]
-        for i, m in enumerate(mems):
-            self.xbar.bind(f"slave_{i}", m.s_mem)
-        assign_address_ranges([m.s_mem for m in mems],
-                              [*((b, lay.bank_bytes) for b in bank_bases), (hdr_base, lay.header_bytes)])
+        for i, sl in enumerate(slaves):
+            self.xbar.bind(f"slave_{i}", sl)
+        assign_address_ranges(slaves, ranges)
 
         # the testbench's ends
         self.src = FramedStreamIFMaster(name="src", sim=sim, bitwidth=32 * c.n_rx)

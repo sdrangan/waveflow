@@ -117,3 +117,28 @@ def test_a_bank_is_a_power_of_two_deep_with_no_padding(n_banks):
     assert k.chan_addr(k.R - 1, k.C - 1) + k.chan_words == k.bank_words
     with pytest.raises(ValueError, match="power of two"):
         CaptureKernel(name="c2", sim=Simulation(), R=6)
+
+
+@pytest.mark.parametrize("catch_up", [False, True])
+def test_catch_up_recovers_the_edges_a_pending_channel_missed(catch_up):
+    """An emitter on for blocks 1-2, off at 3, on again at 4-5, off from 6; every answer takes 1.5
+    blocks (as a search does), so the channel is pending through the next block's end.  Without
+    catch-up the detector compares only the block it is at when the answer lands, and the edges at
+    blocks 4 and 6 are seen late; with it, it notifies the earliest block that crossed, and its
+    notifications are exactly the golden's jobs."""
+    sc = [Emitter(channel=2, start=1, end=3, phi=0.3, eps=-0.05, snr_db=10.0),
+          Emitter(channel=2, start=4, end=6, phi=0.3, eps=-0.05, snr_db=10.0)]
+    blocks = list(Workload(WorkloadConfig(seed=7), script=sc).blocks(10))
+    g = AoaGolden(GoldenConfig())
+    g.run(blocks)
+    b = CaptureBench(kernel_kw={"catch_up": catch_up}).run(
+        blocks, _thresholds(g), _golden_answer(g), block_cycles=2083, answer_cycles=3200)
+    got = [(n, j, k) for n, j, k, _ in b.notifications]
+    want = [(n, j, {"search": Kind.ARRIVAL, "check": Kind.DEPARTURE}[t]) for n, j, t in g.jobs]
+    assert want == [(1, 2, Kind.ARRIVAL), (3, 2, Kind.DEPARTURE), (4, 2, Kind.ARRIVAL),
+                    (6, 2, Kind.DEPARTURE)]
+    if catch_up:
+        assert got == want
+    else:
+        assert got[:2] == want[:2] and got != want            # the later edges seen late
+        assert all(gn >= wn for (gn, *_), (wn, *_) in zip(got, want))

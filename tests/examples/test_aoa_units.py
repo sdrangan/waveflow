@@ -146,3 +146,11 @@ def test_four_reads(same_bank):
     else:
         assert all(abs(r - READ_ALONE) <= 8 for r in reads), reads
         assert all(_cycles(k)[1] - _cycles(k)[0] <= TAIL_CYCLES + 16 for k in b.k[2:])
+
+
+def test_the_lane_rule():
+    """A tile drains its A x A outputs `lanes` a cycle (SystolicEngine's period rule): with lanes = A it
+    never binds; a 16 x 16 array at 8 lanes takes 32 cycles a scan tile."""
+    assert systolic_cycles(16, 256, 256, 8, lanes=8) == systolic_cycles(16, 256, 256, 8) == 1880
+    assert systolic_cycles(16, 256, 256, 8, lanes=4) == 1880                   # max(16, 16, 4)
+    assert systolic_cycles(16, 256, 256, 16, lanes=8) == 289 + 16 * 32 + 33 + TAIL_CYCLES

@@ -96,6 +96,10 @@ class CaptureKernel(FreeRunMod):
     R: int = 8                 # ring slots
     n_banks: int = 4
     n_cred: int = 16           # notifications outstanding at most
+    #: Catch-up: when a channel's answer comes, notify the earliest block since its job whose energy
+    #: crossed the threshold of its new state, if that block is still in the ring (``results.md``,
+    #: the blind time).  ``False``: only the current block is compared.
+    catch_up: bool = False
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
 
     def __post_init__(self) -> None:
@@ -123,6 +127,8 @@ class CaptureKernel(FreeRunMod):
         # state
         self.state = np.full(self.C, ChanState.ABSENT, dtype=np.int64)
         self.tx_of = np.full(self.C, -1, dtype=np.int64)       # the pending notification's tx_id
+        self.blk_of = np.full(self.C, -1, dtype=np.int64)      # ... and its block
+        self.since = np.zeros(self.C, dtype=np.int64)          # catch-up: first block not yet compared
         self.arrival = np.iinfo(np.int64).max                   # no threshold until s_cfg says so
         self.departure = 0
         self.block = 0
@@ -176,6 +182,7 @@ class CaptureKernel(FreeRunMod):
             j = int(msg.channel)       # an index (leaves hardware semantics)
             self.state[j] = ChanState.ACTIVE if msg.state == ChState.ACTIVE else ChanState.ABSENT
             self.tx_of[j] = -1
+            self.since[j] = self.blk_of[j] + 1
             self.outstanding -= 1
         # 2. the thresholds, if the host committed new ones
         while True:
@@ -183,26 +190,44 @@ class CaptureKernel(FreeRunMod):
             if cfg is None:
                 break
             self.arrival, self.departure = int(cfg.arrival), int(cfg.departure)
-        # 3. which channels to notify: departures first, then arrivals round-robin
+        # 3. which channels to notify, and for which block: departures first, then arrivals
+        #    round-robin.  Without catch-up, the current block; with it, the earliest block since the
+        #    channel's last job whose energy crossed its state's threshold, kept in the ring.
+        hit = {j: self._crossing(j, n) for j in range(self.C) if self.state[j] != ChanState.PENDING}
         departs = [j for j in range(self.C)
-                   if self.state[j] == ChanState.ACTIVE and energy[j] < self.departure]
+                   if self.state[j] == ChanState.ACTIVE and hit.get(j) is not None]
         arrivals = [j for j in ((self.rr + i) % self.C for i in range(self.C))
-                    if self.state[j] == ChanState.ABSENT and energy[j] >= self.arrival]
+                    if self.state[j] == ChanState.ABSENT and hit.get(j) is not None]
+        for j, b in hit.items():
+            if b is None:
+                self.since[j] = n + 1                     # nothing crossed: compared up to n
         self.rr = (self.rr + 1) % self.C
         for kind, chans in ((Kind.DEPARTURE, departs), (Kind.ARRIVAL, arrivals)):
             for j in chans:
+                b = hit[j]
                 if self.outstanding >= self.n_cred:
                     self.counts["dropped"] += 1
                     continue
                 tx = self.next_tx & 0xFFFF
                 self.next_tx += 1
                 yield from self.m_notif.write(Notification(
-                    tx_id=tx, block=n, channel=j, kind=kind, slot=slot, energy=int(energy[j])))
-                self.state[j], self.tx_of[j] = ChanState.PENDING, tx
+                    tx_id=tx, block=b, channel=j, kind=kind, slot=b % self.R,
+                    energy=int(self.energies[b][j])))
+                self.state[j], self.tx_of[j], self.blk_of[j] = ChanState.PENDING, tx, b
                 self.outstanding += 1
                 self.counts["notified"] += 1
         self.counts["blocks"] += 1
         yield from self.m_count.write(Counters(**self.counts))
+
+    def _crossing(self, j: int, n: int) -> int | None:
+        """The block to notify channel *j* for at the end of block *n*, or ``None``.  In hardware a bit
+        per block and channel (did it cross each threshold), ``R`` deep."""
+        first = max(int(self.since[j]), n - (self.R - 2)) if self.catch_up else n
+        for b in range(first, n + 1):
+            e = int(self.energies[b][j])
+            if (e < self.departure) if self.state[j] == ChanState.ACTIVE else (e >= self.arrival):
+                return b
+        return None
 
 
 # --- a bench: the kernel alone, its streams and its ring ------------------------------------------
@@ -280,8 +305,10 @@ class CaptureBench:
         self.notifications: list[tuple[int, int, Kind, float]] = []   # (block, channel, kind, cycle)
         self.counters: list = []
 
-    def run(self, blocks, thresholds: Thresholds, answer, block_cycles: int = 0):
-        """Play *blocks* (``(block, re, im)``), answer notifications with *answer*, run to the end."""
+    def run(self, blocks, thresholds: Thresholds, answer, block_cycles: int = 0, answer_cycles: int = 0):
+        """Play *blocks* (``(block, re, im)``), answer notifications with *answer*, run to the end.
+        *answer_cycles*: how long the controller stand-in takes to answer each notification (as a job
+        would), so a channel stays pending across blocks."""
         sim, k = self.sim, self.k
 
         def source():
@@ -300,6 +327,8 @@ class CaptureBench:
                 self.notifications.append((int(m.block), int(m.channel), m.kind,
                                            sim.env.now * self.clk.freq))
                 state = answer(m)
+                if answer_cycles:
+                    yield sim.env.timeout(answer_cycles * self.clk.period)
                 if state is not None:
                     yield from self.st.write(StateMsg(tx_id=m.tx_id, channel=m.channel, state=state))
 
@@ -310,6 +339,6 @@ class CaptureBench:
         for proc in (source, controller, counters):
             sim.env.process(proc())
         n = len(blocks)
-        per = max(block_cycles, k.C * k.B + END_CYCLES + 8)
+        per = max(block_cycles, k.C * k.B + END_CYCLES + 8) + answer_cycles
         sim.run_sim(until=(n + 2) * per * self.clk.period)
         return self
