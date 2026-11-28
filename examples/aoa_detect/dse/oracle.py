@@ -10,6 +10,8 @@ front the generator builds) on a workload and returns the three objectives, all 
 
 **The two models.**
 
+* ``"pysim0"``: the same, as it stood before RTL found the one adaptor front: each of the ring's
+  windows on its own crossbar port.  The designer's model for the fair blind control.
 * ``"pysim"``: what a designer runs -- every block as modelled (the windows, the crossbar and the stream
   blocks calibrated; the units' compute, the controller and the capture's end-of-block analytic).
 * ``"truth"``: the stand-in for RTL until RTL runs of every point are affordable.  It is pysim with the
@@ -76,9 +78,11 @@ def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], w
 
 
 def system_kw(d: Design, model: str) -> dict:
-    kw = dict(n_search=d.n_search, n_check=d.n_check, A=d.A, n_banks=d.n_banks, R=d.R,
-              n_cred=d.n_cred, catch_up=d.catch_up, front="shared")
-    if model == "truth":
+    kw = {"n_search": d.n_search, "n_check": d.n_check, "A": d.A, "n_banks": d.n_banks, "R": d.R,
+          "n_cred": d.n_cred, "catch_up": d.catch_up, "front": "shared"}
+    if model == "pysim0":                        # the designer's pysim before the RTL found the shared front
+        kw["front"] = "per_bank"
+    elif model == "truth":
         p = {k: TRUTH[k] for k in ("search_scale", "check_scale", "msg_cycles", "end_cycles")}
         if d.bank_bits == 512:
             p["xbar"] = TRUTH["xbar_512"]
@@ -86,7 +90,7 @@ def system_kw(d: Design, model: str) -> dict:
         if d.A > TRUTH["lanes_max"]:
             kw["lanes"] = TRUTH["lanes_max"]
     elif model != "pysim":
-        raise ValueError(f"model must be 'pysim' or 'truth', got {model!r}")
+        raise ValueError(f"model must be 'pysim', 'pysim0' or 'truth', got {model!r}")
     return kw
 
 

@@ -139,8 +139,8 @@ def proxy_order(wl: str = "timing") -> list[Design]:
     return [d for *_x, d in sorted(rows, key=lambda r: (r[0], r[1]))]
 
 
-def pysim_order(wl: str = "timing") -> list[Design]:
-    have = {k[0]: r for k, r in _load("pysim", wl).items()}
+def pysim_order(wl: str = "timing", model: str = "pysim") -> list[Design]:
+    have = {k[0]: r for k, r in _load(model, wl).items()}
     rs = [have[d.key] for d in designs() if d.key in have and have[d.key]["fits"]]
     order, rest = [], list(range(len(rs)))
     pts = [objectives(r) for r in rs]

@@ -233,6 +233,45 @@ A fair version gives the agent the brief **as it stood before the timed study** 
 space that includes the options a designer would have thought of then. It then has to find the
 blind time itself, as pysim did. That is the next control to run.
 
+## The fair blind control
+
+The same agent setup, given the brief **as a designer had it before the study**: each of the ring's
+banks its own crossbar port (as `arch.md` said before the RTL found the one adaptor front), and catch-up
+described only as what it does, not what it is for (`dse/blind/run2_prestudy_designs.txt`). Beside it,
+**the pysim-guided method with the pre-study pysim** (`--model pysim0`: per-bank ports), so both start
+from the same knowledge, and truth keeps the shared front as a hidden effect. Pulsing workload:
+
+| Cost, reference | Method | 1 | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|---|---|
+| max, (0.05, 15,000) | blind, pre-study | 0.02 | 0.04 | 0.26 | 0.85 | **0.96** |
+| | pysim, pre-study | 0.70 | 0.70 | 0.81 | 0.82 | 0.83 |
+| sum, (0.05, 15,000) | blind, pre-study | 0.07 | 0.11 | 0.28 | 0.78 | 0.88 |
+| | pysim, pre-study | 0.77 | 0.77 | 0.87 | 0.91 | 0.92 |
+| max, (0.5, 30,000) | blind, pre-study | 0.03 | 0.03 | 0.85 | 0.95 | 0.99 |
+| | pysim, pre-study | 0.75 | 0.82 | 0.92 | 0.97 | 0.98 |
+
+- **The pre-study pysim scores exactly as the post-study one.** Every design on its front has one bank,
+  where per-bank ports and one front are the same, so the RTL's finding never reached the method's
+  choices. (Over all designs its ranking agrees less with truth, Spearman 0.80 on the loss against 0.98,
+  all of it in the four-bank designs.)
+- **The agent, without the study's findings, still found the design**: one 512-bit bank (its 316-cycle
+  read against 1,228 is reason enough without the shared front), catch-up and 16 credits, each design
+  tried with catch-up on and off. It starts with the two most expensive designs, so it scores little at
+  one or two evaluations; by 8 it is level with pysim or ahead, and by 16 ahead on the max cost. It
+  finds the constrained optimum by its 8th design; pysim by its 4th.
+
+**What this says about the hypothesis.** On this problem, as posed, a capable agent reasoning from the
+per-block table and the architecture gets as far as the pysim-guided method for the same number of RTL
+runs, once it has 8 or more. pysim's advantage is at small budgets (one to four RTL runs), in its
+**levels** -- the agent's latency predictions were 2 to 6 times low, pysim's 10% -- and in finding a
+constrained optimum fast. The scripted pysim method is also the naive one: it proposes its own front
+and never learns from the truth runs it pays for.
+
+So the question to test is not "pysim or an agent" but **"an agent with pysim, against the same agent
+without it"**, on problems where reasoning from per-block numbers is hard: interactions no table
+shows, quantitative requirements (a latency bound, a power budget) where levels matter, and larger
+spaces. That is the next experiment.
+
 ## What this does not yet show
 
 - **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
@@ -244,4 +283,4 @@ blind time itself, as pysim did. That is the next control to run.
 - **The truth oracle's errors are assumed**, and the xsim speed. `plans/aoa_devices_rtl.md` measures
   both; the scores are then recomputed from the cache with the new values.
 - **Two workloads.** A lower load, or 16 channels, would move the front again.
-- **The blind control is informed** (above): a fair one starts from the pre-study brief.
+- **Agents vary**: one run each of the two blind controls.

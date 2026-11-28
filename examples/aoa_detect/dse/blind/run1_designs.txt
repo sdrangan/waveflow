@@ -1,3 +1,5 @@
+# The informed blind control (run 1): the brief written after the study (the one adaptor front,
+# the pending state and catch-up explained).  A fresh agent with no tools; its 16 designs in order.
 DESIGN n_banks=1 A=16 n_search=2 n_check=1 R=8 n_cred=16 catch_up=1
 DESIGN n_banks=1 A=8 n_search=2 n_check=2 R=4 n_cred=16 catch_up=1
 DESIGN n_banks=1 A=16 n_search=1 n_check=1 R=4 n_cred=16 catch_up=1
