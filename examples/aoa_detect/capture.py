@@ -101,6 +101,8 @@ class CaptureKernel(FreeRunMod):
     #: the blind time).  ``False``: only the current block is compared.
     catch_up: bool = False
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
+    #: The end of a block's cycles (analytic, :data:`END_CYCLES`; a study may perturb it).
+    end_cycles: float = END_CYCLES
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -169,7 +171,7 @@ class CaptureKernel(FreeRunMod):
             words = self.layout.block_words(re[:, j, :], im[:, j, :])
             yield from self.ring[self.bank_of(j)].write_pipelined(words, self.chan_addr(slot, j), t_start=t0)
 
-        yield self.env.timeout(END_CYCLES * self.clk.period)
+        yield self.env.timeout(self.end_cycles * self.clk.period)
         yield from self._end_of_block(n, slot, energy)
         self.block += 1
 

@@ -1,0 +1,46 @@
+"""sweep.py -- evaluate every design of the space under a model, in parallel, into the cache.
+
+    python -m examples.aoa_detect.dse.sweep --model truth [--jobs 4]
+
+The reference front of the benchmark is the truth sweep's Pareto front; the pysim sweep is what the
+pysim-guided method spends.  Results go to ``cache/<model>.jsonl``, written by this process only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from concurrent.futures import ProcessPoolExecutor
+
+from examples.aoa_detect.dse.oracle import CACHE, WORKLOAD, _cache_file, _load, _run
+from examples.aoa_detect.dse.space import Design, designs
+
+
+def _one(args):
+    d, model, seed, n = args
+    return _run(Design(**d), model, seed, n)
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--model", choices=["pysim", "truth"], required=True)
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--seed", type=int, default=WORKLOAD["seed"])
+    ap.add_argument("--blocks", type=int, default=WORKLOAD["blocks"])
+    a = ap.parse_args(argv)
+    have = _load(a.model)
+    todo = [d for d in designs() if (d.key, a.seed, a.blocks) not in have]
+    print(f"{a.model}: {len(todo)} designs to evaluate", flush=True)
+    CACHE.mkdir(exist_ok=True)
+    from dataclasses import asdict
+
+    with ProcessPoolExecutor(a.jobs) as ex, _cache_file(a.model).open("a", encoding="utf-8") as f:
+        for i, r in enumerate(ex.map(_one, [(asdict(d), a.model, a.seed, a.blocks) for d in todo])):
+            f.write(json.dumps(r) + "\n")
+            f.flush()
+            if i % 50 == 0:
+                print(f"{a.model}: {i + 1}/{len(todo)}", flush=True)
+    print(f"{a.model}: done", flush=True)
+
+
+if __name__ == "__main__":
+    main()

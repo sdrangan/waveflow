@@ -79,6 +79,8 @@ class Controller(FreeRunMod):
     n_cred: int = 16
     golden: AoaGolden = field(default_factory=AoaGolden)
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
+    #: Cycles a message handled (analytic, :data:`MSG_CYCLES`; a study may perturb it).
+    msg_cycles: float = MSG_CYCLES
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -112,11 +114,11 @@ class Controller(FreeRunMod):
         if r is None:
             r = yield from self.s_dres.get_schema_nb(DepartureResult)
         if r is not None:
-            yield self.env.timeout(MSG_CYCLES * self.clk.period)
+            yield self.env.timeout(self.msg_cycles * self.clk.period)
             yield from self._result(r)
             return
         m = yield from self.s_notif.get_schema(Notification)
-        yield self.env.timeout(MSG_CYCLES * self.clk.period)
+        yield self.env.timeout(self.msg_cycles * self.clk.period)
         yield from self._notification(m)
 
     def _notification(self, m):
