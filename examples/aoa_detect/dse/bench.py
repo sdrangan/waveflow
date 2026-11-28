@@ -27,9 +27,15 @@ from __future__ import annotations
 
 import argparse
 import json
+
 import numpy as np
 
-from examples.aoa_detect.dse.oracle import XSIM_CYCLES_PER_S, _load, cost_seconds, workload
+from examples.aoa_detect.dse.oracle import (
+    XSIM_CYCLES_PER_S,
+    _load,
+    cost_seconds,
+    workload,
+)
 from examples.aoa_detect.dse.space import Design, designs, resources
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.system import BLOCK_CYCLES
