@@ -1,0 +1,194 @@
+"""system.py -- the DUT in pysim: the capture, the ring, the controller and the two pools on the crossbar
+(``docs/examples/aoa_detect/arch.md``, *The DUT and its devices*; ``timing.md``, steps 3 and 4).
+
+:class:`AoaSystem` wires:
+
+* the **capture and power detector** (:class:`~examples.aoa_detect.capture.CaptureKernel`), its ring
+  ports on the ring's windows' port B (:func:`~examples.aoa_detect.ring.ring_memories`);
+* the **controller** (:class:`~examples.aoa_detect.controller.Controller`);
+* two **pools**: ``n_search`` systolic units and ``n_check`` vector units, each unit with its
+  ``MemRStream`` on the crossbar.  A pool of two or more has a ``StreamDispatch`` (first free) in front
+  and a ``StreamArbiter`` (round robin) behind, the arbiter's ``m_sel`` the dispatcher's credit, both
+  timed from the platform's records at 128 bits; a pool of one is wired straight;
+* the **crossbar** at its measured settings, the windows timed from their records.
+
+The testbench around it: a sample source pacing the blocks, the thresholds written once, and a sink
+for the result messages with the cycle each arrived.
+
+**The decision time** of a result is from its block's arrival (the block's last sample word in) to the
+result message's arrival at the sink, in cycles.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from examples.aoa_detect.capture import MSG_BW, CaptureKernel, CInt16, sample_burst
+from examples.aoa_detect.controller import Controller
+from examples.aoa_detect.golden import AoaGolden
+from examples.aoa_detect.ring import ring_memories
+from examples.aoa_detect.schemas import Kind, ResultMsg, Thresholds
+from examples.aoa_detect.units import PLATFORM, CheckUnit, SearchUnit
+from waveflow.hw.clock import Clock
+from waveflow.hw.interface import FramedStreamIFMaster, FramedStreamIFSlave
+
+#: The block period at f_s = 30.72 MHz and B = 256, in cycles at 250 MHz (2,083.3).
+BLOCK_CYCLES = 250e6 * 256 / 30.72e6
+
+
+@dataclass
+class AoaSystem:
+    golden: AoaGolden = field(default_factory=AoaGolden)
+    n_search: int = 2
+    n_check: int = 1
+    A: int = 8                      # the systolic array's side
+    n_banks: int = 4
+    R: int = 8
+    n_cred: int = 16
+    calib: object = PLATFORM        # None: untimed memories and stream blocks
+
+    def __post_init__(self) -> None:
+        from waveflow.calib.fixtures.bram_window_contention import XBAR_SETTINGS
+        from waveflow.hw.bram import BramIF
+        from waveflow.hw.interface import StreamIF
+        from waveflow.hw.mem_stream import MemRStream
+        from waveflow.hw.memif import AXIMMCrossBarIF, assign_address_ranges
+        from waveflow.simulation.simulation import Simulation
+        from waveflow.streams.arbiter import StreamArbiter
+        from waveflow.streams.dispatch import StreamDispatch
+
+        c = self.golden.cfg
+        self.sim = sim = Simulation()
+        self.clk = clk = Clock(freq=250e6)
+        self.cap = cap = CaptureKernel(name="cap", sim=sim, C=c.C, n_rx=c.n_rx, B=c.B, R=self.R,
+                                       n_banks=self.n_banks, n_cred=self.n_cred, clk=clk)
+        lay = cap.layout
+        dw = lay.bank_bits
+        self.ctl = ctl = Controller(name="ctl", sim=sim, C=c.C, n_cred=self.n_cred, golden=self.golden,
+                                    clk=clk)
+
+        def link(name, m, s, bw=MSG_BW, depth=None, tlast=True):
+            i = StreamIF(name=name, sim=sim, bitwidth=bw, clk=clk, depth=depth or max(64, self.n_cred),
+                         has_tlast=tlast)
+            i.bind("master", m)
+            i.bind("slave", s)
+
+        # the ring: port B the capture's
+        self.banks, self.hdr = ring_memories(sim, lay, clk, calib_dir=self.calib)
+        for b, (ep, mem) in enumerate(zip([*cap.ring, cap.ring_hdr], [*self.banks, self.hdr])):
+            bi = BramIF(name=f"bi{b}", sim=sim, clk=clk)
+            bi.bind(ep_name="master", endpoint=ep)
+            bi.bind(ep_name="slave", endpoint=mem.b_port)
+        mems = [*self.banks, self.hdr]
+        bank_bases, hdr_base = lay.bus_map()
+
+        # the capture <-> the controller
+        link("l_notif", cap.m_notif, ctl.s_notif)
+        link("l_state", ctl.m_state, cap.s_state)
+
+        # the pools
+        n_units = self.n_search + self.n_check
+        self.xbar = AXIMMCrossBarIF(name="xbar", sim=sim, clk=clk, nports_master=n_units,
+                                    nports_slave=len(mems), bitwidth=dw,
+                                    latency_init=XBAR_SETTINGS["xbar_latency"],
+                                    latency_travel=XBAR_SETTINGS["xbar_travel"],
+                                    latency_read_return=XBAR_SETTINGS["xbar_return"])
+        self.units: dict[str, list] = {"search": [], "check": []}
+        self.pool_blocks = []
+        port = 0
+        for kind, n, cls, m_job, s_res in (("search", self.n_search, SearchUnit, ctl.m_ajob, ctl.s_ares),
+                                           ("check", self.n_check, CheckUnit, ctl.m_djob, ctl.s_dres)):
+            if n < 1:
+                raise ValueError(f"a pool needs a unit: n_{kind} = {n}")
+            kw = {"A": self.A} if kind == "search" else {}
+            us = []
+            for u in range(n):
+                k = cls(name=f"{kind}{u}", sim=sim, layout=lay, bank_bases=tuple(bank_bases),
+                        hdr_base=hdr_base, golden=self.golden, clk=clk, **kw)
+                rd = MemRStream(name=f"rd_{kind}{u}", sim=sim, mem_dwidth=dw, clk=clk)
+                link(f"l_rcmd_{kind}{u}", k.m_rcmd, rd.s_cmd, dw, tlast=False)
+                link(f"l_data_{kind}{u}", rd.m_out, k.s_data, dw, depth=lay.chan_words, tlast=False)
+                self.xbar.bind(f"master_{port}", rd.m_mem)
+                port += 1
+                us.append(k)
+            self.units[kind] = us
+            if n == 1:
+                link(f"l_job_{kind}", m_job, us[0].s_job)
+                link(f"l_res_{kind}", us[0].m_res, s_res)
+                continue
+            pdir = self.calib
+            dsp = StreamDispatch(name=f"dsp_{kind}", sim=sim, n_out=n, bitwidth=MSG_BW, frame_bursts=1,
+                                 credits=1, policy="first_free", clk=clk, platform_dir=pdir)
+            arb = StreamArbiter(name=f"arb_{kind}", sim=sim, n_in=n, bitwidth=MSG_BW, frame_bursts=1,
+                                policy="round_robin", clk=clk, platform_dir=pdir)
+            link(f"l_job_{kind}", m_job, dsp.s_in)
+            for u, k in enumerate(us):
+                link(f"l_job_{kind}{u}", dsp.m_out[u], k.s_job, depth=4)
+                link(f"l_res_{kind}{u}", k.m_res, arb.s_in[u], depth=4)
+            link(f"l_res_{kind}", arb.m_out, s_res)
+            link(f"l_free_{kind}", arb.m_sel, dsp.s_free)
+            self.pool_blocks += [dsp, arb]
+        for i, m in enumerate(mems):
+            self.xbar.bind(f"slave_{i}", m.s_mem)
+        assign_address_ranges([m.s_mem for m in mems],
+                              [*((b, lay.bank_bytes) for b in bank_bases), (hdr_base, lay.header_bytes)])
+
+        # the testbench's ends
+        self.src = FramedStreamIFMaster(name="src", sim=sim, bitwidth=32 * c.n_rx)
+        self.cfg = FramedStreamIFMaster(name="cfg", sim=sim, bitwidth=MSG_BW)
+        self.res = FramedStreamIFSlave(name="res", sim=sim, bitwidth=MSG_BW)
+        self.cnt = FramedStreamIFSlave(name="cnt", sim=sim, bitwidth=MSG_BW)
+        link("l_samp", self.src, cap.s_samp, 32 * c.n_rx, depth=c.C * c.B)
+        link("l_cfg", self.cfg, cap.s_cfg)
+        link("l_res", ctl.m_result, self.res)
+        link("l_cnt", cap.m_count, self.cnt)
+        self.block_in: dict[int, float] = {}         # block -> cycle its last word was in
+        self.results: list[tuple[ResultMsg, float]] = []
+
+    def thresholds(self) -> Thresholds:
+        g = self.golden
+        return Thresholds(arrival=math.ceil(g.tau_e), departure=math.ceil(g.tau_e_depart))
+
+    def run(self, blocks, block_cycles: float = BLOCK_CYCLES, tail_blocks: int = 6):
+        """Play *blocks* (``(block, re, im)``) at one every *block_cycles*, then run *tail_blocks* more
+        periods for the last jobs.  Returns ``self``."""
+        sim, clk = self.sim, self.clk
+        blocks = list(blocks)
+
+        def source():
+            yield from self.cfg.write(self.thresholds())
+            for i, (n, re, im) in enumerate(blocks):
+                t0 = i * block_cycles * clk.period
+                if t0 > sim.env.now:
+                    yield sim.env.timeout(t0 - sim.env.now)
+                yield from self.src.write_array(CInt16, re.size, sample_burst(re, im))
+                self.block_in[int(n)] = sim.env.now * clk.freq
+
+        def results():
+            while True:
+                m = yield from self.res.get_schema(ResultMsg)
+                self.results.append((m, sim.env.now * clk.freq))
+
+        def counters():
+            while True:
+                yield from self.cnt.get()
+
+        for p in (source, results, counters):
+            sim.env.process(p())
+        sim.run_sim(until=(len(blocks) + tail_blocks) * block_cycles * clk.period)
+        return self
+
+    # -- what came out -------------------------------------------------------------------------------
+    def decisions(self) -> list[tuple[int, int, str, int]]:
+        """``(block, channel, "arrival" | "departure", ell)`` per result message, in arrival order."""
+        return [(int(m.block), int(m.channel), "arrival" if m.kind == Kind.ARRIVAL else "departure",
+                 int(m.ell)) for m, _ in self.results]
+
+    def decision_times(self) -> np.ndarray:
+        """Cycles from each result's block arrival to the result message."""
+        return np.array([t - self.block_in[int(m.block)] for m, t in self.results])
+
+
+__all__ = ["BLOCK_CYCLES", "AoaSystem"]
