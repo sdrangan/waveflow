@@ -184,9 +184,10 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--A", type=int, default=8)
     ap.add_argument("--banks", type=int, default=4)
+    ap.add_argument("--no-pulse", action="store_true", help="the timing workload without pulsing episodes")
     ap.add_argument("--points", nargs="+", default=["1,1", "2,1", "2,2", "4,2"])
     a = ap.parse_args(argv)
-    w = Workload(timing_workload(seed=a.seed))
+    w = Workload(timing_workload(seed=a.seed, **({"p_pulse_enter": 0.0} if a.no_pulse else {})))
     blocks = list(w.blocks(a.blocks))
     truth = w.finish()
     for pt in a.points:
