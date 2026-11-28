@@ -24,7 +24,12 @@ the platform's ``rtl/`` trees and committed, so a refit -- or a pysim anywhere -
 models are measured at 32 bits and 1-burst frames and keyed by function (``config_specific=False``),
 and the spot checks measure how far that holds.  At 4 ports (Vitis / xsim 2025.1): every frame or job
 gap one cycle longer at 128 bits with 2-burst frames, the credit firing unchanged, and a credit naming
-no worker costing what a valid one does.
+no worker costing what a valid one does.  At 128 bits with 1-burst jobs (``docs/examples/aoa_detect``'s
+pools; ``rtl_spans(..., bitwidth=128, frame_bursts=1)``), first-free at 2 and 4 workers (Vitis / xsim
+2025.1): a job gap of 3 and a credit firing of 4, the 32-bit table's to the cycle, so the dispatcher
+needs no point of its own there; the arbiter at 128 bits and 1-burst frames (:data:`EXTRA`) gives the
+32-bit gaps too.  With one-word bursts in place of the scenario's 8 words, both blocks' gaps are
+unchanged at RTL and in pysim.
 
     python -m waveflow.calib.fixtures.stream_blocks --work <short dir> [--blocks arbiter dispatch]
                                                     [--n 2 4 8 16] [--remeasure] [--jobs 3]
@@ -51,7 +56,11 @@ POLICIES = {"arbiter": ("priority", "round_robin"), "dispatch": ("first_free", "
 #: ``(n, policy, bitwidth, frame_bursts)``: the arbiter's basis carries its width and frame, and a design
 #: calibrates at its own (``plans/stream_dispatch.md`` open question 7).  ``examples/os_filterbank``'s
 #: arbiter: 4 inputs, 128 bits, 2-burst frames (``plans/osfb_pysim_fidelity.md``, cause E).
-EXTRA = {"arbiter": ((4, "priority", 128, 2), (4, "round_robin", 128, 2)), "dispatch": (),
+#: ``docs/examples/aoa_detect``'s pools: messages of one 128-bit word, one burst each, 2 and 4 units a
+#: pool, either policy.
+EXTRA = {"arbiter": ((4, "priority", 128, 2), (4, "round_robin", 128, 2),
+                     (2, "priority", 128, 1), (2, "round_robin", 128, 1),
+                     (4, "priority", 128, 1), (4, "round_robin", 128, 1)), "dispatch": (),
          # os_filterbank's demuxes, routed by a header field: three outputs at 32 bits, 1-burst frames
          # (statuses, credits) and at 184 bits, 2-burst frames (answers).
          "demux": ((3, "header", 32, 1), (3, "header", 184, 2))}
