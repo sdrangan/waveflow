@@ -1,0 +1,104 @@
+"""The capture and power detector in pysim, alone (``docs/examples/aoa_detect/timing.md``, step 1).
+
+The gates: its energies equal the golden's, bit for bit; the ring holds every sample and each slot's
+header; with a controller that answers at once as the golden decides, its notifications are exactly the
+golden's jobs; a channel waiting for an answer is not notified again; with no credit a notification is
+dropped and counted, never waited for.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from examples.aoa_detect.capture import CaptureBench, CInt16
+from examples.aoa_detect.golden import AoaGolden, GoldenConfig
+from examples.aoa_detect.schemas import ChState, Kind, SlotHeader, Thresholds
+from examples.aoa_detect.workload import Emitter, Workload, WorkloadConfig
+from waveflow.hw.arrayutils import read_array
+
+NB = 24
+
+
+def _blocks(seed=5, nb=NB, **kw):
+    return list(Workload(WorkloadConfig(seed=seed, **kw)).blocks(nb))
+
+
+def _thresholds(g):
+    return Thresholds(arrival=math.ceil(g.tau_e), departure=math.ceil(g.tau_e_depart))
+
+
+def _golden_answer(g):
+    """A controller that answers at once with the golden's decision for that block and channel."""
+    decided = {(d.block, d.channel): d.kind for d in g.decisions}
+
+    def answer(m):
+        d = decided.get((int(m.block), int(m.channel)))
+        if m.kind == Kind.ARRIVAL:
+            return ChState.ACTIVE if d == "arrival" else ChState.ABSENT
+        return ChState.ABSENT if d == "departure" else ChState.ACTIVE
+    return answer
+
+
+@pytest.mark.parametrize("n_banks", [1, 2, 4])
+def test_energies_ring_and_notifications_equal_the_golden(n_banks):
+    blocks = _blocks()
+    g = AoaGolden(GoldenConfig())
+    g.run(blocks)
+    b = CaptureBench(kernel_kw={"n_banks": n_banks}).run(blocks, _thresholds(g), _golden_answer(g))
+    k = b.k
+    assert k.block == NB and len(b.counters) == NB
+    # energies, bit for bit
+    assert np.array_equal(np.array(k.energies), np.array([g.energy(re, im) for _, re, im in blocks]))
+    # notifications: exactly the golden's jobs, in the same blocks
+    want = sorted((n, j, {"search": Kind.ARRIVAL, "check": Kind.DEPARTURE}[t]) for n, j, t in g.jobs)
+    got = sorted((n, j, kind) for n, j, kind, _ in b.notifications)
+    assert got == want and len(got) > 5
+    assert k.counts == {"blocks": NB, "notified": len(want), "dropped": 0}
+    # the ring: the last R blocks, every channel's samples and every bank's header
+    for n, re, im in blocks[-k.R:]:
+        slot = n % k.R
+        for bank in b.banks:
+            hdr = bank.load(k.header_addr(slot))
+            assert int(SlotHeader().deserialize(hdr.reshape(1, -1), word_bw=k.bank_bits).block) == n
+        for j in range(k.C):
+            rows = b.banks[k.bank_of(j)].load_block(k.chan_addr(slot, j), k.chan_words)
+            x = read_array(rows, elem_type=CInt16, word_bw=k.bank_bits, shape=k.B * k.n_rx).val
+            assert np.array_equal(x["re"].reshape(k.B, k.n_rx), re[j])
+            assert np.array_equal(x["im"].reshape(k.B, k.n_rx), im[j])
+
+
+def test_a_pending_channel_is_not_notified_again():
+    """An emitter on for many blocks, and a controller that never answers: one notification only."""
+    sc = [Emitter(channel=2, start=1, end=None, phi=0.3, eps=-0.05, snr_db=10.0)]
+    blocks = list(Workload(WorkloadConfig(seed=3), script=sc).blocks(10))
+    g = AoaGolden(GoldenConfig())
+    b = CaptureBench().run(blocks, _thresholds(g), lambda m: None)
+    assert [(n, j) for n, j, _, _ in b.notifications] == [(1, 2)]
+    assert b.k.counts["dropped"] == 0
+
+
+def test_with_no_credit_a_notification_is_dropped_and_counted():
+    """One credit, held: the first arrival takes it; every later one is dropped, never waited for."""
+    sc = [Emitter(channel=c, start=1 + c, end=None, phi=0.1 * c, eps=-0.05, snr_db=10.0)
+          for c in (0, 3, 5)]
+    blocks = list(Workload(WorkloadConfig(seed=4), script=sc).blocks(10))
+    g = AoaGolden(GoldenConfig())
+    b = CaptureBench(kernel_kw={"n_cred": 1}).run(blocks, _thresholds(g), lambda m: None)
+    assert [(n, j) for n, j, _, _ in b.notifications] == [(1, 0)]
+    # channel 3 from block 4, channel 5 from block 6, each re-tried every block: 6 + 4 drops
+    assert b.k.counts["dropped"] == 10
+    assert b.k.block == 10                         # the sample path never stalled
+
+
+def test_notifications_leave_at_the_block_end():
+    """With blocks paced at the block period, a notification leaves END_CYCLES after its block's last
+    word (plus the links' cycle)."""
+    sc = [Emitter(channel=1, start=2, end=None, phi=0.0, eps=-0.05, snr_db=10.0)]
+    blocks = list(Workload(WorkloadConfig(seed=6), script=sc).blocks(6))
+    g = AoaGolden(GoldenConfig())
+    b = CaptureBench().run(blocks, _thresholds(g), lambda m: None, block_cycles=2083)
+    ((n, _, _, cyc),) = b.notifications
+    assert n == 2
+    assert 2 * 2083 + 2048 + 16 <= cyc <= 2 * 2083 + 2048 + 16 + 4

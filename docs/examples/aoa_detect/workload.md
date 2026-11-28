@@ -102,6 +102,27 @@ activations a block over $C = 8$ channels ([the load](param.md#what-they-imply))
 | $p_{burst}$ | $1/50$ | a burst about every 50 blocks, 0.4 ms |
 | $k_{burst}$ | 4 | half the channels |
 
+## Pulsing sources
+
+On top of the on/off process, **pulsing episodes** (in the timing workload, `timing_workload()`): with
+probability $p_{pulse}$ a block, $k_{pulse}$ channels start pulsing together; each stops with
+probability $p_{leave}$ a block. While pulsing, a channel's one source (placed when it starts) switches
+on and off nearly every block, each pulse an emitter of its own in the truth log.
+
+| | Value | Meaning |
+|---|---|---|
+| $p_{pulse}$ | $1/200$ | an episode about every 200 blocks, 1.7 ms |
+| $k_{pulse}$ | 4 | half the channels |
+| $p_{leave}$ | $1/20$ | a channel pulses for about 20 blocks |
+| pulse on, pulse off | 0.9, 0.9 | a pulse of about one block, then a gap of about one |
+
+Why: queueing delay grows with the **variance** of the arrivals, not only their mean. Over 8,000 blocks
+the episodes raise the mean only 19% (1.78 against 1.49 transitions a block), but over 8-block windows
+the dispersion (variance over mean) is 3.5 times the base process's (2.89 against 0.82), and the busiest
+1% of windows carry twice the transitions (39 against 19). An estimate from average job times and
+average rates sees the 19%, not the clusters. A pulse also ends while its channel may still be
+`pending`, so the timing changes what is detected, not only when.
+
 ## The samples
 
 For channel $j$ and sample $k$ of a block:

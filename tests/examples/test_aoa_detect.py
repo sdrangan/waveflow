@@ -191,3 +191,27 @@ def test_detection_curve_and_loss_split_on_the_accuracy_workload():
     assert snr_at_pd(s12, 0.9) > snr_at_pd(sx, 0.9) + 5.0
     c, pd, _ = detection_curve(sx)
     assert np.nanmin(pd[c > -5]) == 1.0 and np.nanmax(pd[c < -18]) < 0.2
+
+
+def test_pulsing_episodes_cluster_the_transitions():
+    """Pulsing episodes raise the mean a little but cluster the transitions: over 8-block windows their
+    dispersion (variance / mean) is several times the base process's; each pulse of one source shares
+    its place."""
+    def transitions(cfg, n=6000):
+        w = Workload(cfg)
+        per = np.zeros(n)
+        prev = [None] * cfg.C
+        for b in range(n):
+            on = w._step(b)
+            per[b] = sum((a is None) != (p is None) for a, p in zip(on, prev))
+            prev = on
+        win = per[: n // 8 * 8].reshape(-1, 8).sum(axis=1)
+        return per.mean(), win.var() / win.mean(), w
+    m0, d0, _ = transitions(WorkloadConfig(seed=8, p_burst=0.0))
+    m1, d1, w = transitions(WorkloadConfig(seed=8, p_burst=0.0, p_pulse_enter=1 / 200))
+    assert m1 < 1.4 * m0
+    assert d1 > 2.5 * d0
+    by_place = {}
+    for e in w.truth:
+        by_place.setdefault((e.channel, round(e.phi, 9)), []).append(e)
+    assert max(len(v) for v in by_place.values()) >= 5

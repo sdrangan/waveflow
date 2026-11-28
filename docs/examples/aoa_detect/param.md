@@ -47,6 +47,7 @@ On [The workload](workload.md).
 | Statistical mode: per-element SNR | | uniform in $[-20, 30]$ dB | no |
 | On and off probabilities per block | $p_{on}$, $p_{off}$ | 3/16, 3/16 | as a load sweep |
 | Burst probability per block, size | $p_{burst}$, $k_{burst}$ | 1/50, 4 | as a load sweep |
+| Pulsing episodes: probability a block, channels, leave probability, pulse on / off | $p_{pulse}$, $k_{pulse}$, $p_{leave}$ | 1/200, 4, 1/20, 0.9 / 0.9 (timing workload) | as a load sweep |
 | Input gain: the noise's complex std | $\sigma$ | 4 LSBs ([the input gain](workload.md#the-samples)) | yes |
 | Seed, length | | per scenario | no |
 

@@ -134,3 +134,28 @@ class ResultMsg(DataList):
         "ell": {"schema": U16, "description": "the direction's grid index (arrival)"},
         "p": {"schema": S24, "description": "the stored scan power, for the SNR estimate (arrival)"},
     }
+
+
+class Thresholds(DataList):
+    """The detector's two thresholds, set by the host through a register bank: one message a commit."""
+
+    elements = {
+        "arrival": {"schema": U48, "description": "notify an absent channel when its energy sum is at least this"},
+        "departure": {"schema": U48, "description": "notify an active channel when its energy sum is below this"},
+    }
+
+
+class Counters(DataList):
+    """The detector's counters, written once a block to the register bank's status."""
+
+    elements = {
+        "blocks": {"schema": U32, "description": "blocks seen"},
+        "notified": {"schema": U32, "description": "notifications sent"},
+        "dropped": {"schema": U32, "description": "notifications dropped for want of a credit"},
+    }
+
+
+class SlotHeader(DataList):
+    """The first word of a ring slot in every bank: the block it holds (``arch.md``, the ring's contract)."""
+
+    elements = {"block": {"schema": U32, "description": "the block index; written before the block's samples"}}
