@@ -59,8 +59,10 @@ was the block that decided the design.
 1,216 a block.) **One read takes 0.6 of a block period**, and the port keeps up with 1.5 jobs a block
 with some room, where the half-rate leaf could not. With several readers at once the port is shared
 burst by burst: two readers starting together finish their blocks at 2,430 and 2,449 cycles, four at
-4,824 to 4,881, every one within 0.21% of pysim. The other options considered (a 256-bit port A, the
-ring in two banks) are not needed for the read rate; a wider port would still halve the read.
+4,824 to 4,881, every one within 0.21% of pysim. The ring is now in 4 banks of 128 bits
+([the ring](arch.md#the-ring)), each its own window with this leaf, so readers of channels in
+different banks do not share a port: one bank sees about a quarter of the jobs, on average 22% busy at
+1.5 jobs a block (more during a burst on its channels). A wider port would still halve a read.
 
 ### The units' readers
 

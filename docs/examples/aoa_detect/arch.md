@@ -41,12 +41,11 @@ same sub-top: every pool size in the exploration reuses that synthesis and its c
 (with its generated C++ twin at RTL), which sets the thresholds and reads the results and summaries
 through the crossbar.
 
-**One gap remains:** the capture kernel writes the ring through port B, and a generated kernel cannot
-yet bind a BRAM window's port B as a declared endpoint (`MemSlaveBramWindow` is not yet joined to
-`BramIF`, `waveflow/hw/mm_bram.py`). Only the RTL waits on it: in pysim the kernel writes
-port B through the window's methods, untimed as a BRAM port should be, and its own model charges the
-cycles. The extension is planned in `plans/bram_window_port_b.md`, after the full-rate read port
-(`plans/bram_fullrate_port.md`).
+**Port B is joined** (`plans/bram_window_port_b.md`): the capture kernel's ring ports are
+`BramIFMaster`s bound to the windows' port B, in pysim and in the generated system top. **Two gaps
+remain, at RTL only**, both planned in `plans/stream_width_and_views.md`: the system top's stream nets
+are the bus width, so the 512-bit sample input has no net beside a 128-bit bus; and a view in a
+multi-view adaptor is 4 KB, while a bank is 256 KB. pysim runs the front end as it is.
 
 Two rules shape the design:
 
@@ -103,7 +102,8 @@ compares without dividing.
 1. **For each sample word:** write it to the ring through port B, into the current slot, at its
    channel's place in the slot's layout ([below](#the-ring)); add $|x|^2$ of each element into the
    channel's accumulator, with a lane loop over the word's antennas, unpacked with the generated array
-   utilities. The slot's **header word** (the block index) is written before the block's first sample.
+   utilities. The slot's **header word** (the block index) is written, in the ring's header memory,
+   before the block's first sample.
 2. **At the block's end**, with the $C$ energies complete, read the two thresholds.
 3. **For each channel**, by its state:
    - `absent` and energy ≥ arrival threshold → an **arrival** notification;
@@ -152,10 +152,21 @@ So it runs at line rate whatever happens downstream, and nothing downstream can 
 
 ## The ring
 
-A **true dual-port BRAM** (`bram_t2p.v`; in pysim `MemSlaveBramWindow`, `waveflow/hw/mm_bram.py`) holding
-$R$ slots, each one block of every channel ($B \cdot C \cdot n_{rx}$ samples) plus a header word.
+True dual-port BRAMs (`bram_t2p.v`; in pysim `MemSlaveBramWindow`, `waveflow/hw/mm_bram.py`) holding
+$R$ slots, each one block of every channel ($B \cdot C \cdot n_{rx}$ samples), and a header word per
+slot.
 
-- **Port B: the capture and power detector only**, write only, one word a cycle.
+- **Banks.** The samples are in `n_banks` banks of `512 / n_banks`-bit words (default **4 banks of
+  128 bits**), so a 512-bit sample word is written in one cycle across them. Channel $j$ is in bank
+  $j \bmod n_{banks}$; a slot holds, in each bank, its $C / n_{banks}$ channels' blocks. A reader of one
+  channel's block uses one bank, so jobs on channels in different banks do not share a port.
+- **The header memory.** The slots' headers are in a small memory of their own, $R$ words of 64 bits,
+  not in the banks. A bank then holds samples only, $R \cdot C\, B\, n_{rx} \cdot 32 / 512$ words:
+  **16,384 at every `n_banks`**, a power of two, as a `bram_t2p` must be deep (it addresses
+  `mem[addr[AW-1:0]]`). With a header word in each slot, a bank would be 16,392 words and need a
+  32,768-word memory. Each bank and the header memory is its own window on the bus.
+- **Port B: the capture and power detector only**, write only, one word a cycle, in every bank and the
+  header memory.
 - **Port A: every downstream reader**, over the crossbar.
 - **Layout: channel by channel**, `slot[channel][sample][antenna]`. Every job reads one channel's
   block, $B \cdot n_{rx}$ samples, and with this layout that is one contiguous run. If a slot were laid
@@ -173,7 +184,7 @@ The ring's contract does that instead:
 **The ring's contract: the header first, the header last.**
 
 1. **The writer writes the header first.** Each slot's write starts with its header word, the block
-   index $n$, then the samples, in order, on its own port.
+   index $n$, then the samples, in order, on its own ports.
 2. **The reader reads the header last.** A reader takes $n$ and the slot from its notification, reads
    the samples it needs, and **then** reads the slot's header.
 3. **If the header still says $n$**, the data was intact for the whole read. **If it says $n + R$**, the
@@ -183,8 +194,9 @@ The ring's contract does that instead:
 One check, at the end, is enough. A notification goes out only after block $n$ is completely written.
 The slot is next touched when block $n + R$ begins, and its header is the first word written. So if any
 sample the reader read had been overwritten, the header was overwritten before it, and the reader's
-header read, which comes last, sees it. Two orderings carry this: the writer's writes land in order on
-port B, and the reader's header read is issued after its data reads have finished.
+header read, which comes last, sees it. Two orderings carry this: the writer writes the header (in the header memory) before any sample
+of the slot (in the banks), and the reader's header read is issued after its data reads have finished.
+The header and the samples are in different memories, so the order is the writer's, not one port's.
 
 **The ring's depth sets how late a read may be.** A slot is overwritten $R$ block periods after it was
 written, so a job must finish reading within about $R - 1$ block periods of its block's end. $R$ is a

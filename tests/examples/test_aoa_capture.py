@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-from examples.aoa_detect.capture import CaptureBench, CInt16
+from examples.aoa_detect.capture import HDR_BW, CaptureBench, CaptureKernel, CInt16
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.schemas import ChState, Kind, SlotHeader, Thresholds
 from examples.aoa_detect.workload import Emitter, Workload, WorkloadConfig
@@ -63,9 +63,8 @@ def test_energies_ring_and_notifications_equal_the_golden(n_banks, ring):
     # the ring: the last R blocks, every channel's samples and every bank's header
     for n, re, im in blocks[-k.R:]:
         slot = n % k.R
-        for bank in b.banks:
-            hdr = bank.load(k.header_addr(slot))
-            assert int(SlotHeader().deserialize(hdr.reshape(1, -1), word_bw=k.bank_bits).block) == n
+        hdr = np.asarray(b.hdr.load(k.header_addr(slot)), dtype=np.uint64)
+        assert int(SlotHeader().deserialize(hdr.reshape(-1), word_bw=HDR_BW).block) == n
         for j in range(k.C):
             rows = b.banks[k.bank_of(j)].load_block(k.chan_addr(slot, j), k.chan_words)
             x = read_array(rows, elem_type=CInt16, word_bw=k.bank_bits, shape=k.B * k.n_rx).val
@@ -106,3 +105,15 @@ def test_notifications_leave_at_the_block_end():
     ((n, _, _, cyc),) = b.notifications
     assert n == 2
     assert 2 * 2083 + 2048 + 16 <= cyc <= 2 * 2083 + 2048 + 16 + 4
+
+
+@pytest.mark.parametrize("n_banks", [1, 2, 4])
+def test_a_bank_is_a_power_of_two_deep_with_no_padding(n_banks):
+    """The headers in their own memory: every bank is R slots of its channels' blocks, 16,384 words."""
+    from waveflow.simulation.simulation import Simulation
+
+    k = CaptureKernel(name="cap", sim=Simulation(), n_banks=n_banks)
+    assert k.bank_words == 16384
+    assert k.chan_addr(k.R - 1, k.C - 1) + k.chan_words == k.bank_words
+    with pytest.raises(ValueError, match="power of two"):
+        CaptureKernel(name="c2", sim=Simulation(), R=6)

@@ -109,6 +109,8 @@ shortens every read and every decision, at a cost in accuracy and in the strong 
 | Ring depth (slots) | $R$ | 8 | yes | R, T |
 | Ring memory | | URAM, true dual port | no | |
 | Ring port B (capture) width | | one sample word a cycle: 512 bits | follows | |
+| Ring banks | `n_banks` | 4, of 128 bits; channel $j$ in bank $j \bmod n_{banks}$ | yes | R, T |
+| Ring header memory | | $R$ words of 64 bits, a window of its own | follows | |
 | Ring port A (readers) width | | 128 bits | yes | R, T |
 | Crossbar data width, read burst | | 128 bits, 64 beats | yes | R, T |
 | State-message queue depth | | $C$ (every channel answered at once) | no | |
