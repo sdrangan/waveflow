@@ -28,6 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
+from waveflow.hw.bram import BramIF, BramIFMaster
 from waveflow.hw.clock import Clock
 from waveflow.hw.hw_module import HwModule
 from waveflow.hw.interface import StreamIF
@@ -92,10 +93,21 @@ class CreditIn:
 
 @dataclass(frozen=True)
 class BramWindow:
-    """A BRAM window of *nelem* bus words; the kernel uses the memory's port B."""
+    """A BRAM window of *nelem* bus words; the kernel uses the memory's port B.
+
+    *port* names the kernel's :class:`~waveflow.hw.bram.BramIFMaster` that holds port B
+    (``plans/bram_window_port_b.md``): :func:`build_mm_device` binds it to the window's
+    :attr:`~waveflow.hw.mm_bram.MemSlaveBramWindow.b_port` through a :class:`~waveflow.hw.bram.BramIF`,
+    and the system top wires the kernel's ``bram`` port to the memory's port B.  *access* is what the
+    kernel does through it, stated here as on the kernel's port (the bind refuses a disagreement);
+    ``None`` (no *port*) leaves port B idle.  *bram_leaf* is port A's RTL leaf
+    (:data:`~waveflow.hw.mm_bram.BRAM_WINDOW_LEAVES`)."""
 
     name: str
     nelem: int = 512
+    port: str | None = None
+    access: str = "readwrite"
+    bram_leaf: str = "mm_bram_port"
     view_kind: ClassVar[str] = "bram"
 
 
@@ -149,7 +161,9 @@ class MmSlaveDevice(HwModule):
 
     ``views`` are the view modules by declared name, ``adaptor`` the one front in front of them all
     (``None`` when each view has its own bus port), ``layout`` the type's layout, ``streams`` the
-    channels joining the views to the kernel (its internal interfaces).  A routed credit stream adds
+    channels joining the views to the kernel (its internal interfaces); a BRAM window whose port B the
+    kernel holds is joined by a ``BramIF``, a wire to a memory rather than a channel, so it is in
+    :attr:`rtl_ifs` (``add_rtl_if``), not ``streams``.  A routed credit stream adds
     the bus writer acting for this kernel as a further child when it is bound
     (:class:`~waveflow.hw.mm_credit.MmCreditStreamIF`).
 
@@ -200,6 +214,7 @@ def build_mm_device(kernel, *, sim, clk: Clock, mem_dwidth: int = 64, one_front:
     layout = layout_of(type(kernel), mem_dwidth=dw)
     views: dict[str, Any] = {}
     streams: dict[str, StreamIF] = {}
+    brams: dict[str, BramIF] = {}
 
     def join(name, master, slave, depth):
         si = StreamIF(name=f"{prefix}{name}", sim=sim, clk=clk, bitwidth=dw, depth=int(depth))
@@ -248,7 +263,24 @@ def build_mm_device(kernel, *, sim, clk: Clock, mem_dwidth: int = 64, one_front:
             si.bind(ep_name="slave", endpoint=crd)
             streams[f"k_{sp.name}"] = si
         else:
-            v = MemSlaveBramWindow(name=vname, sim=sim, mem_dwidth=dw, nelem=sp.nelem, clk=clk)
+            kport = None
+            if sp.port is not None:
+                kport = port(sp.port)
+                if not isinstance(kport, BramIFMaster):
+                    raise TypeError(f"{type(kernel).__name__}.{sp.port} is a "
+                                    f"{type(kport).__name__}; a BRAM window's port B is bound by a "
+                                    f"BramIFMaster (mm_views: BramWindow({sp.name!r}, port=...))")
+            # The window's element is the kernel port's, so a typed word binds; the window refuses
+            # one that is not its bus width (bram_t2p has one width), and the bind refuses a depth or
+            # an access that disagrees.
+            v = MemSlaveBramWindow(name=vname, sim=sim, mem_dwidth=dw, nelem=sp.nelem, clk=clk,
+                                   bram_leaf=sp.bram_leaf, port_b_access=sp.access,
+                                   element_type=None if kport is None else kport.element_type)
+            if kport is not None:
+                bi = BramIF(name=f"{prefix}k_{sp.name}", sim=sim, clk=clk)
+                bi.bind(ep_name="master", endpoint=kport)
+                bi.bind(ep_name="slave", endpoint=v.b_port)
+                brams[f"k_{sp.name}"] = bi
         views[sp.name] = v
     adaptor = None
     if one_front:
@@ -256,6 +288,10 @@ def build_mm_device(kernel, *, sim, clk: Clock, mem_dwidth: int = 64, one_front:
                                   views=list(views.values()))
     dev = MmSlaveDevice(name=f"{kernel.name}_dev", sim=sim, kernel=kernel, views=views, layout=layout,
                         adaptor=adaptor, streams=streams)
+    # A window's port B bound to the kernel is a wire to a memory, not a channel: registered with
+    # add_rtl_if (lazily created, so a device without one keys as before).
+    for bi in brams.values():
+        dev.add_rtl_if(bi)
     # Each bus-facing module knows its device, so a walk from a crossbar can find it (D5).
     for mod in ([adaptor] if adaptor is not None else list(views.values())):
         mod.mm_device = dev

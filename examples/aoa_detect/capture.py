@@ -116,7 +116,7 @@ class CaptureKernel(FreeRunMod):
         self.ring = []
         for b in range(self.n_banks):
             ep = BramIFMaster(name=f"{self.name}_ring_b{b}", sim=self.sim, element_type=self.bank_elem,
-                              nelem=self.bank_words, access="write")
+                              nelem=self.ring_words, access="write")
             self.add_endpoint(ep)
             self.ring.append(ep)
         # state
@@ -144,6 +144,14 @@ class CaptureKernel(FreeRunMod):
     @property
     def bank_words(self) -> int:
         return self.R * self.slot_words
+
+    @property
+    def ring_words(self) -> int:
+        """A bank's depth: :attr:`bank_words` rounded up to a power of two.  The memory is a
+        ``bram_t2p`` (a ``T2pBram``, or a BRAM window's), which addresses ``mem[addr[AW-1:0]]``, so its
+        depth is a power of two; the ring uses the first :attr:`bank_words`.  (A slot is a header word
+        and its blocks, an odd count, so :attr:`bank_words` is never one itself.)"""
+        return 1 << (self.bank_words - 1).bit_length()
 
     def bank_of(self, channel: int) -> int:
         return int(channel) % self.n_banks
@@ -222,7 +230,9 @@ class CaptureKernel(FreeRunMod):
 
 @dataclass
 class CaptureBench:
-    """The capture kernel with stand-ins at its streams and ``T2pBram`` banks on its ring ports.
+    """The capture kernel with stand-ins at its streams and ``T2pBram`` banks on its ring ports --
+    or, with ``ring="window"``, BRAM windows (``MemSlaveBramWindow``, port B the kernel's, port A
+    unused here): the binding the front end's device makes (``plans/bram_window_port_b.md``).
 
     ``answer(notification) -> ChState | None`` is the controller stand-in: the state it answers a
     notification with, at once, or ``None`` to leave it unanswered (its credit held).  The source writes
@@ -231,6 +241,7 @@ class CaptureBench:
 
     kernel_kw: dict = field(default_factory=dict)
     link_depth: int = 64
+    ring: str = "t2p"
 
     def __post_init__(self) -> None:
         from waveflow.hw.bram import BramIF, T2pBram
@@ -258,12 +269,23 @@ class CaptureBench:
         link("l_state", self.st, k.s_state, MSG_BW, self.link_depth)
         link("l_notif", k.m_notif, self.nt, MSG_BW, max(self.link_depth, k.n_cred))
         link("l_count", k.m_count, self.ct, MSG_BW, self.link_depth)
+        if self.ring not in ("t2p", "window"):
+            raise ValueError(f"CaptureBench: ring must be 't2p' or 'window', got {self.ring!r}")
         self.banks = []
         for b, ep in enumerate(k.ring):
-            mem = T2pBram(name=f"bank{b}", sim=sim, element_type=k.bank_elem, nelem=k.bank_words)
+            if self.ring == "t2p":
+                mem = T2pBram(name=f"bank{b}", sim=sim, element_type=k.bank_elem, nelem=k.ring_words)
+                port = mem.wr_port
+            else:
+                from waveflow.hw.mm_bram import MemSlaveBramWindow
+
+                mem = MemSlaveBramWindow(name=f"bank{b}", sim=sim, mem_dwidth=k.bank_bits,
+                                         nelem=k.ring_words, window=k.ring_words * k.bank_bits // 8,
+                                         clk=self.clk, port_b_access="write")
+                port = mem.b_port
             bi = BramIF(name=f"bi{b}", sim=sim, clk=self.clk)
             bi.bind(ep_name="master", endpoint=ep)
-            bi.bind(ep_name="slave", endpoint=mem.wr_port)
+            bi.bind(ep_name="slave", endpoint=port)
             self.banks.append(mem)
         self.notifications: list[tuple[int, int, Kind, float]] = []   # (block, channel, kind, cycle)
         self.counters: list = []

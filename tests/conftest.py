@@ -290,7 +290,12 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: their harness and checked, each leaf at 128 and 512 bits (12, tests/build/test_bram_window_calib_xsi.py);
 #: 2, 3 and 4 readers contending for one window, data and read times within 2%, memory and window (9),
 #: and each leaf and width's turnaround (4) (tests/build/test_bram_window_contention_xsi.py).
-WANT_XSI_GATES = 326
+#: 326 + 16 -> 342 on 2026-11-28 (plans/bram_window_port_b.md, Stage 3): a kernel on port B of BRAM
+#: windows, a MemRStream on port A over the crossbar, 1 bank of 512 bits and 4 of 128, each leaf -- every
+#: word read back bit-exact and the last cycle exact (4), no hazard in the normal run (4), the deliberate
+#: collision seen (4), Vitis's bram address shift (2) and the write loop's II (2)
+#: (tests/examples/test_bram_ring_xsi.py).
+WANT_XSI_GATES = 342
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

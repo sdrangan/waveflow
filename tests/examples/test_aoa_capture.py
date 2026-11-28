@@ -41,12 +41,16 @@ def _golden_answer(g):
     return answer
 
 
+@pytest.mark.parametrize("ring", ["t2p", "window"])
 @pytest.mark.parametrize("n_banks", [1, 2, 4])
-def test_energies_ring_and_notifications_equal_the_golden(n_banks):
+def test_energies_ring_and_notifications_equal_the_golden(n_banks, ring):
+    """``ring="window"``: the same kernel with its ring ports bound to BRAM windows' port B
+    (``plans/bram_window_port_b.md``) -- the same binding, the same ring."""
     blocks = _blocks()
     g = AoaGolden(GoldenConfig())
     g.run(blocks)
-    b = CaptureBench(kernel_kw={"n_banks": n_banks}).run(blocks, _thresholds(g), _golden_answer(g))
+    b = CaptureBench(kernel_kw={"n_banks": n_banks}, ring=ring).run(blocks, _thresholds(g),
+                                                                     _golden_answer(g))
     k = b.k
     assert k.block == NB and len(b.counters) == NB
     # energies, bit for bit

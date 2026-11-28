@@ -23,7 +23,7 @@ everything that is not a stream, the **devices** they form together, and how a d
 | a memory reader, [`MemRStream`](../interface/axi_mm/master.md) | a read command in (`MemRCmd`), the data out | `m_axi`: it masters the bus to memory | HLS, provided by Waveflow |
 | a memory writer, [`MemWStream`](../interface/axi_mm/master.md) | a write command and the data in (`MemWCmd`), echoed bursts out on `m_done` when the write is done | `m_axi` | HLS, provided by Waveflow |
 | a bus writer, for a [credit stream](../interface/derived/credit_stream.md) routed across the bus | the kernel's credit stream | `m_axi`: it writes into a queue on another device | HLS, provided by Waveflow |
-| a [slave adaptor](../interface/axi_mm/slave.md): a **front** and its **views** | one per view: queues in and out, a register bank's settings and status | an AXI4 slave a host or another master reaches; an interrupt toward the host | Verilog, provided by Waveflow (Vitis HLS cannot generate an AXI4-full slave) |
+| a [slave adaptor](../interface/axi_mm/slave.md): a **front** and its **views** | one per view: queues in and out, a register bank's settings and status; for a [BRAM window](../interface/axi_mm/slave_views.md#bram-window), a memory port the kernel reads and writes directly (`BramIF`) | an AXI4 slave a host or another master reaches; an interrupt toward the host | Verilog, provided by Waveflow (Vitis HLS cannot generate an AXI4-full slave) |
 | an [RF data converter](../rf/index.md) (`Rfdc`) | sample streams, as AXI-Stream | the ADC or DAC, and the RF world beyond it | AMD's RFDC IP on the board; its emulation in simulation |
 
 The kernel never sees the other side: from the inside, a memory reader and a host's queue look the same --

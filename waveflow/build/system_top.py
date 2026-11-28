@@ -39,7 +39,14 @@ BFM beside the top, and every endpoint bound to it becomes a top port.
 * a stream input with no driver: ``TLAST`` low, ``TKEEP``/``TSTRB`` all ones (every byte valid);
 * an MI slot the crossbar config pads in (``AxiXbarConfig.from_crossbar``) answers nothing: every
   slave-driven signal held low;
-* a memory's kernel port with no kernel on it is held idle.
+* a memory's kernel port with no kernel on it is held idle -- an on-chip memory's, and a device's
+  BRAM window's when its kernel does not hold port B;
+* a BRAM window whose port B the device's kernel holds (``MemSlaveBramWindow.b_port`` bound to a
+  ``bram`` port, ``plans/bram_window_port_b.md``) is wired to that port inside the device's sub-top,
+  as a wrapper wires a ``T2pBram`` (:class:`BramPortB`): the kernel's byte address shifted to a word
+  address, its byte enables reduced to the memory's write enable, the B half of a ``ram_1wnr`` pair
+  left open with its ``Dout`` driven 0.  The device then has a hazard manifest
+  (:meth:`SystemTopSpec.hazard_manifests`) and a traced run dumps its sub-top.
 
 Stream nets are the bus width wide; a narrower kernel port takes the low bits.
 
@@ -181,6 +188,8 @@ def kernel_pins(k: KernelRtl) -> list[tuple[str, str]]:
             pins += [(fwd, f"{p.name}_{s}") for s in sigs] + [(back, f"{p.name}_TREADY")]
         elif p.kind in ("maxi_read", "maxi_write"):
             pins += [("input" if i else "output", f"{p.xsi_prefix}_{s}") for s, i in VITIS_MAXI_PINS]
+        elif p.kind == "bram":
+            pins += _bram_pins(p)
         else:
             raise LoweringError(f"{k.module}: port {p.name!r} is kind {p.kind!r}, which a system top "
                                 f"has no rule to wire")
@@ -189,6 +198,30 @@ def kernel_pins(k: KernelRtl) -> list[tuple[str, str]]:
         pins += [("output", f"s_axi_control_{s}") for s in _CONTROL_OUTPUTS]
     pins += [("input", n) for n, _w, _v in k.scalars]
     return pins
+
+
+def _bram_pins(p) -> list[tuple[str, str]]:
+    """``(direction, name)`` of a ``mode=bram`` port's pins: the halves its pragma declares
+    (:func:`~waveflow.build.composite_gen._port_halves`), seven signals each
+    (:func:`~waveflow.build.composite_gen.bram_port_signals`); only ``Dout`` is an input."""
+    from waveflow.build.composite_gen import _port_halves, bram_port_signals
+
+    return [("input" if sig.startswith("Dout") else "output", pin)
+            for sig, pin in bram_port_signals(p.name, _port_halves(p)).items()]
+
+
+def _bram_conns(p, b: BramPortB) -> dict[str, str]:
+    """Pin -> expression for kernel bram port *p* on window port B *b*: the A half on the port-B
+    nets (the byte address and the byte enables to the sub-top's adaptation, ``BramPortB.nets``); a
+    B half, when the pragma declares one, left open, its ``Dout`` driven 0; ``Clk`` / ``Rst`` open
+    -- the wrapper's rules (:func:`~waveflow.build.wrapper_gen.wrapper_spec`)."""
+    from waveflow.build.composite_gen import _port_halves, bram_port_signals
+
+    k = b.kport
+    a = {"Addr_A": f"{k}_baddr", "EN_A": f"{k}_en", "WEN_A": f"{k}_wen", "Din_A": f"{k}_din",
+         "Dout_A": f"{k}_dout"}
+    return {pin: a.get(sig, f"{int(p.width)}'d0" if sig == "Dout_B" else "")
+            for sig, pin in bram_port_signals(p.name, _port_halves(p)).items()}
 
 
 @dataclass(frozen=True)
@@ -293,6 +326,64 @@ class RtlInstance:
 
 
 @dataclass(frozen=True)
+class BramPortB:
+    """A kernel's ``bram`` port wired to port B of a BRAM window of its own device
+    (``plans/bram_window_port_b.md``): kernel instance *inst*'s port *port* drives the memory's port B
+    nets ``<kport>_addr`` / ``_en`` / ``_we`` / ``_din`` and reads ``<kport>_dout``, in device sub-top
+    *group*; port A is the window's leaf (view *view*, nets ``<view>_a_*``).  Vitis addresses the port
+    in bytes and enables bytes, so the kernel drives ``<kport>_baddr`` and ``<kport>_wen``, and the
+    sub-top hands the memory ``baddr >> shift`` and ``|wen`` -- the wrapper's adaptation
+    (:func:`~waveflow.build.wrapper_gen._bram_addr_shift`)."""
+
+    inst: str
+    port: str
+    view: str
+    kport: str
+    group: str
+    width: int
+    #: What the kernel does through the port (``"read"`` / ``"write"`` / ``"readwrite"``).
+    access: str
+    #: The memory's address bits (``bram_t2p``'s ``AW``).
+    addr_bits: int
+    #: The memory instance (``BramView.mem_inst``).
+    mem_inst: str
+
+    @property
+    def shift(self) -> int:
+        from waveflow.build.wrapper_gen import _bram_addr_shift
+
+        return _bram_addr_shift(self.width)
+
+    def nets(self, dw: int) -> list[str]:
+        """The sub-top's port-B nets and the adaptation between the kernel's convention and the
+        memory's."""
+        k, nb = self.kport, max(1, self.width // 8)
+        return [
+            f"  // port B of '{self.view}': kernel {self.inst}.{self.port} ({self.access})",
+            f"  wire [31:0] {k}_addr; wire {k}_en; wire [1:0] {k}_we;",
+            f"  wire [{dw - 1}:0] {k}_din, {k}_dout;",
+            f"  wire [31:0] {k}_baddr; wire [{nb - 1}:0] {k}_wen;",
+            f"  assign {k}_addr = {k}_baddr >> {self.shift};"
+            if self.shift else f"  assign {k}_addr = {k}_baddr;",
+            f"  assign {k}_we = {{2{{|{k}_wen}}}};",
+        ]
+
+    def hazard_entry(self) -> dict:
+        """The memory's entry in its device's hazard manifest (:mod:`waveflow.utils.bram_trace`): the
+        kernel's port as the **write** side when it writes, the bus's port A as the other; both
+        addresses are word addresses already (the leaf drives a word index, the sub-top shifts the
+        kernel's).  A kernel that only reads makes port A the write side.  A ``"readwrite"`` kernel is
+        scanned as the writer: a bus write while the kernel reads is not."""
+        a = {"en": f"{self.view}_a_en", "we": f"{self.view}_a_we", "addr": f"{self.view}_a_addr",
+             "dout": f"{self.view}_a_dout", "addr_shift": 0}
+        b = {"en": f"{self.kport}_en", "we": f"{self.kport}_we", "addr": f"{self.kport}_addr",
+             "dout": f"{self.kport}_dout", "addr_shift": 0}
+        write, read = (a, b) if self.access == "read" else (b, a)
+        return {"inst": self.mem_inst, "module": "bram_t2p", "addr_bits": int(self.addr_bits),
+                "write": write, "read": read}
+
+
+@dataclass(frozen=True)
 class SystemTopSpec:
     """A system top, derived (:func:`system_top_spec`) and answerable before it is rendered."""
 
@@ -329,6 +420,8 @@ class SystemTopSpec:
     dw: int = 64
     aw: int = 32
     idw: int = 1
+    #: Each kernel ``bram`` port wired to port B of a BRAM window of its device (:class:`BramPortB`).
+    bram_b: tuple[BramPortB, ...] = ()
 
     @classmethod
     def from_system(cls, sysm, *, inside=None, top: str | None = None,
@@ -438,14 +531,29 @@ class SystemTopSpec:
         stream nets."""
         kernels = [self.scope_of(k) for k in self.kernels]
         if not bus:
-            return kernels or [self.top]
-        outer = [f"{self.top}.{s.inst}" for s in self.subs] or [self.top]
+            # A device whose kernel holds a BRAM window's port B is dumped whole: the two ports'
+            # nets are its own wires (hazard_manifests), and of two nested scopes xsim dumps the
+            # outer one only.  No such device: the kernels alone, as always.
+            outer = [f"{self.top}.{self.sub_inst(g)}"
+                     for g in dict.fromkeys(b.group for b in self.bram_b)]
+            if not outer:
+                return kernels or [self.top]
+        else:
+            outer = [f"{self.top}.{s.inst}" for s in self.subs] or [self.top]
         return outer + [k for k in kernels if not any(k.startswith(o + ".") for o in outer)]
 
     def hazard_manifests(self) -> list[dict]:
-        """Each wrapped kernel's hazard manifest, with the ``scope`` its nets are found under in a
-        traced run of this top (:mod:`waveflow.utils.bram_trace` reads it)."""
-        return [dict(k.hazards, scope=self.scope_of(k)) for k in self.kernels if k.hazards]
+        """Each wrapped kernel's hazard manifest, and each device's whose kernel holds a BRAM
+        window's port B (one entry a window, :meth:`BramPortB.hazard_entry`), with the ``scope`` its
+        nets are found under in a traced run of this top (:mod:`waveflow.utils.bram_trace` reads
+        it)."""
+        out = [dict(k.hazards, scope=self.scope_of(k)) for k in self.kernels if k.hazards]
+        for g in dict.fromkeys(b.group for b in self.bram_b):
+            sub = next(s for s in self.subs if s.name == g)
+            out.append({"version": 1, "top": sub.module, "clock": "ap_clk",
+                        "memories": [b.hazard_entry() for b in self.bram_b if b.group == g],
+                        "scope": f"{self.top}.{sub.inst}"})
+        return out
 
     def sources_of(self, name: str) -> tuple[tuple[Path, ...], tuple[str, ...]]:
         """What sub-top *name* compiles: ``(its hand-written leaves' sources, each once; the
@@ -513,6 +621,39 @@ def _channel_of(writer, mods):
     return None
 
 
+def bind_window_twins(fresh, mod) -> None:
+    """Bind each ``bram`` boundary port of *fresh* -- a fresh copy of kernel *mod*, as its csynth top
+    is elaborated -- to a **twin** of the BRAM window *mod*'s port reaches: a window of the same width,
+    depth, element, access and leaf, on *fresh*'s simulation.  A ``bram`` port's ``latency=`` pragma
+    is read from the memory it is bound to (``BramIF.read_latency``), and a kernel whose memory is a
+    window of its device has none of its own: the twin is that memory, so the pragma is the one the
+    real binding gives (``bram_t2p.v``'s ``READ_LATENCY``).  Ports already bound in *fresh* (a
+    composite holding its memories, ``add_rtl_mod``) and ports *mod* has on no window are left as
+    they are."""
+    from waveflow.build.composite_gen import _unpack_boundary
+    from waveflow.hw.bram import BramIF, BramIFMaster
+    from waveflow.hw.mm_bram import MemSlaveBramWindow
+
+    theirs = dict(_unpack_boundary(e) for e in mod.boundary)
+    mine = dict(_unpack_boundary(e) for e in fresh.boundary)
+    for name, ep in theirs.items():
+        twin_ep = mine.get(name)
+        iface = getattr(ep, "interface", None)
+        if (not isinstance(ep, BramIFMaster) or not isinstance(twin_ep, BramIFMaster)
+                or iface is None or twin_ep.interface is not None):
+            continue
+        win = getattr(iface.endpoints.get("slave"), "comp", None)
+        if not isinstance(win, MemSlaveBramWindow):
+            continue
+        twin = MemSlaveBramWindow(name=win.name, sim=fresh.sim, mem_dwidth=int(win.mem_dwidth),
+                                  nelem=int(win.nelem), window=int(win.window),
+                                  bram_leaf=win.bram_leaf, port_b_access=win.port_b_access,
+                                  element_type=win.element_type, clk=win.clk)
+        bi = BramIF(name=iface.name, sim=fresh.sim, clk=getattr(iface, "clk", None))
+        bi.bind(ep_name="master", endpoint=twin_ep)
+        bi.bind(ep_name="slave", endpoint=twin.b_port)
+
+
 def _rtl_of(mod, dw: int, owner=None) -> KernelRtl:
     """*mod*'s module name and ports.  A kernel's come from ``composite_top_spec`` on a fresh
     instance -- exactly as its csynth top was built (``<example>_build.gen_top``) -- and a routed
@@ -536,6 +677,7 @@ def _rtl_of(mod, dw: int, owner=None) -> KernelRtl:
     # The instance's own build parameters, so the spec (and a wrapper's memory sizes) is the one its
     # csynth top was elaborated with, not the class defaults.
     fresh = type(mod)(name=name, sim=Simulation(), **build_params(mod))
+    bind_window_twins(fresh, mod)
     spec = composite_top_spec(fresh, width=dw)
     eps = tuple(_unpack_boundary(e) for e in mod.boundary)
     if not getattr(fresh, "rtl_mods", None):
@@ -556,8 +698,11 @@ def _rtl_of(mod, dw: int, owner=None) -> KernelRtl:
                      hazards=bram_hazard_manifest(fresh, spec))
 
 
-def _view_of(v, net_of: dict, law_default: int):
-    """The RTL view (``mm_adaptor_gen``) for pysim view module *v*, its streams on their nets."""
+def _view_of(v, net_of: dict, law_default: int, dw: int | None = None):
+    """The RTL view (``mm_adaptor_gen``) for pysim view module *v*, its streams on their nets.  A
+    BRAM window is a :class:`~waveflow.build.mm_adaptor_gen.BramView` of its leaf, port B on the nets
+    ``<window>_b_*`` (its ``b_port``'s name): the kernel's, when one holds it
+    (:class:`BramPortB`), else tied idle."""
     from waveflow.hw.mm_bram import MemSlaveBramWindow
     from waveflow.hw.mm_credit import MemSlaveCreditIn
     from waveflow.hw.mm_queue import MemSlaveRStream, MemSlaveWStream
@@ -577,8 +722,11 @@ def _view_of(v, net_of: dict, law_default: int):
     if isinstance(v, MemSlaveCreditIn):
         return CreditInView(v.name, axis=net_of[id(v.m_out)], law=law, owner=v)
     if isinstance(v, MemSlaveBramWindow):
-        raise LoweringError(f"view '{v.name}': a BRAM window shared with a kernel is not wired by "
-                            f"system_top yet")
+        if dw is not None and int(v.mem_dwidth) != int(dw):
+            raise LoweringError(f"BRAM window '{v.name}' is {int(v.mem_dwidth)} bits but the bus is "
+                                f"{int(dw)}: port A is a bus word wide")
+        return BRAM_VIEWS[v.bram_leaf](v.name, kport=v.b_port.name, baw=int(v.addr_bits), law=law,
+                                       owner=v)
     raise LoweringError(f"no RTL view for {type(v).__name__} '{v.name}'")
 
 
@@ -728,6 +876,7 @@ def system_top_spec(xbar, inside, *, top: str = "system_top", xbar_name: str | N
 
     mi: list[MiSlot] = []
     idle_mem: list[str] = []
+    bram_b: list[BramPortB] = []
     irqs: list[tuple[str, str]] = []
     for kk in range(len(cfg.mi) if cfg is not None else 0):
         ep = xbar.endpoints.get(f"slave_{kk}")  # type: ignore[union-attr]
@@ -757,7 +906,22 @@ def system_top_spec(xbar, inside, *, top: str = "system_top", xbar_name: str | N
             raise LoweringError(f"crossbar slave_{kk} ({type(mod).__name__} '{getattr(mod, 'name', '?')}') "
                                 f"is not the device of a kernel inside the cut")
         views = [mod] if dev.adaptor is None else list(dev.adaptor.views)
-        rviews = tuple(_view_of(v, net_of, 12) for v in views)
+        rviews = tuple(_view_of(v, net_of, 12, dw) for v in views)
+        for v, rv in zip(views, rviews):
+            if not isinstance(rv, BramView):
+                continue
+            kp = v.bound_kernel_port()
+            if kp is None:                       # no kernel holds port B: tied idle
+                idle_mem.append(rv.kport)
+                continue
+            hit = port_of.get(id(kp))
+            if hit is None or hit[0].hw is not dev.kernel or hit[1].kind != "bram":
+                raise LoweringError(f"BRAM window '{v.name}': port B is bound to "
+                                    f"{getattr(kp, 'name', kp)!r}, which is not a bram port of its "
+                                    f"device's kernel '{dev.kernel.name}'")
+            bram_b.append(BramPortB(hit[0].inst, hit[1].name, rv.name, rv.kport, dev.kernel.name,
+                                    width=int(hit[1].width), access=str(kp.access),
+                                    addr_bits=int(rv.baw), mem_inst=rv.mem_inst))
         mi.append(MiSlot("adaptor" if dev.adaptor is not None else "view",
                          mod.name, rviews, mod, group=dev.kernel.name))
         for v in views:
@@ -780,7 +944,8 @@ def system_top_spec(xbar, inside, *, top: str = "system_top", xbar_name: str | N
                          kernels=tuple(rtl), irqs=tuple(irqs), maxi_si=tuple(maxi_si),
                          axis_nets=tuple(axis_nets), idle_memory_ports=tuple(idle_mem),
                          ep_nets=tuple(net_of.items()), ep_si=tuple(ep_si), xbar_owner=xbar,
-                         subs=tuple(subs), maxi_ext=tuple(maxi_ext), dw=dw, aw=aw, idw=idw)
+                         subs=tuple(subs), maxi_ext=tuple(maxi_ext), dw=dw, aw=aw, idw=idw,
+                         bram_b=tuple(bram_b))
 
 
 def _render_direct_link(si: str, mi: str, dw: int, aw: int, idw: int) -> str:
@@ -971,12 +1136,23 @@ def _instance(k: KernelRtl, spec: SystemTopSpec, dw: int, aw: int, idw: int) -> 
     prefix_port = {p.xsi_prefix: p.name for p in k.ports if p.kind in ("maxi_read", "maxi_write")}
     si_sigs = {name for name, _w, _m in axi_signals(dw, aw, idw)}
     scalars = {n: (w, v) for n, w, v in k.scalars}
+    bram: dict[str, str] = {}
+    for b in spec.bram_b:
+        if b.inst == k.inst:
+            bram.update(_bram_conns(ports[b.port], b))
+    for p in k.ports:
+        if p.kind == "bram" and not any(b.inst == k.inst and b.port == p.name for b in spec.bram_b):
+            raise LoweringError(f"{k.inst}: bram port {p.name!r} is wired to no BRAM window's port B "
+                                f"in its device (a memory beside a kernel is its wrapper's: "
+                                f"add_rtl_mod / add_rtl_if)")
     conns: list[str] = []
     pads: list[str] = []
     for d, name in kernel_pins(k):
         tie = "0" if d == "input" else ""
         if name in ("ap_clk", "ap_rst_n"):
             conns.append(f".{name}({name})")
+        elif name in bram:
+            conns.append(f".{name}({bram[name]})")
         elif name in scalars:
             w, v = scalars[name]
             conns.append(f".{name}({w}'d{int(v)})")
@@ -1085,6 +1261,24 @@ def _wrappers(spec: SystemTopSpec, group: str | None = None) -> list[str]:
     return list(seen.values())
 
 
+def _idle_port_b(k: str, dw: int) -> list[str]:
+    """A memory's port B with no kernel on it, held idle: its inputs low, its read data open."""
+    return [f"  wire [31:0] {k}_addr = 0; wire {k}_en = 1'b0; wire [1:0] {k}_we = 2'b0;",
+            f"  wire [{dw - 1}:0] {k}_din = 0; wire [{dw - 1}:0] {k}_dout;"]
+
+
+def _port_b_nets(spec: SystemTopSpec, views, dw: int) -> list[str]:
+    """The port-B nets of each BRAM window among *views*, declared before the slot that uses them:
+    the kernel's (:meth:`BramPortB.nets`), or tied idle."""
+    out: list[str] = []
+    bound = {b.kport: b for b in spec.bram_b}
+    for v in views:
+        if not isinstance(v, BramView):
+            continue
+        out += bound[v.kport].nets(dw) if v.kport in bound else _idle_port_b(v.kport, dw)
+    return out
+
+
 def _render_modules(spec: SystemTopSpec, probes: dict | None = None) -> dict[str, str]:
     """``{sub-top name: its module, "": the system top's module}`` -- rendered together, because a
     probe or an interrupt decides ports on both sides of a sub-top's boundary.  *probes* -- ``{name: Probe}``
@@ -1167,12 +1361,13 @@ def _render_modules(spec: SystemTopSpec, probes: dict | None = None) -> dict[str
             out += [f"  assign {p}_{name} = 0;" for name, _w, m2s in mi_wire_signals(dw, aw, idw)
                     if not m2s]
         elif slot.kind == "adaptor":
+            out += _port_b_nets(spec, slot.views, dw)
             out.append(render_adaptor_slot(slot.name, slot.views, p, dw, aw, idw))
         else:
             if slot.kind == "memory":
-                k = slot.views[0].kport
-                out += [f"  wire [31:0] {k}_addr = 0; wire {k}_en = 1'b0; wire [1:0] {k}_we = 2'b0;",
-                        f"  wire [{dw - 1}:0] {k}_din = 0; wire [{dw - 1}:0] {k}_dout;"]
+                out += _idle_port_b(slot.views[0].kport, dw)
+            else:
+                out += _port_b_nets(spec, slot.views, dw)
             out.append(render_view_slot(slot.views[0], p, dw, aw, idw))
     # An interrupt leaves its sub-top as the top's own output name.
     slot_of_view = {v.name: slot.group for slot in spec.mi for v in slot.views}
