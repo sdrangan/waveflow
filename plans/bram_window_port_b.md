@@ -1,9 +1,9 @@
 # Plan: a kernel on port B of a BRAM window, wired at RTL
 
-**Status: READY for the lab machine, 2026-11-28, after `plans/bram_fullrate_port.md`** (both touch the
-BRAM window's generated sub-top; do them in that order, on a branch from `origin/main` once the first is
-merged). Written in the cloud planning session for `docs/examples/aoa_detect` (its
-[architecture](../docs/examples/aoa_detect/arch.md), *The DUT and its devices*).
+**Status: BUILT, 2026-11-28** (branch `lab/bram-port-b`; the *Record* at the end has every number).
+Written in the cloud planning session for `docs/examples/aoa_detect` (its
+[architecture](../docs/examples/aoa_detect/arch.md), *The DUT and its devices*), after
+`plans/bram_fullrate_port.md`.
 
 **For the agent picking this up:** the same rules as `plans/bram_fullrate_port.md`: read this file and
 *Read first*, work on a new branch, commit and push after each stage, no merge or PR unless asked, the
@@ -323,3 +323,88 @@ summary.)
 skipped, 6 failed -- the six `plans/bram_fullrate_port.md` recorded for this machine (four `init` tests
 pick the system `python3.12`, which has no `mcp`; two index tests find no generated files a fresh
 worktree tracks), none in what this plan touched.
+
+### Stage 5 (2026-11-28): the summary
+
+**What was built.**
+
+- **The binding** (`waveflow/hw/mm_bram.py`, `bram.py`, `mm_device.py`): `MemSlaveBramWindow.b_port`, a
+  `BramIFSlave` a kernel's `BramIFMaster` binds through a `BramIF`, as it binds a `T2pBram`; the window's
+  `port_b_access` and `element_type`; `BramStore`, `T2pBram`'s pysim storage moved into a mixin both
+  memories use; `mm_views`' `BramWindow(..., port=, access=, bram_leaf=)` and the bind in
+  `build_mm_device` (a `BramIF`, `add_rtl_if`). `port_b_read` / `port_b_write` kept.
+- **The lowering** (`waveflow/build/system_top.py`): a window's view from its leaf; `BramPortB` /
+  `SystemTopSpec.bram_b` for each window a kernel holds, wired in the device's sub-top as a wrapper
+  wires a `T2pBram` (the byte address shifted, the byte enables reduced, a `ram_1wnr` B half open); an
+  idle port B on a window no kernel holds; `bind_window_twins`, so a fresh kernel's `latency=` is its
+  window's; the device's hazard manifest and its sub-top in the trace.
+- **The test device** `examples/bram_ring/`: a ring writer of `n_banks` windows (`ring_writer`), its HLS
+  body, a `MemRStream` reader over the crossbar, `blocks` and `collision` scenarios, a build with one
+  root a width.
+- **Gates**: `tests/hw/test_mm_bram_port_b.py` (13), `tests/build/test_system_top_port_b.py` (11),
+  `tests/build/test_system_top_unchanged.py` (2; 386 cases against `origin/main`'s digests),
+  `tests/examples/test_aoa_capture.py`'s ring gate on windows too (+3), `tests/examples/test_bram_ring_xsi.py`
+  (16, `-m xsi`). `WANT_XSI_GATES` 326 -> 342.
+
+**The numbers** (Vitis HLS / xsim 2025.1, `xczu48dr` at 4 ns):
+
+| bank(s) x bits | leaf | words read back exact | last word (cycle) | collisions, normal / deliberate | Vitis's address shift |
+|---|---|---|---|---|---|
+| 1 x 512 | `mm_bram_port` | 64 of 64 | 221 | 0 / 6 | `<< 6` |
+| 1 x 512 | `mm_bram_port_pipe` | 64 of 64 | 162 | 0 / 6 | `<< 6` |
+| 4 x 128 | `mm_bram_port` | 1,024 of 1,024 | 2,683 | 0 / 12 | `<< 4` |
+| 4 x 128 | `mm_bram_port_pipe` | 1,024 of 1,024 | 1,792 | 0 / 5 | `<< 4` |
+
+pysim's recordings equal the RTL's in every normal run; the write loop is II=1 at both widths
+(csynth's estimated clock 2.368 / 2.655 ns for the writer at 512 / 128 bits, 2.920 ns for the reader).
+
+**Gates, last runs.** `-m xsi`: the 16 new ones from empty build roots (6 min), and the Stage 0 BRAM
+gates again (47, unchanged). Fast `tests/hw`, `tests/build`, `tests/calib`, `tests/examples`: 4,284
+passed, 96 skipped, 3 failed (environmental, below). `tests/docs` with the skills tests: 118 passed, 2
+skipped. A whole-session `-m xsi` run was not made: most of its gates need examples' csynth outputs a
+fresh worktree does not have; the collection reaches the floor (342).
+
+**Found on the way** (each fixed, or recorded, and said where):
+
+- **The capture's banks were not a power of two deep** (Stage 1). A bank is `R * (1 + (C / n_banks) *
+  chan_words)` words -- 16,392 at the example's sizes: a slot's header word makes a slot odd -- and a
+  `bram_t2p` (a window's, or a `T2pBram` at RTL) addresses `mem[addr[AW-1:0]]`, so its depth is a power
+  of two; the window refuses another. Stage 1 gave `CaptureKernel` a `ring_words` (`bank_words` rounded
+  up, 32,768: **twice** what the ring uses) so the capture's bench could bind windows at all. **Decided
+  2026-11-28:** the emitter example will move its slot headers into a small header memory of their own
+  (`R` words), so each bank holds samples only and is a power of two deep; `examples/aoa_detect` and its
+  docs change with that, not here. Once it does, `ring_words` equals `bank_words` and can go.
+- **The fresh kernel `system_top` elaborates has unbound `bram` ports** (Stage 2), so its `latency=`
+  pragma had no memory to read: bound to twins of the windows (`bind_window_twins`).
+- **The first collision scenario found nothing at one bank, and the first at four read unwritten
+  words** (Stage 3; one hypothesis each, both confirmed): the reader trails the writer by about 11
+  cycles at the same rate, so it meets it only at an offset of about 11 words, which the 16-word slot
+  never reached; and a never-written BRAM word is X at RTL, which the testbench refuses. A 32-word region
+  written once first.
+- **A full fast run rewrites two tracked platform files** with floating-point noise
+  (`rfsoc4x2_bfm_250mhz/components/vitis_fft_task_16_2_18_2_0_0.{ii,proc}/corpus.csv`, an FFT
+  calibration test's side effect): restored each time, never committed. Not this plan's.
+- `tests/build/golden/*.json` is hidden by the blanket `*.json` ignore: the new digests are force-added,
+  as the existing golden is.
+
+**Seen, not built.**
+
+- **Stream nets are the bus width** (`system_top._stream_wires`): a kernel stream port narrower than the
+  bus takes the low bits, one wider is not handled. The capture's sample input is 512 bits while a
+  4-bank ring's bus is 128, so its device needs its input on a bus-width stream, or the system top
+  wider stream nets. Not exercised here: the test device's streams are the bank width.
+- **A `"readwrite"` kernel on port B** is scanned as the writer only: a bus write while it reads is not
+  in the hazard manifest.
+
+**What is left.**
+
+- The emitter example's ring on windows at RTL: the header memory above, its capture kernel's HLS body,
+  and its sample input against the stream-width limit.
+- A window is at most 4 KB inside a multi-view adaptor (each view is a 4 KB window there); one channel's
+  block of the emitter's ring is 16 KB, so its banks either get their own bus ports or the adaptor
+  larger views.
+- An ownership (lock) stream for a window's port B, as `LockedT2pMemIF` gives a `T2pBram`: today who
+  may write which words when is the design's, and the hazard scan is the check.
+- On this machine, as in `plans/bram_fullrate_port.md`: `test_xsi_workspace_copies.py::test_there_are_workspaces_to_check`,
+  two `test_markov_figures.py` tests (`sync_status.json` is not tracked) and six `tests/mcp` tests fail
+  for the worktree's setup, not this work.
