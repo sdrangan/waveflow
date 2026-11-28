@@ -1,7 +1,7 @@
 # Plan: wide stream nets, and views larger than 4 KB in a multi-view adaptor
 
-**Status: Stages 0-3 BUILT, 2026-11-28** (branch `lab/stream-width-views`; the *Record* at the end has
-every number); Stage 4 (the docs) and Stage 5 (the summary) not yet. Written in the cloud planning session for
+**Status: BUILT, 2026-11-28** (branch `lab/stream-width-views`; Stages 0-3 merged in PR #360; the *Record*
+at the end has every number). Written in the cloud planning session for
 `docs/examples/aoa_detect` (its [architecture](../docs/examples/aoa_detect/arch.md), *The ring*). Two
 generator gaps `plans/bram_window_port_b.md` found and recorded (*Seen, not built*), both on the way to
 the emitter example's front end at RTL. They are independent: do Part A, then Part B, on one branch from
@@ -354,3 +354,67 @@ turnaround, `_front_timing`).
 
 `pytest tests/docs tests/mcp/test_skills.py`: 118 passed, 2 skipped. No skill states the 4 KB rule or the
 bus-width nets (`waveflow/skills/`), so none changed.
+
+### Stage 5 (2026-11-28): the summary
+
+**What was built.**
+
+- **Part A, a stream net as wide as its link** (`waveflow/build/system_top.py`): `net_width` -- the larger
+  of the bus width and the link's `StreamIF.bitwidth`, in bytes -- set on each `StreamNet` by the walk;
+  its wires, sub-top and top ports, FIFO and ties at that width; refused at the walk, by the link's name:
+  a kernel port on a wide link that is not its width (`endpoint_port_widths` makes it so), a port wider
+  than its net, a view on a wide link. The testbench needed nothing (its models take their width from
+  the participant).
+- **Part B, views of their own sizes** (`waveflow/hw/mm_adaptor.py`, `mm_device.py`,
+  `waveflow/build/mm_adaptor_gen.py`): `place_views` -- every window a power of two of at least 4 KB, placed
+  largest first, naturally aligned, in a power-of-two span with the rest the hole -- the one rule pysim's
+  `MemSlaveAdaptor` routes by, the type's layout (`layout_of`, the slave map, the C++ headers) and the
+  windows' sizes come from (`view_window`, `window_bytes`), and the RTL decoder is generated from (a hit a
+  view; every view 4 KB the decoder as before). Chosen over a crossbar port per window, with the reasons,
+  in Stage 2.
+- **Two pysim gaps at 128-bit words**, fixed: `MemSlaveRegBank`'s registers and `MemSlaveAdaptor`'s reads
+  of the hole.
+- **The test device** `examples/bram_ring/wide_ring.py`: a 512-bit sample input on a 128-bit bus, written a
+  word a cycle across four 128-bit windows' port B beside a 4 KB register view in one adaptor; its HLS
+  body (`src/wide_ring_task.h`, the generated lane routine unpacking each word), its build
+  (`wide_ring_build.py`, root `wide128/`) and the `edges` scenario, which takes every address from the
+  layout.
+- **Gates**: `tests/build/test_system_top_width.py` (8), `tests/build/test_view_placement.py` (28),
+  `tests/examples/test_wide_ring.py` (7), `tests/hw/test_mm_regbank.py` (+1),
+  `tests/examples/test_wide_ring_xsi.py` (17, `-m xsi`). `WANT_XSI_GATES` 342 -> 359.
+
+**The numbers** (Vitis HLS / xsim 2025.1, `xczu48dr` at 4 ns; 260 words read back in each run, every one
+exact, pysim's recordings equal to the RTL's):
+
+| banks | leaf | decoder | span | last word (cycle) |
+|---|---|---|---|---|
+| 4 x 4 KB | `mm_bram_port_pipe` | the 4 KB index | 32 KB | 522 |
+| 4 x 64 KB | `mm_bram_port_pipe` | a hit a view | 512 KB | 522 |
+| 4 x 256 KB | `mm_bram_port` | a hit a view | 2 MB | 761 |
+| 4 x 256 KB | `mm_bram_port_pipe` | a hit a view | 2 MB | 522 |
+
+The writer's write loop is II=1 at every depth; csynth's estimated clock 2.246 ns for the writer, 2.920 ns
+for the reader (estimates, not implementation).
+
+**Gates, last runs.** `-m xsi`: the 17 new ones from an empty build root (3 min 25 s), and the earlier
+gates touching an adaptor, a register bank or a window (79, unchanged: the BRAM gates of
+`plans/bram_window_port_b.md`, `mm_fir`, the register bank and the queues). Fast `tests/hw`,
+`tests/build`, `tests/calib`, `tests/examples`, `tests/docs`: 4,434 passed, 98 skipped, 3 failed (the three
+environmental ones). Every existing system top, sub-top and adaptor byte-identical
+(`test_system_top_unchanged.py`, `test_adaptor_rtl_unchanged.py`).
+
+**Found on the way**: the two pysim gaps above; the test that pinned the old refusal of an 8 KB view
+(changed deliberately, Stage 2); the lane routines' location (an element's `include_dir`) and the
+writer's csynth top elaborated as the system top does (Stage 3). And, for `docs/examples/aoa_detect`,
+**the shared front**: the views of one adaptor take turns at its one front, so four 128-bit banks read as
+one 128-bit port -- which the planning session has since modelled in pysim and made the design's choice:
+one 512-bit bank. The header memory narrower than its bus (Stage 2, *Seen, not built*) is closed there
+too: it is now as wide as a bank (`examples/aoa_detect/ring.py`).
+
+**What is left.**
+
+- A device with some views behind a front and others on bus ports of their own (a mixed device): not
+  built; today a device is one or the other (`one_front`).
+- That a read of the hole carried SLVERR at RTL was not looked at (its zeros and the run going on were).
+- On this machine, as in `plans/bram_window_port_b.md`: `test_xsi_workspace_copies.py::test_there_are_workspaces_to_check`
+  and two `test_markov_figures.py` tests fail for the worktree's build outputs, not this work.
