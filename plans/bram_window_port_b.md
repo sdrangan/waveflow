@@ -241,3 +241,63 @@ and not gem5 and not sionna"`): 4,284 passed, 96 skipped, 3 failed in 84 s -- th
 Each full run also rewrites two tracked platform files with floating-point noise
 (`waveflow/calib/platforms/rfsoc4x2_bfm_250mhz/components/vitis_fft_task_16_2_18_2_0_0.{ii,proc}/corpus.csv`,
 an FFT calibration test's side effect, not this work's): restored each time, never committed.
+
+### Stage 3 (2026-11-28): the RTL gates
+
+**What runs** (`tests/examples/test_bram_ring_xsi.py`, `-m xsi`; `examples/bram_ring/bram_ring_build.py`):
+the ring writer's body (`examples/bram_ring/src/bram_ring_task.h`: one firing a command, the decision
+before the loop, the block at II=1, word *i* to bank `i % NB`) csynth'd with the `MemRStream` reader at
+the bank width -- Vitis HLS 2025.1, `xczu48dr-ffvg1517-2-e` at 4 ns -- one build root a width (`w512/`
+for 1 bank, `w128/` for 4: `mem_r_stream` has one name at every width), the system flow with the AMD
+`axi_crossbar`, xsim 2025.1, every run traced. Eight runs: 1 bank of 512 bits and 4 of 128, each with
+`mm_bram_port` and `mm_bram_port_pipe` on the windows' port A, each in the `blocks` scenario (through
+`compare`) and the deliberate `collision` (through `system_xsi`).
+
+| bank(s) x bits | leaf | words read back | pysim = RTL | last word (cycle) | hazards, normal | hazards, collision |
+|---|---|---|---|---|---|---|
+| 1 x 512 | `mm_bram_port` | 64 of 64 exact | yes | 221 | none | 6 (words 10-20) |
+| 1 x 512 | `mm_bram_port_pipe` | 64 of 64 exact | yes | 162 | none | 6 (words 10-15) |
+| 4 x 128 | `mm_bram_port` | 1,024 of 1,024 exact | yes | 2,683 | none | 12 (words 2-25) |
+| 4 x 128 | `mm_bram_port_pipe` | 1,024 of 1,024 exact | yes | 1,792 | none | 5 (words 2-20) |
+
+(xsim 2025.1. The first word arrives at the same cycle with either leaf, 45 at one bank and 287 at four;
+the full-rate leaf then returns a word a cycle within a burst. Every response, the refusal among them,
+is checked field by field; in `blocks` each bank sees 64 or 256 port-B writes over its addresses and as
+many port-A reads, each block read only after it was written; the refused command wrote nothing.)
+
+- **Vitis scales the `bram` ports' address as the top undoes**: the RTL it emitted has `Addr_A_local =
+  ... << 32'd6` at 512 bits and `<< 32'd4` at 128 (the bram_access guard measured `<< 3` at 64), the
+  top's `>> 6` / `>> 4`. The write loop `write_block` achieves II=1 at both widths. csynth's estimated
+  clock: 2.368 ns (`bram_ring_1b`), 2.655 ns (`bram_ring_4b`), 2.920 ns (`mem_r_stream`, both widths),
+  against 4 ns (Vitis HLS 2025.1 estimates, not implementation).
+- **Collisions seen when made, and only then.** The scan of every normal run is empty; the collision
+  run's finds collisions at every bank count and leaf, all inside the region it aims at -- at four banks
+  on each of the four memories, so every bank's port-B wiring is in the scan. The scan reads
+  the device sub-top's own wires named by its hazard manifest (port B the kernel's, port A the leaf's).
+
+**Found on the way** (two hypotheses at most each; both first ones confirmed):
+
+- *The first collision scenario found nothing at one bank.* The trace showed why: the reader starts its
+  sweep about 11 cycles after the writer and runs at the same rate (two parallel lines), so it meets
+  the writer only at an offset of about 11 words, which a 16-word slot never reached. The collision
+  region is now 32 words a bank and the offset moves through 0..25 (`COLLISION_REGION`); it collides at
+  offset 10 (full-rate) or from 10 on (half-rate, where the writer catches the reader). At four banks
+  the writer fills a bank a word every four cycles, so the reader catches it within the first offsets.
+- *The first collision run at four banks stopped the testbench on X data*: the first round read words
+  never written (a BRAM is uninitialized at RTL, and the `AxisSlave` refuses X). The region is now
+  written once first, as `bram_access`'s collision scenario fills its region; every read after that is
+  defined (the BRAM is read-first).
+
+**Gates**: `tests/examples/test_bram_ring_xsi.py`, 16 -- every word read back bit-exact against the
+scenario and pysim's recordings equal to the RTL's, the last cycle exact (4); no hazard in the normal
+run (4); the collision seen in its region, every response there (4); Vitis's address shift (2); the
+write loop's II (2). `WANT_XSI_GATES` 326 -> 342 (the floor holds on collection). From empty build
+roots: 16 passed in 6 min (codegen, four csynths, two crossbar IPs, eight xsim runs). The Stage 0 BRAM
+gates again: 47 passed (bram_access 12, ordering 4, the pipelined leaf 6, window calibration 12,
+contention 13), bram_access's 568 cycles unchanged.
+
+**Seen, not built** (for `docs/examples/aoa_detect`): the system top's stream nets are the bus width
+(`_stream_wires`), and a kernel port narrower than them takes the low bits; one wider is not handled. The
+capture's sample input is 512 bits while a 4-bank ring's bus is 128, so its device needs either its
+input on a bus-width stream or wider stream nets -- not exercised here (the test device's streams are
+the bank width).

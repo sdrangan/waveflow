@@ -23,8 +23,9 @@ what was filed there: one source, the same record and the same loading path
 (``waveflow.calib.mem_timing.load_mem_timing``).  A read or write then costs ``init + per_word * n``
 cycles of the window's own clock, the slave serves one transaction at a time (``serialize``) and is
 busy ``turnaround`` cycles after each, as the memory's is.  With no record (or no ``calib_dir``) the bus
-side costs nothing, as before: the crossbar's settings are all the time a read takes.  The window has no
-XSI gate of its own yet (its port B is not wired by ``system_top``: ``plans/bram_window_port_b.md``).
+side costs nothing, as before: the crossbar's settings are all the time a read takes.  The window's
+own XSI gate, a kernel on port B and a ``MemRStream`` on port A, is ``tests/examples/test_bram_ring_xsi.py``
+(``plans/bram_window_port_b.md``).
 
 **Ordering lives in the adaptor, not here.**  Put this view and its doorbell (a queue or register bank)
 behind one :class:`~waveflow.hw.mm_adaptor.MemSlaveAdaptor` and a doorbell written after the data

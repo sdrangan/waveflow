@@ -268,22 +268,31 @@ def blocks_scenario(n_banks: int, nblocks: int = 4) -> Scenario:
     return Scenario(tuple(cmds), tuple(data), tuple(resp), np.concatenate(out), label="blocks")
 
 
+#: Words of each bank the collision scenario writes and reads: from word 0, the region a read meets
+#: the writer in (:func:`collision_scenario`).
+COLLISION_REGION = 32
+
+
 def collision_scenario(n_banks: int, rounds: int = 24, rlen: int = 6) -> Scenario:
-    """The **deliberate** hazard: each round writes slot 0 and forwards, before writing (``rfirst``),
-    a read of the same slot at an offset that moves by one word a round -- so the reader's sweep and
-    the writer's cross at a moving phase, and some round meets the writer on the word it is writing
-    in the same cycle.  Only the responses are checked: the words read are whatever the BRAM's
-    read-during-write gives, and the hazard scan is the check."""
-    ne = ring_writer(n_banks).nelem
-    slot = ne // 4
-    n = slot * n_banks
-    cmds, data, resp = [], [], []
+    """The **deliberate** hazard.  The region (:data:`COLLISION_REGION` words of each bank) is written
+    once first -- a word never written reads as X at RTL, which the testbench refuses -- then each
+    round rewrites it and forwards, **before** writing (``rfirst``), a read of ``rlen`` words of each
+    bank at an offset that moves by one word a round.  The reader starts its sweep some cycles after
+    the writer starts its own (the command, the crossbar, the leaf): at an offset of about that lag in
+    words it meets the writer on the word being written, in the same cycle -- and with four banks,
+    where the writer fills a bank a word every four cycles, sooner.  Address overlap alone is not a
+    collision (two sweeps at one word a cycle are parallel lines in cycle and address); the moving
+    offset is what makes them cross.  Only the responses are checked: the words read are whatever the
+    BRAM's read-during-write gives, and the hazard scan is the check."""
+    region = COLLISION_REGION
+    n = region * n_banks
+    cmds = [cmd(1, 0, n, 0, 0)]                               # the fill: no read
+    data = [payload(n_banks, 100, n)]
     for r in range(rounds):
-        tx = r + 1
-        cmds.append(cmd(tx, 0, n, r % (slot - rlen), rlen, rfirst=1))
+        cmds.append(cmd(r + 2, 0, n, r % (region - rlen), rlen, rfirst=1))
         data.append(payload(n_banks, r, n))
-        resp.append(RingResp(tx_id=tx, status=RingStatus.OK))
-    return Scenario(tuple(cmds), tuple(data), tuple(resp), None, label="collision")
+    resp = tuple(RingResp(tx_id=int(c.tx_id), status=RingStatus.OK) for c in cmds)
+    return Scenario(tuple(cmds), tuple(data), resp, None, label="collision")
 
 
 SCENARIOS = {"blocks": blocks_scenario, "collision": collision_scenario}
@@ -330,7 +339,7 @@ def check_outputs(resp_words, out_words, sc: Scenario, n_banks: int, where: str 
 # ---------------------------------------------------------------------------
 
 def ring_system(n_banks: int, bram_leaf: str = "mm_bram_port_pipe", scenario: str = "blocks",
-                n_cycles: int = 8000, spare: int = 0):
+                n_cycles: int | None = None, spare: int = 0):
     """The writer's device (its windows in one adaptor), a ``MemRStream`` reader and the crossbar,
     as ``HwSystem(sim, dut)``; the command and data drivers, the response and data sinks are the
     testbench.  ``run()`` checks what the sinks captured against the scenario.  *spare*: windows in
@@ -389,6 +398,8 @@ def ring_system(n_banks: int, bram_leaf: str = "mm_bram_port_pipe", scenario: st
         check_outputs(words(resp_snk), words(out_snk), sc, n_banks, where="pysim: ")
         return sysm
 
+    if n_cycles is None:          # the RTL run's bound: two cycles a word moved, and a margin
+        n_cycles = 2 * sum(int(c.n) + n_banks * int(c.rlen) for c in sc.cmds) + 3000
     sysm = HwSystem(sim, dut, n_cycles=int(n_cycles),
                     inputs=lambda root: write_scenario(root, sc, n_banks), check=check,
                     fresh=lambda: ring_system(n_banks, bram_leaf, scenario, n_cycles, spare))
