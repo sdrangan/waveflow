@@ -167,6 +167,8 @@ A search's decision time, from its block's last word to the result message:
 | 2, 2 | 0 | 3,274 | 6,426 | 10,840 |
 | 4, 2 | 0 | 3,150 | 4,362 | 6,447 |
 
+(These runs give each of the ring's windows its own crossbar port and use four banks; behind the one
+adaptor front the generator builds, and with one 512-bit bank, see [First results](results.md).)
 Alone, a search takes 3,144 cycles. This workload asks for 0.78 searches a block, so an
 average-rate analysis ([the blocks](#the-blocks)) puts one systolic unit at 116% busy and two at 58%:
 two keep up, and the median agrees -- but one search in ten waits two more blocks, and the worst five.
