@@ -315,12 +315,13 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: and its two pools as one device, a stand-in on each unit port -- every message pysim's and the
 #: reference's (1), every job to pysim's unit (1), each message's time and the last cycles (1)
 #: (tests/examples/test_aoa_controller_xsi.py).
-#: 392 + 6 -> 398 on 2026-11-29 (plans/aoa_devices_rtl.md, Part E): the emitter example's whole DUT --
-#: the front end, the controller and its pools, two vector units and two systolic stand-ins on the
-#: crossbar -- compare clean (2), the scripted run's results the golden's (1), the block rate against
-#: pysim: the same results, each within the shared front's bound, the counters equal (1), the last
-#: result exact (2) (tests/examples/test_aoa_dut_xsi.py).
-WANT_XSI_GATES = 398
+#: 392 + 19 -> 411 on 2026-11-29 (plans/aoa_devices_rtl.md, Part E): the emitter example's whole DUT --
+#: the front end, the controller and its pools, the vector units and the systolic stand-ins on the
+#: crossbar -- compare clean (6), the scripted run's results the golden's (1), the block rate against
+#: pysim on five designs: the same results, each within the shared front's bound, the counters equal
+#: (5), the five ranked alike (1), each run's last result exact (6) (tests/examples/test_aoa_dut_xsi.py;
+#: three of them strict xfails, recorded there).
+WANT_XSI_GATES = 411
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

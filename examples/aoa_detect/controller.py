@@ -218,7 +218,8 @@ class ControllerDevice(FreeRunMod):
     pools' blocks -- a first-free ``StreamDispatch`` (one credit a unit) and a round-robin
     ``StreamArbiter`` whose ``m_sel`` returns the credit, each pool's -- one HLS top.  Its ports: the
     capture's (``s_notif``, ``m_state``), the results (``m_result``) and each unit's job and result
-    (``m_ajob<u>`` / ``s_ares<u>``, ``m_djob<u>`` / ``s_dres<u>``).  A type a pool size
+    (``m_ajob<u>`` / ``s_ares<u>``, ``m_djob<u>`` / ``s_dres<u>``).  A pool of one has no blocks: its
+    unit is wired straight to the controller, as ``AoaSystem`` wires it.  A type a pool size
     (:func:`controller_device`).  The host's slave adaptor (thresholds, the result queue) is not built:
     the thresholds are constant tables and the results a stream (``arch.md``, *The testbench*)."""
 
@@ -247,18 +248,28 @@ class ControllerDevice(FreeRunMod):
         self.add_comp(self.ctl)
         links = []
         self.pools = {}
-        boundary = ["s_notif", "m_state", "m_result"]
+        # The controller's own unwired ports first, in its endpoints' order (a pool of one leaves its job
+        # and result ports to the boundary, named as a unit's), then each pool's blocks' ports.
+        straight = {"m_ajob": self.n_search == 1, "s_ares": self.n_search == 1,
+                    "m_djob": self.n_check == 1, "s_dres": self.n_check == 1}
+        boundary = [nm + "0" if straight.get(nm) else nm
+                    for nm in ("s_notif", "m_state", "m_ajob", "m_djob", "s_ares", "s_dres", "m_result")
+                    if nm not in straight or straight[nm]]
+        for nm, own in straight.items():
+            if own:
+                setattr(self, f"{nm}0", getattr(self.ctl, nm))
         for kind, n, m_job, s_res in (("search", self.n_search, self.ctl.m_ajob, self.ctl.s_ares),
                                       ("check", self.n_check, self.ctl.m_djob, self.ctl.s_dres)):
-            if n < 2:
-                raise ValueError(f"{self.name}: a pool of {n} -- the device is built with a dispatcher and "
-                                 f"an arbiter (2 units or more)")
+            if n < 1:
+                raise ValueError(f"{self.name}: a pool of {n}")
+            if n == 1:
+                continue
             dsp = StreamDispatch(name=f"{self.name}_dsp_{kind}", n_out=n, bitwidth=MSG_BW, frame_bursts=1,
                                  credits=1, policy="first_free", platform_dir=self.platform_dir, **kw)
             arb = StreamArbiter(name=f"{self.name}_arb_{kind}", n_in=n, bitwidth=MSG_BW, frame_bursts=1,
                                 policy="round_robin", platform_dir=self.platform_dir, **kw)
-            if kind == "check":         # the two pools' blocks: the same parameters, their own state
-                dsp.hls_instance = arb.hls_instance = 1
+            if kind == "check" and self.n_search > 1:    # two pools' blocks of the same parameters:
+                dsp.hls_instance = arb.hls_instance = 1   # each its own state
             self.add_comp(dsp)
             self.add_comp(arb)
             self.pools[kind] = (dsp, arb)
