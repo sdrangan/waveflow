@@ -113,19 +113,23 @@ NVIDIA), on the rural Denver site the group has measured.
 1. **Merge `lab/engine-scale`** after the merged-tree tests. In v3, put the 16 × 16 unit's measured cycles
    and resources with the store compiled out into `units.ENGINE_FED_CYCLES` and `space.SEARCH_UNIT`, and
    drop the "misses 4 ns" caveat.
-2. **The Sionna workload** (`aoa_sionna_workload.md`), on `examples/data/denver/`: **BUILT
-   2026-11-29** on `claude/tender-dijkstra-vg12rz` (session `session_01HnWt83xJd8WQD1tucM3tLx`):
-   - the pool, 2,000 positions in sector 0, committed (`examples/aoa_detect/data/denver_pool.npz`);
-     91.9% have a line of sight (Sionna RT 2.2.0, CPU);
-   - `WorkloadConfig(mode="rt")`, `timing_workload(mode="rt")`, `accuracy_workload(mode="rt")`;
-   - the truth from the line of sight, else the strongest path;
-   - its gates (`tests/examples/test_aoa_rt_workload.py`, 11 fast and 2 `sionna`).
-   Two questions for the user are open there: the transmit power range on the site, and the golden's
-   elevation grid.
+2. **The Sionna workload** (`aoa_sionna_workload.md`): **BUILT in pysim 2026-11-29** on
+   `claude/tender-dijkstra-vg12rz` (session `session_01HnWt83xJd8WQD1tucM3tLx`). The user decided a
+   **three-sector site at `C = 12`** (three sectors of four frequency channels, one emitter per
+   frequency heard in every sector), **detected = correct in any sector** (one grid cell), the capture at
+   **two words a cycle**, and **`R` in {2, 4, 8}**. Built:
+   - the pool, 6,422 positions over the three wedges, committed; 94.9% have a line of sight to their
+     home sector (Sionna RT 2.2.0, CPU);
+   - `WorkloadConfig(mode="rt", C=12, n_sect=3)`, `score.score_sectors`, `wpc` in the ring, capture and
+     system, `space.designs("v4")`, `oracle`'s `site` workloads (`cache/v4`, in `.git/info/exclude`);
+   - its gates (`tests/examples/test_aoa_rt_workload.py`, 19 fast and 2 `sionna`).
+   The hardware at C = 12 is the lab's next plan, `plans/aoa_site_c12_rtl.md`. Open for the user: the
+   transmit power range on the site, and the golden's elevation grid.
 3. **The golden on it**: `param.md`'s formats and detection threshold checked against float; record any
    change.
-4. **The benchmark's workload**: run `scan.py`'s rule on the rt workload, written into the
-   pre-registration before any scored run:
+4. **The benchmark's workload**: run `scan.py`'s rule on the site (`scan --site`, from the pysim sweeps
+   of `site` and `site_load<s>` at 1,000 blocks), written into the pre-registration before any scored
+   run:
    - at least 20 designs per level meeting the loss target;
    - a front of at least 5 steps;
    - the heaviest load that passes;
