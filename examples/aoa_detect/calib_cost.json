@@ -1,0 +1,886 @@
+{
+ "capture": {
+  "1 bank": [
+   {
+    "step": "codegen",
+    "kind": "codegen",
+    "seconds": 0.02
+   },
+   {
+    "step": "cap1bcu_golden_scenario",
+    "kind": "scenario",
+    "seconds": 0.01
+   },
+   {
+    "step": "csynth",
+    "kind": "csynth",
+    "seconds": 53.22
+   },
+   {
+    "step": "cap1bcu_golden_pysim",
+    "kind": "pysim",
+    "seconds": 0.21
+   },
+   {
+    "step": "cap1bcu_golden_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.36
+   },
+   {
+    "step": "cap1bcu_golden_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 14.7
+   },
+   {
+    "step": "cap1bcu_golden_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "cap1bcu_catchup_scenario",
+    "kind": "scenario",
+    "seconds": 0.01
+   },
+   {
+    "step": "cap1bcu_catchup_pysim",
+    "kind": "pysim",
+    "seconds": 0.18
+   },
+   {
+    "step": "cap1bcu_catchup_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.35
+   },
+   {
+    "step": "cap1bcu_catchup_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 13.86
+   },
+   {
+    "step": "cap1bcu_catchup_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "cap1b_catchup_scenario",
+    "kind": "scenario",
+    "seconds": 0.01
+   },
+   {
+    "step": "cap1b_catchup_csynth",
+    "kind": "csynth",
+    "seconds": 21.58
+   },
+   {
+    "step": "cap1b_catchup_pysim",
+    "kind": "pysim",
+    "seconds": 0.17
+   },
+   {
+    "step": "cap1b_catchup_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.34
+   },
+   {
+    "step": "cap1b_catchup_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 13.4
+   },
+   {
+    "step": "cap1b_catchup_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "cap1bcuc1_nocredit_scenario",
+    "kind": "scenario",
+    "seconds": 0.01
+   },
+   {
+    "step": "cap1bcuc1_nocredit_csynth",
+    "kind": "csynth",
+    "seconds": 22.75
+   },
+   {
+    "step": "cap1bcuc1_nocredit_pysim",
+    "kind": "pysim",
+    "seconds": 0.17
+   },
+   {
+    "step": "cap1bcuc1_nocredit_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.34
+   },
+   {
+    "step": "cap1bcuc1_nocredit_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 13.71
+   },
+   {
+    "step": "cap1bcuc1_nocredit_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "cap1bcu_endcost_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "cap1bcu_endcost_pysim",
+    "kind": "pysim",
+    "seconds": 0.02
+   },
+   {
+    "step": "cap1bcu_endcost_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.36
+   },
+   {
+    "step": "cap1bcu_endcost_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 12.65
+   },
+   {
+    "step": "cap1bcu_endcost_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "rd_pair1_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "rd_pair1_pysim",
+    "kind": "pysim",
+    "seconds": 0.01
+   },
+   {
+    "step": "rd_pair1_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.43
+   },
+   {
+    "step": "rd_pair1_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 11.44
+   },
+   {
+    "step": "rd_pair1_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   }
+  ],
+  "4 bank": [
+   {
+    "step": "codegen",
+    "kind": "codegen",
+    "seconds": 0.02
+   },
+   {
+    "step": "cap4bcu_golden_scenario",
+    "kind": "scenario",
+    "seconds": 0.01
+   },
+   {
+    "step": "csynth",
+    "kind": "csynth",
+    "seconds": 53.08
+   },
+   {
+    "step": "cap4bcu_golden_pysim",
+    "kind": "pysim",
+    "seconds": 0.39
+   },
+   {
+    "step": "cap4bcu_golden_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.34
+   },
+   {
+    "step": "cap4bcu_golden_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 17.22
+   },
+   {
+    "step": "cap4bcu_golden_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "rd_diff4_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "rd_diff4_pysim",
+    "kind": "pysim",
+    "seconds": 0.02
+   },
+   {
+    "step": "rd_diff4_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.36
+   },
+   {
+    "step": "rd_diff4_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 11.67
+   },
+   {
+    "step": "rd_diff4_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "rd_same4_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "rd_same4_pysim",
+    "kind": "pysim",
+    "seconds": 0.02
+   },
+   {
+    "step": "rd_same4_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.35
+   },
+   {
+    "step": "rd_same4_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 11.53
+   },
+   {
+    "step": "rd_same4_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   }
+  ]
+ },
+ "_wall": {
+  "capture": 512.1,
+  "check": 200.5,
+  "controller": 28.1,
+  "engine": 1051.5,
+  "dut": 801.2
+ },
+ "_machine": {
+  "cores": 8,
+  "tool": "Vitis HLS / Vivado 2025.1",
+  "date": "2026-11-28"
+ },
+ "_summary": {
+  "capture": {
+   "points": 2,
+   "seconds_per_point": {
+    "1 bank": 336.3,
+    "4 bank": 173.0
+   },
+   "seconds": 509.3,
+   "by_kind": {
+    "codegen": 0.0,
+    "scenario": 0.0,
+    "csynth": 150.6,
+    "pysim": 1.2,
+    "system_rtl": 237.2,
+    "system_xsi": 120.2,
+    "compare": 0.0
+   }
+  },
+  "check": {
+   "points": 1,
+   "seconds_per_point": {
+    "1 bank": 199.0
+   },
+   "seconds": 199.0,
+   "by_kind": {
+    "codegen": 0.0,
+    "scenario": 0.0,
+    "csynth": 36.1,
+    "pysim": 2.1,
+    "system_rtl": 105.4,
+    "system_xsi": 55.5,
+    "compare": 0.0
+   }
+  },
+  "controller": {
+   "points": 1,
+   "seconds_per_point": {
+    "2 + 2 units": 27.3
+   },
+   "seconds": 27.3,
+   "by_kind": {
+    "codegen": 0.0,
+    "scenario": 0.0,
+    "csynth": 18.2,
+    "pysim": 0.0,
+    "system_rtl": 0.0,
+    "system_xsi": 9.0,
+    "compare": 0.0
+   }
+  },
+  "engine": {
+   "points": 2,
+   "seconds_per_point": {
+    "r8c8l8": 176.6,
+    "r16c16l16": 874.5
+   },
+   "seconds": 1051.1,
+   "by_kind": {
+    "codegen": 0.0,
+    "scenario": 0.0,
+    "csynth": 578.6,
+    "pysim": 0.0,
+    "system_rtl": 0.0,
+    "system_xsi": 472.3,
+    "compare": 0.0
+   }
+  },
+  "dut": {
+   "points": 2,
+   "seconds_per_point": {
+    "1 bank": 585.9,
+    "4 bank": 209.0
+   },
+   "seconds": 794.9,
+   "by_kind": {
+    "codegen": 1.6,
+    "scenario": 0.2,
+    "csynth": 293.5,
+    "pysim": 9.1,
+    "system_rtl": 159.6,
+    "system_xsi": 331.0,
+    "compare": 0.0
+   }
+  },
+  "_total_seconds": 2581.6
+ },
+ "check": {
+  "1 bank": [
+   {
+    "step": "codegen",
+    "kind": "codegen",
+    "seconds": 0.02
+   },
+   {
+    "step": "chk1b_values0_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "csynth",
+    "kind": "csynth",
+    "seconds": 36.07
+   },
+   {
+    "step": "chk1b_values0_pysim",
+    "kind": "pysim",
+    "seconds": 0.79
+   },
+   {
+    "step": "chk1b_values0_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.36
+   },
+   {
+    "step": "chk1b_values0_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 15.91
+   },
+   {
+    "step": "chk1b_values0_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "chk1b_values1_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "chk1b_values1_pysim",
+    "kind": "pysim",
+    "seconds": 0.79
+   },
+   {
+    "step": "chk1b_values1_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.34
+   },
+   {
+    "step": "chk1b_values1_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 15.9
+   },
+   {
+    "step": "chk1b_values1_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "chk1b_values2_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "chk1b_values2_pysim",
+    "kind": "pysim",
+    "seconds": 0.42
+   },
+   {
+    "step": "chk1b_values2_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.35
+   },
+   {
+    "step": "chk1b_values2_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 12.69
+   },
+   {
+    "step": "chk1b_values2_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "chk1b_late_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "chk1b_late_pysim",
+    "kind": "pysim",
+    "seconds": 0.07
+   },
+   {
+    "step": "chk1b_late_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.33
+   },
+   {
+    "step": "chk1b_late_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 10.95
+   },
+   {
+    "step": "chk1b_late_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   }
+  ]
+ },
+ "controller": {
+  "2 + 2 units": [
+   {
+    "step": "codegen",
+    "kind": "codegen",
+    "seconds": 0.02
+   },
+   {
+    "step": "ctl_2s2c_script_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "csynth",
+    "kind": "csynth",
+    "seconds": 18.19
+   },
+   {
+    "step": "ctl_2s2c_script_pysim",
+    "kind": "pysim",
+    "seconds": 0.04
+   },
+   {
+    "step": "ctl_2s2c_script_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 0.04
+   },
+   {
+    "step": "ctl_2s2c_script_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 9.01
+   },
+   {
+    "step": "ctl_2s2c_script_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   }
+  ]
+ },
+ "engine": {
+  "r8c8l8": [
+   {
+    "step": "codegen",
+    "kind": "codegen",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_gram_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "csynth",
+    "kind": "csynth",
+    "seconds": 67.71
+   },
+   {
+    "step": "aoa_gram_pysim",
+    "kind": "pysim",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_gram_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_gram_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 35.41
+   },
+   {
+    "step": "aoa_gram_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_scan_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_scan_pysim",
+    "kind": "pysim",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_scan_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 0.03
+   },
+   {
+    "step": "aoa_scan_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 35.38
+   },
+   {
+    "step": "aoa_scan_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_pair_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_pair_pysim",
+    "kind": "pysim",
+    "seconds": 0.02
+   },
+   {
+    "step": "aoa_pair_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_pair_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 37.97
+   },
+   {
+    "step": "aoa_pair_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   }
+  ],
+  "r16c16l16": [
+   {
+    "step": "codegen",
+    "kind": "codegen",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_gram_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "csynth",
+    "kind": "csynth",
+    "seconds": 510.92
+   },
+   {
+    "step": "aoa_gram_pysim",
+    "kind": "pysim",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_gram_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_gram_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 119.43
+   },
+   {
+    "step": "aoa_gram_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_scan_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_scan_pysim",
+    "kind": "pysim",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_scan_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_scan_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 119.16
+   },
+   {
+    "step": "aoa_scan_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_pair_scenario",
+    "kind": "scenario",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_pair_pysim",
+    "kind": "pysim",
+    "seconds": 0.02
+   },
+   {
+    "step": "aoa_pair_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 0.01
+   },
+   {
+    "step": "aoa_pair_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 124.87
+   },
+   {
+    "step": "aoa_pair_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   }
+  ]
+ },
+ "dut": {
+  "1 bank": [
+   {
+    "step": "codegen",
+    "kind": "codegen",
+    "seconds": 0.82
+   },
+   {
+    "step": "aoa_dut_scripted_scenario",
+    "kind": "scenario",
+    "seconds": 0.01
+   },
+   {
+    "step": "csynth",
+    "kind": "csynth",
+    "seconds": 109.36
+   },
+   {
+    "step": "aoa_dut_scripted_pysim",
+    "kind": "pysim",
+    "seconds": 0.23
+   },
+   {
+    "step": "aoa_dut_scripted_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.45
+   },
+   {
+    "step": "aoa_dut_scripted_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 45.05
+   },
+   {
+    "step": "aoa_dut_scripted_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_dut_rate_scenario",
+    "kind": "scenario",
+    "seconds": 0.05
+   },
+   {
+    "step": "aoa_dut_rate_csynth",
+    "kind": "csynth",
+    "seconds": 17.06
+   },
+   {
+    "step": "aoa_dut_rate_pysim",
+    "kind": "pysim",
+    "seconds": 1.56
+   },
+   {
+    "step": "aoa_dut_rate_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.6
+   },
+   {
+    "step": "aoa_dut_rate_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 55.65
+   },
+   {
+    "step": "aoa_dut_rate_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_dut_rate_d2_scenario",
+    "kind": "scenario",
+    "seconds": 0.05
+   },
+   {
+    "step": "aoa_dut_rate_d2_csynth",
+    "kind": "csynth",
+    "seconds": 21.51
+   },
+   {
+    "step": "aoa_dut_rate_d2_pysim",
+    "kind": "pysim",
+    "seconds": 1.56
+   },
+   {
+    "step": "aoa_dut_rate_d2_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.83
+   },
+   {
+    "step": "aoa_dut_rate_d2_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 54.57
+   },
+   {
+    "step": "aoa_dut_rate_d2_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_dut_rate_d4_scenario",
+    "kind": "scenario",
+    "seconds": 0.05
+   },
+   {
+    "step": "aoa_dut_rate_d4_csynth",
+    "kind": "csynth",
+    "seconds": 16.9
+   },
+   {
+    "step": "aoa_dut_rate_d4_pysim",
+    "kind": "pysim",
+    "seconds": 1.5
+   },
+   {
+    "step": "aoa_dut_rate_d4_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.57
+   },
+   {
+    "step": "aoa_dut_rate_d4_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 44.3
+   },
+   {
+    "step": "aoa_dut_rate_d4_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   },
+   {
+    "step": "aoa_dut_rate_d5_scenario",
+    "kind": "scenario",
+    "seconds": 0.05
+   },
+   {
+    "step": "aoa_dut_rate_d5_csynth",
+    "kind": "csynth",
+    "seconds": 19.3
+   },
+   {
+    "step": "aoa_dut_rate_d5_pysim",
+    "kind": "pysim",
+    "seconds": 1.57
+   },
+   {
+    "step": "aoa_dut_rate_d5_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.6
+   },
+   {
+    "step": "aoa_dut_rate_d5_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 61.66
+   },
+   {
+    "step": "aoa_dut_rate_d5_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   }
+  ],
+  "4 bank": [
+   {
+    "step": "codegen",
+    "kind": "codegen",
+    "seconds": 0.78
+   },
+   {
+    "step": "aoa_dut_rate_d3_scenario",
+    "kind": "scenario",
+    "seconds": 0.05
+   },
+   {
+    "step": "csynth",
+    "kind": "csynth",
+    "seconds": 109.28
+   },
+   {
+    "step": "aoa_dut_rate_d3_pysim",
+    "kind": "pysim",
+    "seconds": 2.58
+   },
+   {
+    "step": "aoa_dut_rate_d3_system_rtl",
+    "kind": "system_rtl",
+    "seconds": 26.58
+   },
+   {
+    "step": "aoa_dut_rate_d3_system_xsi",
+    "kind": "system_xsi",
+    "seconds": 69.72
+   },
+   {
+    "step": "aoa_dut_rate_d3_compare",
+    "kind": "compare",
+    "seconds": 0.0
+   }
+  ]
+ }
+}
