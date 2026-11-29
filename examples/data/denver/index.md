@@ -11,7 +11,7 @@ is fixed by its seed, so anyone with the `.[sionna]` extra can regenerate any dr
 | --- | --- |
 | `denver.xml` | The Mitsuba scene (Sionna RT 2.x format): ITU materials (`itu_brick`, `itu_wood`, `itu_medium_dry_ground`, ...) and one `shape` per mesh. |
 | `meshes/` | The 2,573 PLY meshes the XML names (about 1.5 MB), one per building element and material. |
-| `scenario.py` | The drop geometry and the tracing: coverage grid, `make_drop(seed, grid)`, `trace_drop`, `load_drop`; runnable as a script. |
+| `scenario.py` | The drop geometry and the tracing: coverage grid, `bs_position`, `sector_points` (the placement rule), `make_drop(seed, grid)`, `trace_links` (any one-element `SceneSpec`, with a per-path line-of-sight flag), `trace_drop`, `load_drop`; runnable as a script. |
 | `channel.py` | From a traced drop to channel values: any `n x n` sector array, the frequency response on a band's grid, per-UE power control. |
 | `.gitignore` | Un-ignores `denver.xml` (the root `.gitignore` drops `*.xml`) and keeps locally traced `drops/` out of git. |
 
@@ -69,8 +69,8 @@ resumed.
 | `valid<s>` | (3, 30, P) | whether the path exists (P is padded) |
 | `k_rx<s>` | (3, 30, P, 3) | arrival direction of each path (unit vector) |
 
-Each link's paths are sorted by delay, invalid ones last, so a retrace of the same seed writes the
-same arrays. `drop_<seed>.json` records the seed, the `rfenv` spec hash of each snapshot, the tool
+Each link's paths are sorted by delay, invalid ones last, and paths of equal delay by arrival
+direction, so a retrace of the same seed writes the same arrays. `drop_<seed>.json` records the seed, the `rfenv` spec hash of each snapshot, the tool
 versions and the scene path.
 
 ## Getting channel values
@@ -104,6 +104,14 @@ Sionna only for the array's element positions.
 - **Check**: drop 1 retraced from this directory (sionna-rt 2.2.0, mitsuba 3.9.1, drjit 1.5.0, on
   Windows) is bit-identical to the study's `drop_00001.npz` (traced on Linux) in every path array;
   one of the 90 velocity components differs by one unit in the last place (a `sin`/`cos` rounding).
+  That check predates the direction tie-break (2026-11-29), which changes a drop only where two
+  paths of one link have exactly equal delays.
+
+## Users
+
+- `examples/ltbf_cg_mem_dse/` (its own copies, to be migrated).
+- `examples/aoa_detect/rt_pool.py`: the emitter detector's ray-traced pool, 2,000 positions in sector 0
+  traced to one tilted element (`plans/aoa_sionna_workload.md`).
 
 ## Tests
 

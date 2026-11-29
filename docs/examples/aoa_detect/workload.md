@@ -2,7 +2,7 @@
 title: The workload
 parent: Emitter detection and AoA
 nav_order: 4
-summary: "How the receiver is driven in a test. Emitters are placed on the ground, uniformly over the area of one sector, and their SNR follows from free-space path loss (Friis), their transmit power, a 3GPP sector element pattern and the receiver's noise; their direction (azimuth, elevation) from the geometry. Each channel's emitter switches on and off as a Gilbert–Elliott process with an optional burst trigger. A statistical mode (SNR uniform in dB over [-20, 30], direction uniform in the sector) drives the untimed phase; the geometric mode drives the timed one. The source generates every channel's samples block by block from a seed, with a truth log of every emitter's on/off blocks, direction and SNR; the same samples drive pysim and, replayed from a file, the RTL. Named scenarios cover idle noise, one emitter, crossings of the thresholds, bursts and long random runs. Ray-traced channels are the later step."
+summary: "How the receiver is driven in a test. Emitters are placed on the ground, uniformly over the area of one sector, and their SNR follows from free-space path loss (Friis), their transmit power, a 3GPP sector element pattern and the receiver's noise; their direction (azimuth, elevation) from the geometry. Each channel's emitter switches on and off as a Gilbert–Elliott process with an optional burst trigger. A statistical mode (SNR uniform in dB over [-20, 30], direction uniform in the sector) drives the untimed phase; the geometric mode drives the timed one. The source generates every channel's samples block by block from a seed, with a truth log of every emitter's on/off blocks, direction and SNR; the same samples drive pysim and, replayed from a file, the RTL. Named scenarios cover idle noise, one emitter, crossings of the thresholds, bursts and long random runs. The ray-traced mode (mode=\"rt\") draws emitters from a pool traced with Sionna RT on the Denver site, their samples through every path."
 ---
 
 # The workload
@@ -188,13 +188,47 @@ block, its direction and its SNR. Scoring matches the result messages against it
 `one` and `edge` are short and deterministic, for the RTL gates; `burst` and `random` are long, for
 pysim, with their length set by the tail the metrics need.
 
-## Later: ray-traced channels
+## The ray-traced mode
 
-Waveflow's ray-traced RF environment (`waveflow.rfenv`, with Sionna RT) can replace free space with a
-scene: the same emitter positions, the channel from every path. With multipath an emitter is no longer
-a single direction, so the covariance has rank above one, the scan's peak spreads, and the angular
-error grows. That is a harder and more realistic test of the same architecture, for after the
-free-space runs.
+`WorkloadConfig(mode="rt")` (`timing_workload(mode="rt")`, and `accuracy_workload(mode="rt")` with the
+per-element SNR uniform in dB) replaces free space with **Sionna RT** on the Denver site
+(`examples/data/denver/`, [its page](../../../examples/data/denver/index.md)). The traffic process is
+unchanged: only where an emitter is, and the channel from it, come from the scene.
+
+- **The pool** (`examples/aoa_detect/rt_pool.py`, committed as `data/denver_pool.npz`): 3,000 positions
+  drawn by the Denver drop rule in one sector (yaw 0, ±60°, 100 m to 2 km, outside buildings, 1.5 m
+  above the ground), each traced to **one** tr38901 element 40 m above the site's origin, tilted down
+  6°, with the drops' solver (depth 3, specular reflection and transmission, no diffraction). The first
+  2,000 with a path above the noise floor at 30 dBm are kept. Each new emitter draws a position
+  uniformly from the pool and a transmit power in 5 to 30 dBm.
+- **The samples.** Each path's delay (relative to the emitter's first path) is applied by
+  `waveflow.rfenv.apply.ChannelApplier`, then its arrival direction by the URA's steering vector
+  (`array.steering`, the same as the golden's), so the array is applied to a one-element trace. An
+  emitter's applier is primed with its own signal, so it is in steady state from its first block.
+- **The per-element SNR** in the truth log is the transmit power plus the position's mean gain per
+  element, less the noise. Paths more than a sample apart add in power; paths within a sample (a line
+  of sight and a grazing ground reflection) add coherently, which moves the SNR by −13 to +4 dB from
+  the paths' power sum at the 1st and 99th percentiles.
+- **The truth.** With a line-of-sight path, the direction from the array to the emitter. Without one,
+  the strongest path's direction of arrival. The truth log records which (`Emitter.los`).
+
+**What the pool looks like** (traced with Sionna RT 2.2.0, Mitsuba 3.9.1, Dr.Jit 1.5.0, on the CPU):
+
+| | rt (Denver, 2,000 positions) | geometric |
+|---|---|---|
+| line of sight | 91.9% (1,838) | all |
+| paths per position | 1: 59%, 2: 28%, 3: 10%, 4 to 6: 3% | 1 |
+| RMS delay spread, median / 90% / 99% | 0 / 19 / 205 ns (a sample is 33 ns) | 0 |
+| range, 5% / median / 95% | 326 m / 1.10 km / 1.66 km | 100 m to 5 km |
+| elevation, 5% / median / 95% | −6.1° / −1.7° / −0.5° (14 below −15°) | −13° to −0.3° |
+| per-element SNR, 5% / median / 95% | −4.6 / 12.2 / 28.3 dB | −13.1 / 1.0 / 15.5 dB |
+| below 0 dB | 12% | 46% |
+
+The site's emitters are about 11 dB stronger than the geometric model's: the site reaches 2 km, not 5,
+and the array is 40 m up, not 25. Of the 162 positions without a line of sight, 101 are reached only
+through a structure (with Sionna's transmission turned off they have no path), and the strongest path
+of 90% of them is within 2.9° of the geometric direction. 21% of the candidates have no path at all
+(blocked by terrain or buildings) and are not in the pool.
 
 ## Open
 

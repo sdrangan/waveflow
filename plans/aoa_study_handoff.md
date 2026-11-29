@@ -113,11 +113,15 @@ NVIDIA), on the rural Denver site the group has measured.
 1. **Merge `lab/engine-scale`** after the merged-tree tests. In v3, put the 16 × 16 unit's measured cycles
    and resources with the store compiled out into `units.ENGINE_FED_CYCLES` and `space.SEARCH_UNIT`, and
    drop the "misses 4 ns" caveat.
-2. **The Sionna workload** (`aoa_sionna_workload.md`), on `examples/data/denver/`:
-   - a pool of about 2,000 traced emitter positions, its channel file committed;
-   - `WorkloadConfig(mode="rt")`;
-   - the truth from line of sight;
-   - its gates.
+2. **The Sionna workload** (`aoa_sionna_workload.md`), on `examples/data/denver/`: **BUILT
+   2026-11-29** on `claude/tender-dijkstra-vg12rz` (session `session_01HnWt83xJd8WQD1tucM3tLx`):
+   - the pool, 2,000 positions in sector 0, committed (`examples/aoa_detect/data/denver_pool.npz`);
+     91.9% have a line of sight (Sionna RT 2.2.0, CPU);
+   - `WorkloadConfig(mode="rt")`, `timing_workload(mode="rt")`, `accuracy_workload(mode="rt")`;
+   - the truth from the line of sight, else the strongest path;
+   - its gates (`tests/examples/test_aoa_rt_workload.py`, 11 fast and 2 `sionna`).
+   Two questions for the user are open there: the transmit power range on the site, and the golden's
+   elevation grid.
 3. **The golden on it**: `param.md`'s formats and detection threshold checked against float; record any
    change.
 4. **The benchmark's workload**: run `scan.py`'s rule on the rt workload, written into the
