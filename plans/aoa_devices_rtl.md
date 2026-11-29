@@ -414,3 +414,82 @@ and threshold reads, the compare, two messages out: the mean difference was +2.1
 **pysim's timing moved**: every decision (a result's answer) 2 cycles later. With Parts A and B, the
 study's numbers (`docs/examples/aoa_detect/results.md`, main's `dse/cache/`) predate the measured
 models; **whether to rerun the study is the user's decision** (Part A's Record).
+
+### Part E (2026-11-29): the whole DUT at RTL against pysim -- branch `lab/aoa-dut`, from `origin/main` `30bcb246`
+
+(Main had Parts A and B; Part C, on `lab/aoa-controller` and not yet merged, is on this branch as a
+cherry-pick of its commit -- the gate count and the Record resolved by hand, the rest identical -- so
+merging both branches meets the same change twice and keeps one.)
+
+**What is built.**
+
+- **The systolic unit's stand-in**, `examples/aoa_detect/search_standin.py` + `src/aoa_search_standin_task.h`
+  (`SearchStandIn`, a `SearchUnit` with an HLS body; `standin_device(table)`, its device, the stand-in and
+  its `MemRStream`, one top a scenario, `aoa_srch_<table>`). Its pysim model is `SearchUnit` itself at
+  `A = 16`, 16 lanes (Part D: the engine needs `R <= L`). At RTL it reads the channel's block and the
+  slot's header over the crossbar as the unit does (the words dropped), and answers from a table of the
+  golden's `(ell, p)` by block and channel (`include/aoa_search_table.h`, generated: a type a scenario)
+  at `max(compute, the header's arrival)` after the block's last word -- the pysim unit's timing --
+  with `LATE` when the header names another block.
+- **The whole DUT**, `examples/aoa_detect/dut_system.py` (+ `dut_build.py`): the front end (Part A's device),
+  the controller's device (Part C's), two vector units' devices (Part B's) and two stand-ins' on one
+  crossbar, a `MemWStream` writing the thresholds once and a `MemRStream` reading the capture's counters
+  back after the run; the testbench the samples, the thresholds' writes, the result sink and the
+  counters' read. `codegen` runs every device's generation into one root (the controller's, the vector
+  unit's, the front end's, in that order: each message for the widest width set any device needs).
+- **The model**, `dut_system.model(name)`: `AoaSystem(front="shared", n_banks=1, catch_up=True,
+  n_search=2, n_check=2, A=16, lanes=16)`. The system's own pysim (what `compare` holds the RTL to) gives
+  the same decisions at the same cycles as `AoaSystem` on both scenarios (differences of 1e-9 cycle).
+
+**Calibrated**: the stand-in's own pipeline (`search_standin.STANDIN_OVERHEAD` = 39 cycles: its job's read,
+the data loop's drain, the header's request, the wait loop's fill, the result's write). The first
+scripted run put the arrivals' decisions 40 cycles after pysim's at the median and the departures' 1; the
+body now waits that much less, and the arrivals sit at +1.
+
+**Gates** (`tests/examples/test_aoa_dut_xsi.py`, `-m xsi`; Vitis HLS 2025.1, `xczu48dr` at 4 ns; xsim
+2025.1):
+
+| Gate | Result |
+|---|---|
+| Scripted (24 blocks of seed 5 at 20,000 cycles) | the 37 result messages the golden's decisions, at RTL and in pysim; `compare` clean, word for word |
+| Block rate (200 blocks of `timing_workload(seed=1)` at 2,083 cycles) | the same 306 result messages as `AoaSystem`; every decision time within `RATE_TOL` = 57 cycles of the model's; the capture's counters read back equal; no late reads, no drops |
+| The last results | pinned exactly: scripted 37 results, the last at cycle 463,735; rate 306, at 418,863 |
+
+**Where the differences come from.** Not from the blocks' models: through the calibrated vector unit the
+departures sit at +1 cycle at the median, the arrivals at +1 after the stand-in's calibration. The
+spread comes from **the shared front's order**: when several units read the ring at once, the AMD
+crossbar's round robin and pysim's front serve their bursts in different orders, so the same reads finish
+in a different order -- the last reader at about the same cycle in both, the others up to a burst
+(~19 cycles) a waiting reader earlier or later. The scripted run's three largest (-47, +27, +17) are the
+four-reader moment of block 21 and the three-reader one of block 20; two searches together give +-15 to
+18. The bound is (readers - 1) x 19 = 57 cycles for the four units.
+
+**At the block rate** (the plan's evidence: pysim's decision times against the RTL's on the same
+samples; cycles from a block's last sample word in to its result message, xsim 2025.1):
+
+| | median | p90 | p99 | max |
+|---|---|---|---|---|
+| RTL | 1,012 | 1,596 | 2,769 | 3,090 |
+| pysim (`AoaSystem`) | 1,010 | 1,594 | 2,775 | 3,083 |
+| \|RTL - pysim\| | 3 | 15 | 32 | 51 |
+
+RTL - pysim has a mean of -1.1 cycles over the 306 results (arrivals -32 to +18, departures -51 to +27,
+both medians +1). **pysim's decision times are the RTL's to a few cycles at the median and within the
+shared front's bound everywhere**, so the study's block-rate numbers, taken on this model, stand for the
+RTL -- with the stand-in's timing (below).
+
+Two results close together left the arbiter in the other order in two places (4 of 612 words): the same
+front order at work. `compare` cannot hold that order by construction, so for this scenario the result
+sink's recording is checked in the example (`recording_check = "example"`: the set, and each one's
+time); the scripted scenario keeps the word-for-word check, and passes it.
+
+**What the stand-in assumes.** The systolic units are timed at `systolic_cycles(16, 256, 256, 16, 16)` =
+598 cycles a search, as the plan asks (Part D's lanes). Part D measured the engine as built at more:
+input-bound, about 5,200 cycles a search back to back at 16 x 16 (Part D's Record). The decision times
+above are the design's **if** its systolic unit computes in 598; with the engine as it is, a search
+takes about 8.6 times that.
+
+**Speed**: the rate scenario's 429,498 cycles take xsim 2025.1 about 44 s to run (and 16 s to
+elaborate, on cached csynths), pysim 1.8 s (the system) and 1.5 s (`AoaSystem`): the RTL run about 25
+times pysim's, 70 counting elaboration. From empty build roots the whole DUT's csynths, crossbar IP and
+compile come first (*Record what each calibration costs*, Part F).
