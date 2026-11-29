@@ -944,3 +944,35 @@ was stopped after about 4.3 hours, as asked, and not implemented -- its csynth h
 Vitis HLS 2025.1: 4,115 DSP of the part's 4,272, 1,017,476 LUT and 1,365,196 FF estimated against 425,280 and 850,560;
 implementations here come in at 0.4 to 0.55 of csynth's LUT, so it would likely not have fit) and its RTL simulation
 was running. The scaling check covers 4 x 4 to 16 x 16. 24 x 24 is refused by the engine (`R <= L`, `L` a power of two).
+
+#### Recommendation on the defaults -- for the user's approval (not applied)
+
+1. **Make `no_store` the default wherever `Pmax` is 1.** It is the one option that closes 16 x 16: the engine
+   +0.096 ns (from -0.847) and the systolic unit +0.089 ns (from -1.108), with less of everything (16 x 16:
+   the engine 9 k LUT and 56 k FF fewer, the unit 19 k and 62 k), for one cycle a command (the search 614
+   against 612; the unit's 2,035 against 2,033). It cannot apply where `Pmax` > 1, so the centre, the LTBF
+   points and the as-built search points keep the store and their tops. Make it by naming `OPT` 1 (the
+   composite adding `no_store` when `Pmax` is 1), so the module identities move with the hardware -- not by
+   compiling the store out at `PMAX` 1 unconditionally (step 4's form), which keeps the identities and so
+   would leave every old timing record silently in force on a core that is a cycle slower.
+   **What that needs, every `Pmax`-1 engine** (the fed points `r8c8_256` and `r16c16_512`, the search's fed
+   points, the systolic unit's engines at 8 x 8 and 16 x 16, any example built on them): their tops rehash;
+   the core's timed phase re-measured at each calibrated point (`fed_measure calibrate`: the fed points' and
+   the 16 x 16 unit engine's `engine_core-c2782dd4`); the cost model's five fed points re-scored (DSP and
+   BRAM_18K unchanged -- the store is LUTRAM, csynth's BRAM the same -- LUT and FF fitted again or re-scored,
+   the partial sums' term 0 by construction); the exact-cycle gates moved by their measured +1 a command
+   (`FED_SEARCH_ENDS` 590 / 1,136 / 1,202 / 1,748 -> 591 / 1,138 / 1,205 / 1,752; the unit's `WANT_ALONE`
+   2,033 -> 2,035 and 4,554 -> 4,556), pysim's `SEQ_FIXED_CYCLES` / `SEQ_TAIL_CYCLES` re-fitted so the unit
+   stays exact, `units.ENGINE_FED_CYCLES` 1,715 -> 1,717 and 3,980 -> 3,982; `aoa_points.json`,
+   `fed_impl.json`, `search_impl.json` and design 6 (`dut_real.json`, its p99 and its recorded xfail)
+   measured again; the guide's numbers.
+2. **Keep `systolic_drain` an option.** At 16 x 16 it costs 16 cycles a command (644 against 612) and 42 k
+   FF, and buys nothing measured once the store is gone; with `free_run` it fails 16 x 16 (-0.589 ns). The
+   drain is the 16 x 16 unit's next limit with `no_store` (its row index, 3.89 ns), so it is the option to
+   reach for when that margin runs out.
+3. **Keep `free_run` an option.** It saves a cycle a command at equal resources, but it does not remove the
+   global enable (two hypotheses), alone it changes nothing at 16 x 16 (-0.866 ns), and as a default it would
+   rehash every engine top, `Pmax` > 1 included, and void every core record and the cost model's points.
+4. **Beyond 16 x 16** the options are not enough: what stays global is Vitis's hand-off of the step loop's
+   state to the calling module under one enable. A flat line would need the array's state out of that
+   hand-off -- the array as a dataflow of row tasks, each with its own control, say -- a plan of its own.
