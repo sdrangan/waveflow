@@ -586,3 +586,61 @@ are departures that hardly queued). Its gate is a strict expected failure; its d
 elaborate, on cached csynths), pysim 1.8 s (the system) and 1.5 s (`AoaSystem`): the RTL run about 25
 times pysim's, 70 counting elaboration. From empty build roots the whole DUT's csynths, crossbar IP and
 compile come first (*Record what each calibration costs*, Part F).
+
+### Part F (2026-11-29): the docs and the records -- branch `lab/aoa-docs`, from `origin/main` `4b537d54`
+
+(Main had Parts A to D and Part E's first commit; the five designs' commit is cherry-picked onto this
+branch, clean.)
+
+**The pages** (with `plans/aoa_capture_rtl.md` Stages 4-5, whose Record has the detail):
+
+| Page | What changed |
+|---|---|
+| `docs/examples/aoa_detect/timing.md` | each block's number with its source: the capture's end of the block, the vector unit's tail and the controller measured at RTL (constants beside their fits); the shared front at four banks and at one 512-bit bank; the engine as built; the crossbar at 512 bits; the RTL step built |
+| `docs/examples/aoa_detect/arch.md` | *The DUT and its devices*: every device built at RTL -- its top, where it lives, its csynth -- and the whole DUT's gate |
+| `docs/examples/aoa_detect/results.md` | *The whole DUT at RTL against pysim* (Part E's comparison and the ranking), *What the RTL measured, block by block*, *What is not settled* |
+| `docs/guide/dsp/systolic/systolic_engine.md` | Part D's points (not filed as records): 16 x 16 meets 4 ns, the input bound; the word-width limit |
+
+**The crossbar at 512 bits** (Part A's Stage 4): measured, and the same as at 128 bits (request 2 cycles,
+return 1, a 1,024-word read 1,233 cycles; xsim 2025.1): `XBAR_SETTINGS` holds at both widths.
+
+**Record what each calibration costs.** No part filed a platform record: every number calibrated here is
+a constant beside its fit (`capture.END_CYCLES`, `units.CHECK_TAIL_CYCLES`, `controller.MSG_CYCLES` /
+`RESULT_EXTRA_CYCLES`, `search_standin.STANDIN_OVERHEAD`), so there is no record's `cost_seconds` to
+fill; the cost of each device's calibration is measured instead by running its gate flow from an empty
+build root and keeping every build step's wall time (`BuildResult.elapsed_seconds`):
+`examples/aoa_detect/calib_cost.py` -> `examples/aoa_detect/calib_cost.json`.
+
+From empty build roots, each device's gate flow run alone and serially on this machine (8 cores; Vitis
+HLS / Vivado 2025.1; every step's wall time, summed by kind):
+
+| Device | Runs (systems) | From empty | A run | csynth | system top + crossbar IP | xsim | pysim |
+|---|---|---|---|---|---|---|---|
+| Front end (A) | 9 (6 at 1 bank, 3 at 4) | 509 s | 57 s | 151 s | 237 s | 120 s | 1 s |
+| Vector unit (B) | 4 | 199 s | 50 s | 36 s | 105 s | 56 s | 2 s |
+| Controller (C) | 1 | 27 s | 27 s | 18 s | -- (no crossbar) | 9 s | -- |
+| Engine (D) | 6 (2 points x 3 workloads) | 1,051 s | 175 s (526 s a point) | 579 s (the 16 x 16 csynth 9.5 min of it) | -- | 472 s | -- |
+| Whole DUT (E) | 6 (5 at 1 bank, 1 at 4) | 795 s | 132 s | 294 s (every device's top) | 160 s | 331 s | 9 s |
+| **The whole design** | **26** | **2,582 s (43 min)** | | | | | |
+
+So calibrating the whole design costs about 43 minutes of this machine from nothing, and a block-rate run
+of the whole DUT at RTL about a minute once built (44 to 70 s of xsim for 200 blocks) against pysim's
+1.5 to 2.6 s: the number the study compares a pysim arm against. Per device and per run, with every
+step, in `examples/aoa_detect/calib_cost.json`.
+
+**Found by the run from empty**: the controller's build (`ctl_build.generate`) did not generate
+`memmgr.hpp`, which its top includes -- in the shared root another device's build had always left it
+there. Fixed (`MemMgrStep`, as `cg_pool`'s build has), and the run from empty passes.
+
+**Gates**: `pytest tests/docs`: 103 passed, 2 skipped. The fast suite (`-m "not vitis and not xsi and not gem5 and not sionna"`): 6,311 passed, 140 skipped, 8 xfailed, 1 xpassed; 8 failed, none this work's -- `test_xsi_workspace_copies` and the two `test_markov_figures` (environmental, as at every baseline), the four `tests/mcp/test_init_project.py` (a Linux venv's interpreter resolved to the system one, `waveflow_mcp_setup.py`, recorded in `plans/aoa_capture_rtl.md`) and `test_generated_code_is_excluded_by_default` (it needs the poly kernel built in the checkout).
+
+**For the user** (gathered from Parts A-E):
+
+- **The systolic unit's body** (Part D): the engine as built takes about 5,200 cycles a search against the
+  598 the best point assumes; main has taken it into the study (`SearchUnit(engine="as_built")`) and
+  planned the fed engine (`plans/systolic_engine_fed.md`).
+- **The study's numbers** moved with every measured model (the end of the block +25 cycles, the vector
+  tail +19, a result +2); the design-space cache's version 2 is the one on them.
+- **Design 3 of the ranking** (four 128-bit banks behind one front) is pysim's one level error, a few
+  percent light at the front's heaviest load; its rank is the RTL's.
+- **Design 4's bound** is exceeded by 3 of 306 results, unexplained after two hypotheses.
