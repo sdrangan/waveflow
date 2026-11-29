@@ -21,7 +21,8 @@
 // starts the step after this one ends, and tile g drains while tile g + 1 runs: group (i, cg) at
 // L + n steps after tile g + 1 starts, n = i + cg L its diagonal (distinct while R <= L) -- into the
 // accumulator store on all panels but an output's last, and on the last rounded once to c_t onto c_out
-// (for MUL_AH, conj(B) as B enters, in ba_t, and the exact imaginary sum negated before the rounding).
+// (for MUL_AH, conj(B) as B enters, in ba_t, and the exact imaginary sum negated before the rounding;
+// GRAM, MUL_AH with B = A, the same).
 // One tile (T = 1): the next panel's tile is the same tile, so the elements keep accumulating -- no
 // latch into the store, no read back.  Two waits remain: a gap before a panel whose tiles read partial
 // sums written too recently (T = 2, 3 at the centre), and an empty tile at the end of each job that runs
@@ -38,6 +39,7 @@
 #include "hls_streamofblocks.h"
 #include <ap_fixed.h>
 #include <ap_int.h>
+#include <type_traits>
 #include "complex_utils.hpp"
 #include "wf_lanes.h"
 #include "wf_linalg_traits.h"
@@ -84,7 +86,8 @@ static void systolic_engine_core_task(
     EngineJob j;
     j.template read_stream<64>(job_in);
     j.template write_stream<64>(col_job);
-    const bool adj = j.op == 2;
+    // MUL_AH, and GRAM (op 3) where A and B share a format (elsewhere the receiver refuses it)
+    const bool adj = j.op == 2 || (std::is_same<a_t, b_t>::value && j.op == 3);
     const int m = j.m, kp = j.kp, n = j.n, np = j.npanels, nb = j.nb;
     const int P = wf_engine::imax(wf_engine::imax(kp, G), L);
     const int nct = n / C, T = (m / R) * nct, TP = T * P;

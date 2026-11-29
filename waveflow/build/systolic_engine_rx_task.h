@@ -6,11 +6,17 @@
 // to the other -- a word a cycle.  With keep_a the payload is A then the nb matrices B; otherwise, per
 // output and per panel, A then B.  A refused command is answered (its status, no outputs) and is
 // FATAL: the receiver stops taking input until a reset.  IN_T is s_in's word type (KernelTask.framed).
+//
+// GRAM (op 3, MatmulOp.GRAM) is MUL_AH with B = A: per output and panel ONE burst, the stored A
+// (kp x m), each word forwarded to both loaders in the same cycle -- the one operand read once.  It
+// needs n = m, no keep_a, and A and B in one format (the burst is read as both): an engine whose
+// formats differ refuses it (BAD_OP), and compiles today's receiver unchanged (SAME_AB is false).
 // Python twin: waveflow.linalg.systolic_engine.EngineRx.
 #ifndef WF_SYSTOLIC_ENGINE_RX_TASK_H
 #define WF_SYSTOLIC_ENGINE_RX_TASK_H
 #include "hls_stream.h"
 #include <ap_int.h>
+#include <type_traits>
 #include "streamutils_hls.h"
 #include "wf_linalg_msg.h"
 #include "wf_linalg_traits.h"
@@ -32,15 +38,19 @@ static void systolic_engine_rx_task(hls::stream<IN_T>& s_in, hls::stream<ap_uint
     if (halted) return;
     typedef wf_systolic_io_traits<IOID> IO;
     const int LW = IO::a_mem::template lane_capacity<WBW>();  // memory elements per word
+    // GRAM's operand is read as A and as B: only where they share a format
+    const bool SAME_AB = std::is_same<typename IO::a_t, typename IO::b_t>::value;
     EngineCmd c;
     streamutils::read_msg<WBW>(c, s_in);
     const int op = c.op, m = c.m, kp = c.kp, n = c.n, np = c.npanels, nb = c.nb;
     const bool keep = c.keep_a != 0;
+    const bool gram = SAME_AB && op == 3;
     int st = wf_linalg::OK;
-    if (op != 1 && op != 2) {  // waveflow.linalg.systolic.MatmulOp
+    if (op != 1 && op != 2 && !gram) {  // waveflow.linalg.systolic.MatmulOp
         st = wf_linalg::BAD_OP;
     } else if (m < 1 || m > MMAX || kp < 1 || kp > KMAX || n < 1 || n > NMAX || np < 1 ||
-               np > PMAX || nb < 1 || m % R != 0 || n % C != 0 || (keep && np != 1)) {
+               np > PMAX || nb < 1 || m % R != 0 || n % C != 0 || (keep && np != 1) ||
+               (gram && (n != m || keep))) {
         st = wf_linalg::BAD_DIMS;
     }
     EngineReply r;
@@ -70,12 +80,12 @@ static void systolic_engine_rx_task(hls::stream<IN_T>& s_in, hls::stream<ap_uint
     // Each output's payload in ONE pipelined loop, a word a cycle: a loop per burst paid its exit and
     // re-entry at every switch between A and B (plans/systolic_characterization.md).  Its words are
     // np (A, B) pairs -- np <= PMAX, so a few adds, no multiplier -- or with keep_a the one A on the
-    // first output, then a B each.  (A bound of nb·np·(wa+wb) cost 6 DSP, or 2.4k LUT built from
-    // fabric; an exit tested on a burst count missed 4 ns.)
+    // first output, then a B each; for GRAM np bursts of A alone.  (A bound of nb·np·(wa+wb) cost 6
+    // DSP, or 2.4k LUT built from fabric; an exit tested on a burst count missed 4 ns.)
     int pair_words = 0;
     for (int p = 0; p < PMAX; ++p) {
 #pragma HLS UNROLL
-        if (p < np) pair_words += wa + wb;
+        if (p < np) pair_words += gram ? wa : wa + wb;
     }
 OUTS:
     for (int ob = 0; ob < nb; ++ob) {
@@ -89,7 +99,10 @@ OUTS:
 #pragma HLS PIPELINE II = 1
             bool last;
             const ap_uint<WBW> d = streamutils::read_boundary_word<IN_T, WBW>(s_in, last);
-            if (is_a) {
+            if (gram) {  // the one operand to both loaders (wa = wb: n = m)
+                streamutils::write_boundary_word<streamutils::framed_word<WBW>, WBW>(pay_a, d, last);
+                streamutils::write_boundary_word<streamutils::framed_word<WBW>, WBW>(pay_b, d, last);
+            } else if (is_a) {
                 streamutils::write_boundary_word<streamutils::framed_word<WBW>, WBW>(pay_a, d, last);
             } else {
                 streamutils::write_boundary_word<streamutils::framed_word<WBW>, WBW>(pay_b, d, last);

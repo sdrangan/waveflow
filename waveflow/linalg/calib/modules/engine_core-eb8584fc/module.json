@@ -1,0 +1,19 @@
+{
+  "key": "engine_core-eb8584fc",
+  "cls_name": "EngineCore",
+  "cls_module": "waveflow.linalg.systolic_engine",
+  "params": {
+    "C": 8,
+    "Kmax": 256,
+    "L": 8,
+    "Mmax": 16,
+    "Nmax": 64,
+    "Pmax": 1,
+    "R": 8,
+    "form": 4,
+    "lane_bits": 16,
+    "sob_depth": 2,
+    "word_bits": 256
+  },
+  "signature": "eb8584fc304c778e37b7a2d2673a8f11abb292513f19717b8c4b550157766f34"
+}
