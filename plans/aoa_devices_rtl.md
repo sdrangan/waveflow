@@ -803,3 +803,28 @@ The loop-depth check flags the link into the engine as at 16 x 16 (a 512-word bu
 the cycle sequencer -> engine -> sequencer); the RTL runs show the loop live. The gates: the fast tests at
 both sides (pysim, the re-wording, the model), `-m vitis` csim at both, `-m xsi` the five scenarios at
 8 x 8 (`WANT_XSI_GATES` 429).
+
+### Both systolic units implemented (2026-11-29): out of context at 4 ns -- branch `lab/engine-fed-8`
+
+The request of 2026-11-29: each unit -- the sequencer, its fed `SystolicEngine`, its `MemRStream` -- as
+`search_build` csynth's it, `export_design -flow impl` in its project (Vivado 2025.1: out-of-context
+synthesis, placement and routing at the solution's 4 ns), against csynth (Vitis HLS 2025.1)
+(`examples/aoa_detect/search_impl.py` -> `search_impl.json`; the reader `examples/systolic/fed_impl.py`'s).
+
+| unit | WNS | achieved | LUT | FF | DSP | BRAM_18K (RAMB36, RAMB18) | URAM | Vivado |
+|---|---|---|---|---|---|---|---|---|
+| **16 x 16** (`aoa_srch`) | **-1.108 ns** | 5.108 ns | 106,780 | 190,938 | 1,066 | 366 (146, 74) | 0 | 7,654 s |
+| csynth's estimate | (2.92 ns est.) | | 192,669 | 274,280 | 1,067 | 534 | | |
+| **8 x 8** (`aoa_srch_a8`) | **+0.120 ns** | 3.880 ns | 37,289 | 52,960 | 291 | 363 (148, 67) | 0 | 2,233 s |
+| csynth's estimate | (2.92 ns est.) | | 75,790 | 89,701 | 291 | 450 | | |
+
+Implemented over csynth: LUT 0.55 and 0.49, FF 0.70 and 0.59, DSP 1.00, BRAM 0.69 and 0.81. Beside the
+engine alone as `aoa_points` builds it (`plans/systolic_engine_fed.md`, the same flow): the 16 x 16 unit adds 20,886 LUT, 41,821 FF,
+23 DSP and 100 BRAM_18K to its engine's 85,894 / 149,117 / 1,043 / 266; the 8 x 8, 8,918 / 15,565 / 15 /
+104 to 28,371 / 37,395 / 276 / 259.
+
+**Missed: the 16 x 16 unit does not close at 4 ns** (TNS -29,124 ns; about 196 MHz, the engine alone 206).
+Its worst path is the engine's, as alone: the core's step loop, from its pipeline control
+(`ap_enable_reg_pp0_iter6`) to the partial-sum store's write (`accs_r_25`, LUTRAM), 5.007 ns, 93.5 % routing,
+5 levels (LUT2, two LUT6, MUXF7, MUXF8). The 8 x 8 unit closes with 0.120 ns to spare (its engine alone
+0.231): its tightest path is that store too, a write address, 3.771 ns of routing at no logic level.
