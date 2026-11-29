@@ -22,6 +22,9 @@ Part B).  What changes:
   cycle, :meth:`_EnginePart.a_load_cycles`); ``GRAM``, ``Aᴴ·A`` with its one operand read once and
   forwarded to both loaders (``A`` and ``B`` in one format); and ``Kmax`` up to 256, a long inner
   dimension in one panel.
+* **Timing against the array's size** (``plans/aoa_devices_rtl.md``): the core's scaling options, each
+  off by default (:data:`CORE_OPTIONS`, :func:`with_core_options`) -- what the core drives to all
+  ``R × C`` elements at once, made local: ``"no_store"``, ``"systolic_drain"``, ``"free_run"``.
 
 On ``s_in``, a command is an :class:`EngineCmd` burst, then its operands, one burst each, in the order
 the core takes them: with ``keep_a``, ``A`` then the ``nb`` matrices ``B``; for ``GRAM``, per output and
@@ -95,6 +98,18 @@ ENGINE_HELPERS = ("complex_utils.hpp", "wf_cint.h")
 CALIB_DIR = __import__("pathlib").Path(__file__).resolve().parent / "calib"
 #: Width of the internal job and reply streams (each message is two words).
 CTRL_BITS = 64
+#: The core's scaling options (``systolic_engine_core_task.h``, a bit each of its ``OPT``), each off by
+#: default -- an engine without options builds today's core, and its top and module identities are
+#: unchanged:
+#:
+#: * ``"no_store"`` (1): ``Pmax`` 1 only.  An output is one panel, so the partial-sum store is never
+#:   written or read: it is not built, and no element has a path from it.
+#: * ``"systolic_drain"`` (2): the shadows leave down the array -- a group due when the flag leaves its
+#:   last element goes into its row's hold register, enters an output bus (a register a row) ``i``
+#:   steps later and leaves the bottom ``R`` steps after the central drain would read it.  No central
+#:   mux; the command's run-out is ``R`` steps longer (:meth:`EngineCore.steps`).
+#: * ``"free_run"`` (4): no global stall (see the header).
+CORE_OPTIONS = {"no_store": 1, "systolic_drain": 2, "free_run": 4}
 
 
 # --- the messages ----------------------------------------------------------------------------------
@@ -235,6 +250,28 @@ def _drain_index(m: int, n: int, *, L: int, R: int, C: int) -> tuple[np.ndarray,
     return order[:, :1], order[:, 1:2] + np.arange(L)
 
 
+_WITH_OPTIONS: dict = {}
+
+
+def with_core_options(cls, *options: str):
+    """A subclass of the engine class *cls* (:class:`SystolicEngine`, or a subclass of it such as one
+    that sets ``c_gram``) whose core has the scaling *options* (:data:`CORE_OPTIONS`); *cls* itself when
+    none.  One class per (*cls*, options), so its instances key alike: the options move the core's
+    module identity -- and its calibrated phase -- and the engine's top, and nothing else's."""
+    opts = tuple(sorted(set(options)))
+    unknown = set(opts) - set(CORE_OPTIONS)
+    if unknown:
+        raise ValueError(f"unknown core options {sorted(unknown)} (known: {sorted(CORE_OPTIONS)})")
+    if not opts:
+        return cls
+    key = (cls, opts)
+    if key not in _WITH_OPTIONS:
+        name = cls.__name__ + "".join(o.title().replace("_", "") for o in opts)
+        _WITH_OPTIONS[key] = type(name, (cls,), {"core_options": opts, "__module__": cls.__module__,
+                                                 "__qualname__": name})
+    return _WITH_OPTIONS[key]
+
+
 # --- the tasks -------------------------------------------------------------------------------------
 
 
@@ -267,6 +304,10 @@ class _EnginePart(FreeRunMod):
     #: ``Q`` and ``W``, ``examples/aoa_detect/search_unit.py``).  A class attribute, set by a subclass of
     #: the composite, which hands it to its tasks: a field would move every module identity.
     c_gram: ClassVar[Format | None] = None
+    #: The core's scaling options (:data:`CORE_OPTIONS`), sorted: set by a subclass of the composite
+    #: (:func:`with_core_options`), which hands them to its core -- as ``c_gram``, a field would move
+    #: every module identity.
+    core_options: ClassVar[tuple[str, ...]] = ()
 
     def run_proc(self):
         return None if self.passive else super().run_proc()
@@ -306,6 +347,11 @@ class _EnginePart(FreeRunMod):
             check_signed(self.name, self.c_gram)
             if int(self.c_gram.W) != int(self.c.W):
                 raise ValueError(f"{self.name}: c_gram must be as wide as c ({self.c_gram.W} != {self.c.W})")
+        unknown = set(self.core_options) - set(CORE_OPTIONS)
+        if unknown:
+            raise ValueError(f"{self.name}: unknown core options {sorted(unknown)} (known: {sorted(CORE_OPTIONS)})")
+        if "no_store" in self.core_options and int(self.Pmax) != 1:
+            raise ValueError(f"{self.name}: the core option no_store needs Pmax = 1 (Pmax = {self.Pmax})")
         # the accumulator covers a whole K: Kmax products per panel, Pmax panels
         self.core_traits = systolic_traits(self.a, self.b, self.c, int(self.Kmax) * int(self.Pmax))
         self.io_traits = systolic_io_traits(self.a, self.b, self.c, int(self.lane_bits),
@@ -315,6 +361,11 @@ class _EnginePart(FreeRunMod):
     def gram_traits(self):
         """``cg_t``'s traits (``GRAM``'s output register) when ``c_gram`` is set."""
         return None if self.c_gram is None else systolic_gram_traits(self.c_gram)
+
+    @property
+    def core_option_bits(self) -> int:
+        """The core's ``OPT`` template argument: a bit per option (:data:`CORE_OPTIONS`), 0 for none."""
+        return sum(CORE_OPTIONS[o] for o in self.core_options)
 
     def _ep(self, cls, name: str, bits: int, tlast: bool):
         ep = cls(name=f"{self.name}_{name}", sim=self.sim, bitwidth=int(bits), has_tlast=tlast)
@@ -561,16 +612,24 @@ class EngineCore(_EnginePart):
                           template_args=(int(self.Mmax), int(self.Kmax), int(self.Nmax),
                                          int(self.Pmax), int(self.L), int(self.R), int(self.C),
                                          int(self.form), int(self.sob_depth), int(self.lw),
-                                         self.core_traits.id,
-                                         *(() if self.gram_traits is None
-                                           else (self.gram_traits.id,))))
+                                         self.core_traits.id, *self._gid_opt()))
+
+    def _gid_opt(self) -> tuple:
+        """``GID`` and ``OPT``, each only when needed: ``GID`` when ``c_gram`` is set or ``OPT`` is not
+        0, ``OPT`` when an option is on -- so an engine with neither names neither, as before."""
+        opt = self.core_option_bits
+        gid = self.gram_traits.id if self.gram_traits is not None else 0
+        if opt:
+            return (gid, opt)
+        return () if self.gram_traits is None else (gid,)
 
     def steps(self, m: int, kp: int, n: int, last: bool = True, run_out: bool = False) -> int:
         """A panel's steps: ``tiles · P``; the gap a panel that is not an output's last may need; and
-        on a command's last panel the empty tile that runs its last tile out (``L + R·C/L``)."""
+        on a command's last panel the empty tile that runs its last tile out (``L + R·C/L``, and ``R``
+        more with the systolic drain, its last word's way down the array)."""
         L, R, C = int(self.L), int(self.R), int(self.C)
         gap = 0 if last else panel_gap(m, kp, n, L=L, R=R, C=C)
-        tail = L + R * C // L if run_out else 0
+        tail = L + R * C // L + (R if "systolic_drain" in self.core_options else 0) if run_out else 0
         return (m // R) * (n // C) * period(kp, L=L, R=R, C=C) + gap + tail
 
     def run_iter(self) -> ProcessGen[None]:
@@ -758,6 +817,8 @@ class SystolicEngine(_EnginePart):
         self.core = EngineCore(name=f"{self.name}_core", **p)
         if self.c_gram is not None:   # GRAM's output format reaches the core, which rounds to it
             self.core.c_gram = self.c_gram
+        if self.core_options:         # and the scaling options; none: the core as it was
+            self.core.core_options = tuple(self.core_options)
         self.collect = EngineCollect(name=f"{self.name}_collect", **p)
         self.store = EngineStore(name=f"{self.name}_store", **p)
         for comp in (self.rx, self.load_a, self.load_b, self.core, self.collect, self.store):

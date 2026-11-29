@@ -52,24 +52,24 @@ def norm2_table(golden=None) -> str:
             f"#endif  // AOA_NORM2_H\n")
 
 
-def device(sim=None, R: int = 8, A: int = 16):
+def device(sim=None, R: int = 8, A: int = 16, opts=()):
     from examples.aoa_detect.search_unit import search_device
     from waveflow.simulation.simulation import Simulation
 
-    cls = search_device(R, A)
+    cls = search_device(R, A, opts)
     return cls(name=cls.cpp_kernel_name, sim=sim or Simulation())
 
 
-def top_spec(R: int = 8, A: int = 16):
+def top_spec(R: int = 8, A: int = 16, opts=()):
     """The device's csynth top: the sequencer's task, the engine's six, the reader's; the ``m_axi`` the
     reader's, at the ring's bank width."""
     from waveflow.build.composite_gen import composite_top_spec
 
-    dev = device(R=R, A=A)
+    dev = device(R=R, A=A, opts=opts)
     return composite_top_spec(dev, width=dev.layout.bank_bits)
 
 
-def generate(root: Path | None = None, R: int = 8, A: int = 16) -> Path:
+def generate(root: Path | None = None, R: int = 8, A: int = 16, opts=()) -> Path:
     """Everything before csynth under *root* (the device for a ring of *R* slots and an *A* x *A* engine)."""
     from examples.aoa_detect.check_build import TABLE, steer_table
     from waveflow.build.build import BuildConfig, BuildDag
@@ -80,7 +80,7 @@ def generate(root: Path | None = None, R: int = 8, A: int = 16) -> Path:
 
     root = Path(root or ROOT)
     root.mkdir(parents=True, exist_ok=True)
-    dev = device(R=R, A=A)
+    dev = device(R=R, A=A, opts=opts)
     bw, ew = dev.layout.bank_bits, dev.seq.ew
     generate_readers(root, bw)
     parts = collect_parts(dev.eng)
@@ -103,7 +103,7 @@ def generate(root: Path | None = None, R: int = 8, A: int = 16) -> Path:
     src, dst = HERE / SRC_DIR / BODY, root / SRC_DIR / BODY
     if not dst.exists() or dst.read_bytes() != src.read_bytes():
         shutil.copyfile(src, dst)
-    spec = top_spec(R, A)
+    spec = top_spec(R, A, opts)
     files[root / GEN_DIR / f"{spec.top_name}.cpp"] = render_top(spec)
     files[tcl_path(root, spec.top_name)] = render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS)
     for path, text in files.items():
