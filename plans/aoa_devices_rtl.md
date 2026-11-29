@@ -748,3 +748,58 @@ every top 842.3 s, **the system top** (the Verilog top and AMD's crossbar IP, `s
 xsim step 1,341.5 s, beside two Vivado implementations; Part E's design 1, run alone -- the system top
 26.6 s, the xsim step 55.65 s (`calib_cost.json`). The system top costs the same with the real units; the
 simulation is what grows (`xsim_cost.json`, `flow_logs`).
+
+### Part D, the unit at 8 x 8 (2026-11-29): `SearchDevice` at `A = 8` -- branch `lab/engine-fed-8`, from `lab/engine-fed-dut`
+
+The request of 2026-11-29: the systolic unit on the fed engine at 8 x 8, csim and RTL against the golden as
+at 16 x 16, its csynth, a search alone and back to back, and `units.ENGINE_FED_CYCLES`. Vitis HLS 2025.1 for
+`xczu48dr` at 4 ns, xsim 2025.1.
+
+**The unit by its side** (`search_unit.ENGINES`): 16 x 16 as before; 8 x 8 `R = C = L = 8`, **256-bit
+words**, `GRAM`, `Kmax` 256 (`aoa_points`'s `r8c8l8_fed`, with the unit's formats). The ring stays one
+512-bit bank, so the sequencer **re-words the block**: a ring word of 16 samples becomes two engine words
+of 8, in order (`SearchSeq.block_words`; the body's `REWORD` loop, a word to the engine a cycle and a ring
+word every second; at 16 x 16 its forward loop, unchanged). The rest follows the engine's word: `Q`'s
+words, the scan's, `W`'s. `search_device(R, A)` names the top `aoa_srch_a8`; `search_system(..., A=)`,
+`search_system_build --A 8` (system tops `srch1b_a8_<scenario>`), `search_csim.run(root, A)`,
+`search_build.generate(root, A=)`. The 16 x 16 device is the same logic, but its top is not byte-identical:
+the body's template arguments now end with the engine's word, and it reads the ring at the ring's width
+(both 512 there). Its csim was rerun here (165 jobs exact); its RTL gates run again with the next step's
+change to the engine's core, which rebuilds it anyway.
+
+- **csim**: the sequencer (`search_csim.run(root, 8)`): Part B's 165 jobs, 3 `LATE`, every result, every
+  read and every word sent to the engine exact; the unit's engine (`engine_csim`, `fed`): 3,290 words out,
+  7 statuses, 42 firings, bit-exact. pysim: the engine exact on `fed`, `tasks` and `flat`.
+- **csynth** (1 min 57 s): **2.92 ns**, **291 DSP, 75,790 LUT, 89,701 FF, 450 BRAM_18K**. The fed engine as
+  `aoa_points` builds it at 8 x 8 is 276 / 63,331 / 68,160 / 277 (`plans/systolic_engine_fed.md`), so the
+  sequencer, the reader and the unit's engine options (`C` in 32-bit lanes, `GRAM`'s own register) add 15
+  DSP, 12,459 LUT, 21,541 FF and 173 BRAM_18K (16 x 16: 23, 18,405, 55,870, 205).
+- **RTL** (`search_system_build --A 8`, root `rtl_srch8`): the five scenarios, `compare` clean, every result the
+  golden's. **A search alone: 4,554 cycles** from its job's acceptance to its result, the block's last word
+  in the engine 574 cycles in (the engine takes 256-bit words a cycle: 512 of them, half the ring's rate).
+  **Back to back: one every 4,554** -- `values0..2` and `edges`, 162 searches, every result's cycle pysim's
+  exactly. The unit is latency-bound, a job at a time, as at 16 x 16 (2,033); the engine alone would run
+  8 x 8 searches back to back in 2,118 (`plans/systolic_engine_fed.md`). In `late` the two `LATE` jobs (the
+  Gram matrix, no scan) take 1,667 and 1,668 cycles at RTL and 1,686 in pysim: within 37 cycles in all.
+- **pysim's sequencer at 8 x 8**, priced from the job alone: `SEQ_TAIL_CYCLES[8]` 254, `SEQ_FIXED_CYCLES[8]`
+  0. With the 16 x 16's 282 and 21 pysim's search ran 49 cycles long and its `LATE` jobs 40. A fixed cost
+  below 0 is not a delay, so the `LATE` jobs keep 19 of that over-count. pysim's 8 x 8 path (the block
+  re-worded, `Q`'s 64 words) was not traced further; the engine alone at 8 x 8 is pysim-fast by 23, as at
+  16 x 16 (`aoa_points`).
+- **The engine's core at 8 x 8 is not calibrated.** Its panel phase, fitted at RTL as at 16 x 16 (the `fed`
+  workload, 1.5 M cycles, 584 s), gave 25.8 + 0.998 · steps with a worst residual of **415 cycles**. At
+  16 x 16 the fit was 5 + 1.00 · steps, exact. The span it fits runs from the core's first `B` block to its
+  last, so a panel that waits on the loader would show there; that cause is not checked. With the fit
+  filed (and the 16 x 16's sequencer constants) the lone search ran 92 cycles long in pysim, against 49
+  on the default model; the record was not filed, and pysim prices the 8 x 8 core on its default model.
+- **The study's model**: `SearchUnit(engine="fed", A=8)`, `units.ENGINE_FED_CYCLES[8]` = **3,980** (4,554
+  less the 574 to the block's last word in the engine), and `intake_cycles()`, the cycles from the
+  reader's last word to the engine's: 256 at 8 x 8 on one 512-bit bank, 0 at 16 x 16
+  (`units.FED_WORD_BITS`). The model then gives a search alone 4,553 cycles (16 x 16: 2,032). Its reader is
+  released at its own last word, the device's only at the engine's, so at 8 x 8 a bank shared by several
+  units is held 256 cycles a search longer at RTL than in the model.
+
+The loop-depth check flags the link into the engine as at 16 x 16 (a 512-word burst through depth 2, on
+the cycle sequencer -> engine -> sequencer); the RTL runs show the loop live. The gates: the fast tests at
+both sides (pysim, the re-wording, the model), `-m vitis` csim at both, `-m xsi` the five scenarios at
+8 x 8 (`WANT_XSI_GATES` 429).

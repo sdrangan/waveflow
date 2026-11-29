@@ -27,8 +27,9 @@ import numpy as np
 from examples.aoa_detect.check_system import FILL_CYCLES_PER_WORD, FILL_MARGIN, FREQ, MSG_BW, XBAR, _image
 from examples.aoa_detect.ring import RingLayout
 
-#: Per job, a bound on its cycles for the run's length (a search is about 2,000).
-JOB_BOUND = 4000
+#: Per job, a bound on its cycles for the run's length, by the engine's side (a search is about 2,000 at
+#: 16 x 16 and 4,600 at 8 x 8).
+JOB_BOUND = {16: 4000, 8: 8000}
 #: ``late``: the second job starts this long after the first, and the header's overwrite is presented
 #: this long after the second job -- its read is ~``chan_words`` long, its header read at its end.
 LATE_GAP = 4000
@@ -127,7 +128,7 @@ def check(results: np.ndarray, sc: Scenario, where: str = "") -> None:
             raise AssertionError(f"{where}result {i}: {got}, the golden's {exp}")
 
 
-def search_system(name: str = "late", engine_pysim: str = "tasks"):
+def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16):
     """The scenario *name*'s system (the module docstring), as ``HwSystem(sim, dut)``."""
     from waveflow.calib.fixtures.bram_window_contention import TimedSink
     from waveflow.hw.clock import Clock
@@ -140,7 +141,7 @@ def search_system(name: str = "late", engine_pysim: str = "tasks"):
     from waveflow.simulation.stream_tb import StreamDriver
     from waveflow.utils.burst_io import write_burst_bundle
 
-    from examples.aoa_detect.search_unit import SearchDevice
+    from examples.aoa_detect.search_unit import search_device
     from examples.aoa_detect.units import PLATFORM
 
     sc = scenario(name)
@@ -148,7 +149,7 @@ def search_system(name: str = "late", engine_pysim: str = "tasks"):
     bw, kc, wb = lay.bank_bits, lay.bank_bits // 64, lay.word_bytes
     sim = Simulation()
     clk = Clock(freq=FREQ)
-    dev = SearchDevice(name="srch", sim=sim, clk=clk, layout=lay, engine_pysim=engine_pysim)
+    dev = search_device(8, A)(name="srch", sim=sim, clk=clk, layout=lay, engine_pysim=engine_pysim)
     _b, hdr = lay.bus_map()
     span = 1 << (hdr + lay.header_bytes - 1).bit_length()
     ring = FullRateMemoryMod(name="ring", sim=sim, word_size=bw, inline=False, nwords_tot=span // wb,
@@ -190,7 +191,7 @@ def search_system(name: str = "late", engine_pysim: str = "tasks"):
                     queue_size=64)
     link("job_if", job.stream_ep, dev.s_job, MSG_BW)
     link("res_if", dev.m_res, res.stream_ep, MSG_BW)
-    dut = DutTop.of("srch1b", sim, comps=[dev, *writers, ring], ifs=[xbar])
+    dut = DutTop.of("srch1b" + ("" if A == 16 else f"_a{A}"), sim, comps=[dev, *writers, ring], ifs=[xbar])
 
     def inputs(root) -> None:
         v = Path(root) / "vectors"
@@ -215,9 +216,9 @@ def search_system(name: str = "late", engine_pysim: str = "tasks"):
         check(words(res), sc, where="pysim: ")
         return sysm
 
-    n_cycles = sc.start + len(sc.jobs) * JOB_BOUND + sum(sc.job_gaps) + 3000
+    n_cycles = sc.start + len(sc.jobs) * JOB_BOUND[A] + sum(sc.job_gaps) + 3000
     sysm = HwSystem(sim, dut, n_cycles=int(n_cycles), inputs=inputs, check=check_run,
-                    fresh=lambda: search_system(name, engine_pysim))
+                    fresh=lambda: search_system(name, engine_pysim, A))
     sysm.clk, sysm.data_width, sysm.sc, sysm.layout = clk, bw, sc, lay
     sysm.device, sysm.ring, sysm.writers, sysm.job, sysm.res = dev, ring, writers, job, res
     return sysm

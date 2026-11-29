@@ -40,6 +40,7 @@ at 4 ns, each device gated against pysim in xsim 2025.1):
 | Controller | `aoa_ctl_2s2c`: the controller and both pools' dispatcher and arbiter (a pool of one is wired straight) | `controller.controller_device`, `src/aoa_controller_task.h` | 2.70 ns; 0 |
 | Vector unit | `aoa_check_1b`: the unit and its `MemRStream` | `units.check_device`, `src/aoa_check_unit_task.h` | 2.92 ns; 62 |
 | Systolic unit | `aoa_srch`: the sequencer, one `SystolicEngine` (16 × 16, 512-bit words, `GRAM`, `Kmax` 256) and its `MemRStream` | `search_unit.py`, `src/aoa_search_seq_task.h` | 2.92 ns; 1,067 |
+| Systolic unit, 8 × 8 | `aoa_srch_a8`: the same at `A = 8` (256-bit words, the ring's re-worded by the sequencer) | `search_unit.search_device(8, 8)` | 2.92 ns; 291 |
 | Systolic unit, stand-in | `aoa_srch_<table>`: the unit's reads and the golden's result at the modelled time (designs 1 to 5 below) | `search_standin.py`, `src/aoa_search_standin_task.h` | 2.92 ns; 0 |
 
 The controller's slave adaptor for the host is not built: its thresholds are constant tables (the
@@ -48,7 +49,8 @@ golden's, generated) and its results a stream to the testbench, as the study nee
 the Gram matrix (`GRAM`: the block read once, rounded to its own register, `c_gram`) and the scan (`MUL`,
 `W` in 32-bit lanes) -- and folds `W` into `p` and the largest direction as it streams out, one job at a
 time: **2,033 cycles a search** from the job to its result at RTL, every result the golden's, every
-cycle pysim's (`search_system.py`; xsim 2025.1). Two 16 × 16 engines a unit would double its DSPs, so the
+cycle pysim's (`search_system.py`; xsim 2025.1). At 8 × 8 (`A = 8`) a search takes **4,554**, the
+block entering the engine at half the ring's rate. Two 16 × 16 engines a unit would double its DSPs, so the
 two commands share one, as the study prices it. `SystolicEngine` itself is characterized at 8 × 8 and
 16 × 16 (`examples/systolic/aoa_points.py`: the search on the fed engine, 612 cycles back to back). The whole DUT is `examples/aoa_detect/dut_system.py`, its
 gate `tests/examples/test_aoa_dut_xsi.py`: against pysim within the shared front's order, five designs
