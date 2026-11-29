@@ -200,5 +200,223 @@
    "lut": 170137,
    "est_clock_ns": 2.92
   }
+ },
+ "r16c16l16_fed": {
+  "params": {
+   "Mmax": 16,
+   "Kmax": 256,
+   "Nmax": 256,
+   "Pmax": 1,
+   "R": 16,
+   "C": 16,
+   "L": 16,
+   "word_bits": 512,
+   "a": [
+    12,
+    4
+   ],
+   "b": [
+    12,
+    4
+   ]
+  },
+  "tool": "2025.1",
+  "date": "2026-11-28",
+  "runs": {
+   "aoa_gram": {
+    "ok": true,
+    "failed": null,
+    "ends": [
+     590
+    ],
+    "pysim_cycles": 571.0000000000002,
+    "commands": [
+     {
+      "op": 3,
+      "m": 16,
+      "kp": 256,
+      "n": 16,
+      "npanels": 1,
+      "model_tiles": 256
+     }
+    ]
+   },
+   "aoa_scan": {
+    "ok": true,
+    "failed": null,
+    "ends": [
+     842
+    ],
+    "pysim_cycles": 826.0000000000002,
+    "commands": [
+     {
+      "op": 1,
+      "m": 16,
+      "kp": 16,
+      "n": 256,
+      "model_tiles": 256
+     }
+    ]
+   },
+   "aoa_pair": {
+    "ok": true,
+    "failed": null,
+    "ends": [
+     590,
+     1136,
+     1202,
+     1748
+    ],
+    "pysim_cycles": 1696.000000000001,
+    "commands": [
+     {
+      "op": 3,
+      "m": 16,
+      "kp": 256,
+      "n": 16,
+      "npanels": 1,
+      "model_tiles": 256
+     },
+     {
+      "op": 1,
+      "m": 16,
+      "kp": 16,
+      "n": 256,
+      "model_tiles": 256
+     },
+     {
+      "op": 3,
+      "m": 16,
+      "kp": 256,
+      "n": 16,
+      "npanels": 1,
+      "model_tiles": 256
+     },
+     {
+      "op": 1,
+      "m": 16,
+      "kp": 16,
+      "n": 256,
+      "model_tiles": 256
+     }
+    ]
+   }
+  },
+  "resources": {
+   "bram": 329,
+   "dsp": 1044,
+   "ff": 218410,
+   "lut": 174264,
+   "est_clock_ns": 2.92
+  }
+ },
+ "r8c8l8_fed": {
+  "params": {
+   "Mmax": 16,
+   "Kmax": 256,
+   "Nmax": 256,
+   "Pmax": 1,
+   "R": 8,
+   "C": 8,
+   "L": 8,
+   "word_bits": 256,
+   "a": [
+    12,
+    4
+   ],
+   "b": [
+    12,
+    4
+   ]
+  },
+  "tool": "2025.1",
+  "date": "2026-11-28",
+  "runs": {
+   "aoa_gram": {
+    "ok": true,
+    "failed": null,
+    "ends": [
+     1615
+    ],
+    "pysim_cycles": 1592.0000000000002,
+    "commands": [
+     {
+      "op": 3,
+      "m": 16,
+      "kp": 256,
+      "n": 16,
+      "npanels": 1,
+      "model_tiles": 1024
+     }
+    ]
+   },
+   "aoa_scan": {
+    "ok": true,
+    "failed": null,
+    "ends": [
+     2123
+    ],
+    "pysim_cycles": 2103.0000000000005,
+    "commands": [
+     {
+      "op": 1,
+      "m": 16,
+      "kp": 16,
+      "n": 256,
+      "model_tiles": 1024
+     }
+    ]
+   },
+   "aoa_pair": {
+    "ok": true,
+    "failed": null,
+    "ends": [
+     1615,
+     3154,
+     3733,
+     5272
+    ],
+    "pysim_cycles": 5204.0,
+    "commands": [
+     {
+      "op": 3,
+      "m": 16,
+      "kp": 256,
+      "n": 16,
+      "npanels": 1,
+      "model_tiles": 1024
+     },
+     {
+      "op": 1,
+      "m": 16,
+      "kp": 16,
+      "n": 256,
+      "model_tiles": 1024
+     },
+     {
+      "op": 3,
+      "m": 16,
+      "kp": 256,
+      "n": 16,
+      "npanels": 1,
+      "model_tiles": 1024
+     },
+     {
+      "op": 1,
+      "m": 16,
+      "kp": 16,
+      "n": 256,
+      "model_tiles": 1024
+     }
+    ]
+   }
+  },
+  "resources": {
+   "bram": 277,
+   "dsp": 276,
+   "ff": 68160,
+   "lut": 63331,
+   "est_clock_ns": 2.92
+  }
  }
 }

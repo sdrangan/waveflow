@@ -18,17 +18,30 @@ def test_the_space_and_what_fits():
     assert resources(Design(A=16, n_search=4, n_check=4))["util"] > 1
 
 
-def test_the_costs():
-    r = resources(Design(n_banks=1, A=16, n_search=2, n_check=2, R=8))
+def test_the_costs_v2():
+    r = resources(Design(n_banks=1, A=16, n_search=2, n_check=2, R=8), version="v2")
     assert r["dsp"] == 2 * 256 * 4 + 2 * (16 * 4 + 2)
     assert r["uram"] == 32                                  # 512 bits x 16,384 words in 4K x 72
     assert resources(Design(R=16))["uram"] == 64
     # the 512-bit crossbar costs more LUTs than the 128-bit one, but on this part it is not what binds
-    wide, narrow = resources(Design(n_banks=1)), resources(Design(n_banks=4))
+    wide, narrow = resources(Design(n_banks=1), version="v2"), resources(Design(n_banks=4), version="v2")
     assert wide["lut"] > narrow["lut"] and wide["util"] == pytest.approx(wide["dsp"] / 4272)
 
 
-def test_truth_differs_from_pysim_where_stated():
+def test_the_costs_v3_the_search_unit_as_built():
+    # one 16 x 16 unit on the fed engine, implemented: about 95k LUT and 1,066 DSP; two fit, four do not
+    from examples.aoa_detect.dse.space import SEARCH_UNIT
+
+    one = resources(Design(n_banks=1, A=16, n_search=1, n_check=1, R=4))
+    assert one["lut"] > SEARCH_UNIT[16]["lut"] and one["dsp"] == SEARCH_UNIT[16]["dsp"] + 66
+    assert resources(Design(n_banks=1, A=16, n_search=2, n_check=1, R=4))["util"] < 1
+    assert resources(Design(n_banks=1, A=16, n_search=4, n_check=1, R=4))["util"] > 1      # the DSPs
+
+
+def test_truth_differs_from_pysim_where_stated(monkeypatch):
+    import examples.aoa_detect.dse.oracle as oracle
+
+    monkeypatch.setattr(oracle, "MODEL_VERSION", "v2")
     d = Design(A=16, n_banks=1)
     assert "perturb" not in system_kw(d, "pysim")
     t = system_kw(d, "truth")
@@ -51,3 +64,10 @@ def test_hypervolume_and_pareto():
 def test_the_proxy_is_blind_to_catch_up_and_depth():
     order = proxy_order()
     assert order and all(not d.catch_up and d.R == 4 and d.n_cred == 4 for d in order)
+
+
+def test_v3_times_the_search_unit_as_measured():
+    for A in (8, 16):
+        assert system_kw(Design(A=A), "pysim")["engine"] == "fed"
+    with pytest.raises(ValueError):
+        system_kw(Design(A=16), "truth")

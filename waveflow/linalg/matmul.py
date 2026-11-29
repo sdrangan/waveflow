@@ -39,12 +39,18 @@ class MatmulOp(IntEnum):
 
     MUL = 1  # C = q(A·B)
     MUL_AH = 2  # C = q(Aᴴ·B)
+    GRAM = 3  # C = q(Aᴴ·A): MUL_AH with B = A, the one operand read once (A and B one format)
+
+
+def is_adjoint(op: int) -> bool:
+    """Whether *op* multiplies by ``Aᴴ`` (``MUL_AH``, and ``GRAM``, which is ``MUL_AH`` with ``B = A``)."""
+    return int(op) in (MatmulOp.MUL_AH, MatmulOp.GRAM)
 
 
 def stored_shape(op: int, m: int, k: int) -> tuple[int, int]:
     """The shape of ``A`` as a job states it: ``m × k``, or ``k × m`` for ``Aᴴ``.  (The array's
     block always holds ``m × k``: ``A``, or ``Aᵀ``.)"""
-    return (int(k), int(m)) if int(op) == MatmulOp.MUL_AH else (int(m), int(k))
+    return (int(k), int(m)) if is_adjoint(op) else (int(m), int(k))
 
 
 def acc_format(a: Format, b: Format, K: int) -> Format:

@@ -1,0 +1,161 @@
+{
+ "r8c8_256": {
+  "params": {
+   "Mmax": 16,
+   "Kmax": 256,
+   "Nmax": 64,
+   "Pmax": 1,
+   "R": 8,
+   "C": 8,
+   "L": 8,
+   "word_bits": 256,
+   "a": [
+    12,
+    4
+   ],
+   "b": [
+    12,
+    4
+   ]
+  },
+  "csynth": {
+   "bram": 149,
+   "dsp": 276,
+   "ff": 68152,
+   "lut": 60129,
+   "est_clock_ns": 2.92
+  },
+  "impl": {
+   "lut": 24746,
+   "ff": 36784,
+   "dsp": 275,
+   "bram": 110,
+   "uram": 0,
+   "srl": 1128,
+   "cp_post_synth_ns": 2.352,
+   "cp_post_impl_ns": 3.793,
+   "timing_met": true,
+   "tool": "Xilinx Vivado v.2025.1",
+   "tns_ns": 0.0,
+   "timing_report": "systolic_engine_timing_routed.rpt",
+   "wns_ns": 0.207,
+   "bram_tiles": 55.0,
+   "ramb36": 47,
+   "ramb18": 16
+  },
+  "impl_over_csynth": {
+   "lut": 0.412,
+   "ff": 0.54,
+   "dsp": 0.996,
+   "bram": 0.738
+  },
+  "impl_seconds": 1759.4,
+  "date": "2026-11-29"
+ },
+ "r8c8l8_fed": {
+  "params": {
+   "Mmax": 16,
+   "Kmax": 256,
+   "Nmax": 256,
+   "Pmax": 1,
+   "R": 8,
+   "C": 8,
+   "L": 8,
+   "word_bits": 256,
+   "a": [
+    12,
+    4
+   ],
+   "b": [
+    12,
+    4
+   ]
+  },
+  "csynth": {
+   "bram": 277,
+   "dsp": 276,
+   "ff": 68160,
+   "lut": 63331,
+   "est_clock_ns": 2.92
+  },
+  "impl": {
+   "lut": 28371,
+   "ff": 37395,
+   "dsp": 276,
+   "bram": 259,
+   "uram": 0,
+   "srl": 1120,
+   "cp_post_synth_ns": 2.414,
+   "cp_post_impl_ns": 3.769,
+   "timing_met": true,
+   "tool": "Xilinx Vivado v.2025.1",
+   "tns_ns": 0.0,
+   "timing_report": "systolic_engine_timing_routed.rpt",
+   "wns_ns": 0.231,
+   "bram_tiles": 129.5,
+   "ramb36": 121,
+   "ramb18": 17
+  },
+  "impl_over_csynth": {
+   "lut": 0.448,
+   "ff": 0.549,
+   "dsp": 1.0,
+   "bram": 0.935
+  },
+  "impl_seconds": 1641.9,
+  "date": "2026-11-29"
+ },
+ "r16c16_512": {
+  "params": {
+   "Mmax": 16,
+   "Kmax": 256,
+   "Nmax": 256,
+   "Pmax": 1,
+   "R": 16,
+   "C": 16,
+   "L": 16,
+   "word_bits": 512,
+   "a": [
+    12,
+    4
+   ],
+   "b": [
+    12,
+    4
+   ]
+  },
+  "csynth": {
+   "bram": 329,
+   "dsp": 1044,
+   "ff": 218410,
+   "lut": 174264,
+   "est_clock_ns": 2.92
+  },
+  "impl": {
+   "lut": 85894,
+   "ff": 149117,
+   "dsp": 1043,
+   "bram": 266,
+   "uram": 0,
+   "srl": 146,
+   "cp_post_synth_ns": 3.446,
+   "cp_post_impl_ns": 4.847,
+   "timing_met": false,
+   "tool": "Xilinx Vivado v.2025.1",
+   "tns_ns": -14963.62,
+   "timing_report": "systolic_engine_timing_routed.rpt",
+   "wns_ns": -0.847,
+   "bram_tiles": 133.0,
+   "ramb36": 124,
+   "ramb18": 18
+  },
+  "impl_over_csynth": {
+   "lut": 0.493,
+   "ff": 0.683,
+   "dsp": 0.999,
+   "bram": 0.809
+  },
+  "impl_seconds": 7486.3,
+  "date": "2026-11-29"
+ }
+}

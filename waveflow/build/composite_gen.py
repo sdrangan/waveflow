@@ -1138,7 +1138,10 @@ def _int_channel(edge, width: int, ep_task: dict[int, int]) -> IntChannel:
     bank = ""
     if isinstance(edge, SobEdge):
         kind, payload = "sob", edge.elem_bw
-        bank = "".join("_0" for _ in edge.partition)
+        # one index per partitioned dimension -- but a dimension of one element is one bank, and
+        # Vitis gives it no index (2025.1: the systolic engine's B block at C = LW, ``b_blk_0_read``)
+        bank = "".join("_0" for dim, kind_, _f in edge.partition
+                       if not (kind_ == "complete" and edge.shape and int(edge.shape[dim - 1]) == 1))
     elif isinstance(edge, FramedEdge):
         kind, payload = "framed", (width if edge.bitwidth is None else int(edge.bitwidth))
     else:

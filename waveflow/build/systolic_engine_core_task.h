@@ -21,7 +21,10 @@
 // starts the step after this one ends, and tile g drains while tile g + 1 runs: group (i, cg) at
 // L + n steps after tile g + 1 starts, n = i + cg L its diagonal (distinct while R <= L) -- into the
 // accumulator store on all panels but an output's last, and on the last rounded once to c_t onto c_out
-// (for MUL_AH, conj(B) as B enters, in ba_t, and the exact imaginary sum negated before the rounding).
+// (for MUL_AH, conj(B) as B enters, in ba_t, and the exact imaginary sum negated before the rounding;
+// GRAM, MUL_AH with B = A, the same).  With GID (SystolicEngine.c_gram), GRAM rounds to its own
+// register cg_t -- c_t's width, its own binary point -- whose bits go on as c_t's: one engine for a
+// product and a Gram matrix that round at two places.  GID 0 (the default): today's core.
 // One tile (T = 1): the next panel's tile is the same tile, so the elements keep accumulating -- no
 // latch into the store, no read back.  Two waits remain: a gap before a panel whose tiles read partial
 // sums written too recently (T = 2, 3 at the centre), and an empty tile at the end of each job that runs
@@ -38,14 +41,28 @@
 #include "hls_streamofblocks.h"
 #include <ap_fixed.h>
 #include <ap_int.h>
+#include <type_traits>
 #include "complex_utils.hpp"
 #include "wf_lanes.h"
 #include "wf_linalg_traits.h"
 #include "wf_engine_job.h"
 
+template <int ID>
+struct wf_systolic_gram_traits;  // generated in wf_linalg_traits.h for an engine that names c_gram
+
 namespace wf_engine {
 
 static inline int imax(int a, int b) { return a > b ? a : b; }
+
+// GRAM's output register: wf_systolic_gram_traits<GID>::cg_t (wf_linalg_traits.h), or c_t at GID 0.
+template <int GID, typename C_T>
+struct gram_out {
+    typedef typename wf_systolic_gram_traits<GID>::cg_t type;
+};
+template <typename C_T>
+struct gram_out<0, C_T> {
+    typedef C_T type;
+};
 
 // Where a tile's sums go when it drains: nowhere (the empty tile that runs the last one out, or a
 // lone tile that keeps accumulating), the accumulator store, or c_out.
@@ -57,7 +74,7 @@ enum { S_ZERO = 0, S_STORE = 1, S_KEEP = 2 };
 }  // namespace wf_engine
 
 template <int MMAX, int KMAX, int NMAX, int PMAX, int L, int R, int C, int FORM, int SD, int LW,
-          int FID>
+          int FID, int GID = 0>
 static void systolic_engine_core_task(
     hls::stream<ap_uint<64> >& job_in,
     hls::stream_of_blocks<typename wf_lanes::group<typename wf_systolic_traits<FID>::a_t, 1>::type
@@ -84,7 +101,10 @@ static void systolic_engine_core_task(
     EngineJob j;
     j.template read_stream<64>(job_in);
     j.template write_stream<64>(col_job);
-    const bool adj = j.op == 2;
+    // MUL_AH, and GRAM (op 3) where A and B share a format (elsewhere the receiver refuses it)
+    const bool adj = j.op == 2 || (std::is_same<a_t, b_t>::value && j.op == 3);
+    typedef typename wf_engine::gram_out<GID, c_t>::type cg_t;
+    const bool to_cg = GID != 0 && j.op == 3;  // GRAM rounds to cg_t (GID 0: never)
     const int m = j.m, kp = j.kp, n = j.n, np = j.npanels, nb = j.nb;
     const int P = wf_engine::imax(wf_engine::imax(kp, G), L);
     const int nct = n / C, T = (m / R) * nct, TP = T * P;
@@ -212,8 +232,15 @@ OUTS:
                         for (int l = 0; l < L; ++l) {
 #pragma HLS UNROLL
                             const acc_t v = sh_i[i][cg * L + l];
-                            re[l] = sh_r[i][cg * L + l];     // q_c: the one rounding
-                            im[l] = ac_adj ? acc_t(-v) : v;  // conj before the rounding
+                            if (GID != 0 && to_cg) {  // GRAM's register, its bits carried as c_t's
+                                const cg_t qr = sh_r[i][cg * L + l];
+                                const cg_t qi = ac_adj ? acc_t(-v) : v;
+                                re[l].range() = qr.range();
+                                im[l].range() = qi.range();
+                            } else {
+                                re[l] = sh_r[i][cg * L + l];     // q_c: the one rounding
+                                im[l] = ac_adj ? acc_t(-v) : v;  // conj before the rounding
+                            }
                         }
                         c_out.write(wf_lanes::pack<c_t, L>(re, im));
                     } else if (ac_dest == wf_engine::D_ACC) {

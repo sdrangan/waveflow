@@ -644,3 +644,187 @@ there. Fixed (`MemMgrStep`, as `cg_pool`'s build has), and the run from empty pa
 - **Design 3 of the ranking** (four 128-bit banks behind one front) is pysim's one level error, a few
   percent light at the front's heaviest load; its rank is the RTL's.
 - **Design 4's bound** is exceeded by 3 of 306 results, unexplained after two hypotheses.
+
+### Part D, the unit itself (2026-11-29): the systolic unit on the fed engine -- branch `lab/engine-fed-dut`, from `lab/engine-fed` `80afe92d`
+
+All numbers: Vitis HLS / xsim 2025.1, `xczu48dr-ffvg1517-2-e` at 4 ns.
+
+**One engine, or two: one.** Two 16 x 16 engines a unit would put two units at about 4,200 of the part's
+4,272 DSPs, where the study prices a unit at one array. One engine needs the two commands to round at
+their own places: relative to its stored product the Gram matrix rounds at `q_shift` (8) and the scan at
+`w_shift` (11), and an engine has one output format. So the engine gained an option (`SystolicEngine.c_gram`,
+a class attribute of a subclass: `GRAM` rounds to its own register, the width of `c`, and its bits travel
+as `c`'s; the core takes its traits as one more template argument, appended only when named), and `C`
+travels in 32-bit lanes when `c` is wider than a lane (`c_lane_bits`; before, such a `c` was refused).
+Both leave every other engine as it was: the 15 tops hash identically, the engine's gates pass. The unit's
+engine (`a = b` the stored 16-bit integers, `c` `W` 24 bits at `2^11`, `c_gram` `Q` 24 bits at `2^8`, saturated
+to 16 by the sequencer: one rounding, then a saturation, as the golden's `requant`): pysim exact on `fed`,
+its bodies bit-exact under csim (2,250 words), its core's phase calibrated at RTL, **5 + 1.00 · steps**
+(`engine_core-c2782dd4`, 1,219 s).
+
+**The unit** (`examples/aoa_detect/search_unit.py`): `SearchSeq`, one job a firing -- the block read and
+forwarded to the engine as `GRAM`'s operand as it arrives, the slot's header (a header naming another
+block: `LATE`, no scan), `Q` back and the scan sent (`conj(Q)` saturated, then `conj(U)` from its table),
+`W` folded into `p` as it streams out, the largest `p / norm2` (exact: cross-multiplied, the first of
+equals, as `np.argmax`) -- and `SearchDevice`, the sequencer, its engine and its `MemRStream`, one top
+`aoa_srch` (`aoa_srch_r<R>` for other than 8 slots). The ring at one 512-bit bank.
+
+- **csim** (`search_csim.py`): the body against the golden and the model -- the testbench plays the reader
+  and the engine (the engine's own csim is `engine_csim.py`; the free-running device cannot be C-simulated
+  whole, the `stream_of_blocks` C model handing blocks over early): 165 jobs of Part B's case (20 blocks
+  x 8 channels, 3 `LATE`, 2 saturating), every result, every read and every word sent to the engine exact.
+- **csynth**: **2.92 ns**, 1,067 DSP, 192,669 LUT, 274,280 FF, 534 BRAM_18K. The first body missed (6.70 ns):
+  the largest direction kept one running best, a product and a compare in a one-cycle recurrence; eight
+  running bests (direction `l` into best `l mod 8`) and a last pass fixed it.
+- **RTL** (`search_system.py`, `search_system_build.py`): five scenarios -- `late`, `values0..2` (the 20
+  blocks' 160 jobs, three fills of the ring), `edges` (the saturating blocks) -- `compare` clean, every
+  result the golden's. **A search alone: 2,033 cycles** from its job's acceptance to its result; back to
+  back, every result's cycle pysim's **exactly** (162 searches), and within 4 in `late` (a second writer
+  on the bus). pysim prices the sequencer's own time from that run: 21 cycles on every job (its loops'
+  fills and drains) and the largest direction's 264 plus 18 on a scan (`SEQ_FIXED_CYCLES`,
+  `SEQ_TAIL_CYCLES`).
+- **Where a search's 2,033 cycles go**: the block read 318 (the crossbar and the window), the Gram matrix
+  the array's 288 and its 32 words back, the scan's 272 words in and the array's 288, `W`'s 512 words out
+  (24-bit values in 32-bit lanes), the largest of 256 directions 264. One job at a time: the engine alone
+  would run searches back to back in 612 (`plans/systolic_engine_fed.md`); the unit is latency-bound by
+  its sequence, not its array.
+- **The study's model**: `SearchUnit(engine="fed")`, its compute after the block `units.ENGINE_FED_CYCLES`
+  = **1,715** (2,033 less the read).
+
+The loop-depth check flags the link into the engine (a 256-word burst through depth 2, on the cycle
+sequencer -> engine -> sequencer): the engine takes its whole input without waiting on its output, and
+the sequencer reads each reply in full before the request that waits on it; the RTL runs show the loop
+live.
+
+### Part E with the real unit (2026-11-29): the whole DUT on the fed engine -- branch `lab/engine-fed-dut`
+
+The design-space study's point (the request of 2026-11-28), **design 6** (`dut_system.DESIGNS`): one 512-bit
+bank, two systolic units -- the real unit, `search_unit.SearchDevice`, each on its own fed
+`SystolicEngine` (16 x 16, 512-bit words, `GRAM`, `Kmax` 256) -- one vector unit, catch-up, **`R` = 4**, 16
+credits; the 200 blocks of `timing_workload(seed=1)` at 2,083 cycles. Every device csynth'd by Vitis HLS
+2025.1 for `xczu48dr` at 4 ns, xsim 2025.1. The model is `AoaSystem(..., R=4, engine="fed")`, the systolic
+unit `SearchUnit` at its measured 1,715 cycles after the block (`units.ENGINE_FED_CYCLES`).
+
+**`R` through the devices**, default 8 so nothing existing moves (the capture's and the vector unit's tops
+of Part E's variants hash identically before and after): `capture_kernel(..., R=)` (top `_r<R>`, its
+windows and header view sized by `R`), `check_device(n_banks, R)`, `search_device(R)`, `check_build` /
+`capture_build` / `search_build` taking it, `dut_build.generate` building each design's.
+
+**The run** (`examples/aoa_detect/dut_real.py` -> `dut_real.json`; the gate
+`tests/examples/test_aoa_dut_real_xsi.py`):
+
+- `compare` clean; **the same 305 result messages** as the model and as the DUT's own pysim; the capture's
+  counters equal (200 blocks, 307 notified, 0 dropped); the last result at cycle 419,675.
+- **Decision times** (cycles after the block's last sample, RTL / the model / the DUT's pysim): p50 2,371 /
+  2,387 / 2,388; p90 3,014 / 3,076 / 3,076; **p99 5,034 / 5,036 / 5,038**; max 7,292 / 7,282 / 7,285. By kind:
+  arrivals (the systolic units, 154) p99 5,099 / 5,094, |RTL - model| median 2, p99 41, max 60; departures
+  (the one vector unit, 151) p99 4,896 / 4,902, |RTL - model| median 4, p99 358, max 2,369. Every result's
+  time, RTL beside both pysims, is in `dut_real.json` (`results_detail`).
+- **Gate missed: Part E's bound.** 12 of 305 results are farther from the model than (readers - 1) bursts
+  of the shared front (38 cycles): 9 departures on the design's **one vector unit** -- a pool of one, the
+  mechanism of design 4's three (Part E, recorded unexplained after two hypotheses): two departures queued
+  for the unit are served in the other order, one 2,369 cycles earlier at RTL, the next 354 later -- and 3
+  arrivals by 1 to 22 cycles. Not investigated further, as asked: a strict xfail, recorded; the p99 the
+  study reads agrees within 0.05 %.
+
+**What xsim costs** (`examples/aoa_detect/xsim_cost.py` -> `xsim_cost.json`): each of the runner's phases
+timed alone on this machine, idle (8 cores; Vivado / xsim 2025.1, the system g++ 13.3), the run into a
+vectors directory of its own -- its recordings the build's, exactly -- for design 6 and, beside it, Part E's
+design 1 with the stand-ins, both the 200-block trace:
+
+| | compile + elaborate (`xvlog`, `xelab`) | testbench | **200-block simulation** | total |
+|---|---|---|---|---|
+| design 6, the real systolic units | 72.8 s | 1.4 s | **781.5 s** (537 cycles/s) | 855.7 s |
+| design 1, the stand-ins | 14.4 s | 1.4 s | **40.1 s** (10,445 cycles/s) | 55.9 s |
+
+Part E's 44 to 70 s was the whole `system_xsi` step (55.65 s for design 1's run, `calib_cost.json`), and is
+reproduced here (55.9 s). With the real units -- two 16 x 16 engines, each 1,024 complex multipliers and their
+delay lines, toggling on every search -- the simulation is **19.5 times** slower and the elaboration 5 times;
+a block-rate run of the whole DUT costs about 14 minutes, against pysim's 2.8 s. (The flow's own run, beside
+two Vivado implementations: 113 s of elaboration, 1,225 s of simulation.)
+
+**The flow's steps** (each step's wall time as the system flow ran it, from its log): design 6 -- csynth of
+every top 842.3 s, **the system top** (the Verilog top and AMD's crossbar IP, `system_rtl`) **30.2 s**, the
+xsim step 1,341.5 s, beside two Vivado implementations; Part E's design 1, run alone -- the system top
+26.6 s, the xsim step 55.65 s (`calib_cost.json`). The system top costs the same with the real units; the
+simulation is what grows (`xsim_cost.json`, `flow_logs`).
+
+### Part D, the unit at 8 x 8 (2026-11-29): `SearchDevice` at `A = 8` -- branch `lab/engine-fed-8`, from `lab/engine-fed-dut`
+
+The request of 2026-11-29: the systolic unit on the fed engine at 8 x 8, csim and RTL against the golden as
+at 16 x 16, its csynth, a search alone and back to back, and `units.ENGINE_FED_CYCLES`. Vitis HLS 2025.1 for
+`xczu48dr` at 4 ns, xsim 2025.1.
+
+**The unit by its side** (`search_unit.ENGINES`): 16 x 16 as before; 8 x 8 `R = C = L = 8`, **256-bit
+words**, `GRAM`, `Kmax` 256 (`aoa_points`'s `r8c8l8_fed`, with the unit's formats). The ring stays one
+512-bit bank, so the sequencer **re-words the block**: a ring word of 16 samples becomes two engine words
+of 8, in order (`SearchSeq.block_words`; the body's `REWORD` loop, a word to the engine a cycle and a ring
+word every second; at 16 x 16 its forward loop, unchanged). The rest follows the engine's word: `Q`'s
+words, the scan's, `W`'s. `search_device(R, A)` names the top `aoa_srch_a8`; `search_system(..., A=)`,
+`search_system_build --A 8` (system tops `srch1b_a8_<scenario>`), `search_csim.run(root, A)`,
+`search_build.generate(root, A=)`. The 16 x 16 device is the same logic, but its top is not byte-identical:
+the body's template arguments now end with the engine's word, and it reads the ring at the ring's width
+(both 512 there). Its csim was rerun here (165 jobs exact); its RTL gates run again with the next step's
+change to the engine's core, which rebuilds it anyway.
+
+- **csim**: the sequencer (`search_csim.run(root, 8)`): Part B's 165 jobs, 3 `LATE`, every result, every
+  read and every word sent to the engine exact; the unit's engine (`engine_csim`, `fed`): 3,290 words out,
+  7 statuses, 42 firings, bit-exact. pysim: the engine exact on `fed`, `tasks` and `flat`.
+- **csynth** (1 min 57 s): **2.92 ns**, **291 DSP, 75,790 LUT, 89,701 FF, 450 BRAM_18K**. The fed engine as
+  `aoa_points` builds it at 8 x 8 is 276 / 63,331 / 68,160 / 277 (`plans/systolic_engine_fed.md`), so the
+  sequencer, the reader and the unit's engine options (`C` in 32-bit lanes, `GRAM`'s own register) add 15
+  DSP, 12,459 LUT, 21,541 FF and 173 BRAM_18K (16 x 16: 23, 18,405, 55,870, 205).
+- **RTL** (`search_system_build --A 8`, root `rtl_srch8`): the five scenarios, `compare` clean, every result the
+  golden's. **A search alone: 4,554 cycles** from its job's acceptance to its result, the block's last word
+  in the engine 574 cycles in (the engine takes 256-bit words a cycle: 512 of them, half the ring's rate).
+  **Back to back: one every 4,554** -- `values0..2` and `edges`, 162 searches, every result's cycle pysim's
+  exactly. The unit is latency-bound, a job at a time, as at 16 x 16 (2,033); the engine alone would run
+  8 x 8 searches back to back in 2,118 (`plans/systolic_engine_fed.md`). In `late` the two `LATE` jobs (the
+  Gram matrix, no scan) take 1,667 and 1,668 cycles at RTL and 1,686 in pysim: within 37 cycles in all.
+- **pysim's sequencer at 8 x 8**, priced from the job alone: `SEQ_TAIL_CYCLES[8]` 254, `SEQ_FIXED_CYCLES[8]`
+  0. With the 16 x 16's 282 and 21 pysim's search ran 49 cycles long and its `LATE` jobs 40. A fixed cost
+  below 0 is not a delay, so the `LATE` jobs keep 19 of that over-count. pysim's 8 x 8 path (the block
+  re-worded, `Q`'s 64 words) was not traced further; the engine alone at 8 x 8 is pysim-fast by 23, as at
+  16 x 16 (`aoa_points`).
+- **The engine's core at 8 x 8 is not calibrated.** Its panel phase, fitted at RTL as at 16 x 16 (the `fed`
+  workload, 1.5 M cycles, 584 s), gave 25.8 + 0.998 · steps with a worst residual of **415 cycles**. At
+  16 x 16 the fit was 5 + 1.00 · steps, exact. The span it fits runs from the core's first `B` block to its
+  last, so a panel that waits on the loader would show there; that cause is not checked. With the fit
+  filed (and the 16 x 16's sequencer constants) the lone search ran 92 cycles long in pysim, against 49
+  on the default model; the record was not filed, and pysim prices the 8 x 8 core on its default model.
+- **The study's model**: `SearchUnit(engine="fed", A=8)`, `units.ENGINE_FED_CYCLES[8]` = **3,980** (4,554
+  less the 574 to the block's last word in the engine), and `intake_cycles()`, the cycles from the
+  reader's last word to the engine's: 256 at 8 x 8 on one 512-bit bank, 0 at 16 x 16
+  (`units.FED_WORD_BITS`). The model then gives a search alone 4,553 cycles (16 x 16: 2,032). Its reader is
+  released at its own last word, the device's only at the engine's, so at 8 x 8 a bank shared by several
+  units is held 256 cycles a search longer at RTL than in the model.
+
+The loop-depth check flags the link into the engine as at 16 x 16 (a 512-word burst through depth 2, on
+the cycle sequencer -> engine -> sequencer); the RTL runs show the loop live. The gates: the fast tests at
+both sides (pysim, the re-wording, the model), `-m vitis` csim at both, `-m xsi` the five scenarios at
+8 x 8 (`WANT_XSI_GATES` 429).
+
+### Both systolic units implemented (2026-11-29): out of context at 4 ns -- branch `lab/engine-fed-8`
+
+The request of 2026-11-29: each unit -- the sequencer, its fed `SystolicEngine`, its `MemRStream` -- as
+`search_build` csynth's it, `export_design -flow impl` in its project (Vivado 2025.1: out-of-context
+synthesis, placement and routing at the solution's 4 ns), against csynth (Vitis HLS 2025.1)
+(`examples/aoa_detect/search_impl.py` -> `search_impl.json`; the reader `examples/systolic/fed_impl.py`'s).
+
+| unit | WNS | achieved | LUT | FF | DSP | BRAM_18K (RAMB36, RAMB18) | URAM | Vivado |
+|---|---|---|---|---|---|---|---|---|
+| **16 x 16** (`aoa_srch`) | **-1.108 ns** | 5.108 ns | 106,780 | 190,938 | 1,066 | 366 (146, 74) | 0 | 7,654 s |
+| csynth's estimate | (2.92 ns est.) | | 192,669 | 274,280 | 1,067 | 534 | | |
+| **8 x 8** (`aoa_srch_a8`) | **+0.120 ns** | 3.880 ns | 37,289 | 52,960 | 291 | 363 (148, 67) | 0 | 2,233 s |
+| csynth's estimate | (2.92 ns est.) | | 75,790 | 89,701 | 291 | 450 | | |
+
+Implemented over csynth: LUT 0.55 and 0.49, FF 0.70 and 0.59, DSP 1.00, BRAM 0.69 and 0.81. Beside the
+engine alone as `aoa_points` builds it (`plans/systolic_engine_fed.md`, the same flow): the 16 x 16 unit adds 20,886 LUT, 41,821 FF,
+23 DSP and 100 BRAM_18K to its engine's 85,894 / 149,117 / 1,043 / 266; the 8 x 8, 8,918 / 15,565 / 15 /
+104 to 28,371 / 37,395 / 276 / 259.
+
+**Missed: the 16 x 16 unit does not close at 4 ns** (TNS -29,124 ns; about 196 MHz, the engine alone 206).
+Its worst path is the engine's, as alone: the core's step loop, from its pipeline control
+(`ap_enable_reg_pp0_iter6`) to the partial-sum store's write (`accs_r_25`, LUTRAM), 5.007 ns, 93.5 % routing,
+5 levels (LUT2, two LUT6, MUXF7, MUXF8). The 8 x 8 unit closes with 0.120 ns to spare (its engine alone
+0.231): its tightest path is that store too, a write address, 3.771 ns of routing at no logic level.

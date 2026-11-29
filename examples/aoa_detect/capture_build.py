@@ -101,8 +101,8 @@ def generate(n_banks: int, variants=None, root: Path | None = None) -> Path:
         src, dst = HERE / SRC_DIR / name, root / SRC_DIR / name
         if not dst.exists() or dst.read_bytes() != src.read_bytes():
             shutil.copyfile(src, dst)
-    for nb, cu, nc in (variants or [v for v in VARIANTS if v[0] == n_banks]):
-        spec = kernel_top_spec(nb, cu, nc)
+    for nb, cu, nc, *r in (variants or [v for v in VARIANTS if v[0] == n_banks]):
+        spec = kernel_top_spec(nb, cu, nc, *r)          # (n_banks, catch_up, n_cred[, R])
         for path, text in ((root / GEN_DIR / f"{spec.top_name}.cpp", render_top(spec)),
                            (tcl_path(root, spec.top_name),
                             render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS))):

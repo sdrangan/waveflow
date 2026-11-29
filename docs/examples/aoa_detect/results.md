@@ -298,10 +298,48 @@ The detail, with each design's distribution and wall time, is `plans/aoa_devices
 The design-space study's runs on these measured models are its cache's version 2
 (`examples/aoa_detect/dse/cache/README.md`).
 
+## The search unit as built on the fed engine (v3)
+
+The lab built the unit on `SystolicEngine` fed at the ring's rate (`plans/systolic_engine_fed.md`;
+`examples/aoa_detect/search_unit.py`, `SearchDevice`), bit-exact against the golden at RTL. Vitis HLS /
+Vivado / xsim 2025.1, `xczu48dr` at 4 ns:
+
+| | 16 × 16 | 8 × 8 |
+|---|---|---|
+| The engine alone, a search back to back | 612 cycles (598 analytic) | 2,118 |
+| **The unit, a search from the block's last word** | **1,715** | **3,980**, plus 256 of intake (4,554 alone) |
+| Implemented (out of context): LUT, FF, DSP, BRAM_18K | 106,780, 190,938, 1,066, 366 | 37,289, 52,960, 291, 363 |
+| Timing at 4 ns | misses, WNS −1.108 ns ([below](#what-is-not-settled)) | meets, +0.120 ns |
+
+The unit adds about 1,100 cycles to the engine's: the Gram matrix's return to the engine, the scan's 512
+words of $W$, and the largest of 256 directions. pysim's `SearchUnit(engine="fed")` takes these numbers,
+and matches every result's cycle at RTL.
+
+**The whole DUT at RTL with two real 16 × 16 units** (design 6, 200 blocks; `examples/aoa_detect/dut_real.json`):
+the same 305 results as pysim; decision times at RTL / pysim p50 2,371 / 2,387, p90 3,014 / 3,076, p99
+5,034 / 5,036 cycles. **pysim is within 0.04% of the RTL's p99** with the real units. Nine departures on
+the pool of one check unit come back in the other order at RTL (two queued departures served the other
+way, up to 2,369 cycles each): the per-result bound misses, the distribution does not move.
+
+**What it does to the design** (pysim, v3, 5,000 blocks of the timing workload; `optimizer.md`):
+
+- The design is **short of compute**: a search costs about three times v2's estimate. Only three designs
+  miss under 1% of the golden's detections -- two 16 × 16 units and a 16-slot ring, at a resource level
+  of 80% (the URAM binds), missing 0.75% at a p99 of about 31,000 cycles (15 blocks).
+- An 8-slot ring misses 2.4% at about 15,000 cycles; a 4-slot ring with catch-up 4.6% at 7,344. One 16 ×
+  16 unit misses 17%; 8 × 8 units at least 3% even four of them. Four 16 × 16 units do not fit (DSPs).
+- **The benchmark's workload is to be chosen again**, on the ray-traced workload rather than tuned on this
+  one (`plans/aoa_sionna_workload.md`, `plans/aoa_agentic.md`).
+
+**The tail on 500 blocks is noise.** 500 blocks hold about 400 searches, so p99 is the 4th-largest
+decision time: the same design on five trace seeds gives a p99 of 3,673 to 5,756 cycles, and on 2,500
+blocks still 4,362 to 5,627. A p99 needs about 5,000 blocks, or a weaker statistic (p90, the mean) on 500.
+
 ## What is not settled
 
-- **The systolic unit's body**: its formats are now chosen (`plans/aoa_search_engine.md`), and the engine
-  as built is too slow for the best point; feeding it at its compute rate is `plans/systolic_engine_fed.md`.
-  Until it is built, the systolic unit at RTL is a stand-in timed by the model.
+- **The 16 × 16 unit's timing at 4 ns.** It misses by 1.1 ns; the worst path is the engine core's
+  central control to its partial-sum store, which the search never uses. Compiling the store out closes
+  it (+0.096 ns, the engine; +0.089 ns, the unit); the lab is building that and two more fixes (a
+  systolic drain, no global stall) as options of the framework's engine (`lab/engine-scale`).
 - **The four-bank front under its heaviest load**, where pysim runs a few percent light: enough to
   shift that design's tail, not its rank.

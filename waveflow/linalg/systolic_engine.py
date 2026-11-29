@@ -1,4 +1,4 @@
-"""The systolic engine: ``C = q(A·B)`` / ``q(Aᴴ·B)`` on a streaming systolic array, fed in order.
+"""The systolic engine: ``C = q(A·B)`` / ``q(Aᴴ·B)`` / ``q(Aᴴ·A)`` on a streaming systolic array, fed in order.
 
 The redesign of :class:`~waveflow.linalg.legacy.systolic.SystolicUnit` (retired) (``plans/systolic_characterization.md``,
 Part B).  What changes:
@@ -17,11 +17,17 @@ Part B).  What changes:
 * **The default command-response shape** (``docs/guide/systems/command_response.md``): a command with
   a ``tx_id``; per output, a ``Resp`` then ``C``; a ``Status`` per command on its own stream; an error
   is fatal (the receiver stops taking input).
+* **Fed at a memory's rate** (``plans/systolic_engine_fed.md``), three options that leave the engine as
+  it was when unused: words of 256 and 512 bits (the ``A`` loader then lands a transposed block a word a
+  cycle, :meth:`_EnginePart.a_load_cycles`); ``GRAM``, ``Aᴴ·A`` with its one operand read once and
+  forwarded to both loaders (``A`` and ``B`` in one format); and ``Kmax`` up to 256, a long inner
+  dimension in one panel.
 
 On ``s_in``, a command is an :class:`EngineCmd` burst, then its operands, one burst each, in the order
-the core takes them: with ``keep_a``, ``A`` then the ``nb`` matrices ``B``; otherwise per output and per
-panel, ``A`` then ``B``.  ``A`` is ``m × kp`` (``kp × m`` for ``MUL_AH``) and ``B`` is ``kp × n``,
-row-major, as memory elements (``waveflow.linalg.lanes.to_words``).
+the core takes them: with ``keep_a``, ``A`` then the ``nb`` matrices ``B``; for ``GRAM``, per output and
+per panel the one ``A``; otherwise per output and per panel, ``A`` then ``B``.  ``A`` is ``m × kp``
+(``kp × m`` for ``MUL_AH`` and ``GRAM``) and ``B`` is ``kp × n``, row-major, as memory elements
+(``waveflow.linalg.lanes.to_words``).
 
 The array is **continuous**: its state persists across panels, outputs and commands, so each tile
 starts the step after the one before it ends and drains while the next runs; ``C`` leaves the core
@@ -61,6 +67,7 @@ from waveflow.linalg.formats import (
     DEFAULT_LANE_BITS,
     check_signed,
     mem_format,
+    systolic_gram_traits,
     systolic_io_traits,
     systolic_traits,
 )
@@ -74,7 +81,7 @@ from waveflow.linalg.lanes import (
     to_words,
     unpack_groups,
 )
-from waveflow.linalg.matmul import MatmulOp, stored_shape
+from waveflow.linalg.matmul import MatmulOp, is_adjoint, stored_shape
 from waveflow.linalg.message import U8, U16, Status
 from waveflow.simulation.simobj import ProcessGen
 from waveflow.utils.fixputils import Format
@@ -99,7 +106,7 @@ class EngineCmd(DataList):
     include_filename: ClassVar[str | None] = "wf_engine_cmd.h"
     elements: ClassVar[dict] = {
         "tx_id": {"schema": U16, "description": "the job's id, echoed in every Resp and the Status"},
-        "op": {"schema": U8, "description": "a MatmulOp: MUL or MUL_AH"},
+        "op": {"schema": U8, "description": "a MatmulOp: MUL, MUL_AH or GRAM"},
         "keep_a": {"schema": U8, "description": "1: one A for all nb outputs (npanels must be 1)"},
         "m": {"schema": U16, "description": "rows of C"},
         "kp": {"schema": U16, "description": "the inner dimension of one panel"},
@@ -170,10 +177,18 @@ def command(tx_id: int, op: int, m: int, kp: int, n: int, *, npanels: int = 1, n
     return c
 
 
-def command_status(c, *, Mmax: int, Kmax: int, Nmax: int, Pmax: int, R: int, C: int) -> Status:
-    """Whether an engine with these maxima can run command *c* (``systolic_engine_rx_task.h``)."""
-    if int(c.op) not in (MatmulOp.MUL, MatmulOp.MUL_AH):
+def command_status(c, *, Mmax: int, Kmax: int, Nmax: int, Pmax: int, R: int, C: int,
+                   same_ab: bool = False) -> Status:
+    """Whether an engine with these maxima can run command *c* (``systolic_engine_rx_task.h``).
+    ``GRAM`` needs ``A`` and ``B`` in one format (*same_ab*: the one operand is read as both), ``n = m``
+    and no ``keep_a``."""
+    if int(c.op) not in (MatmulOp.MUL, MatmulOp.MUL_AH, MatmulOp.GRAM):
         return Status.BAD_OP
+    if int(c.op) == MatmulOp.GRAM:
+        if not same_ab:
+            return Status.BAD_OP
+        if int(c.n) != int(c.m) or int(c.keep_a):
+            return Status.BAD_DIMS
     m, kp, n, p, nb = int(c.m), int(c.kp), int(c.n), int(c.npanels), int(c.nb)
     if not (1 <= m <= Mmax and 1 <= kp <= Kmax and 1 <= n <= Nmax and 1 <= p <= Pmax and nb >= 1):
         return Status.BAD_DIMS
@@ -185,6 +200,8 @@ def command_status(c, *, Mmax: int, Kmax: int, Nmax: int, Pmax: int, R: int, C: 
 def operand_order(c) -> list[tuple[str, int, int]]:
     """The operand bursts a command's payload carries, in order: ``(name, output, panel)``."""
     nb, p = int(c.nb), int(c.npanels)
+    if int(c.op) == MatmulOp.GRAM:                 # the one operand, read as A and as B
+        return [("A", ob, pp) for ob in range(nb) for pp in range(p)]
     if int(c.keep_a):
         return [("A", 0, 0)] + [("B", ob, 0) for ob in range(nb)]
     return [x for ob in range(nb) for pp in range(p) for x in (("A", ob, pp), ("B", ob, pp))]
@@ -245,9 +262,26 @@ class _EnginePart(FreeRunMod):
     passive: bool = False
     #: The formats are build inputs that are not template parameters.
     build_fields: ClassVar[tuple[str, ...]] = ("a", "b", "c")
+    #: ``GRAM``'s output format, when it is not ``c`` -- the width of ``c``, its own binary point: one
+    #: engine running both the Gram matrix and a product that rounds elsewhere (the emitter search's
+    #: ``Q`` and ``W``, ``examples/aoa_detect/search_unit.py``).  A class attribute, set by a subclass of
+    #: the composite, which hands it to its tasks: a field would move every module identity.
+    c_gram: ClassVar[Format | None] = None
 
     def run_proc(self):
         return None if self.passive else super().run_proc()
+
+    @property
+    def c_lane_bits(self) -> int:
+        """``C``'s lane width in messages: ``lane_bits``, or 32 or 64 when ``c`` is wider (an engine whose
+        output needs more bits than its operands, as the emitter search's 24-bit ``W`` of 16-bit
+        operands).  Before this, a ``c`` wider than a lane was refused, so no engine's words move."""
+        lb, w = int(self.lane_bits), int(self.c.W)
+        return lb if w <= lb else (32 if w <= 32 else 64)
+
+    def out_format(self, op: int) -> Format:
+        """The format a command's outputs are rounded to: ``c_gram`` for ``GRAM`` when set, else ``c``."""
+        return self.c_gram if (self.c_gram is not None and int(op) == MatmulOp.GRAM) else self.c
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -264,11 +298,23 @@ class _EnginePart(FreeRunMod):
         self.lw = elems_per_word(int(self.lane_bits), int(self.word_bits))
         if C % self.lw:
             raise ValueError(f"B's banks need the word's {self.lw} values to divide C = {C}")
-        for fmt in (self.a, self.b, self.c):
+        for fmt in (self.a, self.b):
             mem_format(fmt, int(self.lane_bits))
+        mem_format(self.c, self.c_lane_bits)
+        elems_per_word(self.c_lane_bits, int(self.word_bits))
+        if self.c_gram is not None:
+            check_signed(self.name, self.c_gram)
+            if int(self.c_gram.W) != int(self.c.W):
+                raise ValueError(f"{self.name}: c_gram must be as wide as c ({self.c_gram.W} != {self.c.W})")
         # the accumulator covers a whole K: Kmax products per panel, Pmax panels
         self.core_traits = systolic_traits(self.a, self.b, self.c, int(self.Kmax) * int(self.Pmax))
-        self.io_traits = systolic_io_traits(self.a, self.b, self.c, int(self.lane_bits))
+        self.io_traits = systolic_io_traits(self.a, self.b, self.c, int(self.lane_bits),
+                                            self.c_lane_bits)
+
+    @property
+    def gram_traits(self):
+        """``cg_t``'s traits (``GRAM``'s output register) when ``c_gram`` is set."""
+        return None if self.c_gram is None else systolic_gram_traits(self.c_gram)
 
     def _ep(self, cls, name: str, bits: int, tlast: bool):
         ep = cls(name=f"{self.name}_{name}", sim=self.sim, bitwidth=int(bits), has_tlast=tlast)
@@ -283,7 +329,16 @@ class _EnginePart(FreeRunMod):
 
     def status(self, c) -> Status:
         return command_status(c, Mmax=int(self.Mmax), Kmax=int(self.Kmax), Nmax=int(self.Nmax),
-                              Pmax=int(self.Pmax), R=int(self.R), C=int(self.C))
+                              Pmax=int(self.Pmax), R=int(self.R), C=int(self.C),
+                              same_ab=self.a == self.b)
+
+    def a_load_cycles(self, op: int, m: int, kp: int) -> int:
+        """The A loader's cycles for one block (``systolic_engine_load_a_task``): a word a cycle when it
+        transposes (``MUL_AH``, ``GRAM``) a stored row of whole words at a wide word (256 bits or more:
+        the word's values land in distinct rows of ``X``, a bank each); otherwise a value a cycle."""
+        if int(self.word_bits) >= 256 and is_adjoint(op) and int(m) % int(self.lw) == 0:
+            return int(m) * int(kp) // int(self.lw)
+        return int(m) * int(kp)
 
     def _words(self, n_elems: int) -> int:
         return nwords(int(n_elems), int(self.lane_bits), int(self.word_bits))
@@ -293,8 +348,9 @@ class _EnginePart(FreeRunMod):
                 int(self.L), int(self.R), int(self.C), *extra)
 
     def linalg_parts(self) -> LinalgParts:
-        return LinalgParts((self.core_traits, self.io_traits), (*ENGINE_HELPERS, *ENGINE_HEADERS),
-                           SCHEMAS)
+        traits = (self.core_traits, self.io_traits) + (() if self.gram_traits is None
+                                                        else (self.gram_traits,))
+        return LinalgParts(traits, (*ENGINE_HELPERS, *ENGINE_HEADERS), SCHEMAS)
 
     def _job_words(self, job: EngineJob) -> np.ndarray:
         return np.asarray(job.serialize(word_bw=CTRL_BITS), np.uint64)
@@ -362,10 +418,15 @@ class EngineRx(_EnginePart):
         # Forwarded a word a cycle, as the RTL's loop does: each burst goes out one cycle behind its
         # first word in, not after its last (store-and-forward would cost every burst twice).
         period = self.clk.period
+        gram = int(c.op) == MatmulOp.GRAM
         for name, _ob, _p in operand_order(c):
             burst = np.asarray((yield from self.s_in.get()))
             t0 = self.env.now - (len(burst) - 1) * period
-            yield from (self.pay_a if name == "A" else self.pay_b).write_pipelined(burst, t0 + period)
+            if gram:                              # the one operand to both loaders, a word a cycle
+                yield from self.pay_a.write_pipelined(burst, t0 + period)
+                yield from self.pay_b.write_pipelined(burst, t0 + period)
+            else:
+                yield from (self.pay_a if name == "A" else self.pay_b).write_pipelined(burst, t0 + period)
 
 
 @dataclass
@@ -418,11 +479,11 @@ class _EngineLoad(_EnginePart):
                 re, im = from_words(words, shape[0] * shape[1], fmt, int(self.lane_bits),
                                     int(self.word_bits))
                 re, im = re.reshape(shape), im.reshape(shape)
-                if self.operand == "A" and op == MatmulOp.MUL_AH:
+                if self.operand == "A" and is_adjoint(op):
                     re, im = re.T.copy(), im.T.copy()       # the block holds X = Aᵀ
                 held = (re, im)
             if self.operand == "A":
-                t_done = t_from + shape[0] * shape[1] * period
+                t_done = t_from + self.a_load_cycles(op, m, kp) * period
                 if t_done > self.env.now:
                     yield self.timeout(t_done - self.env.now)
             blk.payload = (re, im)
@@ -500,7 +561,9 @@ class EngineCore(_EnginePart):
                           template_args=(int(self.Mmax), int(self.Kmax), int(self.Nmax),
                                          int(self.Pmax), int(self.L), int(self.R), int(self.C),
                                          int(self.form), int(self.sob_depth), int(self.lw),
-                                         self.core_traits.id))
+                                         self.core_traits.id,
+                                         *(() if self.gram_traits is None
+                                           else (self.gram_traits.id,))))
 
     def steps(self, m: int, kp: int, n: int, last: bool = True, run_out: bool = False) -> int:
         """A panel's steps: ``tiles · P``; the gap a panel that is not an output's last may need; and
@@ -517,7 +580,7 @@ class EngineCore(_EnginePart):
         yield from self.col_job.write(self._job_words(job))
         op = int(job.op)
         m, kp, n, npan, nb = int(job.m), int(job.kp), int(job.n), int(job.npanels), int(job.nb)
-        adj = op == MatmulOp.MUL_AH
+        adj = is_adjoint(op)
         # every panel takes an X block (with keep_a the A loader repeats its one A) and a B block
         for _ob in range(nb):
             accr = acci = None
@@ -533,7 +596,8 @@ class EngineCore(_EnginePart):
                                                           _p == npan - 1 and _ob == nb - 1))
                 yield from self.b_blk.release_read()
                 yield from self.a_blk.release_read()
-            cr, ci = fx.quantize(accr, fmt, self.c), fx.quantize(acci, fmt, self.c)
+            out = self.out_format(op)
+            cr, ci = fx.quantize(accr, fmt, out), fx.quantize(acci, fmt, out)
             # The groups drain while the tiles run (each tile while the next computes; the last in
             # the run-out), so they are out when the panel ends -- not one burst after it.
             groups = self.groups_of(cr, ci)
@@ -634,7 +698,7 @@ class EngineStore(_EnginePart):
             resp.tx_id, resp.index, resp.m, resp.n = int(r.tx_id), ob, m, n
             yield from self.s_out.write(np.asarray(resp.serialize(word_bw=w), np.uint64))
             yield from self.s_out.write(np.asarray(
-                to_words(cr, ci, self.c, int(self.lane_bits), w), np.uint64))
+                to_words(cr, ci, self.c, self.c_lane_bits, w), np.uint64))
             yield from self.c_blk.release_read()
         st = EngineStatus()
         st.tx_id, st.status = int(r.tx_id), int(r.status)
@@ -692,6 +756,8 @@ class SystolicEngine(_EnginePart):
         self.load_a = EngineLoadA(name=f"{self.name}_load_a", **p)
         self.load_b = EngineLoadB(name=f"{self.name}_load_b", **p)
         self.core = EngineCore(name=f"{self.name}_core", **p)
+        if self.c_gram is not None:   # GRAM's output format reaches the core, which rounds to it
+            self.core.c_gram = self.c_gram
         self.collect = EngineCollect(name=f"{self.name}_collect", **p)
         self.store = EngineStore(name=f"{self.name}_store", **p)
         for comp in (self.rx, self.load_a, self.load_b, self.core, self.collect, self.store):
@@ -764,7 +830,8 @@ class SystolicEngine(_EnginePart):
             yield self.env.event()
         op, m, kp, n = int(c.op), int(c.m), int(c.kp), int(c.n)
         npan, nb, keep = int(c.npanels), int(c.nb), bool(int(c.keep_a))
-        adj = op == MatmulOp.MUL_AH
+        adj = is_adjoint(op)
+        gram = op == MatmulOp.GRAM
         from waveflow.utils import fixputils as fx
 
         order = operand_order(c)                  # the bursts in arrival order: (name, output, panel)
@@ -781,6 +848,9 @@ class SystolicEngine(_EnginePart):
                 fmt, shape = (self.a, stored_shape(op, m, kp)) if name == "A" else (self.b, (kp, n))
                 re, im = from_words(words, shape[0] * shape[1], fmt, lb, w)
                 ops[name, o, pp] = (re.reshape(shape), im.reshape(shape))
+                if gram:                          # the one operand is B too (kp x m = kp x n)
+                    ops["B", o, pp] = ops[name, o, pp]
+                    arrived["B", o, pp], first["B", o, pp] = arrived[name, o, pp], first[name, o, pp]
             accr = acci = fmt = None
             for pp in range(npan):
                 akey = ("A", 0, 0) if keep else ("A", ob, pp)
@@ -797,18 +867,19 @@ class SystolicEngine(_EnginePart):
                 a_from = self._a_free if keep and (ob, pp) != (0, 0) else first[akey]
                 sd = int(self.sob_depth)
                 slot = self._a_rel[-sd] if len(self._a_rel) >= sd else 0.0
-                self._a_free = max(a_from, self._a_free, slot) + m * kp * period
+                self._a_free = max(a_from, self._a_free, slot) + self.a_load_cycles(op, m, kp) * period
                 ready = max(arrived[akey] + period, self._a_free + period, arrived["B", ob, pp] + period)
                 steps = self.core.steps(m, kp, n, last, last and ob == nb - 1)
                 t = max(t, ready) + self.core.panel.predict(steps=steps)["panel"] * period
                 self._a_rel = (self._a_rel + [t])[-sd:]
-            cr, ci = fx.quantize(accr, fmt, self.c), fx.quantize(acci, fmt, self.c)
+            out = self.out_format(op)
+            cr, ci = fx.quantize(accr, fmt, out), fx.quantize(acci, fmt, out)
             resp = EngineResp()
             resp.tx_id, resp.index, resp.m, resp.n = int(c.tx_id), ob, m, n
             # each output leaves when its last panel is done, as the store takes each C block; the
             # command's Status after its last output
             burst = [(np.asarray(resp.serialize(word_bw=w), np.uint64),
-                      np.asarray(to_words(cr, ci, self.c, lb, w), np.uint64))]
+                      np.asarray(to_words(cr, ci, self.c, self.c_lane_bits, w), np.uint64))]
             self.call_after(0, self._flat_store, self.store.s_out, self.store.m_status, burst,
                             status_words if ob == nb - 1 else None, t, self._out_lock)
         self._core_free = t
@@ -855,8 +926,10 @@ class SystolicEngine(_EnginePart):
     def jobs(self, kind: str = "test") -> list[dict]:
         """The commands :meth:`workload` sends, as :func:`command` keywords.  ``"calib"``: every tile
         count the configuration allows -- each row count and column count -- with one panel and with
-        two, then an ``Aᴴ`` command and a ``kp = 1`` command of three panels: the spread of panel
-        lengths the core's ``panel`` phase is fitted on."""
+        two (one where ``Pmax`` is 1), then an ``Aᴴ`` command and a ``kp = 1`` command of three panels:
+        the spread of panel lengths the core's ``panel`` phase is fitted on.  ``"fed"``: the fed
+        engine's options -- ``Aᴴ`` at full ``Kmax`` and ``Pmax`` (at 256 or 512 bits its block lands a
+        word a cycle), with ``keep_a``, and ``GRAM`` (when ``a == b``) with panels and outputs."""
         M, K, N, P = int(self.Mmax), int(self.Kmax), int(self.Nmax), int(self.Pmax)
         R, C = int(self.R), int(self.C)
         if kind == "test":
@@ -874,9 +947,21 @@ class SystolicEngine(_EnginePart):
                     + [dict(op=MatmulOp.MUL, m=M, kp=2, n=N) for _ in range(4)])
         if kind == "batch":                      # one command's fixed costs over four outputs
             return [dict(op=MatmulOp.MUL, m=M, kp=K, n=N, nb=4) for _ in range(2)]
+        if kind == "fed":                        # the fed engine's options (plans/systolic_engine_fed.md)
+            g = max(R, C)                        # GRAM's m = n: a multiple of R and of C
+            out = [dict(op=MatmulOp.MUL_AH, m=M, kp=K, n=C, npanels=P),   # X = Aᵀ at the word rate
+                   dict(op=MatmulOp.MUL, m=M, kp=K, n=N),
+                   dict(op=MatmulOp.MUL_AH, m=R, kp=3, n=N, nb=2, keep_a=True),
+                   dict(op=MatmulOp.MUL, m=M, kp=1, n=N)]
+            if self.a == self.b:                 # GRAM reads its one operand as both: one format
+                out[2:2] = [dict(op=MatmulOp.GRAM, m=g, kp=K, n=g, npanels=P),
+                            dict(op=MatmulOp.GRAM, m=M, kp=1, n=M, nb=2),
+                            dict(op=MatmulOp.GRAM, m=g, kp=5, n=g, npanels=P, nb=2)]
+            return out
         if kind == "calib":
             out = [dict(op=MatmulOp.MUL, m=m, kp=K, n=n, npanels=np_)
-                   for m in range(R, M + 1, R) for n in range(C, N + 1, C) for np_ in (1, 2)]
+                   for m in range(R, M + 1, R) for n in range(C, N + 1, C)
+                   for np_ in sorted({1, min(P, 2)})]
             return out + [dict(op=MatmulOp.MUL_AH, m=M, kp=min(K, 3), n=N),
                           dict(op=MatmulOp.MUL, m=M, kp=1, n=C, npanels=min(P, 3))]
         raise ValueError(f"no workload {kind!r}")
@@ -893,6 +978,8 @@ class SystolicEngine(_EnginePart):
                 if name == "A":
                     shape = stored_shape(int(c.op), int(c.m), int(c.kp))
                     ops[name, ob, pp] = tuple(rng.integers(lo(fa), hi(fa), shape) for _ in range(2))
+                    if int(c.op) == MatmulOp.GRAM:   # B is A
+                        ops["B", ob, pp] = ops[name, ob, pp]
                 else:
                     shape = (int(c.kp), int(c.n))
                     ops[name, ob, pp] = tuple(rng.integers(lo(fb), hi(fb), shape) for _ in range(2))
@@ -917,7 +1004,7 @@ class SystolicEngine(_EnginePart):
         out, status = [], []
         for c, ops in self._operands(kind):
             st = self.status(c)
-            adj = int(c.op) == MatmulOp.MUL_AH
+            adj = is_adjoint(int(c.op))
             if st == Status.OK:
                 for ob in range(int(c.nb)):
                     if int(c.keep_a):
@@ -930,12 +1017,12 @@ class SystolicEngine(_EnginePart):
                     ai = np.concatenate([a[1] for a in a_parts], axis=axis)
                     br = np.concatenate([b[0] for b in b_parts], axis=0)
                     bi = np.concatenate([b[1] for b in b_parts], axis=0)
-                    cr, ci = mm.matmul(ar, ai, self.a, br, bi, self.b, self.c, adjoint=adj,
-                                       form=int(self.form))
+                    cr, ci = mm.matmul(ar, ai, self.a, br, bi, self.b, self.out_format(int(c.op)),
+                                       adjoint=adj, form=int(self.form))
                     resp = EngineResp()
                     resp.tx_id, resp.index, resp.m, resp.n = int(c.tx_id), ob, int(c.m), int(c.n)
                     out.append(np.asarray(resp.serialize(word_bw=w), np.uint64))
-                    out.append(np.asarray(to_words(cr, ci, self.c, lb, w), np.uint64))
+                    out.append(np.asarray(to_words(cr, ci, self.c, self.c_lane_bits, w), np.uint64))
             s = EngineStatus()
             s.tx_id, s.status = int(c.tx_id), int(st)
             status.append(np.asarray(s.serialize(word_bw=CTRL_BITS), np.uint64))

@@ -321,7 +321,18 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: pysim on five designs: the same results, each within the shared front's bound, the counters equal
 #: (5), the five ranked alike (1), each run's last result exact (6) (tests/examples/test_aoa_dut_xsi.py;
 #: three of them strict xfails, recorded there).
-WANT_XSI_GATES = 411
+#: 411 + 3 -> 414 on 2026-11-28 (plans/systolic_engine_fed.md): the fed systolic engine at RTL against
+#: pysim at 8 x 8 / 256 bits and 16 x 16 / 512 bits (2), and the emitter search on it, each command's
+#: end exactly (1) (tests/examples/test_systolic_fed.py).
+#: 414 + 5 -> 419 on 2026-11-29 (plans/aoa_devices_rtl.md, Part D, the unit itself): the systolic unit on
+#: the fed engine at RTL, each of five scenarios clean, its results the golden's, its cycles pysim's
+#: (tests/examples/test_aoa_search_unit.py).
+#: 419 + 5 -> 424 on 2026-11-29 (Part E with the real unit): the whole DUT with the systolic units on the
+#: fed engine, design 6 -- compare, the results and counters, the p99, the last result (4), and the bound
+#: (1, a strict xfail, recorded) (tests/examples/test_aoa_dut_real_xsi.py).
+#: 424 + 5 -> 429 on 2026-11-29 (Part D, the unit at 8 x 8): the systolic unit on the fed engine at A = 8
+#: (256-bit words, the ring re-worded) at RTL, the same five scenarios (tests/examples/test_aoa_search_unit.py).
+WANT_XSI_GATES = 429
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
@@ -543,7 +554,9 @@ def pytest_collection_finish(session):
 
 def pytest_runtest_logreport(report):
     for marker in _GATES:
-        if report.nodeid in _SELECTED[marker] and report.skipped:
+        # An xfail ran and failed as recorded (pytest reports it as skipped, with ``wasxfail``): it
+        # measured.  Only a test that did not run is a skip the session must refuse.
+        if report.nodeid in _SELECTED[marker] and report.skipped and not hasattr(report, "wasxfail"):
             _SKIPPED[marker].setdefault(report.nodeid, _skip_reason(report))
 
 

@@ -29,7 +29,7 @@ def _one(args):
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--model", choices=["pysim", "pysim0", "truth"], required=True)
+    ap.add_argument("--model", choices=["pysim", "pysim0", "truth", "truth_meas", "truth_fed"], required=True)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--seed", type=int, default=WORKLOAD["seed"])
     ap.add_argument("--blocks", type=int, default=WORKLOAD["blocks"])

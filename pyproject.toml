@@ -46,6 +46,7 @@ sionna = [
 # SDK bundles the Claude Code that runs every agent, which the study pre-registers.
 dse = [
     "claude-agent-sdk==0.2.179",
+    "optuna==5.1.0",             # the black-box optimizer of examples/aoa_detect/dse/replay.py
 ]
 
 [project.scripts]

@@ -48,8 +48,10 @@ CENTRE = dict(Mmax=8, Kmax=8, Nmax=32, Pmax=4, R=4, C=8, L=4, form=4, word_bits=
               a=reg(12, 3), b=reg(12, 4), c=reg(12, 5))
 
 
-def engine(sim=None, **cfg) -> SystolicEngine:
-    return SystolicEngine(name="systolic_engine", sim=sim or Simulation(), **{**CENTRE, **cfg})
+def engine(sim=None, cls=None, **cfg) -> SystolicEngine:
+    """The engine at the centre and *cfg*; *cls* a subclass of ``SystolicEngine`` (one naming
+    ``c_gram``, say) in its place."""
+    return (cls or SystolicEngine)(name="systolic_engine", sim=sim or Simulation(), **{**CENTRE, **cfg})
 
 
 @dataclass(kw_only=True)
