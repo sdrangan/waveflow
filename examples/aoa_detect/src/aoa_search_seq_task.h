@@ -15,8 +15,13 @@
 // another stream, so its first word is waited for with an empty() poll (waveflow-kernel-hls, rule 7).
 // The engine's C words carry 24-bit registers in 32-bit lanes (SystolicEngine.c_lane_bits): a value's
 // stored integer is its lane's top 24 bits, read through the generated c_mem element.
+//
+// The ring is one bank of NRX * 32 bits (a sample a word); the engine's word WBW is that (16 x 16: 512
+// bits) or narrower (8 x 8: 256, as the engine needs C a multiple of a word's values): the block is then
+// re-worded on its way, a ring word's NRX values into RBW / WBW engine words, a word a cycle out.
 #include <ap_int.h>
 #include <hls_stream.h>
+#include <type_traits>
 
 #include "arrival_job.h"
 #include "arrival_result.h"
@@ -29,6 +34,7 @@
 #include "wf_linalg_traits.h"
 #include "aoa_steer.h"
 #include "aoa_norm2.h"
+#include "complex__fixed16_16_array_utils.h"  // the ring's samples as the engine's A (16-bit integers)
 
 namespace aoa_search {
 
@@ -70,7 +76,7 @@ template <int NRX, int B, int L, int C, unsigned long long BASE, unsigned long l
           int PS, int PB, int IOID, int WBW, typename TJob, typename TRes, typename TEng,
           typename TEngIn, typename TEst>
 void aoa_search_seq_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
-                         hls::stream<ap_uint<WBW> >& m_rcmd, hls::stream<ap_uint<WBW> >& s_data,
+                         hls::stream<ap_uint<NRX * 32> >& m_rcmd, hls::stream<ap_uint<NRX * 32> >& s_data,
                          hls::stream<TEng>& m_eng, hls::stream<TEngIn>& s_eng,
                          hls::stream<TEst>& s_est) {
     typedef wf_systolic_io_traits<IOID> IO;
@@ -79,10 +85,13 @@ void aoa_search_seq_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
     typedef typename IO::c_mem::value_type ce_t;   // 32-bit lanes: Q and W from the engine
 #pragma HLS ARRAY_PARTITION variable = AOA_UR cyclic factor = 16 dim = 1
 #pragma HLS ARRAY_PARTITION variable = AOA_UI cyclic factor = 16 dim = 1
-    const int AW = IO::a_mem::template lane_capacity<WBW>();   // 16 a word
-    const int CW = IO::c_mem::template lane_capacity<WBW>();   // 8 a word
-    const int NW = B * NRX / AW;                               // the block, in words (one slot each)
+    const int RBW = NRX * 32;                                  // the ring's word: a sample
+    const int AW = IO::a_mem::template lane_capacity<WBW>();   // 16 a word at 512 bits, 8 at 256
+    const int CW = IO::c_mem::template lane_capacity<WBW>();   // 8 a word at 512 bits, 4 at 256
+    const int NW = B;                                          // the block, in ring words (a sample each)
+    const int NWE = B * NRX / AW;                              // the block, in engine words
     const int SLOT_W = C * NW;
+    static_assert(RBW % WBW == 0, "the engine's word divides the ring's");
     const int QW = NRX * NRX / CW, AQ = NRX * NRX / AW;        // Q in words out, and back in
     const int BWD = NRX * L / AW;                              // conj(U), in words
     const int WWD = NRX * L / CW;                              // W, in words
@@ -94,7 +103,7 @@ void aoa_search_seq_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
     MRCmd rd;
     rd.addr = BASE + (unsigned long long)(int)job.slot * SLOT_W + (unsigned long long)ch * NW;
     rd.len = NW;
-    rd.write_stream<WBW>(m_rcmd);
+    rd.write_stream<RBW>(m_rcmd);
     EngineCmd g;
     g.tx_id = job.tx_id;
     g.op = 3;  // GRAM (waveflow.linalg.matmul.MatmulOp)
@@ -107,19 +116,40 @@ void aoa_search_seq_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
     streamutils::write_msg<WBW>(g, m_eng);
 WAIT_BLOCK: while (s_data.empty()) {
     }
-FWD: for (int i = 0; i < NW; ++i) {  // GRAM's operand, a word a cycle as it arrives
+    if (RBW == WBW) {
+    FWD:
+        for (int i = 0; i < NW; ++i) {  // GRAM's operand, a word a cycle as it arrives
 #pragma HLS PIPELINE II = 1
-        const ap_uint<WBW> d = s_data.read();
-        streamutils::write_boundary_word<TEng, WBW>(m_eng, d, i == NW - 1);
+            const ap_uint<WBW> d = s_data.read();
+            streamutils::write_boundary_word<TEng, WBW>(m_eng, d, i == NW - 1);
+        }
+    } else {
+        typedef typename complex__fixed16_16_array_utils::value_type xe_t;
+        static_assert(std::is_same<xe_t, ae_t>::value, "the ring's samples are the engine's A elements");
+        xe_t x[RBW / 32];
+#pragma HLS ARRAY_PARTITION variable = x complete dim = 1
+    REWORD:
+        for (int i = 0; i < NWE; ++i) {  // a ring word into RBW / WBW engine words, a word a cycle
+#pragma HLS PIPELINE II = 1
+            const int h = i % (RBW / WBW);
+            if (h == 0) complex__fixed16_16_array_utils::read_stream_lane<RBW>(s_data, x);
+            ae_t y[AW];
+#pragma HLS ARRAY_PARTITION variable = y complete dim = 1
+            for (int k = 0; k < AW; ++k) {
+#pragma HLS UNROLL
+                y[k] = x[h * AW + k];
+            }
+            IO::a_mem::template write_framed_stream_lane<WBW>(y, m_eng, i == NWE - 1, AW);
+        }
     }
     MRCmd hr;
     hr.addr = HDR + job.slot;
     hr.len = 1;
-    hr.write_stream<WBW>(m_rcmd);
+    hr.write_stream<RBW>(m_rcmd);
 WAIT_HEADER: while (s_data.empty()) {
     }
     SlotHeader h;
-    h.read_stream<WBW>(s_data);
+    h.read_stream<RBW>(s_data);
     const bool ok = h.block == job.block;
     if (ok) {  // the scan's command now; its operands once Q is back
         EngineCmd s;

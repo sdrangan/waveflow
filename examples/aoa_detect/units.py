@@ -93,8 +93,16 @@ ENGINE_AS_BUILT_CYCLES = {8: 5912, 16: 5160}
 #: RTL (xsim 2025.1, ``search_system.py``'s ``late`` run, a job alone): from the block's last word to the
 #: result, one job at a time.  The engine alone runs the search's two commands in 612 cycles back to back
 #: (``examples/systolic/aoa_points.json``, ``r16c16l16_fed``); the unit adds the Gram matrix's return to the
-#: engine, the scan's 512 words of ``W`` and the largest of 256 directions.
-ENGINE_FED_CYCLES = {16: 1715}
+#: engine, the scan's 512 words of ``W`` and the largest of 256 directions.  **8 x 8** (``SearchDevice`` at
+#: ``A = 8``: 256-bit words, ``GRAM``, ``Kmax`` 256, the ring's 512-bit words re-worded by the sequencer;
+#: the same run, recorded 2026-11-29): a search alone 4,554 cycles from its job's acceptance, the block's
+#: last word in the engine 574 cycles in (half the ring's rate, :data:`FED_WORD_BITS`), then 3,980 to
+#: the result.  Back to back one every 4,554: the unit is latency-bound, a job at a time, at both sides.
+ENGINE_FED_CYCLES = {16: 1715, 8: 3980}
+#: The fed engine's word by the array's side (``search_unit.ENGINES``): the block enters the engine a
+#: word a cycle, so where its word is narrower than the ring's the block's last word is in the engine
+#: after the reader has delivered it (8 x 8: 512 words of 256 bits against the bank's 256 of 512).
+FED_WORD_BITS = {16: 512, 8: 256}
 
 
 def systolic_cycles(n_rx: int, B: int, L: int, A: int, lanes: int | None = None) -> int:
@@ -223,6 +231,22 @@ class SearchUnit(_Unit):
         if self.engine != "analytic":
             raise ValueError(f"{self.name}: engine must be 'analytic', 'as_built' or 'fed', got {self.engine!r}")
         return systolic_cycles(lay.n_rx, lay.B, self.golden.cfg.L, self.A, self.lanes)
+
+    def intake_cycles(self) -> int:
+        """On the fed engine, the cycles from the reader's last word of the block to the engine's: the
+        engine's words beyond the ring's (0 at 16 x 16; 256 at 8 x 8 on one 512-bit bank).  The model's
+        reader is free after its own last word, the device's only after the engine's: a bank shared
+        by several units is held longer at 8 x 8 than this model holds it."""
+        if self.engine != "fed":
+            return 0
+        lay = self.layout
+        return max(0, lay.B * lay.n_rx * 32 // FED_WORD_BITS[self.A] - lay.chan_words)
+
+    def done_at(self, t0: float, t_read: float) -> float:
+        """When the result is ready: the block's last word in the engine (:meth:`intake_cycles` after the
+        read), then the compute."""
+        return (t_read + self.intake_cycles() * self.clk.period
+                + self.compute_scale * self.compute_cycles() * self.clk.period)
 
     def result(self, job, re, im):
         g = self.golden

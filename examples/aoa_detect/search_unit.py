@@ -79,8 +79,12 @@ def formats(golden: AoaGolden) -> dict:
 
 
 #: The engine's sizes: the Gram matrix (``m = n = n_rx = 16``, ``kp = B = 256`` in one panel) and the scan
-#: (``m = 16``, ``kp = 16``, ``n = L = 256``), on a 16 x 16 array at 16 lanes and 512-bit words.
-ENGINE = dict(Mmax=16, Kmax=256, Nmax=256, Pmax=1, R=16, C=16, L=16, word_bits=512, form=4)
+#: (``m = 16``, ``kp = 16``, ``n = L = 256``), on a 16 x 16 array at 16 lanes and 512-bit words -- or an 8 x 8
+#: at 8 lanes and 256-bit words (an engine's word holds no more values than its ``C``), the ring's 512-bit
+#: words re-worded by the sequencer.
+ENGINES = {16: dict(Mmax=16, Kmax=256, Nmax=256, Pmax=1, R=16, C=16, L=16, word_bits=512, form=4),
+           8: dict(Mmax=16, Kmax=256, Nmax=256, Pmax=1, R=8, C=8, L=8, word_bits=256, form=4)}
+ENGINE = ENGINES[16]
 
 
 def unit_engine(golden: AoaGolden | None = None) -> type[SystolicEngine]:
@@ -120,15 +124,22 @@ class SearchSeq(FreeRunMod):
     hdr_base: int = 0
     golden: AoaGolden = field(default_factory=AoaGolden)
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
+    #: The engine's array side (:data:`ENGINES`).
+    A: int = 16
+
+    @property
+    def ew(self) -> int:
+        """The engine's word."""
+        return int(ENGINES[int(self.A)]["word_bits"])
 
     def __post_init__(self) -> None:
         super().__post_init__()
         lay = self.layout
-        if lay.n_banks != 1 or lay.bank_bits != ENGINE["word_bits"]:
-            raise ValueError(f"{self.name}: the unit reads the ring at one {ENGINE['word_bits']}-bit bank")
+        if lay.n_banks != 1:
+            raise ValueError(f"{self.name}: the unit reads the ring at one bank (a sample a word)")
         if not self.bank_bases:
             self.bank_bases, self.hdr_base = lay.bus_map()
-        dw, w = lay.bank_bits, int(ENGINE["word_bits"])
+        dw, w = lay.bank_bits, self.ew
         self.fmt = formats(self.golden)
         self.s_job = FramedStreamIFSlave(name=f"{self.name}_s_job", sim=self.sim, bitwidth=MSG_BW)
         self.m_res = FramedStreamIFMaster(name=f"{self.name}_m_res", sim=self.sim, bitwidth=MSG_BW)
@@ -155,12 +166,12 @@ class SearchSeq(FreeRunMod):
 
     def b_words(self) -> np.ndarray:
         """``conj(U)``'s words: the scan's ``B``, the same for every job (the body's table)."""
-        return np.asarray(to_words(*self.ubar, self.fmt["b"], 16, int(ENGINE["word_bits"])), np.uint64)
+        return np.asarray(to_words(*self.ubar, self.fmt["b"], 16, self.ew), np.uint64)
 
     def q_of(self, words) -> tuple[np.ndarray, np.ndarray]:
         """``conj(Q)`` from the engine's words: 24 bits rounded at ``q_shift``, saturated to ``q_bits``."""
         n, qb = self.layout.n_rx, self.golden.cfg.q_bits
-        re, im = from_words(words, n * n, self.fmt["c_gram"], 32, int(ENGINE["word_bits"]))
+        re, im = from_words(words, n * n, self.fmt["c_gram"], 32, self.ew)
         lo, hi = -(1 << (qb - 1)), (1 << (qb - 1)) - 1
         return np.clip(re, lo, hi).reshape(n, n), np.clip(im, lo, hi).reshape(n, n)
 
@@ -172,9 +183,18 @@ class SearchSeq(FreeRunMod):
         ell = int(np.argmax(p / g.p_scale))
         return ArrivalResult(kind=Kind.ARRIVAL, tx_id=tx_id, status=ReadStatus.OK, ell=ell, p=int(p[ell]))
 
+    def block_words(self, ring_words) -> np.ndarray:
+        """The block as ``GRAM``'s operand: the ring's words, or at a narrower engine word re-worded (the
+        same 16-bit samples, a ring word's ``n_rx`` into ``ring / engine`` words)."""
+        lay = self.layout
+        if self.ew == lay.bank_bits:
+            return np.asarray(ring_words, np.uint64)
+        re, im = from_words(np.asarray(ring_words, np.uint64), lay.B * lay.n_rx, self.fmt["a"], 16, lay.bank_bits)
+        return np.asarray(to_words(re, im, self.fmt["a"], 16, self.ew), np.uint64)
+
     def run_iter(self):
         lay, wb, period = self.layout, self.layout.word_bytes, self.clk.period
-        w = int(ENGINE["word_bits"])
+        w = self.ew
         job = yield from self.s_job.get_schema(ArrivalJob)
         t0 = self.env.now
         ch, slot, tx = int(job.channel), int(job.slot), int(job.tx_id)
@@ -182,8 +202,10 @@ class SearchSeq(FreeRunMod):
         yield from self.m_rcmd.write(MRCmd(addr=a // wb, len=lay.chan_words))
         yield from self.m_eng.write(np.asarray(self.gram_cmd(tx).serialize(word_bw=w), np.uint64))
         block = np.asarray((yield from self.s_data.get(nwords_max=lay.chan_words)), np.uint64)
-        # forwarded a word a cycle as it arrives: the burst's first word a burst's length ago
-        yield from self.m_eng.write_pipelined(block, self.env.now - (len(block) - 1) * period + period)
+        # forwarded a word a cycle as it arrives -- the burst's first word a burst's length ago -- or
+        # re-worded, an engine word a cycle from the first ring word
+        first = self.env.now - (len(block) - 1) * period
+        yield from self.m_eng.write_pipelined(self.block_words(block), first + period)
         t_read = self.env.now
         yield from self.m_rcmd.write(MRCmd(addr=(self.hdr_base + lay.header_addr(slot) * wb) // wb, len=1))
         hdr = yield from self.s_data.get_schema(SlotHeader)
@@ -206,7 +228,8 @@ class SearchSeq(FreeRunMod):
             wre, wim = from_words(np.asarray(ww, np.uint64), n * L, self.fmt["c"], 32, w)
             res = self.answer(tx, wre.reshape(n, L), wim.reshape(n, L))
         # the body's own time, measured: its loops' fills and drains, and for a scan the largest direction
-        yield self.env.timeout((SEQ_FIXED_CYCLES + (SEQ_TAIL_CYCLES if ok else 0)) * period)
+        A = int(self.A)
+        yield self.env.timeout((SEQ_FIXED_CYCLES[A] + (SEQ_TAIL_CYCLES[A] if ok else 0)) * period)
         yield from self.m_res.write(res)
         self.log.append((tx, t0, t_read, self.env.now))
 
@@ -226,20 +249,28 @@ class SearchSeq(FreeRunMod):
             signature=("s_job", "m_res", "m_rcmd", "s_data", "m_eng", "s_eng", "s_est"),
             template_args=(lay.n_rx, lay.B, g.cfg.L, lay.C, int(self.bank_bases[0]) // wb,
                            int(self.hdr_base) // wb, g.cfg.q_bits, g.p_shift, g.cfg.p_bits,
-                           self.io_traits.id, int(ENGINE["word_bits"])),
+                           self.io_traits.id, self.ew),
             framed=("s_job", "m_res", "m_eng", "s_eng", "s_est"))
 
 
 DATA_DEPTH = 32
-#: The sequencer's own cycles after ``W``'s last word and the scan's status: the largest of the ``L``
-#: directions, a direction a cycle (``ARGMAX``), and the eight running bests' last pass (``BEST``) --
-#: ``L + 8`` -- and 18 more of the scan's path through the body's loops (its fills and drains).
-#: Measured at RTL (xsim 2025.1, ``search_system``'s ``late`` run, its job alone: 2,033 cycles from the
-#: job's acceptance to its result, pysim 1,994 without them, the engine's core calibrated at this point).
-SEQ_TAIL_CYCLES = 256 + 8 + 18
-#: The body's fixed cycles on every job, ``LATE`` or not: its loops' fills and drains on the block's and
-#: ``Q``'s path.  Measured at RTL as above: a ``LATE`` job 670 cycles, pysim 649 without them.
-SEQ_FIXED_CYCLES = 21
+#: The sequencer's own cycles after ``W``'s last word and the scan's status, by the array's side: the
+#: largest of the ``L`` directions, a direction a cycle (``ARGMAX``), and the eight running bests' last pass
+#: (``BEST``) -- ``L + 8`` -- and the rest of the scan's path through the body's loops (their fills and
+#: drains), measured.  16 x 16: at RTL (xsim 2025.1, ``search_system``'s ``late`` run, its job alone: 2,033
+#: cycles from the job's acceptance to its result, pysim 1,994 without them, the engine's core calibrated
+#: at the point) 18 more.
+#: 8 x 8 (``late``, its job alone: 4,554 cycles at RTL; pysim 4,603 with the 16 x 16's constants, the
+#: engine's core on its default model -- its phase fit at 8 x 8 is not filed, ``plans/aoa_devices_rtl.md``):
+#: the scan's path and the body's fixed cycles together 49 fewer, all of them here (below).
+SEQ_TAIL_CYCLES = {16: 256 + 8 + 18, 8: 256 + 8 + 18 + 21 - 49}
+#: The body's fixed cycles on every job, ``LATE`` or not, by the array's side: its loops' fills and drains
+#: on the block's and ``Q``'s path.  16 x 16, measured as above: a ``LATE`` job 670 cycles, pysim 649
+#: without them.  8 x 8: none -- pysim's ``LATE`` jobs ran 40 cycles longer than the RTL's (1,707 against
+#: 1,667 and 1,668) with the 16 x 16's 21, so at none they still run 19 long: an over-count of pysim's 8 x 8
+#: path (the block re-worded, ``Q``'s 64 words), not traced further.  The engine alone at 8 x 8 is pysim-fast
+#: by 23, as at 16 x 16 (``aoa_points``).
+SEQ_FIXED_CYCLES = {16: 21, 8: 0}
 
 
 @dataclass
@@ -256,6 +287,8 @@ class SearchDevice(FreeRunMod):
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
     #: The engine's pysim (``SystolicEngine.pysim``): ``"tasks"`` or ``"flat"``.
     engine_pysim: str = "tasks"
+    #: The engine's array side (:data:`ENGINES`): 16 x 16 at 512-bit words, or 8 x 8 at 256.
+    A: int = 16
 
     def __post_init__(self) -> None:
         from waveflow.hw.interface import StreamIF
@@ -266,13 +299,13 @@ class SearchDevice(FreeRunMod):
         f = formats(self.golden)
         kw = dict(sim=self.sim, clk=self.clk)
         self.seq = SearchSeq(name=f"{self.name}_seq", layout=lay, bank_bases=tuple(bank_bases),
-                             hdr_base=hdr_base, golden=self.golden, **kw)
+                             hdr_base=hdr_base, golden=self.golden, A=int(self.A), **kw)
         self.eng = unit_engine(self.golden)(name=f"{self.name}_eng", a=f["a"], b=f["b"], c=f["c"],
-                                            pysim=self.engine_pysim, **ENGINE, **kw)
+                                            pysim=self.engine_pysim, **ENGINES[int(self.A)], **kw)
         self.rd = MemRStream(name=f"{self.name}_rd", mem_dwidth=dw, **kw)
         for comp in (self.seq, self.eng, self.rd):
             self.add_comp(comp)
-        w = int(ENGINE["word_bits"])
+        w = self.seq.ew
         for nm, m, s, bits, framed, depth in (
                 ("rcmd", self.seq.m_rcmd, self.rd.s_cmd, dw, False, 2),
                 ("data", self.rd.m_out, self.seq.s_data, dw, False, DATA_DEPTH),
@@ -297,25 +330,29 @@ class SearchDevice(FreeRunMod):
 _SEARCH_DEVICES: dict = {}
 
 
-def search_device(R: int = 8) -> type[SearchDevice]:
-    """The device type for a ring of *R* slots at one 512-bit bank (its top ``aoa_srch``, ``_r<R>`` for
-    other than 8): its addresses the layout's ``bus_map()``, as the front end places its views."""
-    R = int(R)
-    if R == 8:
+def search_device(R: int = 8, A: int = 16) -> type[SearchDevice]:
+    """The device type for a ring of *R* slots at one 512-bit bank and an *A* x *A* engine (its top
+    ``aoa_srch``, ``_a<A>`` for other than 16, ``_r<R>`` for other than 8 slots): its addresses the layout's
+    ``bus_map()``, as the front end places its views."""
+    R, A = int(R), int(A)
+    if (R, A) == (8, 16):
         return SearchDevice
-    if R not in _SEARCH_DEVICES:
+    if (R, A) not in _SEARCH_DEVICES:
         lay = RingLayout(n_banks=1, R=R)
+        top = "aoa_srch" + ("" if A == 16 else f"_a{A}") + ("" if R == 8 else f"_r{R}")
+        side = A
 
         @dataclass
         class _Dev(SearchDevice):
-            cpp_kernel_name: ClassVar[str | None] = f"aoa_srch_r{R}"
+            cpp_kernel_name: ClassVar[str | None] = top
             layout: RingLayout = field(default_factory=lambda: lay)
+            A: int = side
 
             def __post_init__(self) -> None:
-                if self.layout != lay:
-                    raise ValueError(f"{self.name}: aoa_srch_r{R} is built for {lay}, got {self.layout}")
+                if self.layout != lay or int(self.A) != side:
+                    raise ValueError(f"{self.name}: {top} is built for {lay} and A = {side}")
                 super().__post_init__()
 
-        _Dev.__name__ = _Dev.__qualname__ = f"SearchDeviceR{R}"
-        _SEARCH_DEVICES[R] = _Dev
-    return _SEARCH_DEVICES[R]
+        _Dev.__name__ = _Dev.__qualname__ = f"SearchDevice{top[8:].replace('_', '').upper() or ''}"
+        _SEARCH_DEVICES[R, A] = _Dev
+    return _SEARCH_DEVICES[R, A]

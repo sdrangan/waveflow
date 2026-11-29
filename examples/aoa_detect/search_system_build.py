@@ -27,8 +27,8 @@ SRC_DIR = "src"
 RUNS = ("late", "values0", "values1", "values2", "edges")
 
 
-def top(scenario: str) -> str:
-    return f"srch1b_{scenario}"
+def top(scenario: str, A: int = 16) -> str:
+    return f"srch1b_{scenario}" if A == 16 else f"srch1b_a{A}_{scenario}"
 
 
 @dataclass(kw_only=True)
@@ -39,33 +39,34 @@ class SearchCodegenStep(BuildStep):
     params: ClassVar[dict] = {}
     produces: ClassVar[dict] = {"include": Path(INCLUDE_DIR), "gen": Path(GEN_DIR),
                                 "src": Path(SRC_DIR)}
+    A: int = 16
 
     def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
         return False
 
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
-        root = sb.generate(Path(config.root_dir))
+        root = sb.generate(Path(config.root_dir), A=self.A)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR, "src": root / SRC_DIR}
 
 
-def build_dag(runs=RUNS, work_dir=WORK_DIR) -> tuple[BuildDag, dict]:
+def build_dag(runs=RUNS, work_dir=WORK_DIR, A: int = 16) -> tuple[BuildDag, dict]:
     """``codegen`` and the system steps of each scenario of *runs*, each prefixed by its top:
     ``(dag, {scenario: prefix})``.  Run it with ``root_dir=search_build.ROOT`` (or a root of one's own)."""
     from waveflow.build.system_dag import add_system_steps
 
     dag = BuildDag()
-    dag.add(SearchCodegenStep(name="codegen"))
+    dag.add(SearchCodegenStep(name="codegen", A=int(A)))
     prefixes = {}
     for scenario in runs:
-        t = top(scenario)
-        add_system_steps(dag, search_system(scenario), work_dir=work_dir, top=t, prefix=f"{t}_",
+        t = top(scenario, A)
+        add_system_steps(dag, search_system(scenario, A=A), work_dir=work_dir, top=t, prefix=f"{t}_",
                          sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
         prefixes[scenario] = f"{t}_"
     return dag, prefixes
 
 
-def work_of(scenario: str, root: Path | None = None, work_dir=WORK_DIR) -> Path:
-    t = top(scenario)
+def work_of(scenario: str, root: Path | None = None, work_dir=WORK_DIR, A: int = 16) -> Path:
+    t = top(scenario, A)
     return Path(root or sb.ROOT) / work_dir / f"{t}_{t}"
 
 
@@ -74,16 +75,17 @@ def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by 
     ap.add_argument("--scenario", nargs="*", default=["late"])
     ap.add_argument("--through", default="compare")
     ap.add_argument("--root")
+    ap.add_argument("--A", type=int, default=16, choices=(16, 8))
     a = ap.parse_args(argv)
     root = Path(a.root) if a.root else sb.ROOT
-    dag, prefixes = build_dag(a.scenario)
+    dag, prefixes = build_dag(a.scenario, A=a.A)
     for sc in a.scenario:
         p = prefixes[sc]
         res = dag.run(BuildConfig(root_dir=root, params={}), through=f"{p}{a.through}")
         bad = {k: r.message[-3000:] for k, r in res.items() if not r.success}
         if bad:
             raise SystemExit(f"{p}: {bad}")
-        print(f"{p}{a.through} ok: {work_of(sc, root)}", flush=True)
+        print(f"{p}{a.through} ok: {work_of(sc, root, A=a.A)}", flush=True)
 
 
 if __name__ == "__main__":     # pragma: no cover

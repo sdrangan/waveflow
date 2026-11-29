@@ -9,6 +9,9 @@ register (``SystolicEngine.c_gram``) and ``C`` in 32-bit lanes, a sequencer, the
   blocks x 8 channels, LATE, saturating blocks), and the unit's engine's bodies (``engine_csim``);
 * ``-m xsi``: the device at RTL (xsim 2025.1) on every scenario: ``compare`` clean, every result the
   golden's, each job's cycles against pysim's.
+
+Each at both of the array's sides: 16 x 16 (512-bit words, the ring's) and 8 x 8 (``A = 8``: 256-bit
+words, the ring's re-worded by the sequencer).
 """
 from __future__ import annotations
 
@@ -45,8 +48,9 @@ def test_the_option_leaves_other_engines_as_they_were():
     assert e.c_lane_bits == 16 and len(e.core.kernel_task().template_args) == 11
 
 
+@pytest.mark.parametrize("A", [16, 8])
 @pytest.mark.parametrize("pysim", ["tasks", "flat"])
-def test_the_unit_engine_is_exact_in_pysim(pysim):
+def test_the_unit_engine_is_exact_in_pysim(pysim, A):
     import tempfile
     from pathlib import Path
 
@@ -57,8 +61,8 @@ def test_the_unit_engine_is_exact_in_pysim(pysim):
     g = AoaGolden()
     f = SU.formats(g)
     mod = SU.unit_engine(g)(name="systolic_engine", sim=Simulation(), a=f["a"], b=f["b"], c=f["c"],
-                            pysim=pysim, **SU.ENGINE)
-    s = harness(mod, workload="fed", n_cycles=400_000)
+                            pysim=pysim, **SU.ENGINES[A])
+    s = harness(mod, workload="fed", n_cycles={16: 400_000, 8: 1_500_000}[A])
     root = Path(tempfile.mkdtemp())
     s.write_scenario(root)
     s.run()
@@ -66,15 +70,58 @@ def test_the_unit_engine_is_exact_in_pysim(pysim):
     assert not golden_mismatches(root / "traces", s.golden_outputs())
 
 
+@pytest.mark.parametrize("A", [16, 8])
 @pytest.mark.parametrize("scenario", ["late", "values0", "values1", "values2", "edges"])
-def test_the_device_in_pysim_answers_as_the_golden(scenario):
+def test_the_device_in_pysim_answers_as_the_golden(scenario, A):
     from examples.aoa_detect.search_system import pysim_job_cycles, search_system
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        s = search_system(scenario)
+        s = search_system(scenario, A=A)
     s.run()                                   # its check: every result, counted first, the golden's
     assert len(pysim_job_cycles(s)) == len(s.sc.jobs)
+    assert s.device.seq.ew == {16: 512, 8: 256}[A]
+
+
+def test_the_sequencer_rewords_the_block_for_the_8x8_engine():
+    """At 8 x 8 a ring word of 16 samples becomes two engine words of 8, in order; at 16 x 16 the words
+    are forwarded as they are."""
+    import numpy as np
+
+    from examples.aoa_detect.ring import CInt16
+    from examples.aoa_detect.search_unit import search_device
+    from waveflow.hw.arrayutils import read_array
+    from waveflow.simulation.simulation import Simulation
+
+    for A in (16, 8):
+        dev = search_device(8, A)(name="srch", sim=Simulation())
+        seq, lay = dev.seq, dev.seq.layout
+        rng = np.random.default_rng(1)
+        re = rng.integers(-2**15, 2**15, (lay.B, lay.n_rx))
+        im = rng.integers(-2**15, 2**15, (lay.B, lay.n_rx))
+        ring = np.asarray(lay.block_words(re, im), np.uint64)
+        words = np.asarray(seq.block_words(ring), np.uint64)
+        n = lay.B * lay.n_rx
+        assert words.size == ring.size and words.size * 64 // seq.ew == n * 32 // seq.ew
+        got = read_array(words, CInt16, seq.ew, n).val.reshape(lay.B, lay.n_rx)
+        assert (got["re"] == re).all() and (got["im"] == im).all()
+        if A == 16:
+            assert (words == ring).all()
+
+
+@pytest.mark.parametrize("A", [16, 8])
+def test_the_model_prices_the_fed_unit_by_its_side(A):
+    """``SearchUnit(engine="fed")``: the measured compute after the block's last word in the engine, and
+    at 8 x 8 that word 256 cycles after the reader's (256-bit engine words against the 512-bit bank)."""
+    from examples.aoa_detect import units as U
+    from examples.aoa_detect.golden import AoaGolden, GoldenConfig
+    from examples.aoa_detect.system import AoaSystem
+
+    s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=1, n_check=1, A=A, lanes=A, n_banks=1,
+                  front="shared", engine="fed")
+    u = s.units["search"][0]
+    assert u.compute_cycles() == U.ENGINE_FED_CYCLES[A] == {16: 1715, 8: 3980}[A]
+    assert u.intake_cycles() == {16: 0, 8: 256}[A]
 
 
 # -- the toolchain gates ------------------------------------------------------------------------------
@@ -87,50 +134,57 @@ def _tool(tmp_path_factory, name, need_vivado=False):
 
 
 @pytest.mark.vitis
-def test_csim_the_sequencer_answers_as_the_golden(tmp_path_factory):
+@pytest.mark.parametrize("A", [16, 8])
+def test_csim_the_sequencer_answers_as_the_golden(tmp_path_factory, A):
     from examples.aoa_detect import search_csim
 
-    r = search_csim.run(_tool(tmp_path_factory, "srch_csim"))
+    r = search_csim.run(_tool(tmp_path_factory, f"srch_csim_a{A}"), A)
     assert r["jobs"] == 165 and r["late"] == 3
 
 
 @pytest.mark.vitis
-def test_csim_the_unit_engine_matches_the_model(tmp_path_factory):
+@pytest.mark.parametrize("A", [16, 8])
+def test_csim_the_unit_engine_matches_the_model(tmp_path_factory, A):
     from examples.systolic import engine_csim as EC
 
     g = AoaGolden()
     f = SU.formats(g)
-    cfg = dict(SU.ENGINE, a=f["a"], b=f["b"], c=f["c"], cls=SU.unit_engine(g))
-    r = EC.run(cfg, "fed", _tool(tmp_path_factory, "unit_engine_csim"))
+    cfg = dict(SU.ENGINES[A], a=f["a"], b=f["b"], c=f["c"], cls=SU.unit_engine(g))
+    r = EC.run(cfg, "fed", _tool(tmp_path_factory, f"unit_engine_csim_a{A}"))
     assert r["m_status"] == 7
 
 
 # -- the device at RTL ----------------------------------------------------------------------------------
-@pytest.fixture(scope="module")
-def device_runs(tmp_path_factory):
+@pytest.fixture(scope="module", params=[16, 8], ids=["a16", "a8"])
+def device_runs(request, tmp_path_factory):
     from examples.aoa_detect import search_system_build as SB
     from waveflow.build.build import BuildConfig
 
-    root = _tool(tmp_path_factory, "srch_rtl", need_vivado=True)
-    dag, prefixes = SB.build_dag(SB.RUNS)
+    A = request.param
+    root = _tool(tmp_path_factory, f"srch_rtl_a{A}", need_vivado=True)
+    dag, prefixes = SB.build_dag(SB.RUNS, A=A)
     for sc, p in prefixes.items():
         res = dag.run(BuildConfig(root_dir=root, params={}), through=f"{p}compare")
         bad = {k: r.message[-1500:] for k, r in res.items() if not r.success}
         if bad:
             pytest.fail(f"{p}compare: {bad}")
-    return {sc: SB.work_of(sc, root) for sc in SB.RUNS}
+    return A, {sc: SB.work_of(sc, root, A=A) for sc in SB.RUNS}
 
 
 #: A search alone, from its job's acceptance to its result (xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at
-#: 4 ns), recorded 2026-11-29.  Exact: a cycle that moves is a behaviour change.
-WANT_ALONE = 2033
+#: 4 ns), by the array's side; recorded 2026-11-29.  Exact: a cycle that moves is a behaviour change.
+WANT_ALONE = {16: 2033, 8: 4554}
+#: ``late``'s results against pysim's, by the side: a second writer on the bus (16 x 16: within 4); at
+#: 8 x 8 pysim's two ``LATE`` jobs (the Gram matrix, no scan) also run 19 and 18 cycles long, not traced
+#: (``search_unit.SEQ_FIXED_CYCLES``), carried by the job after them.
+LATE_WITHIN = {16: 4, 8: 37}
 
 
 @pytest.mark.xsi
 @pytest.mark.parametrize("scenario", ["late", "values0", "values1", "values2", "edges"])
 def test_xsi_the_device_answers_as_the_golden_in_pysims_time(device_runs, scenario):
     """``compare`` clean; every result the golden's; a job alone exact, and each result's cycle pysim's
-    (back to back: exactly; ``late``, with a second writer on the bus: within 4)."""
+    (back to back: exactly; ``late``: within :data:`LATE_WITHIN`)."""
     import json
 
     import numpy as np
@@ -138,12 +192,13 @@ def test_xsi_the_device_answers_as_the_golden_in_pysims_time(device_runs, scenar
     from examples.aoa_detect.search_system import check, pysim_job_cycles, rtl_job_cycles, search_system
     from waveflow.utils.burst_io import read_burst_bundle
 
-    work = device_runs[scenario]
+    A, works = device_runs
+    work = works[scenario]
     cmp = json.loads((work / "compare.json").read_text(encoding="utf-8"))
     assert cmp["trace_mismatches"] == [], cmp["trace_mismatches"][:3]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        s = search_system(scenario)
+        s = search_system(scenario, A=A)
     res = np.concatenate([np.asarray(b, np.uint64).reshape(-1, 2)
                           for b in read_burst_bundle(work / "xsi_run" / "vectors" / "res")])
     check(res, s.sc, where="XSI: ")
@@ -151,6 +206,7 @@ def test_xsi_the_device_answers_as_the_golden_in_pysims_time(device_runs, scenar
     s.run()
     pys = pysim_job_cycles(s)
     d = [r[1] - p[1] for r, p in zip(rtl, pys)]
-    print(f"{scenario}: RTL - pysim in [{min(d)}, {max(d)}] cycles (xsim 2025.1)")
-    assert rtl[0][1] - rtl[0][0] == WANT_ALONE
-    assert max(abs(x) for x in d) <= (4 if scenario == "late" else 0), d
+    print(f"A = {A}, {scenario}: RTL - pysim in [{min(d)}, {max(d)}] cycles (xsim 2025.1)")
+    assert len(rtl) == len(pys) == len(s.sc.jobs)
+    assert rtl[0][1] - rtl[0][0] == WANT_ALONE[A]
+    assert max(abs(x) for x in d) <= (LATE_WITHIN[A] if scenario == "late" else 0), d

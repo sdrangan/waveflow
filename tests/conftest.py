@@ -330,7 +330,9 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 419 + 5 -> 424 on 2026-11-29 (Part E with the real unit): the whole DUT with the systolic units on the
 #: fed engine, design 6 -- compare, the results and counters, the p99, the last result (4), and the bound
 #: (1, a strict xfail, recorded) (tests/examples/test_aoa_dut_real_xsi.py).
-WANT_XSI_GATES = 424
+#: 424 + 5 -> 429 on 2026-11-29 (Part D, the unit at 8 x 8): the systolic unit on the fed engine at A = 8
+#: (256-bit words, the ring re-worded) at RTL, the same five scenarios (tests/examples/test_aoa_search_unit.py).
+WANT_XSI_GATES = 429
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
