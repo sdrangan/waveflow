@@ -469,6 +469,7 @@ computes in that.
 
 **The cost model's records**: not filed. The engine's calibration flow (`engine_harness --calibrate`) fits
 the core's `panel` phase on `workload("calib")`, every tile count of the configuration -- at `Nmax` 256
+that is 128 commands a point; not run here.
 
 ### Part E (2026-11-29): the whole DUT at RTL against pysim -- branch `lab/aoa-dut`, from `origin/main` `30bcb246`
 
