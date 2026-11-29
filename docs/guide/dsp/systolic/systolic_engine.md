@@ -300,6 +300,12 @@ The 16 × 16 engine meets 4 ns in csynth's estimate (2.92 ns) with 1,044 DSP, 17
 LUT and FF within 10 % on the mean) and the core's timing records at them are in
 `examples/systolic/fed_points.json` and `plans/systolic_engine_fed.md`.
 
+**Implemented** (Vivado 2025.1 out of context at 4 ns, `examples/systolic/fed_impl.py`): the 16 × 16 fed
+engine does **not** close -- WNS −0.847 ns (about 206 MHz), 85.9 k LUT, 149 k FF, 1,043 DSP, 266 BRAM_18K --
+its worst path the step loop's control fanning out to the partial-sum store, which at `Pmax` 1 is never
+written; the 8 × 8 fed engines close (+0.21 and +0.23 ns, 25 to 28 k LUT, 37 k FF, 276 DSP). csynth's LUT
+and FF are about twice the implemented. At 8 × 8 the search takes 2,118 cycles back to back (5,912 as built).
+
 ## Limits
 
 - **One timed phase.** The core's pysim time is one phase per panel (`b_blk.first → b_blk.last`),
