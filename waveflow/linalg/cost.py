@@ -104,6 +104,15 @@ class SystolicResourceModel(VitisResourceModel):
     def fit_rows(self, df, counter: str):
         return df
 
+    def predict(self, comp, **runtime) -> dict:
+        """The task's counters, with the block RAM it holds of its own (:func:`engine_task_bram`)
+        added to what its declared structure counts."""
+        out = dict(super().predict(comp, **runtime))
+        extra = engine_task_bram(comp)
+        if extra:
+            out["bram"] = int(out.get("bram", 0)) + extra
+        return out
+
     def basis_for(self, comp, counter: str) -> list:
         """Every term the task declares.  The default keeps only the terms that are non-zero for
         the component it is asked about, which for a fit from samples is the first build -- and
@@ -215,9 +224,12 @@ def engine_rx_structure(rx) -> DesignStructure:
 
 
 def engine_load_structure(load) -> DesignStructure:
-    """``EngineLoadA`` / ``EngineLoadB``: seven index products (DSP slices); ``A`` a bank per row,
-    written a value a cycle; ``B`` a bank per array column, written a word (``lw`` values) a cycle."""
+    """``EngineLoadA`` / ``EngineLoadB``: seven index products (DSP slices) -- two for ``A`` at 256 and
+    512 bits, where its transposed block lands a word a cycle (csynth 2025.1 at the three fed points,
+    ``plans/systolic_engine_fed.md``); ``A`` a bank per row, written a value a cycle; ``B`` a bank per
+    array column, written a word (``lw`` values) a cycle."""
     w = int(load.word_bits)
+    n_dsp = 2 if load.operand == "A" and w >= 256 else 7
     if load.operand == "A":
         Wa = int(load.a.W)
         basis = LutFfBasis(bases=[int(load.Mmax) * Wa, _log2(int(load.Kmax)), w, Wa],
@@ -227,7 +239,7 @@ def engine_load_structure(load) -> DesignStructure:
         basis = LutFfBasis(
             bases=[C * Wb, w, int(load.lw) * Wb, _log2(int(load.Kmax) * int(load.Nmax) // C)],
             names=("banks_w", "word", "word_lanes", "bank_log"))
-    return DesignStructure(multipliers=[MultGroup(7, INDEX_BITS)], lut_ff_basis=basis)
+    return DesignStructure(multipliers=[MultGroup(n_dsp, INDEX_BITS)], lut_ff_basis=basis)
 
 
 def engine_collect_structure(col) -> DesignStructure:
@@ -262,15 +274,42 @@ def engine_mem_task_structure(part, n_dsp: int) -> DesignStructure:
     return DesignStructure(multipliers=mults, lut_ff_basis=basis)
 
 
+#: The shapes (depth, width) of one 18K block RAM Vitis HLS 2025.1 binds an engine buffer or FIFO to,
+#: the cheapest taken.  Measured at the fed points (``plans/systolic_engine_fed.md``, 2026-11-28): a
+#: ``B`` bank of 4,096 x 24 in 2K x 9 columns (6 blocks, not 8 of 1K x 18).  At a depth of 1,024 or
+#: less the 1K x 18 shape is always the cheapest, so the 23 calibration points read as before.
+BRAM18_SHAPES = ((1024, 18), (2048, 9), (4096, 4), (8192, 2), (16384, 1))
+
+
 def engine_bram18(kind: str, depth: int, bits: int) -> int:
     """Block RAMs (18K) of one engine buffer or FIFO, Vitis HLS 2025.1 on xczu48dr, exact on the 23
-    calibration points: ``ceil(bits/18)`` columns of 1,024 x 18 per ``depth`` (a stream-of-blocks
-    buffer's halves stacked, ``depth`` = halves x words); none for a buffer under 1,024 bits in all
-    or a FIFO of 1,024 bits or less (flip-flops and shift registers)."""
+    calibration points and the fed points: columns of the cheapest :data:`BRAM18_SHAPES` -- at a
+    depth up to 1,024, ``ceil(bits/18)`` columns of 1,024 x 18 -- over ``depth`` (a stream-of-blocks
+    buffer's halves stacked, ``depth`` = halves x words); none for a buffer under 1,024 bits in all,
+    a FIFO of 1,024 bits or less, or a FIFO two deep (flip-flops and shift registers: ``payb`` at
+    512-bit words, 2 x 513 bits, measured at the fed points)."""
     size = int(depth) * int(bits)
-    if (kind == "mem" and size < 1024) or (kind == "fifo" and size <= 1024):
+    if (kind == "mem" and size < 1024) or (kind == "fifo" and (size <= 1024 or int(depth) <= 2)):
         return 0
-    return math.ceil(int(bits) / 18) * math.ceil(int(depth) / 1024)
+    return min(math.ceil(int(bits) / w) * math.ceil(int(depth) / d) for d, w in BRAM18_SHAPES)
+
+
+def engine_task_bram(comp) -> int:
+    """The block RAM an engine task holds of its own: the ``A`` loader's copy for ``keep_a``,
+    ``keep_x[Mmax][Kmax]`` a bank per row (``systolic_engine_load_task.h``) -- flip-flops while a
+    bank is under 1,024 bits (every calibration point, ``Kmax`` up to 16), block RAM beyond.  Measured
+    at ``Kmax`` 256 (csynth 2025.1, the fed points): a bank of 256 x 24 in one 512 x 36 block where only
+    the value loop uses the copy (32 to 128 bits), in two of 1K x 18 where the word loop shares it
+    (256 and 512 bits).  Every other task holds none."""
+    from waveflow.linalg.systolic_engine import EngineLoadA
+
+    if not isinstance(comp, EngineLoadA):
+        return 0
+    depth, bits = int(comp.Kmax), 2 * int(comp.a.W)
+    if depth * bits < 1024:
+        return 0
+    shapes = BRAM18_SHAPES if int(comp.word_bits) >= 256 else ((512, 36), *BRAM18_SHAPES)
+    return int(comp.Mmax) * min(math.ceil(bits / w) * math.ceil(depth / d) for d, w in shapes)
 
 
 def engine_channels(comp) -> list:

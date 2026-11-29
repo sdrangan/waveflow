@@ -33,11 +33,16 @@ OUT = HERE / "aoa_points.json"
 #: 16 for ``k = 256``.
 SEARCH = dict(Mmax=16, Kmax=16, Nmax=256, Pmax=16)
 #: The configurations: the array, its lanes, the word.
-#: (The engine refuses ``R > L`` -- its drain schedule -- so a 16 x 16 array takes 16 lanes, and its words
-#: are 32, 64 or 128 bits: 512 is not built.)
+#: (The engine refuses ``R > L`` -- its drain schedule -- so a 16 x 16 array takes 16 lanes.)  The first
+#: two are the engine as built (Part D): 128-bit words, both operands of the Gram matrix streamed, 16-row
+#: panels.  ``r16c16l16_fed`` is the fed engine (``plans/systolic_engine_fed.md``): 512-bit words, the
+#: block read once (``GRAM``: ``A`` and ``B`` in one format, so ``a = b``) and the whole ``k = 256`` in one
+#: panel (``Kmax`` 256, ``Pmax`` 1).
+FED = dict(R=16, C=16, L=16, word_bits=512, Kmax=256, Pmax=1, a=EH.reg(12, 4), b=EH.reg(12, 4))
 POINTS = {
     "r8c8l8": dict(R=8, C=8, L=8, word_bits=128),
     "r16c16l16": dict(R=16, C=16, L=16, word_bits=128),
+    "r16c16l16_fed": FED,
 }
 WORKLOADS = ("aoa_gram", "aoa_scan", "aoa_pair")
 #: The search's sizes (``GoldenConfig``: ``n_rx``, ``B``, the directions).
@@ -53,7 +58,9 @@ def search_engine():
             if kind not in WORKLOADS:
                 return super().jobs(kind)
             K = int(self.Kmax)
-            gram = dict(op=MatmulOp.MUL_AH, m=N_RX, kp=K, n=N_RX, npanels=B // K)
+            # the fed engine (a == b) reads the block once: GRAM, MUL_AH with B = A
+            op = MatmulOp.GRAM if self.a == self.b else MatmulOp.MUL_AH
+            gram = dict(op=op, m=N_RX, kp=K, n=N_RX, npanels=B // K)
             scan = dict(op=MatmulOp.MUL, m=N_RX, kp=N_RX, n=DIRS)
             return {"aoa_gram": [gram], "aoa_scan": [scan], "aoa_pair": [gram, scan, gram, scan]}[kind]
 
@@ -97,7 +104,8 @@ def measure(name: str, root: Path, workloads=WORKLOADS) -> dict:
     run_root = root / name
     run_root.mkdir(parents=True, exist_ok=True)
     conf = EH.build_config(run_root)
-    out = {"params": cfg, "tool": conf.vitis_version, "date": date.today().isoformat(), "runs": {}}
+    params = {k: [v.W, v.int_bits] if hasattr(v, "int_bits") else v for k, v in cfg.items()}   # a format: (W, I)
+    out = {"params": params, "tool": conf.vitis_version, "date": date.today().isoformat(), "runs": {}}
     dag, mod = build_dag(cfg, workloads)
     for kind in workloads:
         res = dag.run(conf, through=f"{kind}_compare")

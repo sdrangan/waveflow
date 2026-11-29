@@ -1,4 +1,4 @@
-"""The systolic engine: ``C = q(A·B)`` / ``q(Aᴴ·B)`` on a streaming systolic array, fed in order.
+"""The systolic engine: ``C = q(A·B)`` / ``q(Aᴴ·B)`` / ``q(Aᴴ·A)`` on a streaming systolic array, fed in order.
 
 The redesign of :class:`~waveflow.linalg.legacy.systolic.SystolicUnit` (retired) (``plans/systolic_characterization.md``,
 Part B).  What changes:
@@ -17,11 +17,17 @@ Part B).  What changes:
 * **The default command-response shape** (``docs/guide/systems/command_response.md``): a command with
   a ``tx_id``; per output, a ``Resp`` then ``C``; a ``Status`` per command on its own stream; an error
   is fatal (the receiver stops taking input).
+* **Fed at a memory's rate** (``plans/systolic_engine_fed.md``), three options that leave the engine as
+  it was when unused: words of 256 and 512 bits (the ``A`` loader then lands a transposed block a word a
+  cycle, :meth:`_EnginePart.a_load_cycles`); ``GRAM``, ``Aᴴ·A`` with its one operand read once and
+  forwarded to both loaders (``A`` and ``B`` in one format); and ``Kmax`` up to 256, a long inner
+  dimension in one panel.
 
 On ``s_in``, a command is an :class:`EngineCmd` burst, then its operands, one burst each, in the order
-the core takes them: with ``keep_a``, ``A`` then the ``nb`` matrices ``B``; otherwise per output and per
-panel, ``A`` then ``B``.  ``A`` is ``m × kp`` (``kp × m`` for ``MUL_AH``) and ``B`` is ``kp × n``,
-row-major, as memory elements (``waveflow.linalg.lanes.to_words``).
+the core takes them: with ``keep_a``, ``A`` then the ``nb`` matrices ``B``; for ``GRAM``, per output and
+per panel the one ``A``; otherwise per output and per panel, ``A`` then ``B``.  ``A`` is ``m × kp``
+(``kp × m`` for ``MUL_AH`` and ``GRAM``) and ``B`` is ``kp × n``, row-major, as memory elements
+(``waveflow.linalg.lanes.to_words``).
 
 The array is **continuous**: its state persists across panels, outputs and commands, so each tile
 starts the step after the one before it ends and drains while the next runs; ``C`` leaves the core
@@ -74,7 +80,7 @@ from waveflow.linalg.lanes import (
     to_words,
     unpack_groups,
 )
-from waveflow.linalg.matmul import MatmulOp, stored_shape
+from waveflow.linalg.matmul import MatmulOp, is_adjoint, stored_shape
 from waveflow.linalg.message import U8, U16, Status
 from waveflow.simulation.simobj import ProcessGen
 from waveflow.utils.fixputils import Format
@@ -99,7 +105,7 @@ class EngineCmd(DataList):
     include_filename: ClassVar[str | None] = "wf_engine_cmd.h"
     elements: ClassVar[dict] = {
         "tx_id": {"schema": U16, "description": "the job's id, echoed in every Resp and the Status"},
-        "op": {"schema": U8, "description": "a MatmulOp: MUL or MUL_AH"},
+        "op": {"schema": U8, "description": "a MatmulOp: MUL, MUL_AH or GRAM"},
         "keep_a": {"schema": U8, "description": "1: one A for all nb outputs (npanels must be 1)"},
         "m": {"schema": U16, "description": "rows of C"},
         "kp": {"schema": U16, "description": "the inner dimension of one panel"},
@@ -170,10 +176,18 @@ def command(tx_id: int, op: int, m: int, kp: int, n: int, *, npanels: int = 1, n
     return c
 
 
-def command_status(c, *, Mmax: int, Kmax: int, Nmax: int, Pmax: int, R: int, C: int) -> Status:
-    """Whether an engine with these maxima can run command *c* (``systolic_engine_rx_task.h``)."""
-    if int(c.op) not in (MatmulOp.MUL, MatmulOp.MUL_AH):
+def command_status(c, *, Mmax: int, Kmax: int, Nmax: int, Pmax: int, R: int, C: int,
+                   same_ab: bool = False) -> Status:
+    """Whether an engine with these maxima can run command *c* (``systolic_engine_rx_task.h``).
+    ``GRAM`` needs ``A`` and ``B`` in one format (*same_ab*: the one operand is read as both), ``n = m``
+    and no ``keep_a``."""
+    if int(c.op) not in (MatmulOp.MUL, MatmulOp.MUL_AH, MatmulOp.GRAM):
         return Status.BAD_OP
+    if int(c.op) == MatmulOp.GRAM:
+        if not same_ab:
+            return Status.BAD_OP
+        if int(c.n) != int(c.m) or int(c.keep_a):
+            return Status.BAD_DIMS
     m, kp, n, p, nb = int(c.m), int(c.kp), int(c.n), int(c.npanels), int(c.nb)
     if not (1 <= m <= Mmax and 1 <= kp <= Kmax and 1 <= n <= Nmax and 1 <= p <= Pmax and nb >= 1):
         return Status.BAD_DIMS
@@ -185,6 +199,8 @@ def command_status(c, *, Mmax: int, Kmax: int, Nmax: int, Pmax: int, R: int, C: 
 def operand_order(c) -> list[tuple[str, int, int]]:
     """The operand bursts a command's payload carries, in order: ``(name, output, panel)``."""
     nb, p = int(c.nb), int(c.npanels)
+    if int(c.op) == MatmulOp.GRAM:                 # the one operand, read as A and as B
+        return [("A", ob, pp) for ob in range(nb) for pp in range(p)]
     if int(c.keep_a):
         return [("A", 0, 0)] + [("B", ob, 0) for ob in range(nb)]
     return [x for ob in range(nb) for pp in range(p) for x in (("A", ob, pp), ("B", ob, pp))]
@@ -283,7 +299,16 @@ class _EnginePart(FreeRunMod):
 
     def status(self, c) -> Status:
         return command_status(c, Mmax=int(self.Mmax), Kmax=int(self.Kmax), Nmax=int(self.Nmax),
-                              Pmax=int(self.Pmax), R=int(self.R), C=int(self.C))
+                              Pmax=int(self.Pmax), R=int(self.R), C=int(self.C),
+                              same_ab=self.a == self.b)
+
+    def a_load_cycles(self, op: int, m: int, kp: int) -> int:
+        """The A loader's cycles for one block (``systolic_engine_load_a_task``): a word a cycle when it
+        transposes (``MUL_AH``, ``GRAM``) a stored row of whole words at a wide word (256 bits or more:
+        the word's values land in distinct rows of ``X``, a bank each); otherwise a value a cycle."""
+        if int(self.word_bits) >= 256 and is_adjoint(op) and int(m) % int(self.lw) == 0:
+            return int(m) * int(kp) // int(self.lw)
+        return int(m) * int(kp)
 
     def _words(self, n_elems: int) -> int:
         return nwords(int(n_elems), int(self.lane_bits), int(self.word_bits))
@@ -362,10 +387,15 @@ class EngineRx(_EnginePart):
         # Forwarded a word a cycle, as the RTL's loop does: each burst goes out one cycle behind its
         # first word in, not after its last (store-and-forward would cost every burst twice).
         period = self.clk.period
+        gram = int(c.op) == MatmulOp.GRAM
         for name, _ob, _p in operand_order(c):
             burst = np.asarray((yield from self.s_in.get()))
             t0 = self.env.now - (len(burst) - 1) * period
-            yield from (self.pay_a if name == "A" else self.pay_b).write_pipelined(burst, t0 + period)
+            if gram:                              # the one operand to both loaders, a word a cycle
+                yield from self.pay_a.write_pipelined(burst, t0 + period)
+                yield from self.pay_b.write_pipelined(burst, t0 + period)
+            else:
+                yield from (self.pay_a if name == "A" else self.pay_b).write_pipelined(burst, t0 + period)
 
 
 @dataclass
@@ -418,11 +448,11 @@ class _EngineLoad(_EnginePart):
                 re, im = from_words(words, shape[0] * shape[1], fmt, int(self.lane_bits),
                                     int(self.word_bits))
                 re, im = re.reshape(shape), im.reshape(shape)
-                if self.operand == "A" and op == MatmulOp.MUL_AH:
+                if self.operand == "A" and is_adjoint(op):
                     re, im = re.T.copy(), im.T.copy()       # the block holds X = Aᵀ
                 held = (re, im)
             if self.operand == "A":
-                t_done = t_from + shape[0] * shape[1] * period
+                t_done = t_from + self.a_load_cycles(op, m, kp) * period
                 if t_done > self.env.now:
                     yield self.timeout(t_done - self.env.now)
             blk.payload = (re, im)
@@ -517,7 +547,7 @@ class EngineCore(_EnginePart):
         yield from self.col_job.write(self._job_words(job))
         op = int(job.op)
         m, kp, n, npan, nb = int(job.m), int(job.kp), int(job.n), int(job.npanels), int(job.nb)
-        adj = op == MatmulOp.MUL_AH
+        adj = is_adjoint(op)
         # every panel takes an X block (with keep_a the A loader repeats its one A) and a B block
         for _ob in range(nb):
             accr = acci = None
@@ -764,7 +794,8 @@ class SystolicEngine(_EnginePart):
             yield self.env.event()
         op, m, kp, n = int(c.op), int(c.m), int(c.kp), int(c.n)
         npan, nb, keep = int(c.npanels), int(c.nb), bool(int(c.keep_a))
-        adj = op == MatmulOp.MUL_AH
+        adj = is_adjoint(op)
+        gram = op == MatmulOp.GRAM
         from waveflow.utils import fixputils as fx
 
         order = operand_order(c)                  # the bursts in arrival order: (name, output, panel)
@@ -781,6 +812,9 @@ class SystolicEngine(_EnginePart):
                 fmt, shape = (self.a, stored_shape(op, m, kp)) if name == "A" else (self.b, (kp, n))
                 re, im = from_words(words, shape[0] * shape[1], fmt, lb, w)
                 ops[name, o, pp] = (re.reshape(shape), im.reshape(shape))
+                if gram:                          # the one operand is B too (kp x m = kp x n)
+                    ops["B", o, pp] = ops[name, o, pp]
+                    arrived["B", o, pp], first["B", o, pp] = arrived[name, o, pp], first[name, o, pp]
             accr = acci = fmt = None
             for pp in range(npan):
                 akey = ("A", 0, 0) if keep else ("A", ob, pp)
@@ -797,7 +831,7 @@ class SystolicEngine(_EnginePart):
                 a_from = self._a_free if keep and (ob, pp) != (0, 0) else first[akey]
                 sd = int(self.sob_depth)
                 slot = self._a_rel[-sd] if len(self._a_rel) >= sd else 0.0
-                self._a_free = max(a_from, self._a_free, slot) + m * kp * period
+                self._a_free = max(a_from, self._a_free, slot) + self.a_load_cycles(op, m, kp) * period
                 ready = max(arrived[akey] + period, self._a_free + period, arrived["B", ob, pp] + period)
                 steps = self.core.steps(m, kp, n, last, last and ob == nb - 1)
                 t = max(t, ready) + self.core.panel.predict(steps=steps)["panel"] * period
@@ -855,8 +889,10 @@ class SystolicEngine(_EnginePart):
     def jobs(self, kind: str = "test") -> list[dict]:
         """The commands :meth:`workload` sends, as :func:`command` keywords.  ``"calib"``: every tile
         count the configuration allows -- each row count and column count -- with one panel and with
-        two, then an ``Aᴴ`` command and a ``kp = 1`` command of three panels: the spread of panel
-        lengths the core's ``panel`` phase is fitted on."""
+        two (one where ``Pmax`` is 1), then an ``Aᴴ`` command and a ``kp = 1`` command of three panels:
+        the spread of panel lengths the core's ``panel`` phase is fitted on.  ``"fed"``: the fed
+        engine's options -- ``Aᴴ`` at full ``Kmax`` and ``Pmax`` (at 256 or 512 bits its block lands a
+        word a cycle), with ``keep_a``, and ``GRAM`` (when ``a == b``) with panels and outputs."""
         M, K, N, P = int(self.Mmax), int(self.Kmax), int(self.Nmax), int(self.Pmax)
         R, C = int(self.R), int(self.C)
         if kind == "test":
@@ -874,9 +910,21 @@ class SystolicEngine(_EnginePart):
                     + [dict(op=MatmulOp.MUL, m=M, kp=2, n=N) for _ in range(4)])
         if kind == "batch":                      # one command's fixed costs over four outputs
             return [dict(op=MatmulOp.MUL, m=M, kp=K, n=N, nb=4) for _ in range(2)]
+        if kind == "fed":                        # the fed engine's options (plans/systolic_engine_fed.md)
+            g = max(R, C)                        # GRAM's m = n: a multiple of R and of C
+            out = [dict(op=MatmulOp.MUL_AH, m=M, kp=K, n=C, npanels=P),   # X = Aᵀ at the word rate
+                   dict(op=MatmulOp.MUL, m=M, kp=K, n=N),
+                   dict(op=MatmulOp.MUL_AH, m=R, kp=3, n=N, nb=2, keep_a=True),
+                   dict(op=MatmulOp.MUL, m=M, kp=1, n=N)]
+            if self.a == self.b:                 # GRAM reads its one operand as both: one format
+                out[2:2] = [dict(op=MatmulOp.GRAM, m=g, kp=K, n=g, npanels=P),
+                            dict(op=MatmulOp.GRAM, m=M, kp=1, n=M, nb=2),
+                            dict(op=MatmulOp.GRAM, m=g, kp=5, n=g, npanels=P, nb=2)]
+            return out
         if kind == "calib":
             out = [dict(op=MatmulOp.MUL, m=m, kp=K, n=n, npanels=np_)
-                   for m in range(R, M + 1, R) for n in range(C, N + 1, C) for np_ in (1, 2)]
+                   for m in range(R, M + 1, R) for n in range(C, N + 1, C)
+                   for np_ in sorted({1, min(P, 2)})]
             return out + [dict(op=MatmulOp.MUL_AH, m=M, kp=min(K, 3), n=N),
                           dict(op=MatmulOp.MUL, m=M, kp=1, n=C, npanels=min(P, 3))]
         raise ValueError(f"no workload {kind!r}")
@@ -893,6 +941,8 @@ class SystolicEngine(_EnginePart):
                 if name == "A":
                     shape = stored_shape(int(c.op), int(c.m), int(c.kp))
                     ops[name, ob, pp] = tuple(rng.integers(lo(fa), hi(fa), shape) for _ in range(2))
+                    if int(c.op) == MatmulOp.GRAM:   # B is A
+                        ops["B", ob, pp] = ops[name, ob, pp]
                 else:
                     shape = (int(c.kp), int(c.n))
                     ops[name, ob, pp] = tuple(rng.integers(lo(fb), hi(fb), shape) for _ in range(2))
@@ -917,7 +967,7 @@ class SystolicEngine(_EnginePart):
         out, status = [], []
         for c, ops in self._operands(kind):
             st = self.status(c)
-            adj = int(c.op) == MatmulOp.MUL_AH
+            adj = is_adjoint(int(c.op))
             if st == Status.OK:
                 for ob in range(int(c.nb)):
                     if int(c.keep_a):

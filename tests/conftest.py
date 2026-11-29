@@ -321,7 +321,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: pysim on five designs: the same results, each within the shared front's bound, the counters equal
 #: (5), the five ranked alike (1), each run's last result exact (6) (tests/examples/test_aoa_dut_xsi.py;
 #: three of them strict xfails, recorded there).
-WANT_XSI_GATES = 411
+#: 411 + 3 -> 414 on 2026-11-28 (plans/systolic_engine_fed.md): the fed systolic engine at RTL against
+#: pysim at 8 x 8 / 256 bits and 16 x 16 / 512 bits (2), and the emitter search on it, each command's
+#: end exactly (1) (tests/examples/test_systolic_fed.py).
+WANT_XSI_GATES = 414
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

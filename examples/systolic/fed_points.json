@@ -1,0 +1,743 @@
+{
+ "tool": "2025.1",
+ "points": {
+  "r8c8_256": {
+   "calibration": {
+    "ok": true,
+    "failed": null,
+    "seconds": 80.0,
+    "panel_288": 294.0
+   },
+   "date": "2026-11-28",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 64,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ]
+   },
+   "ok": true,
+   "failed": null,
+   "csynth": {
+    "bram": 149,
+    "dsp": 276,
+    "ff": 68152,
+    "lut": 60129,
+    "est_clock_ns": 2.92
+   },
+   "csynth_seconds": 69.28,
+   "csynth_peak_gb": 0.89,
+   "model": {
+    "dsp": 276,
+    "lut": 53783,
+    "ff": 58003,
+    "bram": 149
+   },
+   "model_error": {
+    "dsp": 0.0,
+    "lut": -0.1055,
+    "ff": -0.1489,
+    "bram": 0.0
+   },
+   "tasks": {
+    "share": {
+     "model": {
+      "dsp": 0,
+      "lut": 499,
+      "ff": 897,
+      "bram": 117
+     },
+     "csynth": {
+      "dsp": 0,
+      "lut": 503,
+      "ff": 906,
+      "bram": 117
+     }
+    },
+    "systolic_engine_rx_task": {
+     "csynth": {
+      "dsp": 2,
+      "lut": 1022,
+      "ff": 438,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 2,
+      "lut": 881,
+      "ff": 636,
+      "bram": 0
+     }
+    },
+    "systolic_engine_load_a_task": {
+     "csynth": {
+      "dsp": 2,
+      "lut": 6138,
+      "ff": 1713,
+      "bram": 32
+     },
+     "model": {
+      "dsp": 2,
+      "lut": 1948,
+      "ff": 1491,
+      "bram": 32
+     }
+    },
+    "systolic_engine_load_b_task": {
+     "csynth": {
+      "dsp": 7,
+      "lut": 1687,
+      "ff": 864,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 7,
+      "lut": 1807,
+      "ff": 933,
+      "bram": 0
+     }
+    },
+    "systolic_engine_core_task": {
+     "csynth": {
+      "dsp": 259,
+      "lut": 49021,
+      "ff": 62960,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 259,
+      "lut": 46957,
+      "ff": 52899,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_task": {
+     "csynth": {
+      "dsp": 5,
+      "lut": 701,
+      "ff": 627,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 5,
+      "lut": 728,
+      "ff": 603,
+      "bram": 0
+     }
+    },
+    "systolic_engine_store_task": {
+     "csynth": {
+      "dsp": 1,
+      "lut": 1057,
+      "ff": 644,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1,
+      "lut": 963,
+      "ff": 544,
+      "bram": 0
+     }
+    }
+   }
+  },
+  "r16c16_512": {
+   "calibration": {
+    "ok": true,
+    "failed": null,
+    "seconds": 423.5,
+    "panel_288": 293.0
+   },
+   "date": "2026-11-28",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ]
+   },
+   "ok": true,
+   "failed": null,
+   "csynth": {
+    "bram": 329,
+    "dsp": 1044,
+    "ff": 218410,
+    "lut": 174264,
+    "est_clock_ns": 2.92
+   },
+   "csynth_seconds": 613.02,
+   "csynth_peak_gb": 2.1,
+   "model": {
+    "dsp": 1044,
+    "lut": 186686,
+    "ff": 201404,
+    "bram": 329
+   },
+   "model_error": {
+    "dsp": 0.0,
+    "lut": 0.0713,
+    "ff": -0.0779,
+    "bram": 0.0
+   },
+   "tasks": {
+    "share": {
+     "model": {
+      "dsp": 0,
+      "lut": 499,
+      "ff": 897,
+      "bram": 297
+     },
+     "csynth": {
+      "dsp": 0,
+      "lut": 504,
+      "ff": 906,
+      "bram": 297
+     }
+    },
+    "systolic_engine_rx_task": {
+     "csynth": {
+      "dsp": 2,
+      "lut": 1014,
+      "ff": 431,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 2,
+      "lut": 737,
+      "ff": 975,
+      "bram": 0
+     }
+    },
+    "systolic_engine_load_a_task": {
+     "csynth": {
+      "dsp": 2,
+      "lut": 6360,
+      "ff": 1901,
+      "bram": 32
+     },
+     "model": {
+      "dsp": 2,
+      "lut": 1836,
+      "ff": 1786,
+      "bram": 32
+     }
+    },
+    "systolic_engine_load_b_task": {
+     "csynth": {
+      "dsp": 7,
+      "lut": 2537,
+      "ff": 1081,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 7,
+      "lut": 2670,
+      "ff": 1134,
+      "bram": 0
+     }
+    },
+    "systolic_engine_core_task": {
+     "csynth": {
+      "dsp": 1027,
+      "lut": 161601,
+      "ff": 212504,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1027,
+      "lut": 179286,
+      "ff": 195500,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_task": {
+     "csynth": {
+      "dsp": 5,
+      "lut": 691,
+      "ff": 619,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 5,
+      "lut": 645,
+      "ff": 520,
+      "bram": 0
+     }
+    },
+    "systolic_engine_store_task": {
+     "csynth": {
+      "dsp": 1,
+      "lut": 1557,
+      "ff": 968,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1,
+      "lut": 1013,
+      "ff": 592,
+      "bram": 0
+     }
+    }
+   }
+  },
+  "wide512": {
+   "params": {
+    "Mmax": 16,
+    "Nmax": 256,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "Kmax": 16,
+    "Pmax": 16,
+    "word_bits": 512
+   },
+   "ok": true,
+   "failed": null,
+   "csynth": {
+    "bram": 105,
+    "dsp": 1044,
+    "ff": 220293,
+    "lut": 175609,
+    "est_clock_ns": 2.92
+   },
+   "csynth_seconds": 608.53,
+   "csynth_peak_gb": 2.1,
+   "model": {
+    "dsp": 1044,
+    "lut": 188296,
+    "ff": 202963,
+    "bram": 105
+   },
+   "model_error": {
+    "dsp": 0.0,
+    "lut": 0.0722,
+    "ff": -0.0787,
+    "bram": 0.0
+   },
+   "tasks": {
+    "share": {
+     "model": {
+      "dsp": 0,
+      "lut": 594,
+      "ff": 1667,
+      "bram": 105
+     },
+     "csynth": {
+      "dsp": 0,
+      "lut": 684,
+      "ff": 1666,
+      "bram": 105
+     }
+    },
+    "systolic_engine_rx_task": {
+     "csynth": {
+      "dsp": 2,
+      "lut": 2367,
+      "ff": 894,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 2,
+      "lut": 2174,
+      "ff": 1481,
+      "bram": 0
+     }
+    },
+    "systolic_engine_load_a_task": {
+     "csynth": {
+      "dsp": 2,
+      "lut": 6421,
+      "ff": 2564,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 2,
+      "lut": 1928,
+      "ff": 2086,
+      "bram": 0
+     }
+    },
+    "systolic_engine_load_b_task": {
+     "csynth": {
+      "dsp": 7,
+      "lut": 2533,
+      "ff": 1087,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 7,
+      "lut": 2656,
+      "ff": 1117,
+      "bram": 0
+     }
+    },
+    "systolic_engine_core_task": {
+     "csynth": {
+      "dsp": 1027,
+      "lut": 161356,
+      "ff": 212495,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1027,
+      "lut": 179286,
+      "ff": 195500,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_task": {
+     "csynth": {
+      "dsp": 5,
+      "lut": 691,
+      "ff": 619,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 5,
+      "lut": 645,
+      "ff": 520,
+      "bram": 0
+     }
+    },
+    "systolic_engine_store_task": {
+     "csynth": {
+      "dsp": 1,
+      "lut": 1557,
+      "ff": 968,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1,
+      "lut": 1013,
+      "ff": 592,
+      "bram": 0
+     }
+    }
+   },
+   "date": "2026-11-28"
+  },
+  "gram128": {
+   "params": {
+    "Mmax": 16,
+    "Nmax": 256,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "Kmax": 16,
+    "Pmax": 16,
+    "word_bits": 128,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ]
+   },
+   "ok": true,
+   "failed": null,
+   "csynth": {
+    "bram": 84,
+    "dsp": 1049,
+    "ff": 219181,
+    "lut": 170527,
+    "est_clock_ns": 2.92
+   },
+   "csynth_seconds": 951.79,
+   "csynth_peak_gb": 2.03,
+   "model": {
+    "dsp": 1049,
+    "lut": 188107,
+    "ff": 202064,
+    "bram": 84
+   },
+   "model_error": {
+    "dsp": 0.0,
+    "lut": 0.1031,
+    "ff": -0.0781,
+    "bram": 0.0
+   },
+   "tasks": {
+    "share": {
+     "model": {
+      "dsp": 0,
+      "lut": 594,
+      "ff": 1667,
+      "bram": 84
+     },
+     "csynth": {
+      "dsp": 0,
+      "lut": 688,
+      "ff": 1670,
+      "bram": 84
+     }
+    },
+    "systolic_engine_rx_task": {
+     "csynth": {
+      "dsp": 2,
+      "lut": 2484,
+      "ff": 1015,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 2,
+      "lut": 2390,
+      "ff": 973,
+      "bram": 0
+     }
+    },
+    "systolic_engine_load_a_task": {
+     "csynth": {
+      "dsp": 7,
+      "lut": 2162,
+      "ff": 1697,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 7,
+      "lut": 2097,
+      "ff": 1643,
+      "bram": 0
+     }
+    },
+    "systolic_engine_load_b_task": {
+     "csynth": {
+      "dsp": 7,
+      "lut": 1461,
+      "ff": 824,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 7,
+      "lut": 1467,
+      "ff": 842,
+      "bram": 0
+     }
+    },
+    "systolic_engine_core_task": {
+     "csynth": {
+      "dsp": 1027,
+      "lut": 161651,
+      "ff": 212504,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1027,
+      "lut": 179286,
+      "ff": 195500,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_task": {
+     "csynth": {
+      "dsp": 5,
+      "lut": 691,
+      "ff": 619,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 5,
+      "lut": 645,
+      "ff": 520,
+      "bram": 0
+     }
+    },
+    "systolic_engine_store_task": {
+     "csynth": {
+      "dsp": 1,
+      "lut": 1390,
+      "ff": 852,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1,
+      "lut": 1628,
+      "ff": 919,
+      "bram": 0
+     }
+    }
+   },
+   "date": "2026-11-28"
+  },
+  "long128": {
+   "params": {
+    "Mmax": 16,
+    "Nmax": 256,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "Kmax": 256,
+    "Pmax": 1,
+    "word_bits": 128
+   },
+   "ok": true,
+   "failed": null,
+   "csynth": {
+    "bram": 292,
+    "dsp": 1049,
+    "ff": 217613,
+    "lut": 168671,
+    "est_clock_ns": 2.92
+   },
+   "csynth_seconds": 949.52,
+   "csynth_peak_gb": 2.04,
+   "model": {
+    "dsp": 1049,
+    "lut": 186498,
+    "ff": 200506,
+    "bram": 292
+   },
+   "model_error": {
+    "dsp": 0.0,
+    "lut": 0.1057,
+    "ff": -0.0786,
+    "bram": 0.0
+   },
+   "tasks": {
+    "share": {
+     "model": {
+      "dsp": 0,
+      "lut": 499,
+      "ff": 897,
+      "bram": 276
+     },
+     "csynth": {
+      "dsp": 0,
+      "lut": 509,
+      "ff": 910,
+      "bram": 276
+     }
+    },
+    "systolic_engine_rx_task": {
+     "csynth": {
+      "dsp": 2,
+      "lut": 939,
+      "ff": 403,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 2,
+      "lut": 953,
+      "ff": 467,
+      "bram": 0
+     }
+    },
+    "systolic_engine_load_a_task": {
+     "csynth": {
+      "dsp": 7,
+      "lut": 2164,
+      "ff": 1549,
+      "bram": 16
+     },
+     "model": {
+      "dsp": 7,
+      "lut": 2005,
+      "ff": 1343,
+      "bram": 16
+     }
+    },
+    "systolic_engine_load_b_task": {
+     "csynth": {
+      "dsp": 7,
+      "lut": 1465,
+      "ff": 785,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 7,
+      "lut": 1482,
+      "ff": 860,
+      "bram": 0
+     }
+    },
+    "systolic_engine_core_task": {
+     "csynth": {
+      "dsp": 1027,
+      "lut": 161513,
+      "ff": 212495,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1027,
+      "lut": 179286,
+      "ff": 195500,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_task": {
+     "csynth": {
+      "dsp": 5,
+      "lut": 691,
+      "ff": 619,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 5,
+      "lut": 645,
+      "ff": 520,
+      "bram": 0
+     }
+    },
+    "systolic_engine_store_task": {
+     "csynth": {
+      "dsp": 1,
+      "lut": 1390,
+      "ff": 852,
+      "bram": 0
+     },
+     "model": {
+      "dsp": 1,
+      "lut": 1628,
+      "ff": 919,
+      "bram": 0
+     }
+    }
+   },
+   "date": "2026-11-28"
+  }
+ },
+ "score": {
+  "dsp": {
+   "exact_share": 1.0
+  },
+  "bram": {
+   "exact_share": 1.0
+  },
+  "lut": {
+   "mean": 0.0916,
+   "worst": 0.1057
+  },
+  "ff": {
+   "mean": 0.0924,
+   "worst": 0.1489
+  },
+  "met": {
+   "dsp_bram": true,
+   "lut_ff": true
+  },
+  "builds": 5,
+  "date": "2026-11-28"
+ }
+}

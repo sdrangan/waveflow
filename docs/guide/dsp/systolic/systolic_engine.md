@@ -5,7 +5,7 @@ grand_parent: DSP Blocks
 nav_order: 2
 audience: python
 api: [SystolicEngine]
-summary: "SystolicEngine computes C = q(A·B) or q(Aᴴ·B) on complex fixed-point matrices, streamed in and out: a command, then its operands; per output a Resp and C; a Status per command. Covers what it computes, its parameters, the command and its rules, a runnable check of what it accepts, its architecture -- two loaders writing banked stream-of-blocks buffers the array reads in place, an array continuous across a command's panels and outputs, a collector that turns the array's drain order into C -- a flat pysim (one process, the tasks passive, the same words and timing within 2%) -- its performance (Vitis 2025.1, centre: 171 cycles per 8×8×32 product with 64-bit words, 94 with 128-bit, 81 an output when a command carries four; measured in examples/systolic), and its limits."
+summary: "SystolicEngine computes C = q(A·B), q(Aᴴ·B) or the Gram matrix q(Aᴴ·A) (GRAM, its operand read once) on complex fixed-point matrices, streamed in and out: a command, then its operands; per output a Resp and C; a Status per command. Covers what it computes, its parameters, the command and its rules, a runnable check of what it accepts, its architecture -- two loaders writing banked stream-of-blocks buffers the array reads in place, an array continuous across a command's panels and outputs, a collector that turns the array's drain order into C -- a flat pysim (one process, the tasks passive, the same words and timing within 2%) -- its performance (Vitis 2025.1, centre: 171 cycles per 8×8×32 product with 64-bit words, 94 with 128-bit, 81 an output when a command carries four; measured in examples/systolic), feeding a large array (256- and 512-bit words, GRAM, Kmax up to 256: the emitter search at 16×16 in 612 cycles, 5,160 as built), and its limits."
 snippets: run
 ---
 
@@ -14,8 +14,9 @@ snippets: run
 `SystolicEngine` (`waveflow/linalg/systolic_engine.py`) multiplies complex fixed-point matrices on an
 output-stationary array of `R × C` processing elements:
 
-* `C = q(A·B)` (operation `MUL`), or
-* `C = q(Aᴴ·B)` (operation `MUL_AH`, the conjugate transpose of `A`).
+* `C = q(A·B)` (operation `MUL`),
+* `C = q(Aᴴ·B)` (operation `MUL_AH`, the conjugate transpose of `A`), or
+* `C = q(Aᴴ·A)` (operation `GRAM`, the Gram matrix: `MUL_AH` with `B = A`, its one operand read once).
 
 Every product and every sum is exact, and `C` is rounded and saturated **once**, to its own format,
 bit for bit like the model `waveflow.linalg.matmul.matmul`. Operands and results travel on streams:
@@ -39,6 +40,10 @@ and computes `Aᴴ·B = conj(X·conj(B))`: it negates `B`'s imaginary part as `B
 more bit, and negates the exact imaginary sum before the rounding. The one bit matters: the conjugate
 of `−2^(W−1)` is `+2^(W−1)`, which `W` bits cannot hold. The `A` loader does the transpose.
 
+**The Gram matrix.** `GRAM` is `MUL_AH` with `B = A`: one burst a panel, the stored `A` (`K × m`),
+which the receiver forwards to both loaders in the same cycle, so the block crosses `s_in` once. The
+array computes it as `MUL_AH` does; the model is `matmul(A, A, adjoint=True)`.
+
 **The multiply form.** `form=4` uses four real multiplies per complex product; `form=3` the
 three-multiply (Gauss) form of `waveflow.utils.complexutils.cmult3`. The values are identical; the
 forms differ in DSPs and LUTs.
@@ -53,7 +58,7 @@ forms differ in DSPs and LUTs.
 | `L` | 4 | lanes: outputs written per step | a power of two dividing `C` |
 | `form` | 4 | the complex product: 4 or 3 real multiplies | 3 or 4 |
 | `a`, `b`, `c` | required | the formats of `A`, `B` and `C` | signed; each at most `lane_bits` wide |
-| `word_bits` | 64 | the stream word | 32, 64 or 128; its elements (`LW`) must divide `C` |
+| `word_bits` | 64 | the stream word | 32, 64, 128, 256 or 512; its elements (`LW`) must divide `C` |
 | `lane_bits` | 16 | the width of each part of a memory element | `2·lane_bits` divides `word_bits` |
 | `sob_depth` | 2 | blocks in each stream-of-blocks buffer | |
 | `clk` | 250 MHz | the clock of the pysim timing | |
@@ -69,20 +74,22 @@ On `s_in`, a command is one `EngineCmd` burst, then its operands, one burst each
 | Field | Meaning |
 |---|---|
 | `tx_id` | the command's id, echoed in every `Resp` and its `Status` |
-| `op` | `MUL` or `MUL_AH` |
+| `op` | `MUL`, `MUL_AH` or `GRAM` |
 | `m`, `kp`, `n` | the output's rows, a panel's inner dimension, the output's columns |
 | `npanels` | panels summed into each output: `K = npanels · kp` |
 | `nb` | outputs: each its own `B` (and its own `A`, unless `keep_a`) |
 | `keep_a` | one `A` for all `nb` outputs (one panel only) |
 
 The operands follow in the order the array takes them: with `keep_a`, `A` then the `nb` matrices `B`;
-otherwise, per output and per panel, `A` then `B`. `A` is `m × kp` (`kp × m` for `MUL_AH`) and `B` is
+for `GRAM`, per output and per panel, the one `A`; otherwise, per output and per panel, `A` then `B`.
+`A` is `m × kp` (`kp × m` for `MUL_AH` and `GRAM`) and `B` is
 `kp × n`, row-major memory elements (`waveflow.linalg.lanes.to_words`). Each output is
 `C = q(Σ_p A_p·B_p)`, rounded once, and leaves on `s_out` as an `EngineResp` (`tx_id`, `index`, `m`, `n`)
 followed by `C`. After its outputs, the command's `EngineStatus` (`tx_id`, `status`) goes to `m_status`.
 
 **The rules.** `1 ≤ m ≤ Mmax` and a multiple of `R`; `1 ≤ n ≤ Nmax` and a multiple of `C`;
-`1 ≤ kp ≤ Kmax`; `1 ≤ npanels ≤ Pmax`; `keep_a` only with one panel. A command that breaks one is
+`1 ≤ kp ≤ Kmax`; `1 ≤ npanels ≤ Pmax`; `keep_a` only with one panel; `GRAM` only with `n = m`, no
+`keep_a`, and on an engine whose `a` and `b` are one format (`BAD_OP` otherwise). A command that breaks one is
 answered `BAD_OP` or `BAD_DIMS`, and the receiver stops taking input until a reset -- an error is fatal,
 the [default command-response rule](../../systems/command_response.md). The engine checks a command
 the way its receiver will:
@@ -160,8 +167,8 @@ all `nb` outputs, the `A` loader repeating it.
 Six free-running tasks, one command per firing each, every loop at II 1 (`waveflow/build/systolic_engine_*_task.h`).
 
 **The receiver** checks the command, sends the job to the loaders and the core and the reply to the
-store, and forwards the operand bursts -- `A` to one loader, `B` to the other -- each output's in one
-pipelined loop, a word a cycle. A refused command is answered with its status alone and stops the
+store, and forwards the operand bursts -- `A` to one loader, `B` to the other, `GRAM`'s one burst to
+both -- each output's in one pipelined loop, a word a cycle. A refused command is answered with its status alone and stops the
 receiver.
 
 **Two loaders, banked buffers, no copy.** Each loader writes its operand straight into a banked
@@ -173,7 +180,9 @@ array reads every bank a cycle ([witness](../../../../plans/witness/systolic_str
 are two loaders because the RTL ping-pong lets a writer commit a block only after the reader frees the
 one before, and the core frees `A` and `B` together: one loader filling both in turn would load the
 next `B` only after the sweep. The `A` channel holds a whole `A`, so the receiver moves straight on to
-`B` while the `A` loader -- a value a cycle -- drains it.
+`B` while the `A` loader -- a value a cycle -- drains it. At 256 and 512 bits the `A` loader takes a
+transposed block (`MUL_AH`, `GRAM`) whose rows fill whole words a **word** a cycle: a stored row's `LW`
+values belong to `LW` different rows of `X`, a bank each ([Feeding a large array](#feeding-a-large-array)).
 
 **The array, continuous.** Tiles follow each other every `P = max(kp, R·C/L, L)` steps
 ([why](systolic_theory.md#how-long-a-tile-takes)). At tile step `kk` the edges read `X[i][kk]` for every
@@ -232,6 +241,31 @@ panel at either size, so the search's two commands take 5,160 cycles back to bac
 8 × 8, against 256 and 1,024 cycles of tiles a command. The measurements are not filed as cost-model
 records (`plans/aoa_devices_rtl.md`, Part D).
 
+## Feeding a large array
+
+Three options feed a large array at a memory's rate (`plans/systolic_engine_fed.md`). Each is a value of
+a parameter or an operation; unused, the engine is as it was -- its generated tops byte-identical
+(`tests/build/test_system_top_unchanged.py`), its bodies compiling to today's code.
+
+| Option | What it is | What it needs |
+|---|---|---|
+| **Wide words** | `word_bits` 256 or 512: 8 or 16 values a word. The `B` loader takes a word a cycle, as at every width; the `A` loader takes a transposed block (`MUL_AH`, `GRAM`) whose rows fill whole words a word a cycle too. `MUL`'s `A` stays a value a cycle: a word's values share a row's bank. | `LW` divides `C`: at 512 bits `C ≥ 16` |
+| **The Gram matrix read once** | `GRAM` (above): one burst a panel, to both loaders | `a == b`, `n = m`, no `keep_a` |
+| **Long panels** | `Kmax` up to 256, so a `k` of 256 is one panel; with `Pmax` 1 the accumulator stays at `Kmax · Pmax` = 256 products | the blocks in block RAM: `X` `Mmax × Kmax` and `B` `Kmax × Nmax` values, two of each, and the `A` loader's copy for `keep_a` (`Mmax × Kmax`) |
+
+**At the emitter example's search** (`examples/systolic/aoa_points.py`, `r16c16l16_fed`: a 16 × 16 array
+at 16 lanes, 512-bit words, `Kmax` 256, `a = b`; Vitis HLS / xsim 2025.1), the Gram matrix of a 256 × 16
+block is one `GRAM` command of one panel and the scan one `MUL`. At RTL the Gram matrix alone takes
+**590 cycles** (4,246 as built), the scan alone 842 (2,436), and a search back to back **612** (5,160):
+the input -- 256 words for the block, 272 for the scan -- now overlaps the array, and the pace is the
+array's own 576 tile steps a search (two commands of 256 steps and a 32-step run-out each). Bit-exact
+against pysim at RTL; pysim (the core's phase calibrated at this point) runs 3.0 % fast on the pair.
+The 16 × 16 engine meets 4 ns in csynth's estimate (2.92 ns) with 1,044 DSP, 174 k LUT, 218 k FF and
+**329 BRAM_18K** (84 as built): the `B` blocks (192), the `X` blocks (32), the `A` loader's copy (32), `C`
+(22) and two FIFOs (51). Each option alone, the cost model at these points (DSP and BRAM counted exactly,
+LUT and FF within 10 % on the mean) and the core's timing records at them are in
+`examples/systolic/fed_points.json` and `plans/systolic_engine_fed.md`.
+
 ## Limits
 
 - **One timed phase.** The core's pysim time is one phase per panel (`b_blk.first → b_blk.last`),
@@ -246,8 +280,9 @@ records (`plans/aoa_devices_rtl.md`, Part D).
   -- made csynth run out of memory (6.7 and 7.0 GB, against 0.4).
 - **`R ≤ L`.** The drain needs distinct diagonals; `R > L` is refused at construction, so a 16 × 16
   array takes 16 lanes.
-- **Words of 32, 64 or 128 bits.** Wider words are refused; with them a large array's input, not its
-  tiles, sets its pace (above).
+- **Words up to 512 bits.** At 32 to 128 bits a large array's input, not its tiles, sets its pace
+  (above); at 256 and 512 bits [it is fed](#feeding-a-large-array). `MUL`'s `A` loads a value a cycle
+  at every width.
 - **Ordered, not addressed.** Operands are reused in order (`keep_a`), not by address. Addressed regions
   would need T2P BRAMs shared between tasks (`T2pBram`, `LockedT2pMemIF`).
 - **Back-pressure.** Every RTL test drains `s_out` with an always-ready sink.
