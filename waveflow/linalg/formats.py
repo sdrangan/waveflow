@@ -100,7 +100,8 @@ class Traits:
         accumulators alike.
     mems
         ``(name, register format)`` pairs rendered as memory element structs ``name`` that read
-        and write a framed stream of ``mem_format(format, lane_bits)`` elements.
+        and write a framed stream of ``mem_format(format, lane_bits)`` elements -- or
+        ``(name, register format, lanes)``, an element of its own lane width.
     lane_bits
         The width of each part of a memory element.
     """
@@ -115,15 +116,18 @@ class Traits:
         """The format id: a hash of everything the specialization contains."""
         flat = [self.family, self.lane_bits]
         for kind, pairs in (("t", self.types), ("m", self.mems)):
-            for name, fmt in pairs:
-                flat += [kind, name, fmt]
+            for name, fmt, *lanes in pairs:
+                flat += [kind, name, fmt, *lanes]     # an element's own lanes only when it names them
         return format_id(*flat)
+
+    def _mem_lanes(self, entry) -> int:
+        return int(entry[2]) if len(entry) > 2 else int(self.lane_bits)
 
     def mem_elems(self, include_dir: str | None = None) -> list[type[ComplexField]]:
         """The memory element types of :attr:`mems`, without repeats, in order."""
         out: list = []
-        for _name, fmt in self.mems:
-            elem = mem_elem_type(fmt, self.lane_bits, include_dir)
+        for entry in self.mems:
+            elem = mem_elem_type(entry[1], self._mem_lanes(entry), include_dir)
             if elem not in out:
                 out.append(elem)
         return out
@@ -132,9 +136,9 @@ class Traits:
         """The specialization's C++ text."""
         lines = [f"template <> struct {self.family}<{self.id}> {{"]
         lines += [f"    typedef {ap_type(fmt)} {name};" for name, fmt in self.types]
-        for name, fmt in self.mems:
-            ns = _array_utils_namespace(mem_elem_type(fmt, self.lane_bits, include_dir))
-            lines.append(_MEM_STRUCT.format(name=name, ns=ns))
+        for entry in self.mems:
+            ns = _array_utils_namespace(mem_elem_type(entry[1], self._mem_lanes(entry), include_dir))
+            lines.append(_MEM_STRUCT.format(name=entry[0], ns=ns))
         lines.append("};")
         return "\n".join(lines)
 
@@ -201,15 +205,28 @@ def systolic_traits(a: Format, b: Format, c: Format, Kmax: int) -> Traits:
 
 
 def systolic_io_traits(
-    a: Format, b: Format, c: Format, lane_bits: int = DEFAULT_LANE_BITS
+    a: Format, b: Format, c: Format, lane_bits: int = DEFAULT_LANE_BITS,
+    c_lane_bits: int | None = None,
 ) -> Traits:
-    """The traits of a systolic multiply's message side: the registers and their memory elements."""
+    """The traits of a systolic multiply's message side: the registers and their memory elements
+    (``C``'s in lanes of ``c_lane_bits`` when it names a width of its own)."""
+    c_mem = (("c_mem", c) if c_lane_bits in (None, int(lane_bits))
+             else ("c_mem", c, int(c_lane_bits)))
     return Traits(
         SYSTOLIC_IO_TRAITS,
         (("a_t", a), ("b_t", b), ("c_t", c)),
-        (("a_mem", a), ("b_mem", b), ("c_mem", c)),
+        (("a_mem", a), ("b_mem", b), c_mem),
         int(lane_bits),
     )
+
+
+#: The traits family of the systolic engine's ``GRAM`` output format (``SystolicEngine.c_gram``).
+SYSTOLIC_GRAM_TRAITS = "wf_systolic_gram_traits"
+
+
+def systolic_gram_traits(c_gram: Format) -> Traits:
+    """``cg_t``: the register ``GRAM``'s output is rounded to, the width of ``c``."""
+    return Traits(SYSTOLIC_GRAM_TRAITS, (("cg_t", c_gram),))
 
 
 def unique_traits(traits: Iterable[Traits]) -> list[Traits]:
