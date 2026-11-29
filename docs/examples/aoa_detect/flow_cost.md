@@ -120,7 +120,7 @@ the true costs. The data is `examples/aoa_detect/dse/cache/` (`python -m example
 - The cost has a few steps: the ring's URAM at $R$ = 4, 8, 16 (20%, 40%, 80%) and the DSPs of one, two
   or four 16 × 16 arrays (25%, 50%, 97%).
 
-### 32 antennas (512 designs; model v1, to be redrawn from v2)
+### 32 antennas (512 designs; model v2)
 
 ![32 antennas: resource level against the 99th-percentile decision time](images/dse32_p99.png)
 
@@ -131,8 +131,8 @@ the true costs. The data is `examples/aoa_detect/dse/cache/` (`python -m example
   one front.
 - The fronts are the wide buses; the narrow banks (aqua) sit high, their block's read longer than a
   block period.
-- At 32 antennas the load is heavy (the larger array detects more emitters), so few designs reach low
-  loss.
+- At 32 antennas the load is heavy (the larger array detects more emitters): the best design misses
+  about 4% of the golden's detections, at 97% of the part; at half the part, about 10%.
 
 These are pysim's numbers. Its errors against the truth oracle and the RTL are above and on
 [the benchmark](dse.md).

@@ -19,8 +19,8 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 CACHE = Path(__file__).resolve().parent / "cache"
@@ -132,7 +132,7 @@ def main(argv=None) -> None:
     g32 = [("one 1,024-bit bank", lambda r: r["design"]["bus_bits"] == 1024),
            ("two 512-bit banks", lambda r: r["design"]["bus_bits"] == 512),
            ("four or eight banks (256, 128 bits)", lambda r: r["design"]["bus_bits"] <= 256)]
-    mk = lambda r: "o" if r["design"]["front"] == "per_bank" else "^"  # noqa: E731
+    mk = lambda r: "o" if r["design"]["front"] == "per_bank" else "^"
     for m in ("p99", "loss"):
         scatter(r32, g32, m, f"32 antennas: {len(r32)} designs in pysim ({wide.parent.name})",
                 OUT / f"dse32_{m}.png", marker_of=mk,
