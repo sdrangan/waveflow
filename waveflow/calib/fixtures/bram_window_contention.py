@@ -45,8 +45,10 @@ COUNTS = (2, 3, 4)
 #: ``AxiXbarConfig.from_crossbar`` generates it), measured from the one-reader trace
 #: (:func:`crossbar_latency`, xsim 2025.1): a request reaches the front 2 cycles after the reader
 #: presents it, all of it before the request contends for the slave (travel), and a read beat reaches
-#: the reader 1 cycle after the front sends it.  No record type holds these yet (see
-#: ``docs/guide/interface/axi_mm/crossbar.md``).
+#: the reader 1 cycle after the front sends it.  The same at 512 bits (the one-reader run at 512 on the
+#: full-rate leaf: request 2, return 1, a 1,024-word read in 1,233 cycles at either width; xsim 2025.1,
+#: ``plans/aoa_capture_rtl.md`` Stage 4), so these hold at both widths.  No record type holds them yet
+#: (see ``docs/guide/interface/axi_mm/crossbar.md``).
 XBAR_SETTINGS = {"xbar_latency": 2.0, "xbar_travel": 2.0, "xbar_return": 1.0}
 
 

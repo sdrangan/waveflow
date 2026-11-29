@@ -407,3 +407,29 @@ checkout, not in this worktree).
   The study's cache (`examples/aoa_detect/dse/cache/pysim*.jsonl`, `truth*.jsonl`) was taken with the
   old model, so its numbers move with this branch: **whether to rerun the study on the refitted model is
   the user's decision.** `capture.py` and `tests/conftest.py` (`WANT_XSI_GATES`) will conflict.
+
+### Stages 4 and 5 (2026-11-29): the platform files and the docs -- with `plans/aoa_devices_rtl.md` Part F, branch `lab/aoa-docs`
+
+**Platform files** (the plan's three):
+
+- **The end of the block's cycles: a constant with its source**, not a module record --
+  `capture.END_CYCLES` (41) and its variants (`END_CYCLES_NO_CATCH_UP`, `FOUR_BANK_CYCLES`,
+  `CREDIT_CYCLES`, `ANSWER_CYCLES`; `end_cycles_of`), each with the fit it came from, and in `timing.md`.
+  Why not a record: the decide stage's model is a structure -- a base by variant, a cycle an answer
+  drained, a cycle a send slot -- not a table a fixture fills, and the Stage 3 gate pins each system's
+  cycles exactly (`WANT_LAST`), so a body that changes them fails there and is re-measured.
+- **The shared front**: pysim models it (main's `MemSlaveAdaptor`, the views behind one front), and the
+  readers gate holds it: two readers of four banks as long as two of one bank at RTL, pysim's shared
+  front 4 to 5 cycles a read ahead (Stage 3). No record was needed.
+- **The crossbar at 512 bits: measured, and equal to 128.** The contention fixture's one-reader traced
+  run at 512 bits on the full-rate leaf (`bram_window_contention.crossbar_latency`, xsim 2025.1): a
+  request reaches the front 2 cycles after the reader presents it, a read beat the reader 1 after the
+  front sends it, and a 1,024-word read alone takes 1,233 cycles -- the same as at 128 bits. So
+  `XBAR_SETTINGS` holds at both widths; its comment says so, the measurement beside it.
+
+**Docs**: `docs/examples/aoa_detect/timing.md` (*Capture and power detector*: measured at RTL, the end of
+the block's model; *The units together*: the shared front, at four banks and at one 512-bit bank; *The
+crossbar at 512 bits*), `arch.md` (*The DUT and its devices*: every device built at RTL, its top and its
+csynth), `results.md` (*The whole DUT at RTL against pysim*, *What the RTL measured, block by block*,
+*What is not settled*; the four-bank points' unreachability was main's *The shared front*). `pytest
+tests/docs`: 103 passed, 2 skipped.
