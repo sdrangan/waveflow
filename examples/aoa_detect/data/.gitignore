@@ -1,0 +1,2 @@
+# The pool's metadata is committed although the root .gitignore drops *.json.
+!denver_pool.json

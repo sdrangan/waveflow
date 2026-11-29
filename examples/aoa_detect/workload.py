@@ -7,7 +7,9 @@ channel, first and last block, direction and SNR) for scoring.
 **Emitters** are placed on the ground uniformly over one sector's area, their direction from the
 geometry and their per-element SNR from free-space path loss (Friis), the transmit power, the 3GPP
 sector element and the receiver's noise (``mode="geometric"``); or, as a check, with the SNR uniform in
-dB and the direction uniform over the sector (``mode="statistical"``).  Each channel's emitter switches
+dB and the direction uniform over the sector (``mode="statistical"``); or from the **ray-traced pool**
+(``mode="rt"``, :mod:`.rt_pool`): a position in one sector of the Denver scene, its multipath traced by
+Sionna RT, its direction the line of sight (the strongest path's with none) and its SNR from its paths.  Each channel's emitter switches
 on and off as a Gilbert-Elliott process stepped once per block, with a burst trigger that turns
 ``k_burst`` idle channels on together.  A **script** of emitters replaces the random process for
 deterministic scenarios.
@@ -28,6 +30,7 @@ starts one with probability ``p_on``, and with probability ``p_burst`` up to ``k
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -51,7 +54,11 @@ class WorkloadConfig:
     in_bits: int = 16
     noise_lsb: float = 4.0          # the input gain: the noise's complex std, in LSBs
     # the geometry
-    mode: str = "geometric"         # "geometric" or "statistical"
+    mode: str = "geometric"         # "geometric", "statistical" or "rt"
+    # rt mode: the pool file (relative to this directory), and what is drawn: "pt" (the transmit power,
+    # uniform in pt_dbm) or "snr" (the per-element SNR, uniform in snr_db_range; the accuracy twin)
+    pool: str = "data/denver_pool.npz"
+    rt_power: str = "pt"
     h_rx: float = 25.0
     tilt_deg: float = 6.0
     r_min: float = 100.0
@@ -100,6 +107,10 @@ class Emitter:
     snr_db: float       # per-element SNR, dB
     range_m: float = float("nan")
     pt_dbm: float = float("nan")
+    # rt mode: the pool position, and whether it has a line of sight (else the truth is its strongest
+    # path's direction)
+    pool_index: int = -1
+    los: bool | None = None
 
     def on_at(self, block: int) -> bool:
         return self.start <= block and (self.end is None or block < self.end)
@@ -107,14 +118,17 @@ class Emitter:
 
 def accuracy_workload(**kw) -> WorkloadConfig:
     """Phase 1, untimed: the statistical mode, SNR uniform in dB over [-20, 30] per element, so every
-    1 dB of the detection curve gets the same number of emitters (``workload.md``)."""
+    1 dB of the detection curve gets the same number of emitters (``workload.md``).  With
+    ``mode="rt"``, the ray-traced twin: positions and multipath from the pool, the SNR still uniform."""
+    if kw.get("mode") == "rt":
+        kw = {"rt_power": "snr", **kw}
     return WorkloadConfig(**{"mode": "statistical", **kw})
 
 
 def timing_workload(**kw) -> WorkloadConfig:
     """Phase 2, timed: the geometric mode, emitters out to 5 km, so the realistic mix of SNRs and
     directions includes emitters near the detection limit; and the pulsing regime, so the jobs come in
-    clusters a per-block average does not show."""
+    clusters a per-block average does not show.  ``mode="rt"`` is the ray-traced twin."""
     return WorkloadConfig(**{"mode": "geometric", "p_pulse_enter": 1 / 200, **kw})
 
 
@@ -125,8 +139,10 @@ def place_emitter(rng: np.random.Generator, cfg: WorkloadConfig) -> dict:
         return {"phi": rng.uniform(-phi_max, phi_max),
                     "eps": np.radians(rng.uniform(*cfg.eps_range_deg)),
                     "snr_db": rng.uniform(*cfg.snr_db_range)}
+    if cfg.mode == "rt":
+        return place_rt(rng, cfg)
     if cfg.mode != "geometric":
-        raise ValueError(f"mode must be 'geometric' or 'statistical', got {cfg.mode!r}")
+        raise ValueError(f"mode must be 'geometric', 'statistical' or 'rt', got {cfg.mode!r}")
     r = np.sqrt(rng.uniform(cfg.r_min ** 2, cfg.r_max ** 2))     # uniform over the area
     phi = rng.uniform(-phi_max, phi_max)
     pt = rng.uniform(*cfg.pt_dbm)
@@ -137,6 +153,43 @@ def place_emitter(rng: np.random.Generator, cfg: WorkloadConfig) -> dict:
     fspl = 20.0 * np.log10(4.0 * np.pi * d / lam)
     g = element_gain_db(phi, eps, np.radians(cfg.tilt_deg))
     return {"phi": phi, "eps": eps, "snr_db": pt - fspl + g - cfg.noise_dbm, "range_m": r, "pt_dbm": pt}
+
+
+def pool_of(cfg: WorkloadConfig):
+    """The ray-traced pool ``cfg.pool`` names (:func:`examples.aoa_detect.rt_pool.load`, cached)."""
+    from pathlib import Path
+
+    from examples.aoa_detect import rt_pool
+
+    p = Path(cfg.pool)
+    return rt_pool.load(str(p if p.is_absolute() else Path(__file__).resolve().parent / p))
+
+
+@lru_cache(maxsize=4)
+def _pool_truth(pool) -> dict:
+    return pool.truth()
+
+
+def place_rt(rng: np.random.Generator, cfg: WorkloadConfig) -> dict:
+    """Draw one emitter from the ray-traced pool: a position uniformly, then its transmit power (or,
+    with ``rt_power="snr"``, its per-element SNR).  The per-element SNR is the transmit power plus the
+    position's mean gain per element (:meth:`~examples.aoa_detect.rt_pool.Pool.element_gain_db`) less
+    the noise."""
+    pool = pool_of(cfg)
+    truth = _pool_truth(pool)
+    gain = pool.element_gain_db(cfg.n_h, cfg.n_v, cfg.fs)
+    i = int(rng.integers(len(pool)))
+    if cfg.rt_power == "snr":
+        snr = rng.uniform(*cfg.snr_db_range)
+        pt = snr - gain[i] + cfg.noise_dbm
+    elif cfg.rt_power == "pt":
+        pt = rng.uniform(*cfg.pt_dbm)
+        snr = pt + gain[i] - cfg.noise_dbm
+    else:
+        raise ValueError(f"rt_power must be 'pt' or 'snr', got {cfg.rt_power!r}")
+    return {"phi": float(truth["phi"][i]), "eps": float(truth["eps"][i]), "snr_db": float(snr),
+            "range_m": float(pool.range_m[i]), "pt_dbm": float(pt), "pool_index": i,
+            "los": bool(truth["los"][i])}
 
 
 def input_gain_tradeoff(in_bits: int, noise_lsb: float) -> dict:
@@ -170,6 +223,8 @@ class Workload:
         #: Each channel's pulsing source while in the pulsing regime (its placement), else None.
         self._pulsing: list[dict | None] = [None] * self.cfg.C
         self.clipped = np.zeros(self.cfg.C, dtype=np.int64)   # clipped real or imaginary parts
+        #: rt mode: each active emitter's signal through its paths, by ``id`` of its truth entry.
+        self._signals: dict = {}
         if self.script is not None:
             self.truth = [Emitter(**vars(e)) for e in self.script]
 
@@ -179,6 +234,21 @@ class Workload:
         e = Emitter(channel=j, start=n, end=None, **where)
         self.truth.append(e)
         return e
+
+    def _rt_signal(self, e: Emitter):
+        """The rt emitter's :class:`~examples.aoa_detect.rt_pool.EmitterSignal`, made and primed with
+        its signal before its first block when first needed."""
+        sig = self._signals.get(id(e))
+        if sig is None:
+            from examples.aoa_detect.rt_pool import emitter_signal
+
+            cfg = self.cfg
+            amp = np.sqrt(10.0 ** ((e.pt_dbm - cfg.noise_dbm) / 10.0))
+            sig = emitter_signal(pool_of(cfg), e.pool_index, amp, cfg.n_h, cfg.n_v, cfg.fs)
+            m = sig.history_len
+            sig.prime((self.rng.standard_normal(m) + 1j * self.rng.standard_normal(m)) / np.sqrt(2.0))
+            self._signals[id(e)] = sig
+        return sig
 
     def _step(self, n: int) -> list[Emitter | None]:
         cfg = self.cfg
@@ -225,9 +295,17 @@ class Workload:
         for j, e in enumerate(on):
             if e is None:
                 continue
+            if cfg.mode == "rt":
+                sig = self._rt_signal(e)
+                s = (self.rng.standard_normal(cfg.B) + 1j * self.rng.standard_normal(cfg.B)) / np.sqrt(2.0)
+                x[j] += sig.block(s)
+                continue
             a = steering(e.phi, e.eps, cfg.n_h, cfg.n_v)
             s = (self.rng.standard_normal(cfg.B) + 1j * self.rng.standard_normal(cfg.B)) / np.sqrt(2.0)
             x[j] += np.sqrt(10.0 ** (e.snr_db / 10.0)) * s[:, None] * a[None, :]
+        if cfg.mode == "rt":                          # forget the signals of emitters that ended
+            live = {id(e) for e in on if e is not None}
+            self._signals = {k: v for k, v in self._signals.items() if k in live}
         re, im = self._quantize(x * cfg.noise_lsb)
         self.block += 1
         return re, im

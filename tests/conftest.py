@@ -367,7 +367,10 @@ WANT_GEM5_GATES = 21
 #: (tests/rfenv/test_live.py).
 #: 21 -> 22 on 2026-10-12 (M6 review): a user's Mitsuba XML scene, by path, traces as its built-in
 #: twin (tests/rfenv/test_sionna_backend.py).
-WANT_SIONNA_GATES = 22
+#: 22 -> 24 on 2026-11-29 (plans/aoa_sionna_workload.md): the emitter detector's ray-traced pool
+#: retraces bit for bit, and an emitter alone in an empty scene is the geometric model
+#: (tests/examples/test_aoa_rt_workload.py).
+WANT_SIONNA_GATES = 24
 
 #: Each gated marker, the floor its full session must collect, and how its messages name it.
 _GATES = {
