@@ -56,6 +56,11 @@ CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
 TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
          "lanes_max": 8, "xbar_512": {"xbar_latency": 4.0, "xbar_travel": 4.0, "xbar_return": 2.0}}
+#: The stand-in for RTL with only the deviations no RTL run has measured yet: the systolic unit's compute
+#: (its engine is a stand-in at Part E).  The vector unit's tail and the controller are measured (v2
+#: carries them in pysim), and the crossbar at 512 bits is inside Part E's whole-DUT run, which pysim
+#: matched to 0.2% of p99.  The model ``"truth_meas"``.
+TRUTH_MEAS = {"search_scale": 1.15, "lanes_max": 8}
 #: Assumed xsim speed on the whole design, cycles a second (to be measured, Part E).
 XSIM_CYCLES_PER_S = 5_000.0
 #: The workload of the benchmark: the timing workload, 500 blocks (4.2 ms), seed 1.
@@ -91,6 +96,10 @@ def system_kw(d: Design, model: str) -> dict:
         kw["perturb"] = p
         if d.A > TRUTH["lanes_max"]:
             kw["lanes"] = TRUTH["lanes_max"]
+    elif model == "truth_meas":
+        kw["perturb"] = {"search_scale": TRUTH_MEAS["search_scale"]}
+        if d.A > TRUTH_MEAS["lanes_max"]:
+            kw["lanes"] = TRUTH_MEAS["lanes_max"]
     elif model != "pysim":
         raise ValueError(f"model must be 'pysim', 'pysim0' or 'truth', got {model!r}")
     return kw
@@ -149,9 +158,9 @@ def cost_seconds(r: dict) -> float:
     """What the evaluation costs: pysim's wall time, or the RTL simulation truth stands in for."""
     if not r.get("fits", True):
         return 0.0
-    if r["model"] == "truth":
+    if r["model"].startswith("truth"):
         return r["blocks"] * BLOCK_CYCLES / XSIM_CYCLES_PER_S
     return float(r["wall_s"])
 
 
-__all__ = ["TRUTH", "WORKLOAD", "XSIM_CYCLES_PER_S", "cost_seconds", "evaluate", "system_kw", "workload"]
+__all__ = ["TRUTH", "WORKLOAD", "XSIM_CYCLES_PER_S", "TRUTH_MEAS", "cost_seconds", "evaluate", "system_kw", "workload"]
