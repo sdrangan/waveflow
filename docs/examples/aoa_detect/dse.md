@@ -400,7 +400,31 @@ once (scored as above, max cost):
 | (0.25, 20,000) | pysim | 0.75 | 0.81 | 0.91 | 0.92 | 0.98 | 0.98 |
 | | random | 0.04 | 0.05 | 0.07 | 0.14 | 0.29 | 0.53 |
 
-## pysim against RTL: the composition and its ranking
+## The rerun on the measured model (v2)
+
+Every 16-antenna sweep above, rerun (`dse/cache/v2/`) with the capture's end of block, the vector unit's
+tail and the controller measured at RTL, and the golden in SystolicEngine's formats. **No conclusion
+moves.** pysim ranks the designs as truth does (Spearman 0.98 on loss, 0.97 on p99; without pulsing
+0.96 and 0.99). The strict reference, the timing workload, the fraction of the true front found:
+
+| Method | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|---|
+| pysim, scripted | 0.72 | 0.72 | 0.74 | 0.78 | 0.79 | 0.99 | 1.00 |
+| pysim, pre-study (per-bank ports) | 0.72 | 0.72 | 0.77 | 0.78 | 0.79 | 0.99 | 1.00 |
+| agent with pysim (run 4) | 0.72 | 0.72 | 0.75 | 0.83 | 0.84 | | |
+| blind agent, informed (run 1) | 0.58 | 0.66 | 0.66 | 0.77 | 0.99 | | |
+| blind agent, pre-study (runs 2, 3) | 0.02 | 0.02-0.04 | 0.26-0.61 | 0.80-0.85 | 0.92-0.96 | | |
+| random | 0.02 | 0.03 | 0.07 | 0.20 | 0.38 | 0.58 | 0.74 |
+| per-block proxy | 0 | 0 | 0.34 | 0.34 | 0.34 | 0.34 | 0.34 |
+
+**The budget score** (the lowest p99 losing at most 1%, at each resource level), the timing workload:
+the true best at the 0.5 level is **4,069** cycles. pysim and the agent with pysim have it among their
+first 4 designs; the pre-study blind agents' best there is **7,021** even with 16 (73% slower), or
+nothing at 4. Without pulsing, where every level has a lossless design (true best 7,532 / 6,080 / 3,385
+/ 2,596 at 0.25 / 0.3 / 0.5 / 1.0), pysim's first 16 designs hold the optimum at three of the four
+levels and 7,614 at the first.
+
+
 
 The benchmark's truth is a stand-in for RTL. The RTL itself was run on the whole design
 (`plans/aoa_devices_rtl.md`, Part E; xsim 2025.1, 200 blocks of the timing workload at the block
