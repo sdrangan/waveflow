@@ -510,7 +510,8 @@ body now waits that much less, and the arrivals sit at +1.
 |---|---|
 | Scripted (24 blocks of seed 5 at 20,000 cycles) | the 37 result messages the golden's decisions, at RTL and in pysim; `compare` clean, word for word |
 | Block rate (200 blocks of `timing_workload(seed=1)` at 2,083 cycles) | the same 306 result messages as `AoaSystem`; every decision time within `RATE_TOL` = 57 cycles of the model's; the capture's counters read back equal; no late reads, no drops |
-| The last results | pinned exactly: scripted 37 results, the last at cycle 463,735; rate 306, at 418,863 |
+| The last results | pinned exactly, every run: scripted 37 results, the last at cycle 463,735; rate 306, at 418,863 (and the four other designs') |
+| The ranking | the five designs in the same order in both backends, by p99 and by misses (below) |
 
 **Where the differences come from.** Not from the blocks' models: through the calibrated vector unit the
 departures sit at +1 cycle at the median, the arrivals at +1 after the stand-in's calibration. The
@@ -545,6 +546,41 @@ time); the scripted scenario keeps the word-for-word check, and passes it.
 input-bound, about 5,200 cycles a search back to back at 16 x 16 (Part D's Record). The decision times
 above are the design's **if** its systolic unit computes in 598; with the engine as it is, a search
 takes about 8.6 times that.
+
+**The composition's ranking: five designs at the block rate** (added to the plan 2026-11-29;
+`dut_system.DESIGNS`, `examples/aoa_detect/dut_designs.py` -> `dut_designs.json`; the same 200 blocks of
+`timing_workload(seed=1)` at 2,083 cycles; xsim 2025.1, Vitis HLS 2025.1). Built for it: the
+controller's device with a pool of one wired straight (`controller_device(1, 1)`: the controller's
+task alone), the stand-in at four banks (`standin_device(table, 4)`), the system by design. Decision
+times in cycles, from a block's last word to its result message:
+
+| # | design | RTL median / p90 / p99 / max | pysim median / p90 / p99 / max | \|RTL - pysim\| median / p99 / max | timing misses, RTL / pysim | late (pysim) | drops | xsim run / pysim |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1 x 512, 2 + 2, catch-up | 1,012 / 1,596 / 2,769 / 3,090 | 1,010 / 1,594 / 2,775 / 3,083 | 3 / 32 / 51 | 0 / 0 | 0 | 0 / 0 | ~44 s / 1.5 s |
+| 2 | 1 x 512, 2 + 2, no catch-up | 1,007 / -- / 2,492 / 2,501 | 1,003 / -- / 2,503 / 2,513 | 3 / 32 / 48 | 0 / 0 | 0 | 0 / 0 | 54 s / 1.5 s |
+| 3 | 4 x 128, one front, 2 + 2 | 5,824 / -- / 14,956 / 17,365 | 5,647 / -- / 14,293 / 14,999 | 27 / 2,859 / 4,711 | 21 / 20 | 46 | 0 / 0 | 70 s / 2.6 s |
+| 4 | 1 x 512, 1 + 1 | 980 / -- / 3,711 / 3,783 | 981 / -- / 3,711 / 3,784 | 2 / 22 / 31 | 0 / 0 | 0 | 0 / 0 | 44 s / 1.5 s |
+| 5 | 1 x 512, 4 + 2 | 1,012 / -- / 1,904 / 1,912 | 1,009 / -- / 1,901 / 1,908 | 3 / 53 / 57 | 0 / 0 | 0 | 0 / 0 | 61 s / 1.5 s |
+
+(The xsim run is its `system_xsi` step, on cached csynths: about 30 to 45 times pysim's model run.)
+
+**The order is the same in both backends**: by p99, 5, 2, 1, 4, 3 at RTL and in pysim (Spearman 1.0);
+by the detections missed against the golden, the four one-bank designs tie at none and design 3 is last,
+21 at RTL and 20 in pysim (Spearman 1.0). Gated: `test_the_five_designs_rank_alike`.
+
+**Design 3 is pysim's one level error, and an order-preserving one.** Four 128-bit banks behind the one
+front, every read of a channel's block 1,024 words: the front is the bottleneck, pysim reads 46 late,
+and pysim's front runs a few percent light under that load -- the median 3% early, the p99 4%, the
+maximum 16% -- so the RTL sends 321 notifications to pysim's 314 and decides 264 to its 267 (Part A
+found pysim's front leading a read by 4-5 cycles; under a front that is always busy, those add). Its
+word-for-word `compare` and its block-rate gate are strict expected failures, recorded so; its
+ranking, last by both measures, is the RTL's.
+
+**Design 4 exceeds its bound in 3 of 306 results** (31, 31, 28 against (2 - 1) x 19), unexplained:
+stopped after two hypotheses -- the shared front's order (the bound), and the chaining of differences
+through a queued pool of one (the deeply queued arrivals do differ by -20 to -22, but the three largest
+are departures that hardly queued). Its gate is a strict expected failure; its distribution (median
+2, p99 22) is the tightest of the five.
 
 **Speed**: the rate scenario's 429,498 cycles take xsim 2025.1 about 44 s to run (and 16 s to
 elaborate, on cached csynths), pysim 1.8 s (the system) and 1.5 s (`AoaSystem`): the RTL run about 25

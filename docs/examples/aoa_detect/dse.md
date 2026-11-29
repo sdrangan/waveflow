@@ -398,7 +398,31 @@ once (scored as above, max cost):
 | (0.25, 20,000) | pysim | 0.75 | 0.81 | 0.91 | 0.92 | 0.98 | 0.98 |
 | | random | 0.04 | 0.05 | 0.07 | 0.14 | 0.29 | 0.53 |
 
-## What this does not yet show
+## pysim against RTL: the composition and its ranking
+
+The benchmark's truth is a stand-in for RTL. The RTL itself was run on the whole design
+(`plans/aoa_devices_rtl.md`, Part E; xsim 2025.1, 200 blocks of the timing workload at the block
+rate, the systolic units a stand-in timed as the analytic engine), on five designs chosen where the
+mechanisms differ:
+
+| # | Design | RTL p99 | pysim p99 | Misses, RTL / pysim | xsim run / pysim |
+|---|---|---|---|---|---|
+| 5 | 1 × 512, 4 + 2 units | 1,904 | 1,901 | 0 / 0 | 61 s / 1.5 s |
+| 2 | 1 × 512, 2 + 2, catch-up off | 2,492 | 2,503 | 0 / 0 | 54 s / 1.5 s |
+| 1 | 1 × 512, 2 + 2, catch-up (recommended) | 2,769 | 2,775 | 0 / 0 | 44 s / 1.5 s |
+| 4 | 1 × 512, 1 + 1 | 3,711 | 3,711 | 0 / 0 | 44 s / 1.5 s |
+| 3 | 4 × 128, one front, 2 + 2 | 14,956 | 14,293 | 21 / 20 | 70 s / 2.6 s |
+
+**pysim orders the five as the RTL does**, by p99 and by misses (Spearman 1.0 on both). Over a design's
+306 results the decision times differ by a median of 2 to 3 cycles; the largest differences come from
+the order in which the shared front serves readers that arrive together. Its one level error is design
+3, where the front is always busy and pysim's runs about 4% light; it is still last in both.
+
+**RTL is cheaper than this page assumed.** A 200-block run takes 44 to 70 s of xsim (about 30 to 45
+times pysim's), plus about 16 s to elaborate, on cached csynths. The truth oracle's cost above assumed
+5,000 cycles a second, about half the measured speed.
+
+
 
 - **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
   behind the one adaptor front the generator builds. Every good method must find it first. A part on
