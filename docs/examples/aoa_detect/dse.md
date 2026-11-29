@@ -65,7 +65,9 @@ prove nothing. So truth differs from the designer's pysim in kind as well as in 
 - **A hidden effect the designer's model lacks**: `SystolicEngine` is characterized only up to 8 lanes,
   so truth runs a 16 × 16 array at 8 lanes, with its scan's tiles draining in 32 cycles rather than 16
   ([the proposal](../../../plans/aoa_search_engine.md)).
-- **The crossbar at 512 bits**, measured only at 128: in truth 2 cycles more a request, 1 more a beat.
+- **The crossbar at 512 bits**, measured only at 128: in truth 2 cycles more a request, 1 more a beat. (Since measured: the
+  settings hold at 512 bits, `plans/aoa_devices_rtl.md` Part F, so this one of truth's errors is larger
+  than the real one. It is kept in the v1 and v2 sweeps, which make pysim's task harder, not easier.)
 
 They are hypotheses, sized to what is known (pysim's reads within 0.3% of RTL; the units' compute not
 yet measured). `plans/aoa_devices_rtl.md` measures each block and the whole design at RTL; the values
