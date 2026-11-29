@@ -7,6 +7,9 @@ summary: "The whole design in pysim on 2,000 blocks of the timing workload, scor
 
 # First results
 
+What each step of the flow costs, how accurate pysim is against the RTL, and every design as a point of
+resource level against delay and missed detections: [The flow's cost and accuracy](flow_cost.md).
+
 **Status: first runs.** One workload, three seeds, the units' computation analytic (`timing.md`), so the
 numbers are the model's until the units are synthesized. They are enough to say what matters.
 

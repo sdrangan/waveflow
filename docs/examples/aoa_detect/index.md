@@ -43,6 +43,7 @@ against RTL simulation alone.
 | [The timing](timing.md) | The cycle model of every block for the timed simulation and where each number comes from (calibrated, measured elsewhere, analytic); the half-rate read port that shapes the design; the decision time with no contention. |
 | [First results](results.md) | The whole design in pysim at eleven design points, scored against the truth: the timing loss is the channels' blind time while their jobs run, set by the search's length, the checks' queue and the ring's port; and four proxies for the decision time, none of which without pysim predicts a missed emitter. |
 | [The design-space benchmark](dse.md) | A test of design methods on a Pareto front of loss, latency and cost over 432 designs, with a truth oracle standing in for RTL: how much of the front a per-block analyst, a pysim-guided designer and random RTL-only search find for what they spend. |
+| [The flow's cost and accuracy](flow_cost.md) | What csynth, implementation, calibration, pysim and RTL simulation each provide and cost, per device and in total; how accurate pysim is against the RTL, block by block and for the whole design; and every design of the 16- and 32-antenna spaces as one point, resource level against delay and missed detections. |
 
 ## Code
 
