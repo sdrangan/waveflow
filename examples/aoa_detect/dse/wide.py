@@ -67,6 +67,9 @@ N_RX = N_H * N_V
 WORD_BITS = 32 * N_RX
 CACHE = Path(__file__).resolve().parent / "cache"
 WORKLOAD = {"seed": 1, "blocks": 300}
+#: The workloads: the timing workload, or it without its pulsing episodes (a lighter load).
+WORKLOADS = {"timing": {}, "no_pulse": {"p_pulse_enter": 0.0}}
+WL = {"name": "timing"}
 
 
 @dataclass(frozen=True)
@@ -135,9 +138,9 @@ _wl: dict = {}
 
 
 def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"]):
-    k = (seed, n_blocks)
+    k = (seed, n_blocks, WL["name"])
     if k not in _wl:
-        w = Workload(timing_workload(seed=seed, n_h=N_H, n_v=N_V))
+        w = Workload(timing_workload(seed=seed, n_h=N_H, n_v=N_V, **WORKLOADS[WL["name"]]))
         blocks = list(w.blocks(n_blocks))
         truth = w.finish()
         g = AoaGolden(GoldenConfig(n_h=N_H, n_v=N_V))
@@ -180,7 +183,8 @@ def run(d: WideDesign, model: str, seed: int = WORKLOAD["seed"], n_blocks: int =
 
 
 def _file(model: str) -> Path:
-    return CACHE / f"wide_{model}.jsonl"
+    tag = "" if WL["name"] == "timing" else f".{WL['name']}"
+    return CACHE / f"wide_{model}{tag}.jsonl"
 
 
 def load(model: str) -> dict:
@@ -191,7 +195,8 @@ def load(model: str) -> dict:
 
 
 def _one(args):
-    d, model = args
+    d, model, wl = args
+    WL["name"] = wl
     return run(WideDesign(**d), model)
 
 
@@ -201,7 +206,7 @@ def sweep(model: str, jobs: int = 4) -> None:
     print(f"{model}: {len(todo)} designs", flush=True)
     CACHE.mkdir(exist_ok=True)
     with ProcessPoolExecutor(jobs) as ex, _file(model).open("a") as f:
-        for i, r in enumerate(ex.map(_one, [(asdict(d), model) for d in todo])):
+        for i, r in enumerate(ex.map(_one, [(asdict(d), model, WL["name"]) for d in todo])):
             f.write(json.dumps(r) + "\n")
             f.flush()
             if i % 50 == 0:
@@ -233,7 +238,9 @@ def main(argv=None) -> None:
     s.add_argument("--model", choices=["pysim", "truth"], required=True)
     s.add_argument("--jobs", type=int, default=4)
     sub.add_parser("bench")
+    ap.add_argument("--workload", default="timing", choices=sorted(WORKLOADS))
     a = ap.parse_args(argv)
+    WL["name"] = a.workload
     if a.cmd == "sweep":
         sweep(a.model, a.jobs)
     else:

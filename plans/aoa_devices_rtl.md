@@ -167,6 +167,14 @@ samples. Record both distributions (median, p90, p99, max) in the Record.
 
 ## Part F: docs and records
 
+**Record what each calibration costs** (added 2026-11-29, for the study's cost of the pysim arm, `docs/examples/aoa_detect/dse.md`).
+For every device calibrated in Parts A to E, and for every calibration point, the wall time of each
+step: the csynth, the system flow's codegen and crossbar IP, the xsim run, and the Vivado implementation
+where resources are measured. Write it into each record's `cost_seconds`, which the timing records
+leave at 0 for their xsim runs today. Then summarize it per device in the Record: the time per point,
+the points per device, and the time to calibrate the whole design from empty build roots, with the
+machine's core count. That is the number the study compares against an RTL run of a trace.
+
 | Page | What changes |
 |---|---|
 | `docs/examples/aoa_detect/timing.md` | each block's number: calibrated now, with its source |
