@@ -21,13 +21,20 @@ already has the machinery (`waveflow/rfenv/`, `docs/guide/rf/rfenv/`, `examples/
   describes the scene, and needs only numpy.
 - `waveflow.rfenv.apply`: a `PathSet` applied to samples block by block, with fractional delays.
 - Checked here: Sionna RT 2.2.0 on the CPU traces 40 emitters to a 4 × 4 array in the built-in Munich
-  scene in 11 s.
+  scene in 11 s (the scene first tried; the Denver site replaces it).
+- `examples/ltbf_cg_mem_dse/scenario.py`: the Denver drops of the LTBF paper (base station, emitter
+  placement, the one-element trace and the array applied afterwards).
 
 ## The design
 
-1. **The scene and the receiver.** Sionna's built-in **Munich** scene at **3.5 GHz**. The 4 × 4 URA
-   (half-wavelength spacing, isotropic elements) on a rooftop mast, its boresight tilted down 6°, as the
-   geometric model has it.
+1. **The scene and the receiver.** The **rural site outside Denver** of the LTBF paper (mostly line of
+   sight), at **3.5 GHz**: the scene and shared utilities in `examples/data/denver/` (the user is adding
+   them from the laptop, 2026-11-29). The 4 × 4 URA (half-wavelength spacing) at the paper's base
+   station, 40 m above the coverage-grid point nearest the origin, its boresight tilted down 6°.
+   Emitters as the paper's UEs: on the 10 m coverage grid, 100 m to 2 km out, outside buildings, 1.5 m
+   up. One element traced per emitter and the array applied from each path's arrival direction
+   (`examples/ltbf_cg_mem_dse/scenario.py`'s method, checked against Sionna's synthetic array), so the
+   URA is one more array size on the same trace.
 2. **A pool of emitter positions, traced once.** Draw candidate positions on the ground (1.5 m) within
    the coverage radius, and trace them all to the array in one `SceneSpec`. Keep the positions with at
    least one path above the noise floor at the top of the transmit power range, up to about 2,000. The
@@ -66,6 +73,5 @@ already has the machinery (`waveflow/rfenv/`, `docs/guide/rf/rfenv/`, `examples/
 
 ## Open
 
-- The mast's position and height in Munich, chosen for coverage (a rooftop with open streets around).
-- The pool's size and the coverage radius (the geometric model uses 100 m to 5 km; Munich's extent is
-  about 1 km).
+- The pool's size (about 2,000 positions) and whether emitters move (Doppler).
+- The distance range: the geometric model uses 100 m to 5 km, the Denver drops 100 m to 2 km.
