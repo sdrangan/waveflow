@@ -25,12 +25,15 @@ s_data     in: the ring's words                        its ``MemRStream``'s ``m_
 a header that no longer says the job's block makes the result ``LATE``.
 
 **Timing.**  The read is the reader's and the crossbar's and the window's, all calibrated or measured
-(``timing.md``); the unit adds its computation, **analytic** until its HLS body is synthesized:
+(``timing.md``); the unit adds its computation:
 
-* systolic, an ``A x A`` array: the Gram matrix's upper tiles, ``B + 2A + 1`` cycles each, then the scan
-  ``W = Q U``, ``n_rx`` cycles a tile of ``A x A`` outputs plus ``2A + 1`` of fill, then
-  :data:`TAIL_CYCLES` for the largest -- 1,880 cycles at ``A = 8``, 598 at ``A = 16``;
-* vector: hidden behind the read (16 lanes, a sample a cycle), :data:`TAIL_CYCLES` after the last word.
+* systolic, an ``A x A`` array, **analytic** until its HLS body is synthesized: the Gram matrix's upper
+  tiles, ``B + 2A + 1`` cycles each, then the scan ``W = Q U``, ``n_rx`` cycles a tile of ``A x A``
+  outputs plus ``2A + 1`` of fill, then :data:`TAIL_CYCLES` for the largest -- 1,880 cycles at
+  ``A = 8``, 598 at ``A = 16``;
+* vector, **measured** (``plans/aoa_devices_rtl.md``, Part B): hidden behind the read (16 lanes, a
+  sample a cycle), then :data:`CHECK_TAIL_CYCLES` after the last word -- the header's read, its check,
+  the requantization and the result.
 
 The header read overlaps the computation; the result leaves when both are done.
 """
@@ -61,15 +64,23 @@ from waveflow.hw.interface import (
     StreamIFMaster,
     StreamIFSlave,
 )
-from waveflow.hw.mem_stream import MRCmd
+from waveflow.hw.mem_stream import KernelTask, MemRStream, MRCmd
 
 #: The platform the ring's windows are timed from (their leaf's records).
 PLATFORM = (Path(__file__).resolve().parents[2] / "waveflow" / "calib" / "platforms"
             / "xczu48dr_250mhz_vitis2025_1")
 #: The message streams' word width.
 MSG_BW = 128
-#: The pipeline's tail after the last product: the largest (systolic), the square and sum (vector).
+#: The systolic pipeline's tail after the last product (analytic).
 TAIL_CYCLES = 20
+#: The vector unit's tail, from its block's last word to its result: the header's 1-word read (issued
+#: after the block), its check, ``pb``'s requantization, the result's write.  Measured at one bank
+#: (``tests/examples/test_aoa_check_xsi.py``, xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at 4 ns): a job
+#: alone takes 356 cycles from its word's acceptance to its result at RTL, pysim's read of the block 316
+#: of them; the trace puts 39.5 between the block's last beat at the reader's port and the result.  It
+#: was ``TAIL_CYCLES`` (20, analytic).  A constant with its source, not a platform record: the gate pins
+#: the time exactly (``WANT_ALONE``), so a body that changes it fails there and is re-measured.
+CHECK_TAIL_CYCLES = 39
 
 
 def systolic_cycles(n_rx: int, B: int, L: int, A: int, lanes: int | None = None) -> int:
@@ -196,17 +207,145 @@ class CheckUnit(_Unit):
     """The vector unit: one departure job, b.2 in the tracked direction."""
 
     cpp_kernel_name: ClassVar[str | None] = "aoa_check_unit"
+    #: Its reader's words are taken as they come: after the read is issued the body waits on nothing
+    #: but ``s_data`` (the data loop at II=1, a word a cycle), so the reader feeding it never stalls
+    #: for want of a deeper link (``waveflow.hw.loop_check``; the RTL gates run the loop live).
+    drains_inputs: ClassVar[bool] = True
     Job: ClassVar[type] = DepartureJob
     Res: ClassVar[type] = DepartureResult
     KIND: ClassVar[Kind] = Kind.DEPARTURE
 
     def compute_cycles(self) -> int:
-        return TAIL_CYCLES
+        return CHECK_TAIL_CYCLES
 
     def result(self, job, re, im):
         pb = self.golden.depart_stat(re, im, int(job.ell))
         return DepartureResult(kind=Kind.DEPARTURE, tx_id=job.tx_id, status=ReadStatus.OK,
                                pb=int(pb))
+
+    def address_map(self) -> tuple[int, int, int]:
+        """``(bank 0's base, the banks' stride, the header memory's base)`` in bus words, as the body
+        is built for: the banks evenly spaced (``RingLayout.bus_map``)."""
+        wb = self.layout.word_bytes
+        bases = [int(b) for b in self.bank_bases]
+        stride = bases[1] - bases[0] if len(bases) > 1 else 0
+        if any(b - bases[0] != i * stride for i, b in enumerate(bases)) or any(
+                v % wb for v in (*bases, stride, self.hdr_base)):
+            raise ValueError(f"{self.name}: the body takes evenly spaced, word-aligned banks, got "
+                             f"{bases} and the header at {self.hdr_base}")
+        return bases[0] // wb, stride // wb, int(self.hdr_base) // wb
+
+    def _check_hls(self) -> None:
+        from examples.aoa_detect.golden import GoldenConfig
+
+        lay, c = self.layout, self.golden.cfg
+        if lay.n_rx != 16 or lay.n_banks not in (1, 4) or lay.B > 512:
+            raise ValueError(f"{self.name}: the HLS body is built for n_rx = 16, 1 or 4 banks and "
+                             f"B <= 512, got n_rx = {lay.n_rx}, {lay.n_banks} banks, B = {lay.B}")
+        if not c.fixed or c.mode != "saturate":
+            raise ValueError(f"{self.name}: the HLS body is the fixed-point golden, saturating")
+        if c != GoldenConfig():
+            raise ValueError(f"{self.name}: the steering table (check_build.steer_table) is the default "
+                             f"golden's; this unit's golden is configured otherwise")
+
+    def kernel_task(self) -> KernelTask:
+        """``aoa_check_unit_task`` (``src/aoa_check_unit_task.h``): templated on the sizes, the bus
+        width, the address map (bus words) and the golden's shifts and widths."""
+        self._check_hls()
+        lay, g, c = self.layout, self.golden, self.golden.cfg
+        base, stride, hdr = self.address_map()
+        return KernelTask(task_fn="aoa_check_unit_task", header="aoa_check_unit_task.h",
+                          signature=("s_job", "m_res", "m_rcmd", "s_data"),
+                          template_args=(lay.n_rx, lay.B, lay.C, lay.n_banks, lay.bank_bits, base,
+                                         stride, hdr, int(g.y_shift), int(g.pb_shift), int(c.y_bits),
+                                         int(c.pb_bits)),
+                          framed=("s_job", "m_res"))
+
+
+#: The device's link from the reader to the unit, in words: the unit takes a word a cycle and the
+#: reader gives at most one, so a word or two is ever queued; two of the reader's 16-beat bursts.
+DATA_DEPTH = 32
+
+
+@dataclass
+class CheckDevice(FreeRunMod):
+    """The vector unit's device (``arch.md``, *The DUT and its devices*): :class:`CheckUnit` and its
+    ``MemRStream``, one HLS top.  Its ports: ``s_job`` and ``m_res`` (the pool's), ``m_mem`` (the
+    reader's, on the crossbar).  A type a bank count (:func:`check_device`)."""
+
+    cpp_kernel_name: ClassVar[str | None] = "aoa_check"
+    #: Each stream port its endpoint's width in the csynth top: the messages 128 bits.
+    endpoint_port_widths: ClassVar[bool] = True
+    build_fields: ClassVar[tuple] = ("layout",)
+
+    layout: RingLayout = field(default_factory=RingLayout)
+    golden: AoaGolden = field(default_factory=AoaGolden)
+    clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
+
+    def __post_init__(self) -> None:
+        from waveflow.hw.interface import StreamIF
+
+        super().__post_init__()
+        lay, dw = self.layout, self.layout.bank_bits
+        bank_bases, hdr_base = lay.bus_map()
+        self.unit = CheckUnit(name=f"{self.name}_unit", sim=self.sim, layout=lay,
+                              bank_bases=tuple(bank_bases), hdr_base=hdr_base, golden=self.golden,
+                              clk=self.clk)
+        self.rd = MemRStream(name=f"{self.name}_rd", sim=self.sim, mem_dwidth=dw, clk=self.clk)
+        self.add_comp(self.unit)
+        self.add_comp(self.rd)
+        for nm, m, s, depth in (("rcmd", self.unit.m_rcmd, self.rd.s_cmd, 2),
+                                ("data", self.rd.m_out, self.unit.s_data, DATA_DEPTH)):
+            link = StreamIF(name=f"{self.name}_{nm}_if", sim=self.sim, clk=self.clk, bitwidth=dw,
+                            has_tlast=False, depth=depth)
+            link.bind("master", m)
+            link.bind("slave", s)
+            self.add_if(link)
+        self.boundary = ["s_job", "m_res", "m_mem"]
+        self.s_job, self.m_res, self.m_mem = self.unit.s_job, self.unit.m_res, self.rd.m_mem
+        self.cmd_headers = ("departure_job.h", "departure_result.h", "m_r_cmd.h", "slot_header.h")
+        self.extra_includes = ("streamutils_hls.h",)
+
+    @property
+    def log(self):
+        return self.unit.log
+
+
+_CHECK_DEVICES: dict = {}
+
+
+def check_device(n_banks: int = 1) -> type[CheckDevice]:
+    """The device type of *n_banks* banks (its top ``aoa_check_<n>b``): its layout the design's ring
+    (``RingLayout(n_banks=...)``), its address map that layout's ``bus_map()`` -- the front end's views
+    at base 0 (``layout_of`` of the capture kernel gives the same bases)."""
+    nb = int(n_banks)
+    if nb not in _CHECK_DEVICES:
+        lay = RingLayout(n_banks=nb)
+
+        @dataclass
+        class _Dev(CheckDevice):
+            cpp_kernel_name: ClassVar[str | None] = f"aoa_check_{nb}b"
+            layout: RingLayout = field(default_factory=lambda: lay)
+
+            def __post_init__(self) -> None:
+                if self.layout != lay:
+                    raise ValueError(f"{self.name}: aoa_check_{nb}b is built for {lay}, got {self.layout}")
+                super().__post_init__()
+
+        _Dev.__name__ = _Dev.__qualname__ = f"CheckDevice{nb}b"
+        _CHECK_DEVICES[nb] = _Dev
+    return _CHECK_DEVICES[nb]
+
+
+def check_top_spec(n_banks: int = 1):
+    """The device's csynth top (``composite_top_spec``) on a fresh instance: the unit's task and the
+    reader's, the two links between them, the ``m_axi`` the reader's."""
+    from waveflow.build.composite_gen import composite_top_spec
+    from waveflow.simulation.simulation import Simulation
+
+    cls = check_device(n_banks)
+    dev = cls(name=cls.cpp_kernel_name, sim=Simulation())
+    return composite_top_spec(dev, width=dev.layout.bank_bits)
 
 
 # --- a bench: units alone on the ring, over the crossbar ------------------------------------------
@@ -313,4 +452,5 @@ class UnitBench:
         return got
 
 
-__all__ = ["TAIL_CYCLES", "CheckUnit", "SearchUnit", "UnitBench", "systolic_cycles"]
+__all__ = ["CHECK_TAIL_CYCLES", "DATA_DEPTH", "TAIL_CYCLES", "CheckDevice", "CheckUnit", "SearchUnit", "UnitBench",
+           "check_device", "check_top_spec", "systolic_cycles"]

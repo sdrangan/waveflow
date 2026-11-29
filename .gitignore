@@ -439,3 +439,6 @@ examples/cg_pool/logs/
 # (w128/, w512/: the generated headers and tops, the csynth projects, the system runs), are output.
 examples/bram_ring/w*/
 examples/bram_ring/logs/
+# The emitter example's RTL build roots (rtl512/, rtl128/: one a bus width) and their logs are output.
+examples/aoa_detect/rtl*/
+examples/aoa_detect/logs/

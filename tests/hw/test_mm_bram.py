@@ -165,6 +165,37 @@ def test_the_window_loads_the_record_of_its_memory(leaf, dw):
     assert w._access_delay(8, "read") == pytest.approx((want[0] + 8 * want[1]) / w.clk.freq)
 
 
+@pytest.mark.parametrize("leaf", ["mm_bram_port", "mm_bram_port_pipe"])
+def test_a_memory_of_another_depth_reads_its_windows_record_when_asked(leaf):
+    """A memory deeper than the window memory has no record of its own (its identity holds its
+    depth); with ``window_timing`` it loads its RTL slot's -- ``window_memory(leaf, width)``'s -- and its
+    own identity, where any record of its own is filed, does not move."""
+    from waveflow.calib.mem_timing import load_mem_timing
+    from waveflow.calib.phases import module_identity
+    from waveflow.hw.memory import AddrUnit, FullRateMemoryMod, MemoryMod
+    from waveflow.hw.mm_bram import window_memory
+
+    cls = FullRateMemoryMod if leaf == "mm_bram_port_pipe" else MemoryMod
+    timing, _turn = load_mem_timing(PLATFORM, window_memory(leaf, 512))
+
+    def deep():
+        m = cls(name="ring", sim=Simulation(), word_size=512, inline=False, nwords_tot=1 << 15,
+                clk=Clock(freq=250e6), addr_unit=AddrUnit.byte, calib_dir=PLATFORM)
+        m.alloc(1 << 15)
+        return m
+
+    plain = deep()
+    plain._apply_stored_timing()
+    assert plain._mem_timing is None and not plain.s_mm.serialize_transactions
+    asked = deep()
+    key = module_identity(asked).key
+    asked.window_timing = True
+    asked._apply_stored_timing()
+    assert asked._mem_timing == timing and asked.s_mm.serialize_transactions
+    assert module_identity(window_memory(leaf, 512)).key != key          # not its own key
+    assert type(asked).window_timing is False                             # an instance's choice
+
+
 def test_without_a_record_the_window_costs_nothing():
     w = MemSlaveBramWindow(name="w", sim=Simulation(), mem_dwidth=128, nelem=8, window=4096,
                            calib_dir=None)
