@@ -445,3 +445,25 @@ def test_rtl_pool_returns_every_job_once(n, frame_bursts, credits, policy, workl
     work = root / "xw" / top
     assert _frames(work / "traces" / "m_out", frame_bursts) == want
     assert _frames(work / "pysim_traces" / "m_out", frame_bursts) == want
+
+
+def test_an_instance_tag_gives_a_block_its_own_function():
+    """Two dispatchers (or arbiters) of the same parameters in one top are one C++ function, their
+    statics shared -- csynth refuses it.  A tagged instance renders the body's ``_id`` form, its own
+    instantiation; an untagged one renders as before, its identity unmoved by the class default."""
+    from waveflow.calib.phases import module_identity
+    from waveflow.streams.arbiter import StreamArbiter
+
+    def pair(cls, **kw):
+        return [cls(name=f"b{i}", sim=Simulation(), bitwidth=128, frame_bursts=1, **kw) for i in (0, 1)]
+
+    for cls, kw, fn in ((StreamDispatch, dict(n_out=2, credits=1, policy="first_free"), "stream_dispatch_task"),
+                        (StreamArbiter, dict(n_in=2, policy="round_robin"), "stream_arbiter_task")):
+        a, b = pair(cls, **kw)
+        key = module_identity(b).key
+        assert module_identity(a).key == key
+        b.hls_instance = 1
+        ta, tb = a.kernel_task(), b.kernel_task()
+        assert ta.task_fn == fn and tb.task_fn == f"{fn}_id"
+        assert tuple(tb.template_args) == (1, *ta.template_args)
+        assert type(b).hls_instance == 0
