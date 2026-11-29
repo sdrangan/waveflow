@@ -71,12 +71,14 @@ MAX_CONFIRMS = 5
 #: J = p99 (1 + loss / MAX_LOSS), every design acceptable: a design losing 1% counts its p99 twice).
 #: The resource level is a hard constraint in both (synthesis measures it exactly).
 OBJ = {"mode": "hard", "confirms": MAX_CONFIRMS}
+#: The soft objective's exchange rate: a loss of this much doubles a design's p99.
+SOFT_LOSS = 0.01
 
 
 def score(r: dict) -> float:
     """What the optimizer minimizes, on one design's results."""
     if OBJ["mode"] == "soft":
-        return r["p99"] * (1.0 + r["loss"] / MAX_LOSS)
+        return r["p99"] * (1.0 + r["loss"] / SOFT_LOSS)
     return r["p99"]
 
 
@@ -369,8 +371,11 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
 
 
 def _init(rtl: str, mode: str = "hard", confirms: int = MAX_CONFIRMS, full: int | None = None,
-          short=None, levels=None, version: str | None = None) -> None:
+          short=None, levels=None, version: str | None = None, max_loss: float | None = None) -> None:
+    global MAX_LOSS
     RTL["model"] = rtl
+    if max_loss is not None:
+        MAX_LOSS = max_loss
     OBJ.update(mode=mode, confirms=confirms)
     if version:
         import examples.aoa_detect.dse.oracle as oracle
@@ -497,13 +502,16 @@ def main(argv=None) -> None:
     ap.add_argument("--blocks", type=int, default=500, help="the full trace")
     ap.add_argument("--short", type=int, nargs="*", default=[200, 100, 50], help="the short traces")
     ap.add_argument("--levels", type=float, nargs="*", default=None)
+    ap.add_argument("--max-loss", type=float, default=None, help="the hard objective's loss cap (0.01)")
     ap.add_argument("--objective", default="hard", choices=["hard", "soft"])
     ap.add_argument("--confirms", type=int, default=MAX_CONFIRMS, help="the shortlist confirmed at RTL")
     a = ap.parse_args(argv)
-    init = (a.rtl, a.objective, a.confirms, a.blocks, a.short, a.levels, a.version)
+    init = (a.rtl, a.objective, a.confirms, a.blocks, a.short, a.levels, a.version, a.max_loss)
     _init(*init)
     a.arms = a.arms or list(ARMS)
     tag = a.rtl if (a.objective, a.confirms) == ("hard", MAX_CONFIRMS) else f"{a.rtl}_{a.objective}_c{a.confirms}"
+    if a.max_loss is not None:
+        tag += f"_loss{a.max_loss:g}"
     if a.version:
         tag = f"{a.version}_b{a.blocks}_{tag}"
     jobs = [(arm, lv, s, a.trials) for arm in a.arms for lv in LEVELS if optimum(lv)
