@@ -224,6 +224,14 @@ output**, the input's bound.
 The [harness, workloads and gates](../../../examples/systolic/test.md) and
 [resources](../../../examples/systolic/resource.md) are in the example.
 
+**At larger arrays** (`examples/systolic/aoa_points.py`, the emitter example's search: a 16 × 16 Gram
+matrix over 256 samples, then a 16 × 256 scan; 128-bit words; Vitis HLS / xsim 2025.1): a 16 × 16 array
+at 16 lanes meets 4 ns in csynth's estimate (2.92 ns) with 1,049 DSP, 170 k LUT and a 9.5-minute csynth;
+8 × 8 at 8 lanes 281 DSP. Both are bound by their input, not their tiles: about 265 cycles a 16-step
+panel at either size, so the search's two commands take 5,160 cycles back to back at 16 × 16 and 5,912 at
+8 × 8, against 256 and 1,024 cycles of tiles a command. The measurements are not filed as cost-model
+records (`plans/aoa_devices_rtl.md`, Part D).
+
 ## Limits
 
 - **One timed phase.** The core's pysim time is one phase per panel (`b_blk.first → b_blk.last`),
@@ -236,7 +244,10 @@ The [harness, workloads and gates](../../../examples/systolic/test.md) and
   into a command (`nb`) to spread them. Carrying the array's state from one command to the next would
   remove the core's, but both ways tried -- `static` registers, and a loop over commands in one firing
   -- made csynth run out of memory (6.7 and 7.0 GB, against 0.4).
-- **`R ≤ L`.** The drain needs distinct diagonals; `R > L` is refused at construction.
+- **`R ≤ L`.** The drain needs distinct diagonals; `R > L` is refused at construction, so a 16 × 16
+  array takes 16 lanes.
+- **Words of 32, 64 or 128 bits.** Wider words are refused; with them a large array's input, not its
+  tiles, sets its pace (above).
 - **Ordered, not addressed.** Operands are reused in order (`keep_a`), not by address. Addressed regions
   would need T2P BRAMs shared between tasks (`T2pBram`, `LockedT2pMemIF`).
 - **Back-pressure.** Every RTL test drains `s_out` with an always-ready sink.

@@ -255,12 +255,50 @@ So the engine's input path is the largest lever in the design: no choice of ring
 makes up for it. Feeding it at the ring's 512 bits, reading the Gram matrix's block once and using long
 panels is `plans/systolic_engine_fed.md`.
 
+## The whole DUT at RTL against pysim
+
+Every device of the design, csynth'd by Vitis HLS 2025.1 for `xczu48dr` at 4 ns, on the crossbar at RTL
+(xsim 2025.1; `examples/aoa_detect/dut_system.py`, `tests/examples/test_aoa_dut_xsi.py`): the front end,
+the controller with its pools, the vector units, and the systolic units as stand-ins that read the
+ring as the unit does and answer with the golden's result at `systolic_cycles` (their formats were not
+settled when it was built). The pysim model the RTL is held to is `AoaSystem` with the same shape.
+
+- **24 blocks paced so every job is answered within its block**: the 37 result messages are the
+  golden's decisions at RTL, and the RTL's recordings equal pysim's word for word.
+- **200 blocks of the timing workload at the block rate, the recommended design** (one 512-bit bank,
+  two and two units, catch-up): the same 306 result messages; the decision times' median 1,012 cycles
+  at RTL and 1,010 in pysim, the p99 2,769 and 2,775. Each result's time within the shared front's
+  order of pysim's (|RTL - pysim| median 3, p99 32, max 51 cycles): when units read the ring at once,
+  AMD's crossbar and pysim's front serve their bursts in different orders, and a reader finishes up to
+  a burst a waiting reader earlier or later. **pysim's decision times are the RTL's.**
+- **Five designs, ranked** (the recommended; without catch-up; four 128-bit banks behind the front;
+  pools of one; four systolic units): pysim orders them as the RTL does, by p99 and by the detections
+  missed against the golden (Spearman 1.0 both). The one level error is the four-bank design, the front
+  its bottleneck: pysim's front runs a few percent light there (the median 3% early, the maximum 16%;
+  321 notifications at RTL to 314), and the design is last in both backends.
+
+The detail, with each design's distribution and wall time, is `plans/aoa_devices_rtl.md` (Part E).
+
+## What the RTL measured, block by block
+
+- **The capture's end of the block**: 41 cycles from a block's last word to its first notification
+  (38 without catch-up), plus a cycle an answer drained and the notification's send slot -- it was 16,
+  analytic. Every decision time above moves by about 25 cycles with it (`plans/aoa_capture_rtl.md`).
+- **The vector unit's tail**: 39 cycles after the block's last word (it was 20); a check alone 356
+  cycles at the one 512-bit bank.
+- **The controller**: 4 cycles a notification, as modelled, and 2 more a result.
+- **The crossbar at 512 bits**: 2 cycles a request, 1 a read beat's
+  return, from the one-reader trace ([the timing](timing.md#the-crossbar-at-512-bits)).
+- **The systolic engine**: 16 × 16 meets 4 ns (csynth's estimate, 1,049 DSP) and is bound by its input
+  ([above](#the-systolic-engine-as-built)).
+
+The design-space study's runs on these measured models are its cache's version 2
+(`examples/aoa_detect/dse/cache/README.md`).
+
 ## What is not settled
 
-- **The units' computation is analytic** (the Gram tiles and the scan); the reads, the crossbar and
-  the stream blocks are measured. The systolic unit should be `SystolicEngine`, which changes the
-  golden's formats: `plans/aoa_search_engine.md`, a proposal awaiting a decision.
-- **The crossbar's settings** were measured with 128-bit readers; at 512 bits they are assumed equal
-  (`plans/aoa_capture_rtl.md` measures them).
-- **The capture's end-of-block cost** is analytic (16 cycles); `plans/aoa_capture_rtl.md` measures it,
-  and the catch-up history adds a little to it.
+- **The systolic unit's body**: its formats are now chosen (`plans/aoa_search_engine.md`), and the engine
+  as built is too slow for the best point; feeding it at its compute rate is `plans/systolic_engine_fed.md`.
+  Until it is built, the systolic unit at RTL is a stand-in timed by the model.
+- **The four-bank front under its heaviest load**, where pysim runs a few percent light: enough to
+  shift that design's tail, not its rank.

@@ -31,6 +31,23 @@ interconnect: the streams between devices and the crossbar.
 | **Vector unit**, $N_v$ copies | the unit | a memory reader on the crossbar |
 | *Interconnect* | the AXI crossbar (the units' reads to the ring; the host's access to both slave adaptors), and the direct streams: notifications and state messages between the front end and the controller, jobs and results between the controller and each unit | |
 
+**Built at RTL** (`plans/aoa_capture_rtl.md`, `plans/aoa_devices_rtl.md`; Vitis HLS 2025.1, `xczu48dr`
+at 4 ns, each device gated against pysim in xsim 2025.1):
+
+| Device | Its HLS top | Where | csynth (est. clock; DSP) |
+|---|---|---|---|
+| Front end | `aoa_capture_1b_cu`: the capture's two stages (the samples, the end of the block), in one adaptor with the ring's window, the header window and the register bank | `capture.capture_kernel`, `src/aoa_capture_task.h` | 2.90 ns; 32 |
+| Controller | `aoa_ctl_2s2c`: the controller and both pools' dispatcher and arbiter (a pool of one is wired straight) | `controller.controller_device`, `src/aoa_controller_task.h` | 2.70 ns; 0 |
+| Vector unit | `aoa_check_1b`: the unit and its `MemRStream` | `units.check_device`, `src/aoa_check_unit_task.h` | 2.92 ns; 62 |
+| Systolic unit | a **stand-in**, `aoa_srch_<table>`: the unit's reads and the golden's result at the modelled time | `search_standin.py`, `src/aoa_search_standin_task.h` | 2.92 ns; 0 |
+
+The controller's slave adaptor for the host is not built: its thresholds are constant tables (the
+golden's, generated) and its results a stream to the testbench, as the study needs. The systolic unit
+waits on its body (`plans/systolic_engine_fed.md`); `SystolicEngine` itself is characterized at 8 × 8 and
+16 × 16 (`examples/systolic/aoa_points.py`). The whole DUT is `examples/aoa_detect/dut_system.py`, its
+gate `tests/examples/test_aoa_dut_xsi.py`: against pysim within the shared front's order, five designs
+ranked alike ([First results](results.md#the-whole-dut-at-rtl-against-pysim)).
+
 **Each unit is its own device.** A device's kernels synthesize together as one HLS top, so if the
 controller's device held the units, changing $N_s$ would synthesize every unit again. As separate
 devices, a unit is synthesized and calibrated once, and a pool of any size instantiates copies of the
