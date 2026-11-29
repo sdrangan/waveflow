@@ -78,6 +78,9 @@ class StreamArbiter(FreeRunMod):
     cpp_kernel_name: ClassVar[str | None] = "stream_arbiter"
     #: Build inputs that are not template parameters: a fresh copy (the harness's DUT) keeps them.
     build_fields: ClassVar[tuple[str, ...]] = ("policy", "platform_dir")
+    #: The HLS body's instance tag (as :attr:`StreamDispatch.hls_instance`): two arbiters of the same
+    #: parameters in one top each need their own; a class default an instance overrides.
+    hls_instance: ClassVar[int] = 0
 
     n_in: HwParam[int] = 2
     bitwidth: HwParam[int] = 32
@@ -128,9 +131,12 @@ class StreamArbiter(FreeRunMod):
         """The framework body, templated on the width, the frame, the policy and every port's word type."""
         from waveflow.hw.mem_stream import KernelTask
 
+        args = (int(self.bitwidth), int(self.frame_bursts), POLICIES[self.policy])
+        if self.hls_instance:               # its own instantiation, its own statics (the body's ID)
+            return KernelTask("stream_arbiter_task_id", "stream_arbiter_task.h", self.ports,
+                              template_args=(int(self.hls_instance), *args), framed=self.ports)
         return KernelTask("stream_arbiter_task", "stream_arbiter_task.h", self.ports,
-                          template_args=(int(self.bitwidth), int(self.frame_bursts), POLICIES[self.policy]),
-                          framed=self.ports)
+                          template_args=args, framed=self.ports)
 
     def search_order(self) -> list[int]:
         """The inputs in the order this firing checks them."""

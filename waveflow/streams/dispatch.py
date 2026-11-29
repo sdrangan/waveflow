@@ -77,6 +77,13 @@ class StreamDispatch(FreeRunMod):
     cpp_kernel_name: ClassVar[str | None] = "stream_dispatch"
     #: Build inputs that are not template parameters: a fresh copy (the harness's DUT) keeps them.
     build_fields: ClassVar[tuple[str, ...]] = ("policy", "platform_dir")
+    #: The HLS body's instance tag: a composite with two dispatchers of the same parameters sets a
+    #: distinct nonzero one on each but one (``dsp.hls_instance = 1``), so each is its own function with
+    #: its own state -- one function otherwise, whose statics two tasks would share, which csynth
+    #: refuses.  A class default an instance overrides, not a field, so an untagged block's identity
+    #: (every existing one's) does not move; the block's timing table is looked up by its name and
+    #: features (``streams.timing.model``), not by identity, so a tagged one is timed as any.
+    hls_instance: ClassVar[int] = 0
 
     n_out: HwParam[int] = 2
     bitwidth: HwParam[int] = 32
@@ -138,10 +145,12 @@ class StreamDispatch(FreeRunMod):
         word type."""
         from waveflow.hw.mem_stream import KernelTask
 
+        args = (int(self.bitwidth), int(self.frame_bursts), int(self.credits), POLICIES[self.policy])
+        if self.hls_instance:               # its own instantiation, its own statics (the body's ID)
+            return KernelTask("stream_dispatch_task_id", "stream_dispatch_task.h", self.ports,
+                              template_args=(int(self.hls_instance), *args), framed=self.ports)
         return KernelTask("stream_dispatch_task", "stream_dispatch_task.h", self.ports,
-                          template_args=(int(self.bitwidth), int(self.frame_bursts), int(self.credits),
-                                         POLICIES[self.policy]),
-                          framed=self.ports)
+                          template_args=args, framed=self.ports)
 
     def free_workers(self) -> list[int]:
         """The workers holding a credit, in the order this firing's search checks them."""

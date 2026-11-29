@@ -311,7 +311,11 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: and its reader as one device over the crossbar -- the 20 blocks' 480 jobs, every pb the golden's and
 #: the RTL's recordings pysim's (3); a header overwritten mid-read, LATE (1); each job's result on
 #: pysim's cycle, the job alone exact (4) (tests/examples/test_aoa_check_xsi.py).
-WANT_XSI_GATES = 389
+#: 389 + 3 -> 392 on 2026-11-28 (plans/aoa_devices_rtl.md, Part C): the emitter example's controller
+#: and its two pools as one device, a stand-in on each unit port -- every message pysim's and the
+#: reference's (1), every job to pysim's unit (1), each message's time and the last cycles (1)
+#: (tests/examples/test_aoa_controller_xsi.py).
+WANT_XSI_GATES = 392
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
