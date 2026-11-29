@@ -77,8 +77,8 @@ def steer_table(golden=None) -> str:
             f"#endif  // AOA_STEER_H\n")
 
 
-def generate(n_banks: int, root: Path | None = None) -> Path:
-    """Everything before csynth under *root* for the device of *n_banks* banks."""
+def generate(n_banks: int, root: Path | None = None, R: int = 8) -> Path:
+    """Everything before csynth under *root* for the device of *n_banks* banks (and *R* slots)."""
     from examples.aoa_detect.units import check_top_spec
     from waveflow.build.build import BuildConfig, BuildDag
     from waveflow.build.streamutils import StreamUtilsStep
@@ -106,7 +106,7 @@ def generate(n_banks: int, root: Path | None = None) -> Path:
     src, dst = HERE / SRC_DIR / BODY, root / SRC_DIR / BODY
     if not dst.exists() or dst.read_bytes() != src.read_bytes():
         shutil.copyfile(src, dst)
-    spec = check_top_spec(n_banks)
+    spec = check_top_spec(n_banks, R)
     files[root / GEN_DIR / f"{spec.top_name}.cpp"] = render_top(spec)
     files[tcl_path(root, spec.top_name)] = render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS)
     for path, text in files.items():

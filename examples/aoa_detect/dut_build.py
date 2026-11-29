@@ -35,6 +35,9 @@ TABLE = "aoa_search_table.h"
 #: The gates' runs, ``(scenario, design)``: the recommended design on both scenarios, the others at the
 #: block rate (``dut_system.DESIGNS``).
 RUNS = (("scripted", 1), ("rate", 1), ("rate", 2), ("rate", 4), ("rate", 5), ("rate", 3))
+#: The whole DUT with the real systolic unit on the fed engine (design 6: one 512-bit bank, two systolic
+#: units, one vector unit, catch-up, R = 4, 16 credits) on the 200-block timing trace.
+REAL_RUNS = (("rate", 6),)
 
 
 def banks(design: int) -> int:
@@ -74,7 +77,7 @@ def generate(out: Path | None = None, runs=None) -> Path:
     from waveflow.build.streamutils import StreamUtilsStep
     from waveflow.hw.dataschema import DataList, DataSchemaStep
 
-    from examples.aoa_detect.dut_system import DESIGNS
+    from examples.aoa_detect.dut_system import DESIGNS, real_unit, slots
 
     runs = list(runs or [r for r in RUNS if banks(r[1]) == 1])
     nb = banks(runs[0][1])
@@ -83,8 +86,13 @@ def generate(out: Path | None = None, runs=None) -> Path:
     out = Path(out or root(nb))
     for pools in dict.fromkeys((DESIGNS[d][1], DESIGNS[d][2]) for _n, d in runs):
         ctl_build.generate(out, pools)
-    check_build.generate(nb, out)
-    capture_build.generate(nb, list(dict.fromkeys((nb, DESIGNS[d][3], 16) for _n, d in runs)), out)
+    for R in dict.fromkeys(slots(d) for _n, d in runs):
+        check_build.generate(nb, out, R)
+    capture_build.generate(nb, list(dict.fromkeys((nb, DESIGNS[d][3], 16, slots(d)) for _n, d in runs)), out)
+    for R in dict.fromkeys(slots(d) for _n, d in runs if real_unit(d)):
+        from examples.aoa_detect import search_build
+
+        search_build.generate(out, R)
     # the stand-in's messages at the bus width too (its header read is a bus word)
     dag = BuildDag()
     dag.add(StreamUtilsStep(output_dir=INCLUDE_DIR))
@@ -100,7 +108,7 @@ def generate(out: Path | None = None, runs=None) -> Path:
         shutil.copyfile(src, dst)
     tables = {scenario(n).table: table_of(scenario(n).blocks) for n in SCENARIOS}
     files = {out / INCLUDE_DIR / TABLE: table_header(tables)}
-    for n in dict.fromkeys(n for n, _d in runs):
+    for n in dict.fromkeys(n for n, d in runs if not real_unit(d)):
         spec = standin_top_spec(scenario(n).table, nb)
         files[out / GEN_DIR / f"{spec.top_name}.cpp"] = render_top(spec)
         files[tcl_path(out, spec.top_name)] = render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS)

@@ -327,7 +327,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 414 + 5 -> 419 on 2026-11-29 (plans/aoa_devices_rtl.md, Part D, the unit itself): the systolic unit on
 #: the fed engine at RTL, each of five scenarios clean, its results the golden's, its cycles pysim's
 #: (tests/examples/test_aoa_search_unit.py).
-WANT_XSI_GATES = 419
+#: 419 + 5 -> 424 on 2026-11-29 (Part E with the real unit): the whole DUT with the systolic units on the
+#: fed engine, design 6 -- compare, the results and counters, the p99, the last result (4), and the bound
+#: (1, a strict xfail, recorded) (tests/examples/test_aoa_dut_real_xsi.py).
+WANT_XSI_GATES = 424
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
@@ -549,7 +552,9 @@ def pytest_collection_finish(session):
 
 def pytest_runtest_logreport(report):
     for marker in _GATES:
-        if report.nodeid in _SELECTED[marker] and report.skipped:
+        # An xfail ran and failed as recorded (pytest reports it as skipped, with ``wasxfail``): it
+        # measured.  Only a test that did not run is a skip the session must refuse.
+        if report.nodeid in _SELECTED[marker] and report.skipped and not hasattr(report, "wasxfail"):
             _SKIPPED[marker].setdefault(report.nodeid, _skip_reason(report))
 
 

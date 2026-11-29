@@ -67,7 +67,21 @@ SCENARIOS = ("scripted", "rate")
 #: systolic units, vector units, catch-up)``.  1 is the recommended design; 2 without catch-up; 3 four
 #: 128-bit banks behind the one front; 4 a pool of one each (overloaded); 5 four systolic units (room).
 DESIGNS = {1: (1, 2, 2, True), 2: (1, 2, 2, False), 3: (4, 2, 2, True), 4: (1, 1, 1, True),
-           5: (1, 4, 2, True)}
+           5: (1, 4, 2, True), 6: (1, 2, 1, True)}
+#: The ring's slots by design (8 unless named): 6, the design-space study's point, has 4.
+RING_SLOTS = {6: 4}
+#: The systolic units by design: the stand-in (``search_standin.py``), unless named ``"real"`` -- the unit
+#: on the fed engine (``search_unit.py``: one ``SystolicEngine``, 16 x 16, 512-bit words, ``GRAM``, ``Kmax``
+#: 256, and its sequencer), which reads the ring at one 512-bit bank.
+SEARCH_UNITS = {6: "real"}
+
+
+def slots(design: int) -> int:
+    return RING_SLOTS.get(design, 8)
+
+
+def real_unit(design: int) -> bool:
+    return SEARCH_UNITS.get(design, "standin") == "real"
 
 
 def top(name: str, design: int = 1) -> str:
@@ -92,7 +106,8 @@ def model(name: str, design: int = 1):
     sc = scenario(name)
     nb, ns, nc, cu = DESIGNS[design]
     s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=ns, n_check=nc, A=A, lanes=LANES, n_banks=nb,
-                  catch_up=cu, front="shared")
+                  catch_up=cu, front="shared", R=slots(design),
+                  engine="fed" if real_unit(design) else "analytic")
     s.run(sc.blocks, block_cycles=sc.block_cycles)
     return s
 
@@ -118,15 +133,23 @@ def dut_system(name: str = "scripted", n_cycles: int | None = None, design: int 
     sim = Simulation()
     clk = Clock(freq=FREQ)
     nb, ns, nc, cu = DESIGNS[design]
-    k = capture_kernel(nb, cu, 16)(name="cap", sim=sim, clk=clk)
+    R = slots(design)
+    k = capture_kernel(nb, cu, 16, R=R)(name="cap", sim=sim, clk=clk)
     bw, kc = k.bank_bits, k.bank_bits // 64
     front = build_mm_device(k, sim=sim, clk=clk, mem_dwidth=bw, prefix="cap_")
     for v in front.views.values():                    # the windows timed from their records
         if hasattr(v, "b_port"):
             v.calib_dir = PLATFORM
     ctl = controller_device(ns, nc)(name="ctl", sim=sim, clk=clk, platform_dir=PLATFORM)
-    srch = [standin_device(sc.table, nb)(name=f"srch{u}", sim=sim, clk=clk) for u in range(ns)]
-    chk = [check_device(nb)(name=f"chk{u}", sim=sim, clk=clk) for u in range(nc)]
+    if real_unit(design):
+        from examples.aoa_detect.search_unit import search_device
+
+        if nb != 1:
+            raise ValueError(f"design {design}: the real systolic unit reads one 512-bit bank")
+        srch = [search_device(R)(name=f"srch{u}", sim=sim, clk=clk) for u in range(ns)]
+    else:
+        srch = [standin_device(sc.table, nb)(name=f"srch{u}", sim=sim, clk=clk) for u in range(ns)]
+    chk = [check_device(nb, R)(name=f"chk{u}", sim=sim, clk=clk) for u in range(nc)]
     wr = MemWStream(name="wr", sim=sim, mem_dwidth=bw, clk=clk)
     rd = MemRStream(name="rd", sim=sim, mem_dwidth=bw, clk=clk)
     masters = [wr.m_mem, rd.m_mem, *(d.m_mem for d in srch), *(d.m_mem for d in chk)]
@@ -238,5 +261,6 @@ def decisions(msgs) -> list[tuple]:
              int(m.ell)) for m in msgs]
 
 
-__all__ = ["DESIGNS", "FREQ", "SCENARIOS", "top", "Scenario", "counters_of", "decision_times", "decisions", "dut_system",
-           "model", "results_of", "scenario", "thresholds"]
+__all__ = ["DESIGNS", "FREQ", "RING_SLOTS", "SCENARIOS", "SEARCH_UNITS", "top", "Scenario", "counters_of",
+           "decision_times", "decisions", "dut_system", "model", "real_unit", "results_of", "scenario", "slots",
+           "thresholds"]
