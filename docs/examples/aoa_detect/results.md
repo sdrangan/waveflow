@@ -237,6 +237,24 @@ count either.)
   the time does to the channel's state. At the best point the proxies say 949 cycles and the
   goldens' detections. pysim says 2,017 cycles at p90, and 41 emitters lost.
 
+## The systolic engine as built
+
+The tables above time a search with the array's tiles (`systolic_cycles`): 598 cycles at 16 × 16.
+`SystolicEngine` as built is bound by its input and takes **5,160** (5,912 at 8 × 8; measured at RTL,
+xsim 2025.1, `plans/aoa_devices_rtl.md` Part D). The same designs with that time (pysim, the timing
+workload's 500 blocks, one 512-bit bank, one front, catch-up; `AoaSystem(engine="as_built")`):
+
+| Systolic, vector, $R$ | Cost | Fed engine: loss, p99 | Engine as built: loss, p99 |
+|---|---|---|---|
+| 2 × 16 × 16, 2, 8 | 0.51 | 0.0%, 3,675 | **67.6%**, 34,325 (249 late reads) |
+| 4 × 16 × 16, 1, 8 | 0.97 | 0.0%, 3,264 | 3.5%, 18,371 |
+| 4 × 8 × 8, 2, 8 | 0.40 | 0.7%, 13,256 | 5.0%, 20,134 |
+| 4 × 16 × 16, 1, 16 | 0.97 | 0.0%, 3,264 | 2.5%, 35,319 |
+
+So the engine's input path is the largest lever in the design: no choice of ring, pools or ring depth
+makes up for it. Feeding it at the ring's 512 bits, reading the Gram matrix's block once and using long
+panels is `plans/systolic_engine_fed.md`.
+
 ## What is not settled
 
 - **The units' computation is analytic** (the Gram tiles and the scan); the reads, the crossbar and

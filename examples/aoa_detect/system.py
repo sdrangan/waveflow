@@ -45,6 +45,7 @@ class AoaSystem:
     n_check: int = 1
     A: int = 8                      # the systolic array's side
     lanes: int | None = None        # its output lanes (None: A)
+    engine: str = "analytic"        # the systolic unit's compute: "analytic" or "as_built" (units.py)
     n_banks: int = 4
     R: int = 8
     n_cred: int = 16
@@ -130,7 +131,8 @@ class AoaSystem:
                                            ("check", self.n_check, CheckUnit, ctl.m_djob, ctl.s_dres)):
             if n < 1:
                 raise ValueError(f"a pool needs a unit: n_{kind} = {n}")
-            kw = {"A": self.A, "lanes": self.lanes} if kind == "search" else {}
+            kw = ({"A": self.A, "lanes": self.lanes, "engine": self.engine} if kind == "search"
+                  else {})
             us = []
             for u in range(n):
                 k = cls(name=f"{kind}{u}", sim=sim, layout=lay, bank_bases=tuple(bank_bases),
