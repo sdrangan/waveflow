@@ -61,6 +61,10 @@ TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
 #: carries them in pysim), and the crossbar at 512 bits is inside Part E's whole-DUT run, which pysim
 #: matched to 0.2% of p99.  The model ``"truth_meas"``.
 TRUTH_MEAS = {"search_scale": 1.15, "lanes_max": 8}
+#: The stand-in once the fed engine is measured (lab/engine-fed, 80afe92d: the emitter's search on the fed
+#: 16 x 16 engine at RTL in 612 cycles back to back, against the analytic 598; at 16 lanes).  Every other
+#: block as pysim models it, which Part E matched to 0.2% of p99.  The model ``"truth_fed"``.
+TRUTH_FED = {"search_scale": 612 / 598}
 #: Assumed xsim speed on the whole design, cycles a second (to be measured, Part E).
 XSIM_CYCLES_PER_S = 5_000.0
 #: The workload of the benchmark: the timing workload, 500 blocks (4.2 ms), seed 1.
@@ -100,6 +104,8 @@ def system_kw(d: Design, model: str) -> dict:
         kw["perturb"] = {"search_scale": TRUTH_MEAS["search_scale"]}
         if d.A > TRUTH_MEAS["lanes_max"]:
             kw["lanes"] = TRUTH_MEAS["lanes_max"]
+    elif model == "truth_fed":
+        kw["perturb"] = {"search_scale": TRUTH_FED["search_scale"]}
     elif model != "pysim":
         raise ValueError(f"model must be 'pysim', 'pysim0' or 'truth', got {model!r}")
     return kw
@@ -163,4 +169,4 @@ def cost_seconds(r: dict) -> float:
     return float(r["wall_s"])
 
 
-__all__ = ["TRUTH", "WORKLOAD", "XSIM_CYCLES_PER_S", "TRUTH_MEAS", "cost_seconds", "evaluate", "system_kw", "workload"]
+__all__ = ["TRUTH", "WORKLOAD", "XSIM_CYCLES_PER_S", "TRUTH_FED", "TRUTH_MEAS", "cost_seconds", "evaluate", "system_kw", "workload"]

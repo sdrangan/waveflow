@@ -67,6 +67,21 @@ MAX_LOSS = 0.01
 RTL = {"model": "truth"}
 #: The shortlist an arm confirms at RTL: its best designs, distinct in what it measured.
 MAX_CONFIRMS = 5
+#: The objective: ``"hard"`` (minimize p99 subject to loss <= MAX_LOSS) or ``"soft"`` (minimize
+#: J = p99 (1 + loss / MAX_LOSS), every design acceptable: a design losing 1% counts its p99 twice).
+#: The resource level is a hard constraint in both (synthesis measures it exactly).
+OBJ = {"mode": "hard", "confirms": MAX_CONFIRMS}
+
+
+def score(r: dict) -> float:
+    """What the optimizer minimizes, on one design's results."""
+    if OBJ["mode"] == "soft":
+        return r["p99"] * (1.0 + r["loss"] / MAX_LOSS)
+    return r["p99"]
+
+
+def acceptable(r: dict) -> bool:
+    return OBJ["mode"] == "soft" or r["loss"] <= MAX_LOSS
 LEVELS = (0.4, 0.5, 1.0)              # the levels with a design that meets the constraints
 
 #: Seconds of each tool step (Vitis HLS / Vivado / xsim 2025.1, the lab machine).
@@ -164,10 +179,10 @@ def table(model: str, blocks: int = 500) -> dict:
 def ranked(measured: dict) -> list[str]:
     """The designs an arm measured that meet the loss constraint, best first: by p99, then by resources;
     designs it measured alike (the same p99 and loss) collapse to the cheapest."""
-    order = sorted((r["p99"], r["util"], k) for k, r in measured.items() if r["loss"] <= MAX_LOSS)
+    order = sorted((score(r), r["util"], k) for k, r in measured.items() if acceptable(r))
     out, seen = [], set()
-    for p99, _u, k in order:
-        sig = (round(p99, 1), round(measured[k]["loss"], 5))
+    for _j, _u, k in order:
+        sig = (round(measured[k]["p99"], 1), round(measured[k]["loss"], 5))
         if sig not in seen:
             seen.add(sig)
             out.append(k)
@@ -176,7 +191,7 @@ def ranked(measured: dict) -> list[str]:
 
 def optimum(level: float) -> float | None:
     truth = table("rtl")
-    ok = [r["p99"] for r in truth.values() if r["fits"] and r["util"] <= level and r["loss"] <= MAX_LOSS]
+    ok = [score(r) for r in truth.values() if r["fits"] and r["util"] <= level and acceptable(r)]
     return min(ok) if ok else None
 
 
@@ -202,7 +217,7 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
         it runs and their seconds."""
         if not a["confirm"]:
             return incumbent(), 0, 0.0
-        short = ranked(measured)[:MAX_CONFIRMS]
+        short = ranked(measured)[:OBJ["confirms"]]
         secs = sum(rtl_cost(Design(**truth[k]["design"]), 500) for k in short)
         ok = [k for k in short if regret(k) < math.inf]
         return (min(ok, key=regret) if ok else None), len(short), secs
@@ -215,9 +230,9 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
         if key is None:
             return math.inf
         t = truth[key]
-        if t["loss"] > MAX_LOSS or t["util"] > level:
+        if not acceptable(t) or t["util"] > level:
             return math.inf                    # the pick fails at RTL
-        return t["p99"] / best
+        return score(t) / best
 
     def objective(trial) -> float:
         nonlocal clock
@@ -231,7 +246,7 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
         if res["util"] > level:
             trial.set_user_attr("c", (res["util"] - level, 0.0))
             mark()
-            return math.log(30_000.0)
+            return math.log(30_000.0 if OBJ["mode"] == "hard" else 3e6)
         if d.key not in measured:
             if a["model"] == "pysim":
                 for key, kind in block_configs(d).items():
@@ -246,9 +261,9 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
             spent["sim"] += sim
             measured[d.key] = seen[d.key]
         r = measured[d.key]
-        trial.set_user_attr("c", (res["util"] - level, r["loss"] - MAX_LOSS))
+        trial.set_user_attr("c", (res["util"] - level, 0.0 if acceptable(r) else r["loss"] - MAX_LOSS))
         mark()
-        return math.log(max(r["p99"], 1.0))
+        return math.log(max(score(r), 1.0))
 
     if a["sampler"] == "all":                  # the sweep: every design, in the space's order
         class _T:
@@ -288,8 +303,9 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
             "regret": regret(pick), "trace": trace}
 
 
-def _init(rtl: str) -> None:
+def _init(rtl: str, mode: str = "hard", confirms: int = MAX_CONFIRMS) -> None:
     RTL["model"] = rtl
+    OBJ.update(mode=mode, confirms=confirms)
 
 
 def _job(args):
@@ -387,18 +403,21 @@ def main(argv=None) -> None:
     ap.add_argument("--trials", type=int, default=150)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--arms", nargs="*", default=list(ARMS))
-    ap.add_argument("--rtl", default="truth", choices=["truth", "truth_meas"],
+    ap.add_argument("--rtl", default="truth", choices=["truth", "truth_meas", "truth_fed"],
                     help="the RTL stand-in (default: v2's truth)")
+    ap.add_argument("--objective", default="hard", choices=["hard", "soft"])
+    ap.add_argument("--confirms", type=int, default=MAX_CONFIRMS, help="the shortlist confirmed at RTL")
     a = ap.parse_args(argv)
-    RTL["model"] = a.rtl
+    _init(a.rtl, a.objective, a.confirms)
+    tag = a.rtl if (a.objective, a.confirms) == ("hard", MAX_CONFIRMS) else f"{a.rtl}_{a.objective}_c{a.confirms}"
     jobs = [(arm, lv, s, a.trials) for arm in a.arms for lv in LEVELS if optimum(lv)
             for s in range(1 if ARMS[arm]["sampler"] == "all" else a.seeds)]
-    with ProcessPoolExecutor(a.jobs, initializer=_init, initargs=(a.rtl,)) as ex:
+    with ProcessPoolExecutor(a.jobs, initializer=_init, initargs=(a.rtl, a.objective, a.confirms)) as ex:
         rows = list(ex.map(_job, jobs))
-    out = OUT / a.rtl
+    out = OUT / tag
     out.mkdir(parents=True, exist_ok=True)
     (out / "runs.jsonl").write_text("".join(json.dumps(r, default=float) + "\n" for r in rows))
-    plot(rows, IMAGES / f"replay_{a.rtl}.png")
+    plot(rows, IMAGES / f"replay_{tag}.png")
     s = summarize(rows)
     (out / "summary.json").write_text(json.dumps(s, indent=1, default=float))
     print(json.dumps(s, indent=1, default=float))
