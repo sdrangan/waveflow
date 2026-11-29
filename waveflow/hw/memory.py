@@ -573,6 +573,15 @@ class MemoryMod(HwModule):
     #: ``latency_per_word``, and its ``serialize`` makes the slave serve one transaction at a time, as
     #: the RTL front (``axi_slave_front.v``) does.  ``None``: the fields above, as always.
     calib_dir: Any = None
+    #: Look the record up as a BRAM window's -- :func:`~waveflow.hw.mm_bram.window_memory` of this
+    #: class's leaf and this width -- rather than under this memory's own identity.  At RTL an on-chip
+    #: memory's slot is that window (the front, the leaf, a ``bram_t2p``) at any depth, and the window's
+    #: record is measured on the window memory's depth, so a memory of another depth has none of its own:
+    #: this is how it reads the one its slot has (as :class:`~waveflow.hw.mm_bram.MemSlaveBramWindow`
+    #: does).  ``False``: its own identity, as always.  A class default an instance overrides
+    #: (``mem.window_timing = True``), not a field: where the record is looked up is not part of the
+    #: memory's identity, and a field -- even one the identity blanks -- would move every key filed.
+    window_timing: ClassVar[bool] = False
 
     #: Run-time state a calibration identity does not hash (``waveflow.calib.phases.module_identity``):
     #: the backing store -- its contents and allocations --, where the owner's region starts, and the
@@ -709,8 +718,14 @@ class MemoryMod(HwModule):
         memory's identity as built, so nothing a run changes can move where it is looked up."""
         from waveflow.calib.mem_timing import apply_mem_timing, load_mem_timing
 
-        # Looked up before the port changes: the identity is the memory as built.
-        found = load_mem_timing(self.calib_dir, self)
+        # Looked up before the port changes: the identity is the memory as built -- or, with
+        # window_timing, the window memory of its leaf and width (its RTL slot's).
+        target = self
+        if self.window_timing:
+            from waveflow.hw.mm_bram import window_memory
+
+            target = window_memory(getattr(type(self), "BRAM_LEAF", "mm_bram_port"), int(self.word_size))
+        found = load_mem_timing(self.calib_dir, target)
         self._mem_timing = None if found is None else found[0]
         if found is not None:
             apply_mem_timing(self.s_mm, *found)

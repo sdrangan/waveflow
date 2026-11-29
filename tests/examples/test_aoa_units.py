@@ -14,7 +14,7 @@ import pytest
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.ring import RingLayout
 from examples.aoa_detect.schemas import ArrivalJob, DepartureJob, ReadStatus
-from examples.aoa_detect.units import TAIL_CYCLES, UnitBench, systolic_cycles
+from examples.aoa_detect.units import CHECK_TAIL_CYCLES, TAIL_CYCLES, UnitBench, systolic_cycles
 from examples.aoa_detect.workload import Emitter, Workload, WorkloadConfig
 
 #: One channel's block read alone through the full-rate leaf: 1,233 cycles at RTL, 1,228 in pysim
@@ -67,7 +67,7 @@ def test_one_read_alone_takes_the_measured_time():
     (n, re, im), = _blocks(nb=1)
     for kind, job, extra in (
             ("search", ArrivalJob(tx_id=1, channel=3, slot=0, block=0), systolic_cycles(16, 256, 256, 8)),
-            ("check", DepartureJob(tx_id=1, channel=3, slot=0, block=0, ell=7), TAIL_CYCLES)):
+            ("check", DepartureJob(tx_id=1, channel=3, slot=0, block=0, ell=7), CHECK_TAIL_CYCLES)):
         b = UnitBench(units=[(kind, {})])
         b.fill(n, re, im)
         b.run([[(0, job)]])
@@ -145,7 +145,7 @@ def test_four_reads(same_bank):
         assert all(4790 <= r <= 4910 for r in reads), reads
     else:
         assert all(abs(r - READ_ALONE) <= 8 for r in reads), reads
-        assert all(_cycles(k)[1] - _cycles(k)[0] <= TAIL_CYCLES + 16 for k in b.k[2:])
+        assert all(_cycles(k)[1] - _cycles(k)[0] <= CHECK_TAIL_CYCLES + 16 for k in b.k[2:])
 
 
 def test_the_lane_rule():
