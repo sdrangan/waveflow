@@ -43,7 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from examples.aoa_detect.dse.space import Design, resources
-from examples.aoa_detect.units import ENGINE_FED_CYCLES, systolic_cycles
+from examples.aoa_detect.units import ENGINE_FED_CYCLES
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.schemas import Kind
 from examples.aoa_detect.score import score
@@ -113,20 +113,16 @@ def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], w
     return _wl_cache[k]
 
 
-#: v3's search unit: as built on the fed engine (``units.ENGINE_FED_CYCLES``, measured at RTL) where the
-#: lab has measured it; otherwise this **estimate**, a search from the block's last word to the result:
-#: the fed engine's search measured at RTL back to back (8 x 8: 2,118 cycles, lab/engine-fed-8 337fd7ff,
-#: xsim 2025.1), plus the unit's own 1,103 cycles at 16 x 16 (1,715 - 612: the Gram matrix back to the
-#: engine, ``W`` drained, the largest).
-FED_ENGINE_SEARCH = {8: 2118}
-FED_ESTIMATE = {8: FED_ENGINE_SEARCH[8] + 1103}
+#: v3's search unit: as built on the fed engine, both sides measured at RTL (``units.ENGINE_FED_CYCLES``:
+#: 16 x 16 1,715 cycles from the block's last word in the engine, 8 x 8 3,980 plus its 256-bit intake;
+#: lab/engine-fed-dut a202f117 and lab/engine-fed-8 222e86b9, xsim 2025.1).
 
 
 def search_engine_kw(A: int) -> dict:
-    """How v3's search unit is timed at side *A*: measured, or :data:`FED_ESTIMATE`."""
-    if A in ENGINE_FED_CYCLES:
-        return {"engine": "fed"}
-    return {"engine": "analytic", "perturb": {"search_scale": FED_ESTIMATE[A] / systolic_cycles(16, 256, 256, A)}}
+    """How v3's search unit is timed at side *A*: as measured."""
+    if A not in ENGINE_FED_CYCLES:
+        raise ValueError(f"the fed search unit is measured at A in {sorted(ENGINE_FED_CYCLES)}, not {A}")
+    return {"engine": "fed"}
 
 
 def system_kw(d: Design, model: str) -> dict:

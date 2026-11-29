@@ -66,11 +66,8 @@ def test_the_proxy_is_blind_to_catch_up_and_depth():
     assert order and all(not d.catch_up and d.R == 4 and d.n_cred == 4 for d in order)
 
 
-def test_v3_times_the_search_unit_as_measured_or_estimated():
-    from examples.aoa_detect.dse.oracle import FED_ESTIMATE
-
-    assert system_kw(Design(A=16), "pysim")["engine"] == "fed"
-    kw8 = system_kw(Design(A=8), "pysim")
-    assert kw8["engine"] == "analytic" and kw8["perturb"]["search_scale"] > 1 and FED_ESTIMATE[8] > 1715
+def test_v3_times_the_search_unit_as_measured():
+    for A in (8, 16):
+        assert system_kw(Design(A=A), "pysim")["engine"] == "fed"
     with pytest.raises(ValueError):
         system_kw(Design(A=16), "truth")

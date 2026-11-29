@@ -72,17 +72,19 @@ def designs() -> list[Design]:
 
 
 #: **v3: the systolic unit as built on the fed engine** (``examples/aoa_detect/search_unit.py``,
-#: ``SearchDevice``), after implementation (Vivado 2025.1, out of context at 4 ns): the fed engine as
-#: **implemented** (lab/engine-fed-8 337fd7ff, ``examples/systolic/fed_impl.json``: 16 x 16 85,894 LUT,
-#: 149,117 FF, 1,043 DSP, 266 BRAM_18K; 8 x 8 at Nmax 256 28,371 / 37,395 / 276 / 259), plus the unit's
-#: own share (its sequencer and reader: csynth's unit less csynth's engine at 16 x 16, 18,405 LUT, 55,870
-#: FF, 23 DSP, 205 BRAM_18K, scaled by the 16 x 16 engine's implementation / csynth ratio) -- an
-#: **estimate** until the units themselves are implemented.  BRAM in BRAM36 (half the BRAM_18K count).
+#: ``SearchDevice``), after implementation (Vivado 2025.1, out of context at 4 ns).  An **estimate** until
+#: the units themselves are implemented: each unit's csynth (Vitis HLS 2025.1: 16 x 16 192,669 LUT,
+#: 274,280 FF, 1,067 DSP, 534 BRAM_18K; 8 x 8 75,790 / 89,701 / 291 / 450) scaled per resource by the fed
+#: 16 x 16 engine's implementation / csynth ratio (lab/engine-fed-8 337fd7ff, ``fed_impl.json``: LUT
+#: 85,894 / 174,264, FF 149,117 / 218,410, BRAM_18K 266 / 329; DSPs as csynth).  BRAM in BRAM36.
 #: The 16 x 16 engine **misses 4 ns** (WNS -0.847 ns): kept in the space, on the lab's note that the
 #: worst path (the partial-sum store's control, unused at Pmax 1) is removable.
+_LUT, _FF, _BRAM = 85_894 / 174_264, 149_117 / 218_410, 266 / 329
 SEARCH_UNIT = {
-    16: {"dsp": 1066, "lut": 94_966, "ff": 187_270, "bram": 216, "measured": False},
-    8: {"dsp": 299, "lut": 37_443, "ff": 75_548, "bram": 213, "measured": False},
+    16: {"dsp": 1067, "lut": round(192_669 * _LUT), "ff": round(274_280 * _FF), "bram": round(534 * _BRAM / 2),
+         "measured": False},
+    8: {"dsp": 291, "lut": round(75_790 * _LUT), "ff": round(89_701 * _FF), "bram": round(450 * _BRAM / 2),
+        "measured": False},
 }
 #: The resource model in use: ``"v3"`` (the search unit as built, above) or ``"v2"`` (the analytic
 #: unit: the array's DSPs and an estimate of its control).
