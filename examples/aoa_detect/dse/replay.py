@@ -203,7 +203,13 @@ def table(model: str, blocks: int | None = None) -> dict:
     model = RTL["model"] if model == "rtl" else model
     blocks = TRACE["full"] if blocks is None else blocks
     if (model, blocks) not in _TABLES:
-        _TABLES[(model, blocks)] = {k[0]: r for k, r in _load(model, "timing", blocks).items()}
+        rows = {k[0]: r for k, r in _load(model, "timing", blocks).items()}
+        for r in rows.values():                # the resource model in use, not the one at the sweep's time
+            res = resources(Design(**r["design"]))
+            if res["util"] > 1:
+                r["fits"] = False
+            r.update(res)
+        _TABLES[(model, blocks)] = rows
     return _TABLES[(model, blocks)]
 
 
