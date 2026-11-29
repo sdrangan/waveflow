@@ -1,0 +1,43 @@
+{
+ "tool": "Vivado / xsim 2025.1",
+ "host": "the lab machine, 8 cores",
+ "date": "2026-11-29",
+ "runs": {
+  "design6_real": {
+   "work": "rtl512/xsi_work/aoa_dut_rate_d6_aoa_dut_rate_d6",
+   "top": "aoa_dut_rate_d6",
+   "rtl_s": 72.8,
+   "tb_s": 1.4,
+   "run_s": 781.5,
+   "same_recording": true,
+   "results": 305,
+   "last_cycle": 419675,
+   "cycles_per_second": 537
+  },
+  "design1_standin": {
+   "work": "rtl512/xsi_work/aoa_dut_rate_aoa_dut_rate",
+   "top": "aoa_dut_rate",
+   "rtl_s": 14.4,
+   "tb_s": 1.4,
+   "run_s": 40.1,
+   "same_recording": true,
+   "results": 306,
+   "last_cycle": 418863,
+   "cycles_per_second": 10445
+  }
+ },
+ "flow_logs": {
+  "note": "each step's wall time as the system flow ran it (BuildResult.elapsed_seconds), from its log: design 6 dut_real.run on 2026-11-29 beside two Vivado implementations; design 1 calib_cost.json (Part F, run alone, serially). The system top is the system_rtl step: the Verilog top and AMD's crossbar IP.",
+  "design6_real": {
+   "csynth_all_tops_s": 842.3,
+   "system_rtl_s": 30.2,
+   "system_xsi_s": 1341.5,
+   "pysim_s": 2.8
+  },
+  "design1_standin": {
+   "system_rtl_s": 26.6,
+   "system_xsi_s": 55.65,
+   "pysim_s": 1.56
+  }
+ }
+}

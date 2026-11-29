@@ -39,10 +39,13 @@ SEARCH = dict(Mmax=16, Kmax=16, Nmax=256, Pmax=16)
 #: block read once (``GRAM``: ``A`` and ``B`` in one format, so ``a = b``) and the whole ``k = 256`` in one
 #: panel (``Kmax`` 256, ``Pmax`` 1).
 FED = dict(R=16, C=16, L=16, word_bits=512, Kmax=256, Pmax=1, a=EH.reg(12, 4), b=EH.reg(12, 4))
+#: The 8 x 8 array fed: 256-bit words (8 values a word, as ``C``), the same block read once in one panel.
+FED8 = dict(R=8, C=8, L=8, word_bits=256, Kmax=256, Pmax=1, a=EH.reg(12, 4), b=EH.reg(12, 4))
 POINTS = {
     "r8c8l8": dict(R=8, C=8, L=8, word_bits=128),
     "r16c16l16": dict(R=16, C=16, L=16, word_bits=128),
     "r16c16l16_fed": FED,
+    "r8c8l8_fed": FED8,
 }
 WORKLOADS = ("aoa_gram", "aoa_scan", "aoa_pair")
 #: The search's sizes (``GoldenConfig``: ``n_rx``, ``B``, the directions).

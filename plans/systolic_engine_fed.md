@@ -184,3 +184,34 @@ recomputed and the records) and the engine's other fast tests; `-m vitis`, csim 
 **For the user.** Nothing to decide here. The engine's LUT/FF fit at 16 x 16 rests on `R, C <= 8`: a
 sweep at 16 x 16 would make it an interpolation (about 10 csynths of 10 to 16 minutes), if the study needs
 LUT closer than 10 %.
+
+### 2026-11-29: the fed engine implemented -- branch `lab/engine-fed-dut`, from `lab/engine-fed` `80afe92d`
+
+The design-space study's request of 2026-11-28. Vivado 2025.1 out of context at 4 ns (`export_design
+-flow impl` on each point's csynth, Vitis HLS 2025.1; `examples/systolic/fed_impl.py` ->
+`examples/systolic/fed_impl.json`), the three runs side by side with other tool jobs on this machine:
+
+| Point | WNS | achieved | LUT | FF | DSP | BRAM_18K (tiles) | URAM | Vivado |
+|---|---|---|---|---|---|---|---|---|
+| **16 x 16, 512 bits, `GRAM`, `Kmax` 256** (`Nmax` 256) | **-0.847 ns** | 4.847 ns | 85,894 | 149,117 | 1,043 | 266 (133: 124 RAMB36, 18 RAMB18) | 0 | 7,486 s |
+| csynth's estimate | (2.92 ns est.) | | 174,264 | 218,410 | 1,044 | 329 | | |
+| 8 x 8, 256 bits, the search's (`Nmax` 256) | +0.231 ns | 3.769 ns | 28,371 | 37,395 | 276 | 259 (129.5: 121, 17) | 0 | 1,642 s |
+| csynth's estimate | (2.92 ns est.) | | 63,331 | 68,160 | 276 | 277 | | |
+| 8 x 8, 256 bits, the gate's (`Nmax` 64) | +0.207 ns | 3.793 ns | 24,746 | 36,784 | 275 | 110 (55: 47, 16) | 0 | 1,759 s |
+| csynth's estimate | (2.92 ns est.) | | 60,129 | 68,152 | 276 | 149 | | |
+
+Implemented over csynth: LUT 0.41 to 0.49, FF 0.54 to 0.68, DSP 1.00, BRAM 0.74 to 0.94 (Vivado packs the
+shallow banks: csynth's 18K count is an upper bound).
+
+**Missed: the 16 x 16 point does not close at 4 ns** (TNS -14,964 ns; about 206 MHz). Its worst path is in the
+core's step loop, from the loop's own exit compare (`t < steps`) to the partial-sum store's write
+(`accs_r[ac_q][i][cg·L + l]`, LUTRAM): 4.771 ns, 90 % of it routing (5 levels: LUT2, two LUT6, MUXF7, MUXF8) --
+the loop control fanning out to every element's store. At `Pmax` 1 that store is never written (an output is
+one panel, rounded straight to `C`): a compile-time `PMAX > 1` around the store and its drain would remove
+it. Not tried, as asked (stop with the measurement); the 8 x 8 points close with 0.2 ns to spare.
+
+**The 8 x 8 fed search** (`aoa_points.py`, `r8c8l8_fed`: 256-bit words, `GRAM`, `Kmax` 256; xsim 2025.1): the
+Gram matrix alone 1,615 cycles (4,278 as built), the scan alone 2,123 (3,188), `aoa_pair` ends 1,615 / 3,154 /
+3,733 / 5,272 -- **2,118 cycles a search back to back** (5,912 as built; the 16 x 16's 612). The array's own
+steps at 8 x 8: the Gram matrix four tiles of 256 and the scan 64 tiles of 16, 2,048 a search and 2,080
+with the run-outs: compute-bound.

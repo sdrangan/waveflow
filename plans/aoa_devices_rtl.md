@@ -727,4 +727,24 @@ windows and header view sized by `R`), `check_device(n_banks, R)`, `search_devic
   arrivals by 1 to 22 cycles. Not investigated further, as asked: a strict xfail, recorded; the p99 the
   study reads agrees within 0.05 %.
 
-**What xsim costs** (Part E's question 3; the next record).
+**What xsim costs** (`examples/aoa_detect/xsim_cost.py` -> `xsim_cost.json`): each of the runner's phases
+timed alone on this machine, idle (8 cores; Vivado / xsim 2025.1, the system g++ 13.3), the run into a
+vectors directory of its own -- its recordings the build's, exactly -- for design 6 and, beside it, Part E's
+design 1 with the stand-ins, both the 200-block trace:
+
+| | compile + elaborate (`xvlog`, `xelab`) | testbench | **200-block simulation** | total |
+|---|---|---|---|---|
+| design 6, the real systolic units | 72.8 s | 1.4 s | **781.5 s** (537 cycles/s) | 855.7 s |
+| design 1, the stand-ins | 14.4 s | 1.4 s | **40.1 s** (10,445 cycles/s) | 55.9 s |
+
+Part E's 44 to 70 s was the whole `system_xsi` step (55.65 s for design 1's run, `calib_cost.json`), and is
+reproduced here (55.9 s). With the real units -- two 16 x 16 engines, each 1,024 complex multipliers and their
+delay lines, toggling on every search -- the simulation is **19.5 times** slower and the elaboration 5 times;
+a block-rate run of the whole DUT costs about 14 minutes, against pysim's 2.8 s. (The flow's own run, beside
+two Vivado implementations: 113 s of elaboration, 1,225 s of simulation.)
+
+**The flow's steps** (each step's wall time as the system flow ran it, from its log): design 6 -- csynth of
+every top 842.3 s, **the system top** (the Verilog top and AMD's crossbar IP, `system_rtl`) **30.2 s**, the
+xsim step 1,341.5 s, beside two Vivado implementations; Part E's design 1, run alone -- the system top
+26.6 s, the xsim step 55.65 s (`calib_cost.json`). The system top costs the same with the real units; the
+simulation is what grows (`xsim_cost.json`, `flow_logs`).
