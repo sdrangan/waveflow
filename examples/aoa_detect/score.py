@@ -194,3 +194,116 @@ def loss_split(float_score: Score, fixed_score: Score, system_score: Score | Non
     out.timing = int((x & ~t).sum())
     out.recovered = int((~f & x).sum() + (~x & t).sum())
     return out
+
+
+# -- the three-sector site (the rt workload with n_sect > 1) ------------------------------------------
+@dataclass
+class SectorScore(Score):
+    """:func:`score_sectors`' result.  The :class:`Score` fields are per emitter (its home sector's SNR,
+    detected when **correct in any sector**); the stream fields are per (emitter, sector) pair with a
+    path, detected when **any** arrival decision fell in that stream while the emitter was on."""
+
+    stream_pairs: list[tuple[int, int]] = field(default_factory=list)   # (emitter index, sector)
+    stream_detected: list[bool] = field(default_factory=list)
+    #: per scored emitter: the sector of its first correct detection (-1 if none)
+    detected_sector: list[int] = field(default_factory=list)
+
+
+def grid_cell(phi, eps, gcfg) -> tuple[np.ndarray, np.ndarray]:
+    """The golden's grid cell ``(i_phi, i_eps)`` a direction falls in (the grid's ``ell = i_phi *
+    L_eps + i_eps``, ``golden.AoaGolden._grid``), **not** clipped: a direction outside the grid has an
+    index below 0 or above the last, so only a decision within the tolerance of it -- at the grid's
+    edge, for a direction just outside -- can be correct."""
+    pm = np.radians(gcfg.phi_max_deg)
+    e0, e1 = np.radians(gcfg.eps_range_deg[0]), np.radians(gcfg.eps_range_deg[1])
+    ip = np.floor((np.asarray(phi) + pm) / (2 * pm / gcfg.L_phi))
+    ie = np.floor((np.asarray(eps) - e0) / ((e1 - e0) / gcfg.L_eps))
+    return ip.astype(np.int64), ie.astype(np.int64)
+
+
+def score_sectors(decisions, truth, n_blocks: int, wcfg, gcfg, tol_cells: int = 1) -> SectorScore:
+    """Score a three-sector run (``plans/aoa_sionna_workload.md``, *The metric*).
+
+    Stream ``j`` is sector ``j // n_freq``'s frequency channel ``j % n_freq`` (``wcfg.stream``); an
+    emitter's ``channel`` is its frequency channel.
+
+    * **A correct detection** of an emitter: an arrival decision in stream ``(s, f)`` while it is on
+      whose grid cell is within ``tol_cells`` cells, in azimuth and in elevation, of the cell nearest
+      its truth in sector ``s``'s frame (:func:`grid_cell`, unclipped: a sector whose view the emitter is
+      more than ``tol_cells`` outside cannot detect it correctly).  A sector with no path has no truth.
+    * **Detected**: correct in at least one sector.  The delay and the angular error are the first
+      correct detection's.  Further detections, in its other sectors, are neither credited nor
+      penalized here (their searches cost hardware time, which the timing shows).
+    * **Stream-level**: per (emitter, sector) pair with a path, whether any arrival fell in its stream
+      while it was on (no angle check): the strict per-sector view, reported beside.
+    * **False alarm**: an arrival in stream ``(s, f)`` while nothing is on frequency ``f``; **early
+      stop**: a departure there while its emitter is on.
+    """
+    nf, ns = wcfg.n_freq, wcfg.n_sect
+    out = SectorScore()
+    by_f: dict[int, list] = {}
+    for e in truth:
+        by_f.setdefault(e.channel, []).append(e)
+
+    def emitter_at(f, b):
+        for e in by_f.get(f, []):
+            if e.on_at(b):
+                return e
+        return None
+
+    arrivals: dict[int, list] = {}
+    for d in decisions:
+        s, f = divmod(int(d.channel), nf)
+        e = emitter_at(f, d.block)
+        if d.kind == "arrival":
+            if e is None:
+                out.false_alarms += 1
+            arrivals.setdefault(f, []).append((s, d))
+        elif e is not None:
+            out.early_stops += 1
+
+    for k, e in enumerate(truth):
+        if e.start >= n_blocks:
+            continue
+        out.emitters += 1
+        end = n_blocks if e.end is None else min(e.end, n_blocks)
+        mine = sorted(((s, d) for s, d in arrivals.get(e.channel, []) if e.start <= d.block < end),
+                      key=lambda x: (x[1].block, x[0] != e.home, x[0]))
+        sphi = e.sector_phi if e.sector_phi is not None else (e.phi,) * ns
+        seps = e.sector_eps if e.sector_eps is not None else (e.eps,) * ns
+        ssnr = e.sector_snr_db if e.sector_snr_db is not None else (e.snr_db,) * ns
+        for s in range(ns):
+            if np.isfinite(ssnr[s]):
+                out.stream_pairs.append((k, s))
+                out.stream_detected.append(any(x == s for x, _ in mine))
+        first = None
+        for s, d in mine:
+            if not np.isfinite(sphi[s]) or d.ell < 0:
+                continue
+            tp, te = grid_cell(sphi[s], seps[s], gcfg)
+            dp, de = divmod(int(d.ell), gcfg.L_eps)
+            if abs(dp - int(tp)) <= tol_cells and abs(de - int(te)) <= tol_cells:
+                first = (s, d)
+                break
+        out.emitter_snr_db.append(e.snr_db)
+        out.emitter_detected.append(first is not None)
+        out.detected_sector.append(-1 if first is None else first[0])
+        if first is None:
+            out.missed += 1
+            continue
+        s, d = first
+        out.detected += 1
+        out.detected_snr_db.append(e.snr_db)
+        out.detect_delay_blocks.append(d.block - e.start)
+        out.angle_err_deg.append(_angle_between(d.phi, d.eps, sphi[s], seps[s]))
+        out.az_err_deg.append(float(np.degrees(d.phi - sphi[s])))
+        out.el_err_deg.append(float(np.degrees(d.eps - seps[s])))
+    return out
+
+
+def stream_loss(ref: SectorScore, sys_s: SectorScore) -> float:
+    """Of the (emitter, sector) streams the reference detected, the fraction the system did not."""
+    if ref.stream_pairs != sys_s.stream_pairs:
+        raise ValueError("stream_loss: the scores cover different streams")
+    r, t = (np.asarray(v.stream_detected, dtype=bool) for v in (ref, sys_s))
+    return float((r & ~t).sum() / max(1, r.sum()))

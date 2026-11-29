@@ -46,7 +46,7 @@ from examples.aoa_detect.dse.space import Design, resources
 from examples.aoa_detect.units import ENGINE_FED_CYCLES
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.schemas import Kind
-from examples.aoa_detect.score import score
+from examples.aoa_detect.score import score, score_sectors, stream_loss
 from examples.aoa_detect.study import system_decisions
 from examples.aoa_detect.system import BLOCK_CYCLES, AoaSystem
 from examples.aoa_detect.workload import Workload, timing_workload
@@ -79,6 +79,21 @@ LOAD_SCAN = (0.75, 0.5, 0.35, 0.25)
 for _s in LOAD_SCAN:
     WORKLOADS[f"load{_s:g}"] = {"p_on": 3 / 16 * _s, "p_burst": _s / 50, "p_pulse_enter": _s / 200}
 
+#: **v4: the three-sector site** (``plans/aoa_sionna_workload.md``): the ray-traced Denver workload at
+#: ``C = 12`` (three sectors of four frequency channels), scored per emitter when correct in any sector
+#: (``score.score_sectors``), its designs v4's (``space.designs("v4")``, two words a cycle).  ``site`` is
+#: the timing workload's process on it; ``site_load<s>`` its arrivals scaled by ``s``, as the load scan.
+SITE = {"mode": "rt", "C": 12, "n_sect": 3}
+WORKLOADS["site"] = dict(SITE)
+for _s in LOAD_SCAN:
+    WORKLOADS[f"site_load{_s:g}"] = {**SITE, **WORKLOADS[f"load{_s:g}"]}
+
+
+def is_site(wl: str) -> bool:
+    """A v4 workload: the three-sector site."""
+    return wl.startswith("site")
+
+
 _wl_cache: dict = {}
 
 
@@ -109,14 +124,23 @@ class Blocks:
 def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], wl: str = "timing"):
     k = (seed, n_blocks, wl)
     if k not in _wl_cache:
-        w = Workload(timing_workload(seed=seed, **WORKLOADS[wl]))
+        wcfg = timing_workload(seed=seed, **WORKLOADS[wl])
+        w = Workload(wcfg)
         blocks = Blocks(w.blocks(n_blocks))
         truth = w.finish()
-        gx = AoaGolden(GoldenConfig())
+        gx = AoaGolden(GoldenConfig(C=wcfg.C))
         gx.run(blocks)
-        detected = np.asarray(score(gx.decisions, truth, n_blocks, 16).emitter_detected, dtype=bool)
-        _wl_cache[k] = (blocks, truth, detected)
+        if is_site(wl):
+            ref = score_sectors(gx.decisions, truth, n_blocks, wcfg, gx.cfg)
+            _ref_scores[k] = ref
+        else:
+            ref = score(gx.decisions, truth, n_blocks, 16)
+        _wl_cache[k] = (blocks, truth, np.asarray(ref.emitter_detected, dtype=bool))
     return _wl_cache[k]
+
+
+#: The site workloads' golden scores (for the stream-level loss), by ``(seed, blocks, workload)``.
+_ref_scores: dict = {}
 
 
 #: v3's search unit: as built on the fed engine, both sides measured at RTL (``units.ENGINE_FED_CYCLES``:
@@ -133,7 +157,7 @@ def search_engine_kw(A: int) -> dict:
 
 def system_kw(d: Design, model: str) -> dict:
     kw = {"n_search": d.n_search, "n_check": d.n_check, "A": d.A, "n_banks": d.n_banks, "R": d.R,
-          "n_cred": d.n_cred, "catch_up": d.catch_up, "front": "shared"}
+          "n_cred": d.n_cred, "catch_up": d.catch_up, "front": "shared", "wpc": d.wpc}
     if MODEL_VERSION >= "v3":
         if model != "pysim":
             raise ValueError("v3 has one model, pysim: the RTL of the whole DUT on the real search unit "
@@ -166,11 +190,20 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
     if res["util"] > 1.0:                           # does not fit: not simulated
         out.update(loss=None, p99=None, wall_s=0.0, fits=False)
         return out
+    site = is_site(wl)
+    if site != (d.wpc == 2):
+        raise ValueError(f"workload {wl!r} needs {'v4' if site else 'v1 to v3'} designs, got wpc = {d.wpc}")
     blocks, truth, ref = workload(seed, n_blocks, wl)
+    wcfg = timing_workload(seed=seed, **WORKLOADS[wl])
     t0 = time.time()
-    s = AoaSystem(golden=AoaGolden(GoldenConfig()), **system_kw(d, model)).run(blocks, tail_blocks=20)
+    s = AoaSystem(golden=AoaGolden(GoldenConfig(C=wcfg.C)), **system_kw(d, model)).run(blocks, tail_blocks=20)
     wall = time.time() - t0
-    det = np.asarray(score(system_decisions(s), truth, n_blocks, 16).emitter_detected, dtype=bool)
+    if site:
+        sc = score_sectors(system_decisions(s), truth, n_blocks, wcfg, s.golden.cfg)
+        out["stream_loss"] = stream_loss(_ref_scores[(seed, n_blocks, wl)], sc)
+    else:
+        sc = score(system_decisions(s), truth, n_blocks, 16)
+    det = np.asarray(sc.emitter_detected, dtype=bool)
     jobs = [r for r in s.ctl.job_log if r[0] == Kind.ARRIVAL and r[4] is not None]
     t = np.array([r[4] - s.block_in[r[2]] for r in jobs]) if jobs else np.array([np.inf])
     top = np.sort(t)[::-1][: max(1, int(np.ceil(0.03 * len(t))))]       # enough for a bootstrap of p99
@@ -182,8 +215,9 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
 
 
 def _cache_file(model: str, wl: str = "timing", n_blocks: int = WORKLOAD["blocks"]) -> Path:
+    """``cache/<version>/<model>[.<workload>][.b<blocks>].jsonl``; the site's workloads in ``cache/v4``."""
     tag = ("" if wl == "timing" else f".{wl}") + ("" if n_blocks == WORKLOAD["blocks"] else f".b{n_blocks}")
-    return CACHE / f"{model}{tag}.jsonl"
+    return (CACHE.parent / "v4" if is_site(wl) else CACHE) / f"{model}{tag}.jsonl"
 
 
 def _load(model: str, wl: str = "timing", n_blocks: int = WORKLOAD["blocks"]) -> dict:
@@ -206,8 +240,9 @@ def evaluate(d: Design, model: str = "pysim", seed: int = WORKLOAD["seed"],
             return got
     r = _run(d, model, seed, n_blocks, wl)
     if cache:
-        CACHE.mkdir(exist_ok=True)
-        with _cache_file(model, wl, n_blocks).open("a", encoding="utf-8") as f:
+        f = _cache_file(model, wl, n_blocks)
+        f.parent.mkdir(exist_ok=True)
+        with f.open("a", encoding="utf-8") as f:
             f.write(json.dumps(r) + "\n")
     return r
 

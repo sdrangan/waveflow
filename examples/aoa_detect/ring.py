@@ -3,10 +3,14 @@
 One definition of where every word is, shared by the writer (the capture kernel) and the readers (the
 units), so the two cannot disagree:
 
-* ``n_banks`` banks of ``bank_bits``-bit words, ``n_banks * bank_bits`` = one sample word
-  (``n_rx`` complex int16, 512 bits at ``n_rx = 16``).  Channel ``j`` is in bank ``j % n_banks``.
+* ``n_banks`` banks of ``bank_bits``-bit words, ``n_banks * bank_bits`` = ``wpc`` sample words (a
+  sample word is ``n_rx`` complex int16, 512 bits at ``n_rx = 16``): what the capture writes a cycle,
+  one sample word at ``wpc = 1``, two at ``wpc = 2`` (``C = 12``, three sectors of four channels, whose
+  line rate is 1.5 words a cycle).  Channel ``j`` is in bank ``j % n_banks``.
 * A bank holds ``R`` slots; a slot is its ``C / n_banks`` channels' blocks, channel after channel, each
-  ``B * n_rx`` samples (``[sample][antenna]``).  A bank is a power of two deep, with nothing padded.
+  ``B * n_rx`` samples (``[sample][antenna]``).  At ``C = 8`` a bank is a power of two deep, with nothing
+  padded, as a ``bram_t2p`` needs; at ``C = 12`` it is not (12,288 words at ``R = 8``), which the HLS
+  build checks (:meth:`RingLayout.check_t2p`), not the model.
 * The **header memory**: ``R`` words of ``bank_bits`` bits, one :class:`SlotHeader` a slot.  It is as
   wide as a bank because each memory's port A is a bus word.
 
@@ -36,20 +40,36 @@ class RingLayout:
     B: int = 256
     R: int = 8
     n_banks: int = 4
+    #: Sample words the capture writes a cycle, across the banks.
+    wpc: int = 1
 
     def __post_init__(self) -> None:
-        word_bits = 32 * self.n_rx
+        word_bits = 32 * self.n_rx * self.wpc
+        if self.wpc not in (1, 2):
+            raise ValueError(f"wpc is 1 or 2 sample words a cycle, got {self.wpc}")
         if word_bits % self.n_banks or self.C % self.n_banks:
-            raise ValueError(f"n_banks must divide n_rx * 32 = {word_bits} and C = {self.C}")
+            raise ValueError(f"n_banks must divide {word_bits} bits a cycle and C = {self.C}")
         if self.bank_bits % 64:
             raise ValueError(f"a bank word of {self.bank_bits} bits is not a multiple of 64")
-        for what, v in (("R", self.R), ("a bank's depth", self.bank_words)):
-            if v & (v - 1):
-                raise ValueError(f"{what} = {v} is not a power of two (a bram_t2p's depth)")
+        if self.R & (self.R - 1):
+            raise ValueError(f"R = {self.R} is not a power of two (the slot arithmetic)")
+
+    def check_t2p(self) -> None:
+        """A bank's depth a power of two with nothing padded, as the ``C = 8`` HLS bodies assume."""
+        if self.bank_words != self.mem_words:
+            raise ValueError(f"a bank's depth = {self.bank_words} is not a power of two (a bram_t2p's "
+                             f"depth)")
+
+    @property
+    def mem_words(self) -> int:
+        """A bank memory's depth: ``bank_words`` up to a power of two, as a window (``bram_t2p``) must
+        be.  Equal at ``C = 8``; at ``C = 12`` the top of each bank is unused (``R = 8``: 12,288 words in
+        16,384, four URAM deep instead of three)."""
+        return 1 << (self.bank_words - 1).bit_length()
 
     @property
     def bank_bits(self) -> int:
-        return 32 * self.n_rx // self.n_banks
+        return 32 * self.n_rx * self.wpc // self.n_banks
 
     @property
     def word_bytes(self) -> int:
@@ -84,7 +104,7 @@ class RingLayout:
     # -- on the bus --------------------------------------------------------------------------------
     @property
     def bank_bytes(self) -> int:
-        return self.bank_words * self.word_bytes
+        return self.mem_words * self.word_bytes
 
     @property
     def header_bytes(self) -> int:
@@ -144,7 +164,7 @@ def ring_memories(sim, layout: RingLayout, clk, *, calib_dir=None, leaf: str = "
     MemSlaveBramWindow = Recorded if layout.bank_bits in RECORDED_BITS else Proxy
 
     banks = [MemSlaveBramWindow(name=f"bank{b}", sim=sim, mem_dwidth=layout.bank_bits,
-                                nelem=layout.bank_words, window=layout.bank_bytes, bram_leaf=leaf,
+                                nelem=layout.mem_words, window=layout.bank_bytes, bram_leaf=leaf,
                                 clk=clk, calib_dir=calib_dir, port_b_access="write")
              for b in range(layout.n_banks)]
     hdr = MemSlaveBramWindow(name="hdr", sim=sim, mem_dwidth=layout.bank_bits, nelem=layout.R,

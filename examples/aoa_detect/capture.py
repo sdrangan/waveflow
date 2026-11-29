@@ -139,6 +139,8 @@ class _CaptureStage(FreeRunMod):
     B: int = 256
     R: int = 8
     n_banks: int = 4
+    #: Sample words a cycle on ``s_samp`` and into the ring (``ring.RingLayout.wpc``): 2 at ``C = 12``.
+    wpc: int = 1
     n_cred: int = 16
     catch_up: bool = False
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
@@ -148,14 +150,17 @@ class _CaptureStage(FreeRunMod):
     end_cycles: float | None = None
 
     def _sizes(self) -> None:
-        self.layout = RingLayout(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks)
+        self.layout = RingLayout(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks,
+                                 wpc=self.wpc)
         self.bank_bits = self.layout.bank_bits
         self.blk_type = block_energy(self.C)
 
     def _check_hls(self) -> None:
-        if self.n_rx != 16 or self.n_banks not in (1, 4) or self.C != 8:
-            raise ValueError(f"{self.name}: the HLS body is built for C = 8, n_rx = 16 and 1 or 4 banks, "
-                             f"got C = {self.C}, n_rx = {self.n_rx}, n_banks = {self.n_banks}")
+        if self.n_rx != 16 or self.n_banks not in (1, 4) or self.C != 8 or self.wpc != 1:
+            raise ValueError(f"{self.name}: the HLS body is built for C = 8, n_rx = 16, a word a cycle "
+                             f"and 1 or 4 banks, got C = {self.C}, n_rx = {self.n_rx}, wpc = {self.wpc}, "
+                             f"n_banks = {self.n_banks}")
+        self.layout.check_t2p()
 
 
 @dataclass
@@ -168,7 +173,7 @@ class CaptureSamples(_CaptureStage):
         super().__post_init__()
         self._sizes()
         self.s_samp = FramedStreamIFSlave(name=f"{self.name}_s_samp", sim=self.sim,
-                                          bitwidth=32 * self.n_rx)
+                                          bitwidth=32 * self.n_rx * self.wpc)
         self.add_endpoint(self.s_samp)
         self.bank_elem = word_element(self.bank_bits)
         self.ring_hdr = BramIFMaster(name=f"{self.name}_ring_hdr", sim=self.sim,
@@ -177,7 +182,7 @@ class CaptureSamples(_CaptureStage):
         self.ring = []
         for b in range(self.n_banks):
             ep = BramIFMaster(name=f"{self.name}_ring_b{b}", sim=self.sim, element_type=self.bank_elem,
-                              nelem=self.layout.bank_words, access="write")
+                              nelem=self.layout.mem_words, access="write")
             setattr(self, f"ring_b{b}", ep)
             self.add_endpoint(ep)
             self.ring.append(ep)
@@ -351,7 +356,7 @@ class CaptureKernel(_CaptureStage):
     #: bank's a bus word, the controller's 128 (``plans/stream_width_and_views.md``, Part A).
     endpoint_port_widths: ClassVar[bool] = True
     #: What a fresh copy (a system's csynth spec) is built with: every structural field.
-    build_fields: ClassVar[tuple] = ("C", "n_rx", "B", "R", "n_banks", "n_cred", "catch_up")
+    build_fields: ClassVar[tuple] = ("C", "n_rx", "B", "R", "n_banks", "wpc", "n_cred", "catch_up")
     #: Notifications outstanding at most (``n_cred``); catch-up: when a channel's answer comes,
     #: notify the earliest block since its job whose energy crossed the threshold of its new state, if
     #: that block is still in the ring (``results.md``, the blind time).
@@ -362,7 +367,7 @@ class CaptureKernel(_CaptureStage):
         if self.end_cycles is None:
             self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred)
         kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
-                  n_banks=self.n_banks, n_cred=self.n_cred, catch_up=self.catch_up,
+                  n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, catch_up=self.catch_up,
                   end_cycles=self.end_cycles)
         self.samples = CaptureSamples(name=f"{self.name}_samples", **kw)
         self.decide = CaptureDecide(name=f"{self.name}_decide", **kw)

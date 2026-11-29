@@ -42,10 +42,15 @@ def front_steps(rows: list[dict]) -> int:
     return n
 
 
-def summarize(blocks: int) -> dict:
+def summarize(blocks: int, site: bool = False) -> dict:
+    """The rule's numbers at each load, from the cache; ``site``: the v4 three-sector site's workloads
+    (``site``, ``site_load<s>``) instead of v3's (``timing``, ``load<s>``)."""
     out = {}
     for s in (1.0, *LOAD_SCAN):
-        wl = "timing" if s == 1.0 else f"load{s:g}"
+        if site:
+            wl = "site" if s == 1.0 else f"site_load{s:g}"
+        else:
+            wl = "timing" if s == 1.0 else f"load{s:g}"
         rows = []
         for r in _load("pysim", wl, blocks).values():
             res = resources(Design(**r["design"]))
@@ -65,15 +70,17 @@ def summarize(blocks: int) -> dict:
         }
     chosen = max((float(s) for s, v in out.items() if v["passes"]), default=None)
     return {"rule": {"levels": LEVELS, "max_loss": MAX_LOSS, "min_qualifying": MIN_QUALIFYING,
-                     "min_front": MIN_FRONT, "blocks": blocks}, "loads": out, "chosen_load": chosen}
+                     "min_front": MIN_FRONT, "blocks": blocks}, "site": site, "loads": out,
+            "chosen_load": chosen}
 
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--blocks", type=int, default=1000)
+    ap.add_argument("--site", action="store_true", help="the v4 three-sector site's workloads")
     a = ap.parse_args(argv)
-    res = summarize(a.blocks)
-    OUT.write_text(json.dumps(res, indent=1))
+    res = summarize(a.blocks, a.site)
+    (OUT.with_name("scan_site.json") if a.site else OUT).write_text(json.dumps(res, indent=1))
     print(json.dumps(res, indent=1))
 
 

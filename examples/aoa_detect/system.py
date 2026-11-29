@@ -47,6 +47,9 @@ class AoaSystem:
     lanes: int | None = None        # its output lanes (None: A)
     engine: str = "analytic"        # the systolic unit's compute: "analytic" or "as_built" (units.py)
     n_banks: int = 4
+    #: Sample words a cycle into the capture and the ring: 1 (``C = 8``, 98% of the line) or 2 (``C =
+    #: 12``, three sectors of four channels: 1.5 words a cycle at line rate, ``plans/aoa_sionna_workload.md``).
+    wpc: int = 1
     R: int = 8
     n_cred: int = 16
     catch_up: bool = False          # the capture's catch-up notifications
@@ -74,7 +77,7 @@ class AoaSystem:
         self.sim = sim = Simulation()
         self.clk = clk = Clock(freq=250e6)
         self.cap = cap = CaptureKernel(name="cap", sim=sim, C=c.C, n_rx=c.n_rx, B=c.B, R=self.R,
-                                       n_banks=self.n_banks, n_cred=self.n_cred, clk=clk,
+                                       n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, clk=clk,
                                        catch_up=self.catch_up,
                                        **({"end_cycles": self.perturb["end_cycles"]}
                                           if "end_cycles" in self.perturb else {}))
@@ -166,11 +169,11 @@ class AoaSystem:
         assign_address_ranges(slaves, ranges)
 
         # the testbench's ends
-        self.src = FramedStreamIFMaster(name="src", sim=sim, bitwidth=32 * c.n_rx)
+        self.src = FramedStreamIFMaster(name="src", sim=sim, bitwidth=32 * c.n_rx * self.wpc)
         self.cfg = FramedStreamIFMaster(name="cfg", sim=sim, bitwidth=cap.bank_bits)
         self.res = FramedStreamIFSlave(name="res", sim=sim, bitwidth=MSG_BW)
         self.cnt = FramedStreamIFSlave(name="cnt", sim=sim, bitwidth=cap.bank_bits)
-        link("l_samp", self.src, cap.s_samp, 32 * c.n_rx, depth=c.C * c.B)
+        link("l_samp", self.src, cap.s_samp, 32 * c.n_rx * self.wpc, depth=c.C * c.B // self.wpc)
         link("l_cfg", self.cfg, cap.s_cfg, bw=cap.bank_bits)
         link("l_res", ctl.m_result, self.res)
         link("l_cnt", cap.m_count, self.cnt, bw=cap.bank_bits)

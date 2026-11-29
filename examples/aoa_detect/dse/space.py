@@ -44,14 +44,18 @@ class Design:
     R: int = 8                # ring slots
     n_cred: int = 16
     catch_up: bool = True
+    #: Sample words the capture writes a cycle (``ring.RingLayout.wpc``): 1 in v1 to v3 (``C = 8``), 2 in
+    #: v4 (``C = 12``).  Left out of the key at 1, so the earlier caches' keys stand.
+    wpc: int = 1
 
     @property
     def key(self) -> str:
-        return ",".join(f"{k}={int(v) if isinstance(v, bool) else v}" for k, v in asdict(self).items())
+        return ",".join(f"{k}={int(v) if isinstance(v, bool) else v}" for k, v in asdict(self).items()
+                        if not (k == "wpc" and v == 1))
 
     @property
     def bank_bits(self) -> int:
-        return 512 // self.n_banks
+        return 512 * self.wpc // self.n_banks
 
 
 #: The space a method searches: 2 x 2 x 3 x 3 x 3 x 2 x 2 = 432 designs.
@@ -66,9 +70,20 @@ SPACE = {
 }
 
 
-def designs() -> list[Design]:
-    keys = list(SPACE)
-    return [Design(**dict(zip(keys, v))) for v in itertools.product(*(SPACE[k] for k in keys))]
+#: **v4: the three-sector site** (``plans/aoa_sionna_workload.md``): ``C = 12`` streams, three sectors
+#: of four frequency channels, at 1.5 sample words a cycle, so the capture writes two words a cycle
+#: (``wpc = 2``) into banks summing to 1,024 bits: 2 x 512 or 4 x 256 (12 channels do not split into
+#: eight).  The ring is 1.5 times v3's at the same ``R``, so ``R`` is 2, 4 or 8 (16 does not fit the
+#: part's 80 URAM); the user's decision, 2026-11-29.
+V4 = {"C": 12, "wpc": 2, "n_sect": 3}
+SPACE_V4 = {**SPACE, "n_banks": (2, 4), "R": (2, 4, 8)}
+
+
+def designs(version: str = "v3") -> list[Design]:
+    """The space's designs: v1 to v3's (``C = 8``), or ``"v4"``'s (``C = 12``, two words a cycle)."""
+    space, extra = (SPACE_V4, {"wpc": V4["wpc"]}) if version == "v4" else (SPACE, {})
+    keys = list(space)
+    return [Design(**dict(zip(keys, v)), **extra) for v in itertools.product(*(space[k] for k in keys))]
 
 
 #: **v3: the systolic unit as built on the fed engine** (``examples/aoa_detect/search_unit.py``,
@@ -86,13 +101,18 @@ SEARCH_UNIT = {
 RESOURCE_MODEL = {"version": "v3"}
 
 
-def resources(d: Design, C: int = 8, B: int = 256, n_rx: int = 16, version: str | None = None) -> dict:
-    """The design's DSPs, URAM, LUTs, FFs and BRAM, and ``util``: the largest fraction of the part's."""
+def resources(d: Design, C: int | None = None, B: int = 256, n_rx: int = 16,
+              version: str | None = None) -> dict:
+    """The design's DSPs, URAM, LUTs, FFs and BRAM, and ``util``: the largest fraction of the part's.
+    ``C`` defaults to the design's: 8 at a word a cycle, 12 (v4) at two."""
+    if C is None:
+        C = V4["C"] if d.wpc == V4["wpc"] else 8
     if (version or RESOURCE_MODEL["version"]) == "v2":
         return _resources_v2(d, C, B, n_rx)
     cmac = form4_dsps_per_element(16, 16)
     u = SEARCH_UNIT[d.A]
     words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
+    words = 1 << (words - 1).bit_length()        # a bank memory is a power of two deep (ring.mem_words)
     uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)
     masters = d.n_search + d.n_check
     w = (d.bank_bits - 128) / (512 - 128)
@@ -128,4 +148,5 @@ def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     return {**used, "util": util}
 
 
-__all__ = ["PART", "RESOURCE_MODEL", "SEARCH_UNIT", "SPACE", "Design", "designs", "resources"]
+__all__ = ["PART", "RESOURCE_MODEL", "SEARCH_UNIT", "SPACE", "SPACE_V4", "V4", "Design", "designs",
+           "resources"]
