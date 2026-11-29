@@ -141,6 +141,25 @@ Report:
 If $R = C = 16$ does not synthesize, or does not meet timing, record it and measure the largest that
 does. That is the answer `results.md` needs.
 
+**Then the unit itself (added 2026-11-29: the formats are decided, `plans/aoa_search_engine.md`).**
+The systolic unit (`SearchUnit`) built on `SystolicEngine`:
+
+- **The mapping**, bit-exact in pysim (`tests/examples/test_aoa_engine_map.py`):
+  - `MUL_AH` with `A = B` = the channel's block as the ring holds it ($k_p = 256$, $m = n = 16$), giving
+    $\overline{\hat{Q}}$ at 16 bits (`q_shift`);
+  - then `MUL` of $\overline{\hat{Q}}$ by the conjugated steering table ($n = 256$), giving
+    $\overline{W}$ at 24 bits (`q_shift + w_shift`);
+  - then a small leaf: $p_\ell = \sum_i \mathrm{Re}\,U\,\mathrm{Re}\,\overline{W} - \mathrm{Im}\,U\,\mathrm{Im}\,\overline{W}$,
+    requantized (`p_shift`), and the largest of $p_\ell / \mathrm{scale}_\ell$ as `AoaGolden.search` takes it.
+- **The formats:** $\hat{Q}$ in 16-bit lanes and $W$ in 32-bit lanes. One engine at 32-bit lanes for both
+  commands, or two engines; say which, and why.
+- **The device:** the unit with its `MemRStream`, as Part B's vector unit (`CheckDevice`).
+- **The gates:** csim bit-exact against `AoaGolden.search` on Part B's 20 blocks × 8 channels; at RTL every
+  `ArrivalResult` equal; each job's cycles against pysim's `SearchUnit` (refit `systolic_cycles`, or
+  replace it with the engine's cost model, and say which).
+
+Part E then uses the real unit instead of its stand-in, wherever this is done in time.
+
 ## Part E: the whole DUT at RTL against pysim
 
 **The system:**
@@ -164,6 +183,11 @@ does. That is the answer `results.md` needs.
 
 The block-rate gate is the study's evidence: pysim's decision times against the RTL's on the same
 samples. Record both distributions (median, p90, p99, max) in the Record.
+
+## After Part F
+
+Go on to `plans/aoa_wide_ring_calib.md` (the window at 256 and 1,024 bits, the crossbar by width and port
+count, the port-per-bank device), under its rules.
 
 ## Part F: docs and records
 
