@@ -1,7 +1,11 @@
 # Proposal: the emitter example's systolic unit on `SystolicEngine`
 
-**Status: PROPOSAL, needs the user's decision** (2026-11-28, the cloud planning session, while the user
-was offline). Not for the lab machine yet.
+**Status: DECIDED 2026-11-29** (the user delegated the decision to the cloud planning session). The
+formats: $\hat{Q}$ at 16 bits (16-bit lanes), the scan's output $W$ at 24 bits with 14 bits of headroom
+(32-bit lanes); no loss over float on the accuracy workload (`docs/examples/aoa_detect/param.md`). The
+golden stores the conjugates as the engine computes them, and the mapping below is bit-exact against
+`waveflow.linalg.matmul` on 48 of 48 channel-blocks. The lab's part: `plans/aoa_devices_rtl.md`, Part D,
+extended to the unit itself (below, *If accepted*).
 
 ## Why
 

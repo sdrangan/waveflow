@@ -96,6 +96,11 @@ point (loss 0.5, p99 30,000 cycles, util 1). 1 is the whole front found.
 
 ## Results
 
+**Model version v1** (`dse/cache/v1/`, described in `dse/cache/README.md`): every table from here to
+*What this does not yet show* was swept before three of the model's numbers were measured or decided --
+the capture's end of block (16 cycles analytic, now 41 measured), the vector unit's tail (20, now 39),
+and the golden's formats (now SystolicEngine's). The sweeps are being rerun as v2.
+
 Both sweeps of the 432 designs, 864 evaluations (`dse/cache/`): `python -m examples.aoa_detect.dse.bench`.
 Of the 408 designs that fit, **22 are on the true front**.
 
