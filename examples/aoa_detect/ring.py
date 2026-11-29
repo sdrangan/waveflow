@@ -109,10 +109,39 @@ class RingLayout:
                           dtype=np.uint64)
 
 
+#: The widths the platform has window records for (``plans/bram_fullrate_port.md``): 128 and 512 bits.
+RECORDED_BITS = (128, 512)
+
+
+def _window_class():
+    from waveflow.hw.mm_bram import MemSlaveBramWindow
+
+    class ProxyTimedWindow(MemSlaveBramWindow):
+        """A window at a width the platform has no record for (256 or 1,024 bits): timed from the
+        512-bit record, an **extrapolation** (a word a cycle, the same latency and turnaround) until the
+        width is measured (``plans/aoa_wide_ring_calib.md``)."""
+
+        def _apply_stored_timing(self) -> None:
+            from waveflow.calib.mem_timing import apply_mem_timing, load_mem_timing
+            from waveflow.hw.mm_bram import window_memory
+
+            self._mem_timing = None
+            if self.calib_dir is None:
+                return
+            found = load_mem_timing(self.calib_dir, window_memory(self.bram_leaf, 512))
+            if found is not None:
+                self._mem_timing = found[0]
+                apply_mem_timing(self.s_mem, *found)
+
+    return MemSlaveBramWindow, ProxyTimedWindow
+
+
 def ring_memories(sim, layout: RingLayout, clk, *, calib_dir=None, leaf: str = "mm_bram_port_pipe"):
     """The ring's ``n_banks`` bank windows and its header window, port B write (the capture's), port A
-    on the bus with leaf *leaf* (timed from the records in *calib_dir*, the platform directory)."""
-    from waveflow.hw.mm_bram import MemSlaveBramWindow
+    on the bus with leaf *leaf* (timed from the records in *calib_dir*, the platform directory; at a
+    width with no record, from the 512-bit one: :class:`ProxyTimedWindow`)."""
+    Recorded, Proxy = _window_class()
+    MemSlaveBramWindow = Recorded if layout.bank_bits in RECORDED_BITS else Proxy
 
     banks = [MemSlaveBramWindow(name=f"bank{b}", sim=sim, mem_dwidth=layout.bank_bits,
                                 nelem=layout.bank_words, window=layout.bank_bytes, bram_leaf=leaf,
