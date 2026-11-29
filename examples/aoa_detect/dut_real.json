@@ -1,0 +1,2581 @@
+{
+ "design": {
+  "banks": 1,
+  "search_units": 2,
+  "check_units": 1,
+  "catch_up": true,
+  "R": 4,
+  "credits": 16,
+  "unit": "real: SearchDevice on SystolicEngine 16x16, 512-bit, GRAM, Kmax 256"
+ },
+ "trace": "timing_workload(seed=1), 200 blocks at 2,083 cycles",
+ "tool": "xsim / Vitis HLS 2025.1",
+ "date": "2026-11-29",
+ "compare_trace_mismatches": [],
+ "same_results": true,
+ "results": 305,
+ "decision_time_cycles": {
+  "rtl": {
+   "p50": 2371.0,
+   "p90": 3014.4,
+   "p99": 5033.5,
+   "max": 7292.0,
+   "mean": 1985.9,
+   "n": 305
+  },
+  "model": {
+   "p50": 2387.0,
+   "p90": 3076.4,
+   "p99": 5036.0,
+   "max": 7281.999999997497,
+   "mean": 1993.5,
+   "n": 305
+  },
+  "dut_pysim": {
+   "p50": 2388.0,
+   "p90": 3076.4,
+   "p99": 5038.0,
+   "max": 7285.0,
+   "mean": 1994.0,
+   "n": 305
+  }
+ },
+ "rtl_minus_model": {
+  "p50": 3.0,
+  "p90": 17.0,
+  "p99": 342.2,
+  "max": 2368.9999999993015,
+  "mean": 17.5,
+  "n": 305,
+  "signed_mean": -7.6
+ },
+ "bound_cycles": 38,
+ "over_bound": {
+  "n": 12,
+  "arrival": 3,
+  "departure": 9
+ },
+ "by_kind": {
+  "arrival": {
+   "rtl": {
+    "p50": 2406.5,
+    "p90": 4460.0,
+    "p99": 5099.3,
+    "max": 7292.0,
+    "mean": 2729.4,
+    "n": 154
+   },
+   "model": {
+    "p50": 2404.5,
+    "p90": 4473.8,
+    "p99": 5093.8,
+    "max": 7281.999999997497,
+    "mean": 2731.6,
+    "n": 154
+   },
+   "rtl_minus_model": {
+    "p50": 2.0,
+    "p90": 17.0,
+    "p99": 40.9,
+    "max": 60.00000000005821,
+    "mean": 6.1,
+    "n": 154
+   }
+  },
+  "departure": {
+   "rtl": {
+    "p50": 767.0,
+    "p90": 2778.0,
+    "p99": 4896.0,
+    "max": 5163.0,
+    "mean": 1227.6,
+    "n": 151
+   },
+   "model": {
+    "p50": 768.0,
+    "p90": 2849.0,
+    "p99": 4901.5,
+    "max": 5156.999999999971,
+    "mean": 1240.7,
+    "n": 151
+   },
+   "rtl_minus_model": {
+    "p50": 4.0,
+    "p90": 24.0,
+    "p99": 358.0,
+    "max": 2368.9999999993015,
+    "mean": 29.2,
+    "n": 151
+   }
+  }
+ },
+ "rtl_minus_dut_pysim": {
+  "p50": 3.0,
+  "p90": 18.0,
+  "p99": 342.2,
+  "max": 2369.0,
+  "mean": 17.6,
+  "n": 305,
+  "signed_mean": -8.2
+ },
+ "counters": {
+  "rtl": {
+   "blocks": 200,
+   "notified": 307,
+   "dropped": 0
+  },
+  "model": {
+   "blocks": 200,
+   "notified": 307,
+   "dropped": 0
+  }
+ },
+ "results_detail": [
+  {
+   "block": 0,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2370,
+   "model": 2387.0,
+   "dut_pysim": 2388
+  },
+  {
+   "block": 0,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2408,
+   "model": 2407.0,
+   "dut_pysim": 2408
+  },
+  {
+   "block": 2,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 411,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 3,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 4734,
+   "model": 4728.0,
+   "dut_pysim": 4730
+  },
+  {
+   "block": 3,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2686,
+   "model": 2685.0,
+   "dut_pysim": 2686
+  },
+  {
+   "block": 3,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 995,
+   "model": 991.0,
+   "dut_pysim": 991
+  },
+  {
+   "block": 3,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2706,
+   "model": 2705.0,
+   "dut_pysim": 2706
+  },
+  {
+   "block": 5,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2109,
+   "model": 2106.0,
+   "dut_pysim": 2107
+  },
+  {
+   "block": 6,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2105,
+   "model": 2103.0,
+   "dut_pysim": 2104
+  },
+  {
+   "block": 8,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2401,
+   "model": 2401.0,
+   "dut_pysim": 2402
+  },
+  {
+   "block": 8,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 692,
+   "model": 701.0,
+   "dut_pysim": 701
+  },
+  {
+   "block": 8,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 1048,
+   "model": 1057.0,
+   "dut_pysim": 1057
+  },
+  {
+   "block": 9,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2111,
+   "model": 2109.0,
+   "dut_pysim": 2110
+  },
+  {
+   "block": 10,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2110,
+   "model": 2106.0,
+   "dut_pysim": 2107
+  },
+  {
+   "block": 11,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 409,
+   "model": 410.0,
+   "dut_pysim": 410
+  },
+  {
+   "block": 11,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 765,
+   "model": 766.0,
+   "dut_pysim": 766
+  },
+  {
+   "block": 12,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 688,
+   "model": 698.0,
+   "dut_pysim": 698
+  },
+  {
+   "block": 12,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2399,
+   "model": 2398.0,
+   "dut_pysim": 2399
+  },
+  {
+   "block": 12,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 1044,
+   "model": 1054.0,
+   "dut_pysim": 1054
+  },
+  {
+   "block": 15,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2108,
+   "model": 2104.0,
+   "dut_pysim": 2105
+  },
+  {
+   "block": 16,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2107,
+   "model": 2104.0,
+   "dut_pysim": 2105
+  },
+  {
+   "block": 17,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 2773,
+   "model": 2781.0,
+   "dut_pysim": 2781
+  },
+  {
+   "block": 17,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2109,
+   "model": 2107.0,
+   "dut_pysim": 2108
+  },
+  {
+   "block": 18,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2399,
+   "model": 2398.0,
+   "dut_pysim": 2399
+  },
+  {
+   "block": 20,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 20,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 768,
+   "model": 768.0,
+   "dut_pysim": 768
+  },
+  {
+   "block": 21,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2411,
+   "model": 2410.0,
+   "dut_pysim": 2411
+  },
+  {
+   "block": 21,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 4752,
+   "model": 4773.0,
+   "dut_pysim": 4774
+  },
+  {
+   "block": 21,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 4790,
+   "model": 4793.0,
+   "dut_pysim": 4794
+  },
+  {
+   "block": 21,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2373,
+   "model": 2390.0,
+   "dut_pysim": 2391
+  },
+  {
+   "block": 22,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 4577,
+   "model": 4579.0,
+   "dut_pysim": 4579
+  },
+  {
+   "block": 22,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 4933,
+   "model": 4935.0,
+   "dut_pysim": 4935
+  },
+  {
+   "block": 22,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 522,
+   "model": 476.0,
+   "dut_pysim": 476
+  },
+  {
+   "block": 25,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2404,
+   "model": 2403.0,
+   "dut_pysim": 2404
+  },
+  {
+   "block": 25,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 695,
+   "model": 703.0,
+   "dut_pysim": 703
+  },
+  {
+   "block": 26,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 689,
+   "model": 696.0,
+   "dut_pysim": 696
+  },
+  {
+   "block": 26,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2396,
+   "model": 2396.0,
+   "dut_pysim": 2397
+  },
+  {
+   "block": 26,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 1045,
+   "model": 1052.0,
+   "dut_pysim": 1052
+  },
+  {
+   "block": 27,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2401,
+   "model": 2401.0,
+   "dut_pysim": 2402
+  },
+  {
+   "block": 27,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 2775,
+   "model": 2782.0,
+   "dut_pysim": 2782
+  },
+  {
+   "block": 27,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 693,
+   "model": 701.0,
+   "dut_pysim": 701
+  },
+  {
+   "block": 28,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2400,
+   "model": 2399.0,
+   "dut_pysim": 2400
+  },
+  {
+   "block": 29,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2415,
+   "model": 2414.0,
+   "dut_pysim": 2415
+  },
+  {
+   "block": 29,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 3204,
+   "model": 3205.0,
+   "dut_pysim": 3205
+  },
+  {
+   "block": 29,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2125,
+   "model": 2147.0,
+   "dut_pysim": 2147
+  },
+  {
+   "block": 30,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 409,
+   "model": 410.0,
+   "dut_pysim": 410
+  },
+  {
+   "block": 30,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 765,
+   "model": 766.0,
+   "dut_pysim": 766
+  },
+  {
+   "block": 30,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 2776,
+   "model": 2785.0,
+   "dut_pysim": 2785
+  },
+  {
+   "block": 31,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2404,
+   "model": 2402.0,
+   "dut_pysim": 2403
+  },
+  {
+   "block": 31,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 1049,
+   "model": 1058.0,
+   "dut_pysim": 1058
+  },
+  {
+   "block": 34,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2110,
+   "model": 2106.0,
+   "dut_pysim": 2107
+  },
+  {
+   "block": 35,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2103,
+   "model": 2101.0,
+   "dut_pysim": 2102
+  },
+  {
+   "block": 36,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 411,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 36,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 3079,
+   "model": 3074.0,
+   "dut_pysim": 3074
+  },
+  {
+   "block": 36,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 767,
+   "model": 768.0,
+   "dut_pysim": 768
+  },
+  {
+   "block": 37,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2686,
+   "model": 2685.0,
+   "dut_pysim": 2686
+  },
+  {
+   "block": 37,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2703,
+   "model": 2705.0,
+   "dut_pysim": 2706
+  },
+  {
+   "block": 38,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2917,
+   "model": 2911.0,
+   "dut_pysim": 2913
+  },
+  {
+   "block": 38,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 2495,
+   "model": 2496.0,
+   "dut_pysim": 2496
+  },
+  {
+   "block": 38,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2955,
+   "model": 2955.0,
+   "dut_pysim": 2957
+  },
+  {
+   "block": 41,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2106,
+   "model": 2104.0,
+   "dut_pysim": 2105
+  },
+  {
+   "block": 42,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2681,
+   "model": 2682.0,
+   "dut_pysim": 2683
+  },
+  {
+   "block": 42,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 994,
+   "model": 988.0,
+   "dut_pysim": 988
+  },
+  {
+   "block": 42,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 2499,
+   "model": 2498.0,
+   "dut_pysim": 2498
+  },
+  {
+   "block": 42,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2701,
+   "model": 2702.0,
+   "dut_pysim": 2703
+  },
+  {
+   "block": 43,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2762,
+   "model": 2761.0,
+   "dut_pysim": 2762
+  },
+  {
+   "block": 43,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 2851,
+   "model": 2854.0,
+   "dut_pysim": 2854
+  },
+  {
+   "block": 43,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 896,
+   "model": 866.0,
+   "dut_pysim": 866
+  },
+  {
+   "block": 44,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 413,
+   "model": 415.0,
+   "dut_pysim": 415
+  },
+  {
+   "block": 45,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 994,
+   "model": 969.0,
+   "dut_pysim": 969
+  },
+  {
+   "block": 45,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2702,
+   "model": 2708.0,
+   "dut_pysim": 2709
+  },
+  {
+   "block": 45,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2682,
+   "model": 2683.0,
+   "dut_pysim": 2684
+  },
+  {
+   "block": 47,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 414,
+   "model": 415.0,
+   "dut_pysim": 415
+  },
+  {
+   "block": 48,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 685,
+   "model": 695.0,
+   "dut_pysim": 695
+  },
+  {
+   "block": 48,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2393,
+   "model": 2395.0,
+   "dut_pysim": 2396
+  },
+  {
+   "block": 48,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 1041,
+   "model": 1051.0,
+   "dut_pysim": 1051
+  },
+  {
+   "block": 50,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2112,
+   "model": 2108.0,
+   "dut_pysim": 2109
+  },
+  {
+   "block": 51,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2108,
+   "model": 2104.0,
+   "dut_pysim": 2105
+  },
+  {
+   "block": 52,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2107,
+   "model": 2105.0,
+   "dut_pysim": 2106
+  },
+  {
+   "block": 55,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 407,
+   "model": 409.0,
+   "dut_pysim": 409
+  },
+  {
+   "block": 55,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 763,
+   "model": 765.0,
+   "dut_pysim": 765
+  },
+  {
+   "block": 56,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2375,
+   "model": 2392.0,
+   "dut_pysim": 2393
+  },
+  {
+   "block": 56,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2413,
+   "model": 2412.0,
+   "dut_pysim": 2413
+  },
+  {
+   "block": 57,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 413,
+   "model": 415.0,
+   "dut_pysim": 415
+  },
+  {
+   "block": 57,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 3085,
+   "model": 3078.0,
+   "dut_pysim": 3078
+  },
+  {
+   "block": 58,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2710,
+   "model": 2709.0,
+   "dut_pysim": 2710
+  },
+  {
+   "block": 58,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2690,
+   "model": 2689.0,
+   "dut_pysim": 2690
+  },
+  {
+   "block": 59,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 410,
+   "model": 413.0,
+   "dut_pysim": 413
+  },
+  {
+   "block": 61,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 4958,
+   "model": 4997.0,
+   "dut_pysim": 4998
+  },
+  {
+   "block": 61,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2370,
+   "model": 2386.0,
+   "dut_pysim": 2387
+  },
+  {
+   "block": 61,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2408,
+   "model": 2406.0,
+   "dut_pysim": 2407
+  },
+  {
+   "block": 62,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 516,
+   "model": 472.0,
+   "dut_pysim": 472
+  },
+  {
+   "block": 62,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 1334,
+   "model": 1341.0,
+   "dut_pysim": 1341
+  },
+  {
+   "block": 62,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2937,
+   "model": 2953.0,
+   "dut_pysim": 2954
+  },
+  {
+   "block": 64,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 992,
+   "model": 947.0,
+   "dut_pysim": 947
+  },
+  {
+   "block": 64,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2681,
+   "model": 2686.0,
+   "dut_pysim": 2687
+  },
+  {
+   "block": 64,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2701,
+   "model": 2706.0,
+   "dut_pysim": 2707
+  },
+  {
+   "block": 64,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 1348,
+   "model": 1341.0,
+   "dut_pysim": 1341
+  },
+  {
+   "block": 64,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 1704,
+   "model": 1697.0,
+   "dut_pysim": 1697
+  },
+  {
+   "block": 66,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 693,
+   "model": 699.0,
+   "dut_pysim": 699
+  },
+  {
+   "block": 66,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2400,
+   "model": 2399.0,
+   "dut_pysim": 2400
+  },
+  {
+   "block": 67,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2104,
+   "model": 2102.0,
+   "dut_pysim": 2103
+  },
+  {
+   "block": 68,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2401,
+   "model": 2402.0,
+   "dut_pysim": 2403
+  },
+  {
+   "block": 68,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 694,
+   "model": 702.0,
+   "dut_pysim": 702
+  },
+  {
+   "block": 69,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2105,
+   "model": 2104.0,
+   "dut_pysim": 2105
+  },
+  {
+   "block": 70,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 414.0,
+   "dut_pysim": 414
+  },
+  {
+   "block": 71,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2400,
+   "model": 2401.0,
+   "dut_pysim": 2402
+  },
+  {
+   "block": 71,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 694,
+   "model": 701.0,
+   "dut_pysim": 701
+  },
+  {
+   "block": 75,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 685,
+   "model": 695.0,
+   "dut_pysim": 695
+  },
+  {
+   "block": 75,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 1041,
+   "model": 1051.0,
+   "dut_pysim": 1051
+  },
+  {
+   "block": 75,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2395,
+   "model": 2395.0,
+   "dut_pysim": 2396
+  },
+  {
+   "block": 76,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2415,
+   "model": 2414.0,
+   "dut_pysim": 2415
+  },
+  {
+   "block": 76,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2126,
+   "model": 2142.0,
+   "dut_pysim": 2143
+  },
+  {
+   "block": 77,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 691,
+   "model": 679.0,
+   "dut_pysim": 679
+  },
+  {
+   "block": 77,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2400,
+   "model": 2403.0,
+   "dut_pysim": 2404
+  },
+  {
+   "block": 78,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 78,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 768,
+   "model": 768.0,
+   "dut_pysim": 768
+  },
+  {
+   "block": 78,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 1124,
+   "model": 1124.0,
+   "dut_pysim": 1124
+  },
+  {
+   "block": 79,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 418,
+   "model": 420.0,
+   "dut_pysim": 420
+  },
+  {
+   "block": 81,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2371,
+   "model": 2386.0,
+   "dut_pysim": 2387
+  },
+  {
+   "block": 81,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2409,
+   "model": 2406.0,
+   "dut_pysim": 2407
+  },
+  {
+   "block": 81,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 4418,
+   "model": 4429.0,
+   "dut_pysim": 4431
+  },
+  {
+   "block": 82,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 2775,
+   "model": 2782.0,
+   "dut_pysim": 2782
+  },
+  {
+   "block": 82,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 4859,
+   "model": 4868.0,
+   "dut_pysim": 4868
+  },
+  {
+   "block": 83,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 1048,
+   "model": 1055.0,
+   "dut_pysim": 1055
+  },
+  {
+   "block": 83,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2399,
+   "model": 2399.0,
+   "dut_pysim": 2400
+  },
+  {
+   "block": 84,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2402,
+   "model": 2402.0,
+   "dut_pysim": 2403
+  },
+  {
+   "block": 85,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 690,
+   "model": 698.0,
+   "dut_pysim": 698
+  },
+  {
+   "block": 85,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2396,
+   "model": 2398.0,
+   "dut_pysim": 2399
+  },
+  {
+   "block": 85,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 1046,
+   "model": 1054.0,
+   "dut_pysim": 1054
+  },
+  {
+   "block": 86,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 879,
+   "model": 854.0,
+   "dut_pysim": 854
+  },
+  {
+   "block": 86,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2568,
+   "model": 2549.0,
+   "dut_pysim": 2550
+  },
+  {
+   "block": 86,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 1334,
+   "model": 1342.0,
+   "dut_pysim": 1342
+  },
+  {
+   "block": 86,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2783,
+   "model": 2826.0,
+   "dut_pysim": 2827
+  },
+  {
+   "block": 86,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 2500,
+   "model": 2501.0,
+   "dut_pysim": 2501
+  },
+  {
+   "block": 87,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2842,
+   "model": 2819.0,
+   "dut_pysim": 2821
+  },
+  {
+   "block": 87,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 3054,
+   "model": 3100.0,
+   "dut_pysim": 3100
+  },
+  {
+   "block": 87,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2588,
+   "model": 2528.0,
+   "dut_pysim": 2530
+  },
+  {
+   "block": 88,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 413,
+   "model": 414.0,
+   "dut_pysim": 414
+  },
+  {
+   "block": 88,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2758,
+   "model": 2760.0,
+   "dut_pysim": 2761
+  },
+  {
+   "block": 90,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2399,
+   "model": 2398.0,
+   "dut_pysim": 2399
+  },
+  {
+   "block": 90,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 690,
+   "model": 698.0,
+   "dut_pysim": 698
+  },
+  {
+   "block": 92,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2106,
+   "model": 2103.0,
+   "dut_pysim": 2104
+  },
+  {
+   "block": 93,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 687,
+   "model": 694.0,
+   "dut_pysim": 694
+  },
+  {
+   "block": 93,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2394,
+   "model": 2394.0,
+   "dut_pysim": 2395
+  },
+  {
+   "block": 94,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2110,
+   "model": 2107.0,
+   "dut_pysim": 2108
+  },
+  {
+   "block": 96,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 416,
+   "model": 417.0,
+   "dut_pysim": 417
+  },
+  {
+   "block": 98,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 98,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 768,
+   "model": 768.0,
+   "dut_pysim": 768
+  },
+  {
+   "block": 100,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 411,
+   "model": 410.0,
+   "dut_pysim": 410
+  },
+  {
+   "block": 100,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 767,
+   "model": 766.0,
+   "dut_pysim": 766
+  },
+  {
+   "block": 100,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 1123,
+   "model": 1122.0,
+   "dut_pysim": 1122
+  },
+  {
+   "block": 101,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2374,
+   "model": 2392.0,
+   "dut_pysim": 2393
+  },
+  {
+   "block": 101,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2412,
+   "model": 2412.0,
+   "dut_pysim": 2413
+  },
+  {
+   "block": 103,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2113,
+   "model": 2110.0,
+   "dut_pysim": 2111
+  },
+  {
+   "block": 104,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 2776,
+   "model": 2784.0,
+   "dut_pysim": 2784
+  },
+  {
+   "block": 105,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2400,
+   "model": 2401.0,
+   "dut_pysim": 2402
+  },
+  {
+   "block": 106,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 409,
+   "model": 410.0,
+   "dut_pysim": 410
+  },
+  {
+   "block": 107,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2106,
+   "model": 2104.0,
+   "dut_pysim": 2105
+  },
+  {
+   "block": 108,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 407,
+   "model": 410.0,
+   "dut_pysim": 410
+  },
+  {
+   "block": 109,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2704,
+   "model": 2705.0,
+   "dut_pysim": 2706
+  },
+  {
+   "block": 109,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 996,
+   "model": 991.0,
+   "dut_pysim": 991
+  },
+  {
+   "block": 109,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2684,
+   "model": 2685.0,
+   "dut_pysim": 2686
+  },
+  {
+   "block": 111,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2374,
+   "model": 2389.0,
+   "dut_pysim": 2390
+  },
+  {
+   "block": 111,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2412,
+   "model": 2409.0,
+   "dut_pysim": 2410
+  },
+  {
+   "block": 111,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 4959,
+   "model": 4997.0,
+   "dut_pysim": 4998
+  },
+  {
+   "block": 111,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 5021,
+   "model": 5036.0,
+   "dut_pysim": 5037
+  },
+  {
+   "block": 112,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 517,
+   "model": 472.0,
+   "dut_pysim": 472
+  },
+  {
+   "block": 112,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 5163,
+   "model": 5157.0,
+   "dut_pysim": 5157
+  },
+  {
+   "block": 112,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 1335,
+   "model": 1341.0,
+   "dut_pysim": 1341
+  },
+  {
+   "block": 114,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2705,
+   "model": 2705.0,
+   "dut_pysim": 2706
+  },
+  {
+   "block": 114,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2685,
+   "model": 2685.0,
+   "dut_pysim": 2686
+  },
+  {
+   "block": 115,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 408,
+   "model": 410.0,
+   "dut_pysim": 410
+  },
+  {
+   "block": 115,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 2494,
+   "model": 2497.0,
+   "dut_pysim": 2497
+  },
+  {
+   "block": 118,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2682,
+   "model": 2682.0,
+   "dut_pysim": 2683
+  },
+  {
+   "block": 118,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2699,
+   "model": 2702.0,
+   "dut_pysim": 2703
+  },
+  {
+   "block": 118,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 993,
+   "model": 988.0,
+   "dut_pysim": 988
+  },
+  {
+   "block": 119,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2647,
+   "model": 2642.0,
+   "dut_pysim": 2644
+  },
+  {
+   "block": 119,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 414,
+   "model": 416.0,
+   "dut_pysim": 416
+  },
+  {
+   "block": 120,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 120,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 767,
+   "model": 768.0,
+   "dut_pysim": 768
+  },
+  {
+   "block": 121,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 996,
+   "model": 989.0,
+   "dut_pysim": 989
+  },
+  {
+   "block": 121,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2685,
+   "model": 2683.0,
+   "dut_pysim": 2684
+  },
+  {
+   "block": 121,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2702,
+   "model": 2703.0,
+   "dut_pysim": 2704
+  },
+  {
+   "block": 122,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2651,
+   "model": 2643.0,
+   "dut_pysim": 2645
+  },
+  {
+   "block": 122,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 417,
+   "model": 417.0,
+   "dut_pysim": 417
+  },
+  {
+   "block": 123,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2402,
+   "model": 2402.0,
+   "dut_pysim": 2403
+  },
+  {
+   "block": 123,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 693,
+   "model": 702.0,
+   "dut_pysim": 702
+  },
+  {
+   "block": 123,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 3206,
+   "model": 3208.0,
+   "dut_pysim": 3208
+  },
+  {
+   "block": 124,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 3078,
+   "model": 3052.0,
+   "dut_pysim": 3052
+  },
+  {
+   "block": 124,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 411,
+   "model": 413.0,
+   "dut_pysim": 413
+  },
+  {
+   "block": 124,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 767,
+   "model": 769.0,
+   "dut_pysim": 769
+  },
+  {
+   "block": 124,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 4766,
+   "model": 4766.0,
+   "dut_pysim": 4767
+  },
+  {
+   "block": 125,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2703,
+   "model": 2708.0,
+   "dut_pysim": 2709
+  },
+  {
+   "block": 125,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 4996,
+   "model": 4992.0,
+   "dut_pysim": 4994
+  },
+  {
+   "block": 125,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 5034,
+   "model": 5036.0,
+   "dut_pysim": 5038
+  },
+  {
+   "block": 125,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 7292,
+   "model": 7282.0,
+   "dut_pysim": 7285
+  },
+  {
+   "block": 127,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 3188,
+   "model": 3179.0,
+   "dut_pysim": 3182
+  },
+  {
+   "block": 127,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 5173,
+   "model": 5159.0,
+   "dut_pysim": 5163
+  },
+  {
+   "block": 128,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 2491,
+   "model": 2494.0,
+   "dut_pysim": 2494
+  },
+  {
+   "block": 130,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 415,
+   "model": 416.0,
+   "dut_pysim": 416
+  },
+  {
+   "block": 131,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 411,
+   "model": 414.0,
+   "dut_pysim": 414
+  },
+  {
+   "block": 133,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2107,
+   "model": 2103.0,
+   "dut_pysim": 2104
+  },
+  {
+   "block": 135,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2685,
+   "model": 2686.0,
+   "dut_pysim": 2687
+  },
+  {
+   "block": 135,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2705,
+   "model": 2706.0,
+   "dut_pysim": 2707
+  },
+  {
+   "block": 135,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 997,
+   "model": 992.0,
+   "dut_pysim": 992
+  },
+  {
+   "block": 137,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2112,
+   "model": 2108.0,
+   "dut_pysim": 2109
+  },
+  {
+   "block": 138,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 407,
+   "model": 410.0,
+   "dut_pysim": 410
+  },
+  {
+   "block": 139,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2399,
+   "model": 2403.0,
+   "dut_pysim": 2404
+  },
+  {
+   "block": 139,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 691,
+   "model": 679.0,
+   "dut_pysim": 679
+  },
+  {
+   "block": 139,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 1047,
+   "model": 1040.0,
+   "dut_pysim": 1040
+  },
+  {
+   "block": 139,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 1403,
+   "model": 1396.0,
+   "dut_pysim": 1396
+  },
+  {
+   "block": 140,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2109,
+   "model": 2108.0,
+   "dut_pysim": 2109
+  },
+  {
+   "block": 141,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 411,
+   "model": 411.0,
+   "dut_pysim": 411
+  },
+  {
+   "block": 141,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 767,
+   "model": 767.0,
+   "dut_pysim": 767
+  },
+  {
+   "block": 142,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2376,
+   "model": 2392.0,
+   "dut_pysim": 2393
+  },
+  {
+   "block": 142,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2414,
+   "model": 2412.0,
+   "dut_pysim": 2413
+  },
+  {
+   "block": 143,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 2771,
+   "model": 2762.0,
+   "dut_pysim": 2762
+  },
+  {
+   "block": 143,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 414,
+   "model": 414.0,
+   "dut_pysim": 414
+  },
+  {
+   "block": 144,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 1044,
+   "model": 1040.0,
+   "dut_pysim": 1040
+  },
+  {
+   "block": 144,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2397,
+   "model": 2403.0,
+   "dut_pysim": 2404
+  },
+  {
+   "block": 145,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 411.0,
+   "dut_pysim": 411
+  },
+  {
+   "block": 146,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2112,
+   "model": 2109.0,
+   "dut_pysim": 2110
+  },
+  {
+   "block": 148,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2409,
+   "model": 2409.0,
+   "dut_pysim": 2410
+  },
+  {
+   "block": 148,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2371,
+   "model": 2389.0,
+   "dut_pysim": 2390
+  },
+  {
+   "block": 149,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 478,
+   "model": 447.0,
+   "dut_pysim": 447
+  },
+  {
+   "block": 149,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2400,
+   "model": 2399.0,
+   "dut_pysim": 2400
+  },
+  {
+   "block": 151,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 414.0,
+   "dut_pysim": 414
+  },
+  {
+   "block": 152,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2685,
+   "model": 2687.0,
+   "dut_pysim": 2688
+  },
+  {
+   "block": 152,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2705,
+   "model": 2707.0,
+   "dut_pysim": 2708
+  },
+  {
+   "block": 152,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 4999,
+   "model": 4996.0,
+   "dut_pysim": 4998
+  },
+  {
+   "block": 152,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 996,
+   "model": 993.0,
+   "dut_pysim": 993
+  },
+  {
+   "block": 153,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 414,
+   "model": 415.0,
+   "dut_pysim": 415
+  },
+  {
+   "block": 153,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2954,
+   "model": 2957.0,
+   "dut_pysim": 2959
+  },
+  {
+   "block": 155,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 155,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 768,
+   "model": 768.0,
+   "dut_pysim": 768
+  },
+  {
+   "block": 156,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2702,
+   "model": 2703.0,
+   "dut_pysim": 2704
+  },
+  {
+   "block": 156,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 994,
+   "model": 989.0,
+   "dut_pysim": 989
+  },
+  {
+   "block": 156,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2682,
+   "model": 2683.0,
+   "dut_pysim": 2684
+  },
+  {
+   "block": 157,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 2495,
+   "model": 2495.0,
+   "dut_pysim": 2495
+  },
+  {
+   "block": 157,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 414,
+   "model": 417.0,
+   "dut_pysim": 417
+  },
+  {
+   "block": 158,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 4772,
+   "model": 4770.0,
+   "dut_pysim": 4771
+  },
+  {
+   "block": 158,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 768,
+   "model": 768.0,
+   "dut_pysim": 768
+  },
+  {
+   "block": 159,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2706,
+   "model": 2707.0,
+   "dut_pysim": 2708
+  },
+  {
+   "block": 159,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 1000,
+   "model": 993.0,
+   "dut_pysim": 993
+  },
+  {
+   "block": 160,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 2772,
+   "model": 2779.0,
+   "dut_pysim": 2779
+  },
+  {
+   "block": 160,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 3128,
+   "model": 3135.0,
+   "dut_pysim": 3135
+  },
+  {
+   "block": 160,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2653,
+   "model": 2647.0,
+   "dut_pysim": 2649
+  },
+  {
+   "block": 161,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2398,
+   "model": 2396.0,
+   "dut_pysim": 2397
+  },
+  {
+   "block": 162,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2114,
+   "model": 2111.0,
+   "dut_pysim": 2112
+  },
+  {
+   "block": 162,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 2492,
+   "model": 2495.0,
+   "dut_pysim": 2495
+  },
+  {
+   "block": 164,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2411,
+   "model": 2410.0,
+   "dut_pysim": 2411
+  },
+  {
+   "block": 164,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2373,
+   "model": 2390.0,
+   "dut_pysim": 2391
+  },
+  {
+   "block": 165,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 480,
+   "model": 448.0,
+   "dut_pysim": 448
+  },
+  {
+   "block": 165,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2401,
+   "model": 2400.0,
+   "dut_pysim": 2401
+  },
+  {
+   "block": 165,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 2778,
+   "model": 2786.0,
+   "dut_pysim": 2786
+  },
+  {
+   "block": 166,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2405,
+   "model": 2403.0,
+   "dut_pysim": 2404
+  },
+  {
+   "block": 167,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 414,
+   "model": 414.0,
+   "dut_pysim": 414
+  },
+  {
+   "block": 168,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2108,
+   "model": 2106.0,
+   "dut_pysim": 2107
+  },
+  {
+   "block": 169,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 2774,
+   "model": 2782.0,
+   "dut_pysim": 2782
+  },
+  {
+   "block": 169,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 413.0,
+   "dut_pysim": 413
+  },
+  {
+   "block": 170,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2398,
+   "model": 2399.0,
+   "dut_pysim": 2400
+  },
+  {
+   "block": 171,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 4170,
+   "model": 4202.0,
+   "dut_pysim": 4204
+  },
+  {
+   "block": 171,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 4478,
+   "model": 4493.0,
+   "dut_pysim": 4495
+  },
+  {
+   "block": 171,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2123,
+   "model": 2140.0,
+   "dut_pysim": 2141
+  },
+  {
+   "block": 171,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2413,
+   "model": 2412.0,
+   "dut_pysim": 2413
+  },
+  {
+   "block": 172,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 2496,
+   "model": 4865.0,
+   "dut_pysim": 4865
+  },
+  {
+   "block": 172,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 2852,
+   "model": 2498.0,
+   "dut_pysim": 2498
+  },
+  {
+   "block": 173,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 2776,
+   "model": 3138.0,
+   "dut_pysim": 3138
+  },
+  {
+   "block": 173,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 1125,
+   "model": 771.0,
+   "dut_pysim": 771
+  },
+  {
+   "block": 174,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 2400,
+   "model": 2399.0,
+   "dut_pysim": 2400
+  },
+  {
+   "block": 175,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 415,
+   "model": 416.0,
+   "dut_pysim": 416
+  },
+  {
+   "block": 175,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 3128,
+   "model": 3138.0,
+   "dut_pysim": 3138
+  },
+  {
+   "block": 176,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2397,
+   "model": 2399.0,
+   "dut_pysim": 2400
+  },
+  {
+   "block": 176,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 689,
+   "model": 699.0,
+   "dut_pysim": 699
+  },
+  {
+   "block": 177,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 2849,
+   "model": 2849.0,
+   "dut_pysim": 2849
+  },
+  {
+   "block": 178,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 410,
+   "model": 410.0,
+   "dut_pysim": 410
+  },
+  {
+   "block": 179,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2401,
+   "model": 2402.0,
+   "dut_pysim": 2403
+  },
+  {
+   "block": 179,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 694,
+   "model": 702.0,
+   "dut_pysim": 702
+  },
+  {
+   "block": 180,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2108,
+   "model": 2106.0,
+   "dut_pysim": 2107
+  },
+  {
+   "block": 181,
+   "channel": 5,
+   "kind": "arrival",
+   "rtl": 2104,
+   "model": 2102.0,
+   "dut_pysim": 2103
+  },
+  {
+   "block": 183,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 410,
+   "model": 413.0,
+   "dut_pysim": 413
+  },
+  {
+   "block": 185,
+   "channel": 2,
+   "kind": "arrival",
+   "rtl": 2371,
+   "model": 2387.0,
+   "dut_pysim": 2388
+  },
+  {
+   "block": 185,
+   "channel": 4,
+   "kind": "arrival",
+   "rtl": 2409,
+   "model": 2407.0,
+   "dut_pysim": 2408
+  },
+  {
+   "block": 185,
+   "channel": 7,
+   "kind": "arrival",
+   "rtl": 4664,
+   "model": 4696.0,
+   "dut_pysim": 4698
+  },
+  {
+   "block": 186,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 4631,
+   "model": 4656.0,
+   "dut_pysim": 4659
+  },
+  {
+   "block": 186,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2643,
+   "model": 2657.0,
+   "dut_pysim": 2659
+  },
+  {
+   "block": 186,
+   "channel": 4,
+   "kind": "departure",
+   "rtl": 2495,
+   "model": 2498.0,
+   "dut_pysim": 2498
+  },
+  {
+   "block": 188,
+   "channel": 7,
+   "kind": "departure",
+   "rtl": 418,
+   "model": 419.0,
+   "dut_pysim": 419
+  },
+  {
+   "block": 189,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 411,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 189,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 767,
+   "model": 768.0,
+   "dut_pysim": 768
+  },
+  {
+   "block": 191,
+   "channel": 5,
+   "kind": "departure",
+   "rtl": 411,
+   "model": 414.0,
+   "dut_pysim": 414
+  },
+  {
+   "block": 192,
+   "channel": 2,
+   "kind": "departure",
+   "rtl": 410,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 193,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2104,
+   "model": 2102.0,
+   "dut_pysim": 2103
+  },
+  {
+   "block": 194,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2372,
+   "model": 2387.0,
+   "dut_pysim": 2388
+  },
+  {
+   "block": 195,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2337,
+   "model": 2347.0,
+   "dut_pysim": 2349
+  },
+  {
+   "block": 196,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 412,
+   "model": 412.0,
+   "dut_pysim": 412
+  },
+  {
+   "block": 197,
+   "channel": 0,
+   "kind": "departure",
+   "rtl": 688,
+   "model": 696.0,
+   "dut_pysim": 696
+  },
+  {
+   "block": 197,
+   "channel": 1,
+   "kind": "arrival",
+   "rtl": 2394,
+   "model": 2396.0,
+   "dut_pysim": 2397
+  },
+  {
+   "block": 198,
+   "channel": 0,
+   "kind": "arrival",
+   "rtl": 2399,
+   "model": 2398.0,
+   "dut_pysim": 2399
+  },
+  {
+   "block": 198,
+   "channel": 3,
+   "kind": "departure",
+   "rtl": 691,
+   "model": 698.0,
+   "dut_pysim": 698
+  },
+  {
+   "block": 198,
+   "channel": 6,
+   "kind": "departure",
+   "rtl": 1047,
+   "model": 1054.0,
+   "dut_pysim": 1054
+  },
+  {
+   "block": 199,
+   "channel": 1,
+   "kind": "departure",
+   "rtl": 879,
+   "model": 855.0,
+   "dut_pysim": 855
+  },
+  {
+   "block": 199,
+   "channel": 3,
+   "kind": "arrival",
+   "rtl": 2570,
+   "model": 2569.0,
+   "dut_pysim": 2551
+  },
+  {
+   "block": 199,
+   "channel": 6,
+   "kind": "arrival",
+   "rtl": 2710,
+   "model": 2713.0,
+   "dut_pysim": 2714
+  }
+ ],
+ "last_result_cycle": 419675,
+ "first_samples_cycle": 400,
+ "xsim": {
+  "elaboration_s": 113.2,
+  "simulation_s": 1224.7
+ }
+}

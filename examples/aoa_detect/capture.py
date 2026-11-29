@@ -412,31 +412,33 @@ class CaptureKernel(_CaptureStage):
 
 
 def capture_kernel(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16,
-                   bram_leaf: str = "mm_bram_port_pipe") -> type[CaptureKernel]:
+                   bram_leaf: str = "mm_bram_port_pipe", R: int = 8) -> type[CaptureKernel]:
     """The capture kernel type of the front-end device (``plans/aoa_capture_rtl.md``): its
     ``mm_views`` -- a window a bank (port B ``ring_b<b>``, write), the header window (port B
     ``ring_hdr``), and a register bank ``regs`` (``s_cfg`` its settings, :class:`Thresholds`; ``m_count``
     its status, :class:`Counters`) -- in one adaptor, placed by size; port A is *bram_leaf*.  The
     defaults are the design to build: one 512-bit bank, catch-up on.  The csynth'd top is named for what
     its body is built with: ``aoa_capture_<n_banks>b``, ``_cu`` with catch-up, ``_c<n_cred>`` for other
-    than 16 credits.  An instance must keep the type's values (refused otherwise): the top's name says
-    them."""
-    return _capture_kernel(int(n_banks), bool(catch_up), int(n_cred), str(bram_leaf))
+    than 16 credits, ``_r<R>`` for other than 8 slots.  An instance must keep the type's values (refused
+    otherwise): the top's name says them."""
+    return _capture_kernel(int(n_banks), bool(catch_up), int(n_cred), str(bram_leaf), int(R))
 
 
 @cache
-def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str) -> type[CaptureKernel]:
+def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str,
+                    R: int = 8) -> type[CaptureKernel]:
     from waveflow.hw.mm_device import BramWindow, RegBank
 
-    lay = RingLayout(n_banks=n_banks)
+    lay = RingLayout(n_banks=n_banks, R=R)
     views = tuple(BramWindow(f"ring{b}", nelem=lay.bank_words, port=f"ring_b{b}", access="write",
                              bram_leaf=bram_leaf) for b in range(n_banks))
     views += (BramWindow("hdr", nelem=lay.R, port="ring_hdr", access="write", bram_leaf=bram_leaf),
               RegBank("regs", cfg_port="s_cfg", status_port="m_count", cfg_type=Thresholds,
                       status_type=Counters))
-    top = f"aoa_capture_{n_banks}b" + ("_cu" if catch_up else "") + ("" if n_cred == 16 else f"_c{n_cred}")
+    top = (f"aoa_capture_{n_banks}b" + ("_cu" if catch_up else "") + ("" if n_cred == 16 else f"_c{n_cred}")
+           + ("" if R == 8 else f"_r{R}"))
     leaf = {"mm_bram_port": "", "mm_bram_port_pipe": "Pipe"}[bram_leaf]
-    fixed = {"n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred}
+    fixed = {"n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R}
 
     def __post_init__(self) -> None:
         CaptureKernel.__post_init__(self)
@@ -444,14 +446,15 @@ def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str) -
         if bad:
             raise ValueError(f"{type(self).__name__} is built with {fixed}; this instance has {bad}")
 
-    return dataclass(type(f"Capture{n_banks}b{'Cu' if catch_up else ''}C{n_cred}{leaf}", (CaptureKernel,), {
+    rname = "" if R == 8 else f"R{R}"
+    return dataclass(type(f"Capture{n_banks}b{'Cu' if catch_up else ''}C{n_cred}{rname}{leaf}", (CaptureKernel,), {
         "__module__": __name__, "mm_views": views, "cpp_kernel_name": top, "bram_leaf": bram_leaf,
         "__post_init__": __post_init__,
-        "__annotations__": {"n_banks": int, "catch_up": bool, "n_cred": int},
-        "n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred}))
+        "__annotations__": {"n_banks": int, "catch_up": bool, "n_cred": int, "R": int},
+        "n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R}))
 
 
-def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16):
+def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R: int = 8):
     """The capture's csynth top (``composite_top_spec``), elaborated as the system top elaborates it: a
     fresh kernel of the type, its ring ports bound to twins of the windows a device of its own gives
     it (``bind_window_twins``: each ``latency=`` pragma is its window's), its streams free."""
@@ -460,7 +463,7 @@ def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16):
     from waveflow.hw.mm_device import build_mm_device
     from waveflow.simulation.simulation import Simulation
 
-    cls = capture_kernel(n_banks, catch_up, n_cred)
+    cls = capture_kernel(n_banks, catch_up, n_cred, R=R)
     held = cls(name=cls.cpp_kernel_name, sim=Simulation())
     build_mm_device(held, sim=held.sim, clk=held.clk, mem_dwidth=held.bank_bits)
     fresh = cls(name=cls.cpp_kernel_name, sim=Simulation())

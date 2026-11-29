@@ -695,3 +695,36 @@ The loop-depth check flags the link into the engine (a 256-word burst through de
 sequencer -> engine -> sequencer): the engine takes its whole input without waiting on its output, and
 the sequencer reads each reply in full before the request that waits on it; the RTL runs show the loop
 live.
+
+### Part E with the real unit (2026-11-29): the whole DUT on the fed engine -- branch `lab/engine-fed-dut`
+
+The design-space study's point (the request of 2026-11-28), **design 6** (`dut_system.DESIGNS`): one 512-bit
+bank, two systolic units -- the real unit, `search_unit.SearchDevice`, each on its own fed
+`SystolicEngine` (16 x 16, 512-bit words, `GRAM`, `Kmax` 256) -- one vector unit, catch-up, **`R` = 4**, 16
+credits; the 200 blocks of `timing_workload(seed=1)` at 2,083 cycles. Every device csynth'd by Vitis HLS
+2025.1 for `xczu48dr` at 4 ns, xsim 2025.1. The model is `AoaSystem(..., R=4, engine="fed")`, the systolic
+unit `SearchUnit` at its measured 1,715 cycles after the block (`units.ENGINE_FED_CYCLES`).
+
+**`R` through the devices**, default 8 so nothing existing moves (the capture's and the vector unit's tops
+of Part E's variants hash identically before and after): `capture_kernel(..., R=)` (top `_r<R>`, its
+windows and header view sized by `R`), `check_device(n_banks, R)`, `search_device(R)`, `check_build` /
+`capture_build` / `search_build` taking it, `dut_build.generate` building each design's.
+
+**The run** (`examples/aoa_detect/dut_real.py` -> `dut_real.json`; the gate
+`tests/examples/test_aoa_dut_real_xsi.py`):
+
+- `compare` clean; **the same 305 result messages** as the model and as the DUT's own pysim; the capture's
+  counters equal (200 blocks, 307 notified, 0 dropped); the last result at cycle 419,675.
+- **Decision times** (cycles after the block's last sample, RTL / the model / the DUT's pysim): p50 2,371 /
+  2,387 / 2,388; p90 3,014 / 3,076 / 3,076; **p99 5,034 / 5,036 / 5,038**; max 7,292 / 7,282 / 7,285. By kind:
+  arrivals (the systolic units, 154) p99 5,099 / 5,094, |RTL - model| median 2, p99 41, max 60; departures
+  (the one vector unit, 151) p99 4,896 / 4,902, |RTL - model| median 4, p99 358, max 2,369. Every result's
+  time, RTL beside both pysims, is in `dut_real.json` (`results_detail`).
+- **Gate missed: Part E's bound.** 12 of 305 results are farther from the model than (readers - 1) bursts
+  of the shared front (38 cycles): 9 departures on the design's **one vector unit** -- a pool of one, the
+  mechanism of design 4's three (Part E, recorded unexplained after two hypotheses): two departures queued
+  for the unit are served in the other order, one 2,369 cycles earlier at RTL, the next 354 later -- and 3
+  arrivals by 1 to 22 cycles. Not investigated further, as asked: a strict xfail, recorded; the p99 the
+  study reads agrees within 0.05 %.
+
+**What xsim costs** (Part E's question 3; the next record).
