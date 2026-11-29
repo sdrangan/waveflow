@@ -182,3 +182,58 @@ def test_xsi_options_are_exact(tmp_path_factory, point, opts, kind):
     res = EH.build_dag(cfg, workload=kind, n_cycles=600_000).run(EH.build_config(root), through="compare")
     bad = {k: r.message[-2000:] for k, r in res.items() if not r.success}
     assert not bad, bad
+
+
+# -- the measurements (examples/systolic/engine_scale.json; Vitis HLS / Vivado / xsim 2025.1) ----------------
+def _record():
+    import json
+
+    from examples.systolic import engine_scale as ES
+
+    return json.loads(ES.OUT.read_text(encoding="utf-8"))
+
+
+def test_every_measured_build_was_bit_exact_at_rtl():
+    rec = _record()
+    for k, r in rec["engine"].items():
+        if "build" in r:
+            assert all(run["ok"] for run in r["build"]["runs"].values()), k
+    for k, r in rec["unit"].items():
+        assert all(s["ok"] for s in r["build"]["scenarios"].values()), k
+
+
+def test_the_options_cycles_a_search_as_measured():
+    """The search back to back on the engine (``aoa_pair``'s second Gram's end to its last scan's): the
+    default's 2,118 and 612, ``no_store`` +2, ``systolic_drain`` +14 at 8 x 8 and +32 at 16 x 16, ``free_run``
+    -2, all three as the drain."""
+    eng = _record()["engine"]
+    want = {"r8c8": {"ns": 2120, "sd": 2132, "fr": 2116, "all": 2132},
+            "r16c16": {"ns": 614, "sd": 644, "fr": 610, "all": 644}}
+    for point, tags in want.items():
+        for tag, cycles in tags.items():
+            ends = eng[f"{point}_{tag}"]["build"]["runs"]["aoa_pair"]["ends"]
+            assert ends[3] - ends[1] == cycles, (point, tag, ends)
+
+
+@pytest.mark.parametrize("A", [16, 8])
+def test_the_study_prices_an_optioned_unit_from_the_measurement(A):
+    from examples.aoa_detect import units as U
+    from examples.aoa_detect.golden import AoaGolden, GoldenConfig
+    from examples.aoa_detect.system import AoaSystem
+
+    rec = _record()["unit"]
+    for tag, name in (("ns", "no_store"), ("sd", "systolic_drain"), ("fr", "free_run"), ("all", "all")):
+        assert U.ENGINE_FED_OPT_CYCLES[name][A] == rec[f"unit_a{A}_{tag}"]["build"]["after_block"], (tag, A)
+        s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=1, n_check=1, A=A, lanes=A, n_banks=1,
+                      front="shared", engine=f"fed:{name}")
+        assert s.units["search"][0].compute_cycles() == U.ENGINE_FED_OPT_CYCLES[name][A]
+
+
+@pytest.mark.parametrize("point", ["r8c8", "r16c16"])
+def test_the_all_three_core_phase_is_calibrated(point):
+    """The core with all three options, its panel phase fitted at RTL at each search point and filed by its
+    own identity (xsim 2025.1): ``6 + 1.00 · steps``, a 288-step panel 294 cycles."""
+    from examples.systolic import engine_scale as ES
+
+    e = EH.engine(**ES.POINTS[point], cls=with_core_options(SystolicEngine, *ALL))
+    assert round(e.core.panel.predict(steps=288)["panel"]) == 294

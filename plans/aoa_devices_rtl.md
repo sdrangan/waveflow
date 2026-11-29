@@ -828,3 +828,119 @@ Its worst path is the engine's, as alone: the core's step loop, from its pipelin
 (`ap_enable_reg_pp0_iter6`) to the partial-sum store's write (`accs_r_25`, LUTRAM), 5.007 ns, 93.5 % routing,
 5 levels (LUT2, two LUT6, MUXF7, MUXF8). The 8 x 8 unit closes with 0.120 ns to spare (its engine alone
 0.231): its tightest path is that store too, a write address, 3.771 ns of routing at no logic level.
+
+### The engine's timing against the array's size (2026-11-29) -- branch `lab/engine-scale`, from `lab/engine-fed-8` `3075fae3`
+
+The request of 2026-11-29. The 16 x 16 systolic unit misses 4 ns (WNS -1.108 ns, `search_impl.json`), its worst
+path the core's step loop control to the partial-sum store's write (LUTRAM), 93.5 % routing. The array is
+systolic -- operands and flags move neighbour to neighbour -- but three things are driven centrally to all
+`R x C` elements, so they grow with the array: (a) the partial-sum store and its write control, (b) the
+drain, a central read of the shadow registers indexed by `dn`, (c) the step loop's global stall and enable.
+Three fixes, each an option of the core, default off (`waveflow.linalg.systolic_engine.CORE_OPTIONS`,
+`with_core_options`; `systolic_engine_core_task.h`'s `OPT`). Vitis HLS / Vivado / xsim 2025.1, `xczu48dr` out
+of context at 4 ns (`export_design -flow impl`).
+
+**The options** (commit `d5e10db5`):
+
+- **`no_store`** (1): at `Pmax` 1 an output is one panel, so the store is never written or read: it is not
+  built, and no element has an `S_STORE` path.
+- **`systolic_drain`** (2): a group is due the step after the flag leaves its last element -- when the
+  central drain reads it today -- and the drained tile's destination and index ride with the flag. A tile
+  bound for the store is written from its own row; a group bound for `C` waits `i` steps in its row's hold
+  register and enters an output bus (a register a row, moving down), leaving the bottom `R` steps after the
+  central drain's time, one a step, in its order. No central mux, no counter fanned out; the command's
+  run-out `R` steps longer.
+- **`free_run`** (4): the step loop as `PIPELINE style=frp` -- in the generated RTL the stall is gone from
+  every register's enable (`ap_block_pp0_stage0_11001` the constant 0) and Vitis puts a FIFO at `c_out` --
+  and a firing zeroes only the control (the flags and what rides with them, the drain's state): a data
+  value before its element's first flag never reaches `C`, so the clear fanned to every register (52,163
+  loads at 16 x 16) is gone.
+
+**Unchanged by default**: an engine without options names neither `GID` nor `OPT`; the 17 generated engine
+tops hash identically; with no option the core's csynth Verilog is today's, file for file and line for line
+up to names. (A first version drifted by 4 FF and 27 LUT: dead code -- `SDRAIN`'s carried destination --
+in the element loop changed how Vitis ordered the live code; found by bisection over six variants, moved
+to a loop of its own.) The bit-exact model is unchanged; an option moves the core's module identity (its
+calibration records apart) and nothing else's; the cost model drops the partial sums under `no_store`. Every
+existing engine gate passes (`-m vitis` and `-m xsi`, 42 and design 6's recorded xfail, 3 h 58 min); csim
+bit-exact in 12 option cases; RTL `compare` clean at every build below.
+
+**The engine** (`examples/systolic/engine_scale.json`, `engine`; `aoa_points`' search points: `Kmax` 256 in one
+panel, `GRAM`, `Nmax` 256, 12.4-bit operands; the search back to back is `aoa_pair`'s second Gram matrix's end to
+its last scan's; the default from `fed_impl.json` / `aoa_points.json`):
+
+| 8 x 8, 256-bit | WNS | LUT | FF | DSP | BRAM_18K | step loop | search b2b | worst path |
+|---|---|---|---|---|---|---|---|---|
+| default | +0.231 ns | 28,371 | 37,395 | 276 | 259 | 7 | 2,118 | the store's write |
+| `no_store` | +0.104 ns | 22,075 | 29,896 | 276 | 245 | 8 | 2,120 (+2) | control into a column delay line (`bd_i`) |
+| `systolic_drain` | +0.252 ns | 33,226 | 51,109 | 276 | 259 | 6 | 2,132 (+14) | the store's write address (`pq`) |
+| `free_run` | +0.216 ns | 28,326 | 37,508 | 276 | 259 | 7 | 2,116 (-2) | `frp`'s stage valid into a DSP's enable |
+| all three | +0.307 ns | 29,202 | 37,975 | 276 | 259 | 7 | 2,132 (+14) | `frp`'s stage valid into a DSP's enable |
+
+| 16 x 16, 512-bit | WNS | LUT | FF | DSP | BRAM_18K | step loop | search b2b | worst path |
+|---|---|---|---|---|---|---|---|---|
+| default | **-0.847 ns** | 85,894 | 149,117 | 1,043 | 266 | 6 | 612 | the store's write |
+| `no_store` | **+0.096 ns** | 76,988 | 93,462 | 1,043 | 266 | 7 | 614 (+2) | the stage enable into a shadow register (`sh_r`) |
+| `systolic_drain` | -0.276 ns | 108,847 | 191,191 | 1,043 | 266 | 6 | 644 (+32) | the loop's exit into a delay line's enable (`bd_r`, a BUFGCE) |
+| `free_run` | -0.866 ns | 85,565 | 148,517 | 1,043 | 266 | 6 | 610 (-2) | `frp`'s stage valid into the store's write |
+| all three | **-0.589 ns** | 92,535 | 181,413 | 1,043 | 251 | 7 | 644 (+32) | `frp`'s stage valid into a drain hold register's enable (`hr_i`) |
+
+(`no_store` at 16 x 16: implemented in step 4's build of the same csynth -- LUT, FF, DSP, BRAM_18K and the step
+loop identical -- this build's own run was lost when `/home` filled.) Every build bit-exact at RTL (`compare`, the
+three workloads); csynth's estimate 2.92 ns throughout.
+
+**The unit** (`SearchDevice`, `engine_scale.json`, `unit`; its five scenarios through `compare`, every result the
+golden's; "after the block" is the job alone less pysim's read, as `units.ENGINE_FED_CYCLES`):
+
+| unit | WNS | LUT | FF | DSP | BRAM_18K | alone / back to back | after the block |
+|---|---|---|---|---|---|---|---|
+| 8 x 8, default | +0.120 ns | 37,289 | 52,960 | 291 | 363 | 4,554 / 4,554 | 3,980 |
+| 8 x 8, `no_store` | +0.256 ns | 27,888 | 43,326 | 291 | 345 | 4,556 / 4,556 | 3,982 |
+| 8 x 8, `systolic_drain` | +0.162 ns | 43,097 | 66,856 | 291 | 357 | 4,568 / 4,568 | 3,994 |
+| 8 x 8, `free_run` | +0.200 ns | 36,719 | 52,841 | 291 | 354 | 4,552 / 4,552 | 3,978 |
+| 8 x 8, all three | +0.175 ns | 35,965 | 61,618 | 291 | 351 | 4,568 / 4,568 | 3,994 |
+| 16 x 16, default | **-1.108 ns** | 106,780 | 190,938 | 1,066 | 366 | 2,033 / 2,033 | 1,715 |
+| **16 x 16, `no_store`** | **+0.089 ns** | 88,150 | 128,415 | 1,066 | 366 | 2,035 / 2,035 | 1,717 |
+| 16 x 16, `systolic_drain` | not implemented | | | | | 2,065 / 2,065 | 1,747 |
+| 16 x 16, `free_run` | not implemented | | | | | 2,031 / 2,031 | 1,713 |
+| 16 x 16, all three | not implemented | | | | | 2,065 / 2,065 | 1,747 |
+
+The 16 x 16 unit with the store compiled out closes at 4 ns (3.911 ns achieved): its worst path the central
+drain's row index to its replicated copy (`i`, 3.890 ns, 98 % routing, no logic level) -- the drain, (b), next.
+The 16 x 16 unit's other three option sets were built and run at RTL (bit-exact, their cycles above) but not
+implemented: stopped as asked (the study's supervisor, 2026-11-29). `units.ENGINE_FED_OPT_CYCLES` holds the
+measured "after the block" cycles by option set (`SearchUnit(engine="fed:<set>")`); `ENGINE_FED_CYCLES`, the
+default's, is unchanged.
+
+**What each costs in cycles**, at RTL: `no_store` +1 a command (the step loop one stage deeper: Vitis
+re-scheduled the rounding into a stage of its own); `systolic_drain` the run-out's `R` steps, +16 a command at
+16 x 16 and +7 at 8 x 8 (one stage less there); `free_run` -1 a command; all three: +16 and +7. pysim models the
+drain's run-out (`EngineCore.steps`); the stages come with the core's calibrated phase -- filed for all three at
+both points (`engine_core-725709b9`, 16 x 16; `engine_core-bfe3696a`, 8 x 8: `6 + 1.00 · steps`, exact), the
+other option sets on the seed until calibrated.
+
+**Fix 3 -- two hypotheses, both failed; stopped, as the rule says.** (1) `PIPELINE style=frp` with only the
+control zeroed: the stall left every register's enable (the step module's `ap_block_*` the constant 0, Vitis 2025.1)
+and the 52,163-load clear went, but the stage valid (`frp_pipeline_valid`) still reaches every multiplier's clock
+enable and every state register's -- at 16 x 16 alone -0.866 ns, **4.866 ns achieved**, its worst path that valid
+into the store's write (`accs_r`, 4.789 ns, 92 % routing, 5 levels); at 8 x 8 with all three the valid into a DSP's
+`CEA1` (3.515 ns, 98 % routing). (2) The element's four products bound at DSP latency 0 (`BIND_OP`, a probe at 8 x 8
+with all three: csynth and Vivado synthesis): no multiplier has an enable left (0 `ce` ports, the step loop 6 stages),
+but the enable moved, not went -- the parent's hand-off of the loop's state (Vitis keeps a pipelined loop's state in
+the calling module, each register loaded under one enable) is now a 15,886-load net (11,920 without the probe), and
+synthesis's estimate fell from +1.541 to +1.035 ns. What remains of (c) is where Vitis puts a loop's state, which
+neither a pipeline style nor a binding reaches; the probe is not in the option.
+
+**The scaling check** (the engine with all three, `engine_scale.json`; WNS at 4 ns, Vivado 2025.1):
+
+| array | word | WNS | LUT | FF | DSP | BRAM_18K | worst path |
+|---|---|---|---|---|---|---|---|
+| 4 x 4 | 128-bit | +0.362 ns | 7,117 | 11,756 | 89 | 243 | the `B` block's ping-pong pointer into a BRAM address |
+| 8 x 8 | 256-bit | +0.307 ns | 29,202 | 37,975 | 276 | 259 | `frp`'s stage valid into a DSP's enable |
+| 16 x 16 | 512-bit | **-0.589 ns** (4.589 ns) | 92,535 | 181,413 | 1,043 | 251 | `frp`'s stage valid into a drain hold register's enable (4.485 ns, 95 % routing, two LUT2) |
+
+**Not flat**: with all three, WNS falls from +0.36 and +0.31 ns to -0.59 ns at 16 x 16 -- the free-running loop's stage valid reaches every state register, and the drain's holds and bus add 42 k of them (16 x 16, all three: TNS -2,259 ns). `no_store` alone is flat over the two sizes it was implemented at (+0.104 ns at 8 x 8, +0.096 at 16 x 16). (4 x 4's search is bound by its 128-bit input: 8,252 cycles back to back.) The 8 x 8 BRAM counts differ (245 against 259) by Vivado's packing of the shallow banks only: csynth's count is 277 for every option set. **32 x 32 was not measured**: its build
+was stopped after about 4.3 hours, as asked, and not implemented -- its csynth had finished (3 h 54 min, peak 6.1 GB,
+Vitis HLS 2025.1: 4,115 DSP of the part's 4,272, 1,017,476 LUT and 1,365,196 FF estimated against 425,280 and 850,560;
+implementations here come in at 0.4 to 0.55 of csynth's LUT, so it would likely not have fit) and its RTL simulation
+was running. The scaling check covers 4 x 4 to 16 x 16. 24 x 24 is refused by the engine (`R <= L`, `L` a power of two).

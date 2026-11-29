@@ -99,6 +99,17 @@ ENGINE_AS_BUILT_CYCLES = {8: 5912, 16: 5160}
 #: last word in the engine 574 cycles in (half the ring's rate, :data:`FED_WORD_BITS`), then 3,980 to
 #: the result.  Back to back one every 4,554: the unit is latency-bound, a job at a time, at both sides.
 ENGINE_FED_CYCLES = {16: 1715, 8: 3980}
+#: The same with the engine's scaling options (``waveflow.linalg.systolic_engine.CORE_OPTIONS``; the unit
+#: ``search_unit.search_device(R, A, opts)``), by option set and side, measured the same way (xsim 2025.1,
+#: ``examples/systolic/engine_scale.json``, 2026-11-29): ``no_store`` +2 (one pipeline stage more, a command),
+#: ``systolic_drain`` +32 at 16 x 16 and +14 at 8 x 8 (the run-out ``R`` steps longer, a command; one stage less
+#: at 8 x 8), ``free_run`` -2, all three as the drain.  ``SearchUnit(engine="fed:<set>")``.
+ENGINE_FED_OPT_CYCLES = {
+    "no_store": {16: 1717, 8: 3982},
+    "systolic_drain": {16: 1747, 8: 3994},
+    "free_run": {16: 1713, 8: 3978},
+    "all": {16: 1747, 8: 3994},
+}
 #: The fed engine's word by the array's side (``search_unit.ENGINES``): the block enters the engine a
 #: word a cycle, so where its word is narrower than the ring's the block's last word is in the engine
 #: after the reader has delivered it (8 x 8: 512 words of 256 bits against the bank's 256 of 512).
@@ -217,11 +228,21 @@ class SearchUnit(_Unit):
     lanes: int | None = None        # the array's output lanes (None: A, the drain never binds)
     #: ``"analytic"``: the array's tiles (:func:`systolic_cycles`), what an engine fed at the ring's rate
     #: would take; ``"as_built"``: ``SystolicEngine`` as measured (:data:`ENGINE_AS_BUILT_CYCLES`);
-    #: ``"fed"``: the unit built on the fed engine, as measured (:data:`ENGINE_FED_CYCLES`).
+    #: ``"fed"``: the unit built on the fed engine, as measured (:data:`ENGINE_FED_CYCLES`); ``"fed:<set>"``
+    #: with the engine's scaling options (:data:`ENGINE_FED_OPT_CYCLES`).
     engine: str = "analytic"
 
     def compute_cycles(self) -> int:
         lay = self.layout
+        if self.engine.startswith("fed:"):
+            opt = self.engine.split(":", 1)[1]
+            if opt not in ENGINE_FED_OPT_CYCLES:
+                raise ValueError(f"{self.name}: no measured option set {opt!r} (have {sorted(ENGINE_FED_OPT_CYCLES)})")
+            table = ENGINE_FED_OPT_CYCLES[opt]
+            if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:
+                raise ValueError(f"{self.name}: the engine {self.engine} is measured at n_rx = 16, "
+                                 f"B = L = 256 and A in {sorted(table)}")
+            return table[self.A]
         if self.engine in ("as_built", "fed"):
             table = ENGINE_AS_BUILT_CYCLES if self.engine == "as_built" else ENGINE_FED_CYCLES
             if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:
@@ -237,7 +258,7 @@ class SearchUnit(_Unit):
         engine's words beyond the ring's (0 at 16 x 16; 256 at 8 x 8 on one 512-bit bank).  The model's
         reader is free after its own last word, the device's only after the engine's: a bank shared
         by several units is held longer at 8 x 8 than this model holds it."""
-        if self.engine != "fed":
+        if not self.engine.startswith("fed"):
             return 0
         lay = self.layout
         return max(0, lay.B * lay.n_rx * 32 // FED_WORD_BITS[self.A] - lay.chan_words)
