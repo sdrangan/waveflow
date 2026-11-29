@@ -76,7 +76,7 @@ def top_of(n_search: int = 2, n_check: int = 2) -> str:
 def generate(out: Path | None = None, pools=POOLS) -> Path:
     from examples.aoa_detect.controller import controller_top_spec
     from waveflow.build.build import BuildConfig, BuildDag
-    from waveflow.build.streamutils import StreamUtilsStep
+    from waveflow.build.streamutils import MemMgrStep, StreamUtilsStep
     from waveflow.hw.dataschema import DataSchemaStep
     from waveflow.streams import StreamArbiterStep, StreamDispatchStep
 
@@ -84,6 +84,7 @@ def generate(out: Path | None = None, pools=POOLS) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     dag = BuildDag()
     dag.add(StreamUtilsStep(output_dir=INCLUDE_DIR))
+    dag.add(MemMgrStep(output_dir=INCLUDE_DIR))           # the generated top includes memmgr.hpp
     for cls in schema_classes():
         dag.add(DataSchemaStep(cls, word_bw_supported=[128], include_dir=INCLUDE_DIR, framed=True))
     dag.add(StreamArbiterStep(output_dir=INCLUDE_DIR))
