@@ -306,6 +306,70 @@ its worst path the step loop's control fanning out to the partial-sum store, whi
 written; the 8 × 8 fed engines close (+0.21 and +0.23 ns, 25 to 28 k LUT, 37 k FF, 276 DSP). csynth's LUT
 and FF are about twice the implemented. At 8 × 8 the search takes 2,118 cycles back to back (5,912 as built).
 
+## Timing against the array's size
+
+The array is systolic -- operands and flags move neighbour to neighbour -- but three things in the core are
+driven to all `R × C` elements at once, so their wires grow with the array, and at 16 × 16 they set the clock:
+the partial-sum store and its write control, the drain (one mux of every shadow register), and the step loop's
+stall and enable. Three options make each local (`CORE_OPTIONS`, `plans/aoa_devices_rtl.md`); each is **off by
+default** -- without them the engine is as it was: its tops byte-identical, its core's Verilog the same, its
+calibration records its own.
+
+| Option | What changes | What it costs, a command |
+|---|---|---|
+| `no_store` | `Pmax` 1 only: no partial-sum store, no `S_STORE` path in the elements | the step loop one stage deeper: +1 cycle |
+| `systolic_drain` | a group drains from its own row: into the store, or into the row's hold register and down an output bus, a register a row | the run-out `R` steps longer (+16 cycles at 16 × 16); 9 to 42 k FF for the holds and the bus |
+| `free_run` | the step loop free-running (`PIPELINE style=frp`); a command zeroes only the control | −1 cycle |
+
+An engine class with options, one class per set:
+
+```python
+from waveflow.linalg.systolic_engine import SystolicEngine, with_core_options
+from waveflow.simulation.simulation import Simulation
+from waveflow.utils.fixputils import Format, OMode, QMode
+
+
+def reg(W, I):
+    return Format(W, I, True, QMode.AP_RND, OMode.AP_SAT)
+
+
+Scaled = with_core_options(SystolicEngine, "no_store", "systolic_drain", "free_run")
+eng = Scaled(name="eng", sim=Simulation(), Mmax=16, Kmax=256, Nmax=256, Pmax=1, R=16, C=16, L=16,
+             word_bits=512, a=reg(12, 4), b=reg(12, 4), c=reg(16, 5))
+print(Scaled.__name__, eng.core.core_options, eng.core.core_option_bits)
+print(eng.core.steps(16, 256, 16, last=True, run_out=True))
+```
+
+```text
+SystolicEngineFreeRunNoStoreSystolicDrain ('free_run', 'no_store', 'systolic_drain') 7
+304
+```
+
+The core takes them as one template argument (`OPT`, a bit each), named only when an option is on. The bit-exact
+model is the same; pysim adds the drain's run-out to a command's steps, and the stages come with the core's phase,
+calibrated per option set (`6 + 1.00·steps` for all three at the fed points). The emitter search's unit takes them
+too (`examples/aoa_detect/search_unit.py`: `search_device(R, A, opts)`).
+
+**What each buys** (Vivado 2025.1 out of context at 4 ns, the search's fed points; `examples/systolic/engine_scale.py`
+-> `engine_scale.json`). At 16 × 16 the store is what fails: **`no_store` alone closes the engine (+0.096 ns, from
+−0.847) and the search unit (+0.089 ns, from −1.108)**, with fewer LUT and FF (77 k and 93 k against 86 k and
+149 k), at +2 cycles a search. The drain alone moves the worst path to the loop's enable (−0.276 ns), and the
+free-running loop alone changes nothing while the store is there (−0.866 ns). At 8 × 8 every set closes, +0.10 to
++0.31 ns. All three together do **not** give a flat line:
+
+| array (all three options) | WNS | LUT | FF | DSP |
+|---|---|---|---|---|
+| 4 × 4, 128-bit | +0.362 ns | 7.1 k | 11.8 k | 89 |
+| 8 × 8, 256-bit | +0.307 ns | 29.2 k | 38.0 k | 276 |
+| 16 × 16, 512-bit | **−0.589 ns** | 92.5 k | 181 k | 1,043 |
+
+At 16 × 16 the free-running loop's stage valid, which reaches every state register, fails on the drain's 42 k hold
+and bus registers (its worst path into a hold register's enable). What stays global is that valid and Vitis's
+hand-off of the loop's state
+(it keeps a pipelined loop's state in the calling module, each register loaded under one enable): a pipeline style
+cannot reach it, and binding the products at DSP latency 0 only moves it (`plans/aoa_devices_rtl.md`). 32 × 32 was
+not measured: csynth's estimate exceeds the part's LUTs.
+
 ## Limits
 
 - **One timed phase.** The core's pysim time is one phase per panel (`b_blk.first → b_blk.last`),
@@ -319,7 +383,11 @@ and FF are about twice the implemented. At 8 × 8 the search takes 2,118 cycles 
   remove the core's, but both ways tried -- `static` registers, and a loop over commands in one firing
   -- made csynth run out of memory (6.7 and 7.0 GB, against 0.4).
 - **`R ≤ L`.** The drain needs distinct diagonals; `R > L` is refused at construction, so a 16 × 16
-  array takes 16 lanes.
+  array takes 16 lanes (and no 24 × 24: `L` is a power of two).
+- **Larger than 16 × 16.** With the scaling options the store and the drain are local, but the step loop's
+  state is handed back to the calling module under one enable (Vitis 2025.1), and that enable is global: a
+  32 × 32 array's csynth took 3 h 54 min and estimated 2.4 times the part's LUTs ([timing against the
+  array's size](#timing-against-the-arrays-size)).
 - **Words up to 512 bits.** At 32 to 128 bits a large array's input, not its tiles, sets its pace
   (above); at 256 and 512 bits [it is fed](#feeding-a-large-array). `MUL`'s `A` loads a value a cycle
   at every width.

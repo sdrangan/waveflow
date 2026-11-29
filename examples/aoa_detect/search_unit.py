@@ -279,6 +279,9 @@ class SearchDevice(FreeRunMod):
     Its ports: ``s_job`` and ``m_res`` (the pool's), ``m_mem`` (the reader's, on the crossbar)."""
 
     cpp_kernel_name: ClassVar[str | None] = "aoa_srch"
+    #: The engine's scaling options (``waveflow.linalg.systolic_engine.CORE_OPTIONS``), none by default:
+    #: a class attribute, set by :func:`search_device`, so no existing device's identity moves.
+    core_options: ClassVar[tuple[str, ...]] = ()
     endpoint_port_widths: ClassVar[bool] = True
     build_fields: ClassVar[tuple] = ("layout",)
 
@@ -300,8 +303,11 @@ class SearchDevice(FreeRunMod):
         kw = dict(sim=self.sim, clk=self.clk)
         self.seq = SearchSeq(name=f"{self.name}_seq", layout=lay, bank_bases=tuple(bank_bases),
                              hdr_base=hdr_base, golden=self.golden, A=int(self.A), **kw)
-        self.eng = unit_engine(self.golden)(name=f"{self.name}_eng", a=f["a"], b=f["b"], c=f["c"],
-                                            pysim=self.engine_pysim, **ENGINES[int(self.A)], **kw)
+        from waveflow.linalg.systolic_engine import with_core_options
+
+        eng_cls = with_core_options(unit_engine(self.golden), *self.core_options)
+        self.eng = eng_cls(name=f"{self.name}_eng", a=f["a"], b=f["b"], c=f["c"],
+                           pysim=self.engine_pysim, **ENGINES[int(self.A)], **kw)
         self.rd = MemRStream(name=f"{self.name}_rd", mem_dwidth=dw, **kw)
         for comp in (self.seq, self.eng, self.rd):
             self.add_comp(comp)
@@ -330,21 +336,32 @@ class SearchDevice(FreeRunMod):
 _SEARCH_DEVICES: dict = {}
 
 
-def search_device(R: int = 8, A: int = 16) -> type[SearchDevice]:
-    """The device type for a ring of *R* slots at one 512-bit bank and an *A* x *A* engine (its top
-    ``aoa_srch``, ``_a<A>`` for other than 16, ``_r<R>`` for other than 8 slots): its addresses the layout's
-    ``bus_map()``, as the front end places its views."""
-    R, A = int(R), int(A)
-    if (R, A) == (8, 16):
+def unit_top(R: int = 8, A: int = 16, opts=()) -> str:
+    """The device's top: ``aoa_srch``, ``_a<A>`` for other than 16, ``_r<R>`` for other than 8 slots, and
+    ``_o<OPT>`` with the engine's scaling options (``OPT`` the core's option bits)."""
+    from waveflow.linalg.systolic_engine import CORE_OPTIONS
+
+    bits = sum(CORE_OPTIONS[o] for o in set(opts))
+    return ("aoa_srch" + ("" if int(A) == 16 else f"_a{int(A)}") + ("" if int(R) == 8 else f"_r{int(R)}")
+            + (f"_o{bits}" if bits else ""))
+
+
+def search_device(R: int = 8, A: int = 16, opts=()) -> type[SearchDevice]:
+    """The device type for a ring of *R* slots at one 512-bit bank and an *A* x *A* engine with the
+    scaling options *opts* (its top :func:`unit_top`): its addresses the layout's ``bus_map()``, as the
+    front end places its views."""
+    R, A, opts = int(R), int(A), tuple(sorted(set(opts)))
+    if (R, A, opts) == (8, 16, ()):
         return SearchDevice
-    if (R, A) not in _SEARCH_DEVICES:
+    if (R, A, opts) not in _SEARCH_DEVICES:
         lay = RingLayout(n_banks=1, R=R)
-        top = "aoa_srch" + ("" if A == 16 else f"_a{A}") + ("" if R == 8 else f"_r{R}")
+        top = unit_top(R, A, opts)
         side = A
 
         @dataclass
         class _Dev(SearchDevice):
             cpp_kernel_name: ClassVar[str | None] = top
+            core_options: ClassVar[tuple[str, ...]] = opts
             layout: RingLayout = field(default_factory=lambda: lay)
             A: int = side
 
@@ -354,5 +371,5 @@ def search_device(R: int = 8, A: int = 16) -> type[SearchDevice]:
                 super().__post_init__()
 
         _Dev.__name__ = _Dev.__qualname__ = f"SearchDevice{top[8:].replace('_', '').upper() or ''}"
-        _SEARCH_DEVICES[R, A] = _Dev
-    return _SEARCH_DEVICES[R, A]
+        _SEARCH_DEVICES[R, A, opts] = _Dev
+    return _SEARCH_DEVICES[R, A, opts]

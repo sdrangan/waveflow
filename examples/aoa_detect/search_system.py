@@ -128,7 +128,15 @@ def check(results: np.ndarray, sc: Scenario, where: str = "") -> None:
             raise AssertionError(f"{where}result {i}: {got}, the golden's {exp}")
 
 
-def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16):
+def _opt_suffix(opts) -> str:
+    """``_o<OPT>``, the engine's scaling options' bits, or nothing."""
+    from waveflow.linalg.systolic_engine import CORE_OPTIONS
+
+    bits = sum(CORE_OPTIONS[o] for o in set(opts))
+    return f"_o{bits}" if bits else ""
+
+
+def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16, opts=()):
     """The scenario *name*'s system (the module docstring), as ``HwSystem(sim, dut)``."""
     from waveflow.calib.fixtures.bram_window_contention import TimedSink
     from waveflow.hw.clock import Clock
@@ -149,7 +157,7 @@ def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16):
     bw, kc, wb = lay.bank_bits, lay.bank_bits // 64, lay.word_bytes
     sim = Simulation()
     clk = Clock(freq=FREQ)
-    dev = search_device(8, A)(name="srch", sim=sim, clk=clk, layout=lay, engine_pysim=engine_pysim)
+    dev = search_device(8, A, opts)(name="srch", sim=sim, clk=clk, layout=lay, engine_pysim=engine_pysim)
     _b, hdr = lay.bus_map()
     span = 1 << (hdr + lay.header_bytes - 1).bit_length()
     ring = FullRateMemoryMod(name="ring", sim=sim, word_size=bw, inline=False, nwords_tot=span // wb,
@@ -191,7 +199,8 @@ def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16):
                     queue_size=64)
     link("job_if", job.stream_ep, dev.s_job, MSG_BW)
     link("res_if", dev.m_res, res.stream_ep, MSG_BW)
-    dut = DutTop.of("srch1b" + ("" if A == 16 else f"_a{A}"), sim, comps=[dev, *writers, ring], ifs=[xbar])
+    dut = DutTop.of("srch1b" + ("" if A == 16 else f"_a{A}") + _opt_suffix(opts), sim,
+                    comps=[dev, *writers, ring], ifs=[xbar])
 
     def inputs(root) -> None:
         v = Path(root) / "vectors"
@@ -218,7 +227,7 @@ def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16):
 
     n_cycles = sc.start + len(sc.jobs) * JOB_BOUND[A] + sum(sc.job_gaps) + 3000
     sysm = HwSystem(sim, dut, n_cycles=int(n_cycles), inputs=inputs, check=check_run,
-                    fresh=lambda: search_system(name, engine_pysim, A))
+                    fresh=lambda: search_system(name, engine_pysim, A, opts))
     sysm.clk, sysm.data_width, sysm.sc, sysm.layout = clk, bw, sc, lay
     sysm.device, sysm.ring, sysm.writers, sysm.job, sysm.res = dev, ring, writers, job, res
     return sysm

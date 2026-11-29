@@ -1,0 +1,2154 @@
+{
+ "engine": {
+  "r4c4_all": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 4,
+    "C": 4,
+    "L": 4,
+    "word_bits": 128,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 243,
+    "dsp": 91,
+    "ff": 22147,
+    "lut": 24353,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "point": "r4c4",
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       8299
+      ],
+      "pysim_cycles": 8276.000000000002
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       6245
+      ],
+      "pysim_cycles": 6226.999999999999
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       8299,
+       13385,
+       16551,
+       21637
+      ],
+      "pysim_cycles": 21571.999999999996
+     }
+    }
+   },
+   "impl": {
+    "lut": 7117,
+    "ff": 11756,
+    "dsp": 89,
+    "bram": 243,
+    "uram": 0,
+    "srl": 278,
+    "cp_post_synth_ns": 2.497,
+    "cp_post_impl_ns": 3.638,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": 0.362,
+    "bram_tiles": 121.5,
+    "ramb36": 105,
+    "ramb18": 33
+   },
+   "impl_over_csynth": {
+    "lut": 0.292,
+    "ff": 0.531,
+    "dsp": 0.978,
+    "bram": 1.0
+   },
+   "impl_seconds": 889.1,
+   "worst_path": {
+    "slack_ns": 0.362,
+    "source": "b_3_U/tptr_reg[0]/C",
+    "destination": "b_3_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_reg_0_19/ADDRBWRADDR[0]",
+    "delay_ns": 3.231,
+    "route_pct": 97.555,
+    "levels": 0,
+    "cells": null
+   }
+  },
+  "r8c8_ns": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "no_store"
+    ]
+   },
+   "csynth": {
+    "bram": 277,
+    "dsp": 276,
+    "ff": 65025,
+    "lut": 64293,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 8,
+    "ii": 1
+   },
+   "build": {
+    "point": "r8c8",
+    "opts": [
+     "no_store"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       1616
+      ],
+      "pysim_cycles": 1592.0000000000002
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       2124
+      ],
+      "pysim_cycles": 2103.0000000000005
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       1616,
+       3156,
+       3736,
+       5276
+      ],
+      "pysim_cycles": 5204.0
+     }
+    }
+   },
+   "impl": {
+    "lut": 22075,
+    "ff": 29896,
+    "dsp": 276,
+    "bram": 245,
+    "uram": 0,
+    "srl": 2520,
+    "cp_post_synth_ns": 2.965,
+    "cp_post_impl_ns": 3.896,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": 0.104,
+    "bram_tiles": 122.5,
+    "ramb36": 114,
+    "ramb18": 17
+   },
+   "impl_over_csynth": {
+    "lut": 0.343,
+    "ff": 0.46,
+    "dsp": 1.0,
+    "bram": 0.884
+   },
+   "impl_seconds": 1766.8,
+   "worst_path": {
+    "slack_ns": 0.104,
+    "source": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/sel_tmp2_reg_34527_reg[1]/C",
+    "destination": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/bd_i_71_reg[1]/D",
+    "delay_ns": 3.878,
+    "route_pct": 94.791,
+    "levels": 1,
+    "cells": "LUT6=1"
+   }
+  },
+  "r8c8_sd": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 277,
+    "dsp": 276,
+    "ff": 89295,
+    "lut": 79945,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 6,
+    "ii": 1
+   },
+   "build": {
+    "point": "r8c8",
+    "opts": [
+     "systolic_drain"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       1622
+      ],
+      "pysim_cycles": 1600.0
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       2130
+      ],
+      "pysim_cycles": 2111.0
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       1622,
+       3168,
+       3754,
+       5300
+      ],
+      "pysim_cycles": 5236.0
+     }
+    }
+   },
+   "impl": {
+    "lut": 33226,
+    "ff": 51109,
+    "dsp": 276,
+    "bram": 259,
+    "uram": 0,
+    "srl": 260,
+    "cp_post_synth_ns": 2.474,
+    "cp_post_impl_ns": 3.748,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": 0.252,
+    "bram_tiles": 129.5,
+    "ramb36": 121,
+    "ramb18": 17
+   },
+   "impl_over_csynth": {
+    "lut": 0.416,
+    "ff": 0.572,
+    "dsp": 1.0,
+    "bram": 0.935
+   },
+   "impl_seconds": 2311.5,
+   "worst_path": {
+    "slack_ns": 0.252,
+    "source": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_2/pq_24_reg[0]/C",
+    "destination": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_2/grp_systolic_engine_core_task_Pipeline_STEP/accs_r_35_U/ram_reg_0_63_21_27/RAMA/WADR0",
+    "delay_ns": 3.611,
+    "route_pct": 97.812,
+    "levels": 0,
+    "cells": null
+   }
+  },
+  "r8c8_fr": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "free_run"
+    ]
+   },
+   "csynth": {
+    "bram": 277,
+    "dsp": 276,
+    "ff": 68167,
+    "lut": 58061,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "point": "r8c8",
+    "opts": [
+     "free_run"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       1614
+      ],
+      "pysim_cycles": 1592.0000000000002
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       2122
+      ],
+      "pysim_cycles": 2103.0000000000005
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       1614,
+       3152,
+       3730,
+       5268
+      ],
+      "pysim_cycles": 5204.0
+     }
+    }
+   },
+   "impl": {
+    "lut": 28326,
+    "ff": 37508,
+    "dsp": 276,
+    "bram": 259,
+    "uram": 0,
+    "srl": 1121,
+    "cp_post_synth_ns": 2.474,
+    "cp_post_impl_ns": 3.784,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": 0.216,
+    "bram_tiles": 129.5,
+    "ramb36": 121,
+    "ramb18": 17
+   },
+   "impl_over_csynth": {
+    "lut": 0.488,
+    "ff": 0.55,
+    "dsp": 1.0,
+    "bram": 0.935
+   },
+   "impl_seconds": 2304.5,
+   "worst_path": {
+    "slack_ns": 0.216,
+    "source": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_4/grp_systolic_engine_core_task_Pipeline_STEP_FR/frp_pipeline_valid_U/genblk1[0].v2_reg[0]_replica_3/C",
+    "destination": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_4/grp_systolic_engine_core_task_Pipeline_STEP_FR/mul_ln568_95_reg_43110_pp0_iter3_reg_reg/DSP_A_B_DATA_INST/CEB2",
+    "delay_ns": 3.618,
+    "route_pct": 97.899,
+    "levels": 0,
+    "cells": null
+   }
+  },
+  "r8c8_all": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 277,
+    "dsp": 276,
+    "ff": 83007,
+    "lut": 76734,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "point": "r8c8",
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       1622
+      ],
+      "pysim_cycles": 1600.0
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       2130
+      ],
+      "pysim_cycles": 2111.0
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       1622,
+       3168,
+       3754,
+       5300
+      ],
+      "pysim_cycles": 5236.0
+     }
+    }
+   },
+   "impl": {
+    "lut": 29202,
+    "ff": 37975,
+    "dsp": 276,
+    "bram": 259,
+    "uram": 0,
+    "srl": 2795,
+    "cp_post_synth_ns": 2.459,
+    "cp_post_impl_ns": 3.693,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": 0.307,
+    "bram_tiles": 129.5,
+    "ramb36": 121,
+    "ramb18": 17
+   },
+   "impl_over_csynth": {
+    "lut": 0.381,
+    "ff": 0.457,
+    "dsp": 1.0,
+    "bram": 0.935
+   },
+   "impl_seconds": 1974.6,
+   "worst_path": {
+    "slack_ns": 0.307,
+    "source": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_7/grp_systolic_engine_core_task_Pipeline_STEP_FR/frp_pipeline_valid_U/genblk1[0].v2_reg[0]_replica_23/C",
+    "destination": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_7/grp_systolic_engine_core_task_Pipeline_STEP_FR/mac_muladd_13s_12s_25s_26_4_1/systolic_engine_mac_muladd_13s_12s_25s_26_4_1_DSP48_0_U/p_reg_reg/DSP_A_B_DATA_INST/CEA1",
+    "delay_ns": 3.515,
+    "route_pct": 97.696,
+    "levels": 0,
+    "cells": null
+   }
+  },
+  "r16c16_ns": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "no_store"
+    ]
+   },
+   "csynth": {
+    "bram": 329,
+    "dsp": 1044,
+    "ff": 193905,
+    "lut": 196667,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "point": "r16c16",
+    "opts": [
+     "no_store"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       591
+      ],
+      "pysim_cycles": 568.0000000000001
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       843
+      ],
+      "pysim_cycles": 823.0
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       591,
+       1138,
+       1205,
+       1752
+      ],
+      "pysim_cycles": 1684.0000000000002
+     }
+    }
+   },
+   "impl": {
+    "lut": 76988,
+    "ff": 93462,
+    "dsp": 1043,
+    "bram": 266,
+    "uram": 0,
+    "srl": 4836,
+    "cp_post_synth_ns": 2.478,
+    "cp_post_impl_ns": 3.904,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": 0.096,
+    "bram_tiles": 133.0,
+    "ramb36": 124,
+    "ramb18": 18
+   },
+   "impl_over_csynth": {
+    "lut": 0.391,
+    "ff": 0.482,
+    "dsp": 0.999,
+    "bram": 0.809
+   },
+   "impl_seconds": 3217.4,
+   "worst_path": {
+    "slack_ns": 0.096,
+    "source": "systolic_engine_core_task_16_256_256_1_16_16_16_4_2_16_1849521906_0/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_reg_pp0_iter5_reg_replica/C",
+    "destination": "systolic_engine_core_task_16_256_256_1_16_16_16_4_2_16_1849521906_0/sh_r_203_reg[21]/D",
+    "delay_ns": 3.884,
+    "route_pct": 94.156,
+    "levels": 1,
+    "cells": "LUT5=1"
+   },
+   "impl_source": "step 4's build (lab/engine-fed-8, 2026-11-29: the store dropped unconditionally at PMAX 1), whose csynth is this build's exactly (LUT, FF, DSP, BRAM_18K, the step loop's depth and II); this build's own implementation was lost when /home filled (Vivado: 'HDDMProto::writeMessage failed')"
+  },
+  "r16c16_sd": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 329,
+    "dsp": 1044,
+    "ff": 357142,
+    "lut": 268696,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 6,
+    "ii": 1
+   },
+   "build": {
+    "point": "r16c16",
+    "opts": [
+     "systolic_drain"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       606
+      ],
+      "pysim_cycles": 584.0000000000001
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       858
+      ],
+      "pysim_cycles": 839.0
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       606,
+       1168,
+       1250,
+       1812
+      ],
+      "pysim_cycles": 1748.0000000000002
+     }
+    }
+   },
+   "impl": {
+    "lut": 108847,
+    "ff": 191191,
+    "dsp": 1043,
+    "bram": 266,
+    "uram": 0,
+    "srl": 659,
+    "cp_post_synth_ns": 3.633,
+    "cp_post_impl_ns": 4.276,
+    "timing_met": false,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": -496.429,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": -0.276,
+    "bram_tiles": 133.0,
+    "ramb36": 124,
+    "ramb18": 18
+   },
+   "impl_over_csynth": {
+    "lut": 0.405,
+    "ff": 0.535,
+    "dsp": 0.999,
+    "bram": 0.809
+   },
+   "impl_seconds": 6126.8,
+   "worst_path": {
+    "slack_ns": -0.276,
+    "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_loop_exit_ready_pp0_iter5_reg_reg__0/C",
+    "destination": "systolic_engine_core_task/bd_r_3_reg[11]/CE",
+    "delay_ns": 4.173,
+    "route_pct": 95.663,
+    "levels": 2,
+    "cells": "BUFGCE=1 LUT4=1"
+   }
+  },
+  "r16c16_fr": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "free_run"
+    ]
+   },
+   "csynth": {
+    "bram": 329,
+    "dsp": 1044,
+    "ff": 219137,
+    "lut": 152329,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 6,
+    "ii": 1
+   },
+   "build": {
+    "point": "r16c16",
+    "opts": [
+     "free_run"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       589
+      ],
+      "pysim_cycles": 568.0000000000001
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       841
+      ],
+      "pysim_cycles": 823.0
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       589,
+       1134,
+       1199,
+       1744
+      ],
+      "pysim_cycles": 1684.0000000000002
+     }
+    }
+   },
+   "impl": {
+    "lut": 85565,
+    "ff": 148517,
+    "dsp": 1043,
+    "bram": 266,
+    "uram": 0,
+    "srl": 146,
+    "cp_post_synth_ns": 2.469,
+    "cp_post_impl_ns": 4.866,
+    "timing_met": false,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": -6546.147,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": -0.866,
+    "bram_tiles": 133.0,
+    "ramb36": 124,
+    "ramb18": 18
+   },
+   "impl_over_csynth": {
+    "lut": 0.562,
+    "ff": 0.678,
+    "dsp": 0.999,
+    "bram": 0.809
+   },
+   "impl_seconds": 6837.8,
+   "worst_path": {
+    "slack_ns": -0.866,
+    "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP_FR/frp_pipeline_valid_U/genblk1[3].v2_reg[3]/C",
+    "destination": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP_FR/accs_r_114_U/ram_reg_0_15_14_27/RAMB/I",
+    "delay_ns": 4.789,
+    "route_pct": 91.857,
+    "levels": 5,
+    "cells": "LUT2=1 LUT6=2 MUXF7=1 MUXF8=1"
+   }
+  },
+  "r16c16_all": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 329,
+    "dsp": 1044,
+    "ff": 334104,
+    "lut": 263781,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "point": "r16c16",
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ],
+    "tool": "2025.1",
+    "runs": {
+     "aoa_gram": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       606
+      ],
+      "pysim_cycles": 584.0000000000001
+     },
+     "aoa_scan": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       858
+      ],
+      "pysim_cycles": 839.0
+     },
+     "aoa_pair": {
+      "ok": true,
+      "failed": null,
+      "ends": [
+       606,
+       1168,
+       1250,
+       1812
+      ],
+      "pysim_cycles": 1748.0000000000002
+     }
+    }
+   },
+   "impl": {
+    "lut": 92535,
+    "ff": 181413,
+    "dsp": 1043,
+    "bram": 251,
+    "uram": 0,
+    "srl": 1127,
+    "cp_post_synth_ns": 2.795,
+    "cp_post_impl_ns": 4.589,
+    "timing_met": false,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": -2258.722,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": -0.589,
+    "bram_tiles": 125.5,
+    "ramb36": 109,
+    "ramb18": 33
+   },
+   "impl_over_csynth": {
+    "lut": 0.351,
+    "ff": 0.543,
+    "dsp": 0.999,
+    "bram": 0.763
+   },
+   "impl_seconds": 4742.8,
+   "worst_path": {
+    "slack_ns": -0.589,
+    "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP_FR/frp_pipeline_valid_U/genblk1[4].v2_reg[4]/C",
+    "destination": "systolic_engine_core_task/hr_i_99_reg[30]/CE",
+    "delay_ns": 4.485,
+    "route_pct": 95.273,
+    "levels": 2,
+    "cells": "LUT2=2"
+   }
+  },
+  "r32c32_all": {
+   "params": {
+    "Mmax": 32,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 32,
+    "C": 32,
+    "L": 32,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 435,
+    "dsp": 4115,
+    "ff": 1365196,
+    "lut": 1017476,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 7,
+    "ii": 1
+   },
+   "csynth_seconds": 14051.5,
+   "csynth_peak_gb": 6.145,
+   "stopped": "the build stopped after about 4.3 hours, as asked (not implemented): its csynth had finished (3 h 54 min, peak 6.1 GB, Vitis HLS 2025.1) and its RTL simulation of the fed workload was running. The part (xczu48dr) has 4,272 DSP, 425,280 LUT, 850,560 FF: csynth's estimate is 96 % of the DSPs and 2.4 times the LUTs (implementations here come in at 0.4 to 0.55 of csynth's LUT)."
+  }
+ },
+ "unit": {
+  "unit_a8_ns": {
+   "top": "aoa_srch_a8_o1",
+   "params": {
+    "A": 8,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "form": 4,
+    "opts": [
+     "no_store"
+    ]
+   },
+   "csynth": {
+    "bram": 450,
+    "dsp": 291,
+    "ff": 83522,
+    "lut": 77046,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 8,
+    "ii": 1
+   },
+   "build": {
+    "A": 8,
+    "opts": [
+     "no_store"
+    ],
+    "scenarios": {
+     "late": {
+      "ok": true,
+      "failed": null,
+      "jobs": 4,
+      "alone": 4556,
+      "rtl_minus_pysim": [
+       -33,
+       2
+      ],
+      "period": 1669.0,
+      "read": 574
+     },
+     "values0": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 4556,
+      "rtl_minus_pysim": [
+       2,
+       128
+      ],
+      "period": 4556.0,
+      "read": 574
+     },
+     "values1": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 4556,
+      "rtl_minus_pysim": [
+       2,
+       128
+      ],
+      "period": 4556.0,
+      "read": 574
+     },
+     "values2": {
+      "ok": true,
+      "failed": null,
+      "jobs": 32,
+      "alone": 4556,
+      "rtl_minus_pysim": [
+       2,
+       64
+      ],
+      "period": 4556.0,
+      "read": 574
+     },
+     "edges": {
+      "ok": true,
+      "failed": null,
+      "jobs": 2,
+      "alone": 4556,
+      "rtl_minus_pysim": [
+       2,
+       4
+      ],
+      "period": 4556.0,
+      "read": 574
+     }
+    },
+    "alone": 4556,
+    "after_block": 3982,
+    "back_to_back": 4556.0
+   },
+   "impl": {
+    "lut": 27888,
+    "ff": 43326,
+    "dsp": 291,
+    "bram": 345,
+    "uram": 0,
+    "srl": 2704,
+    "cp_post_synth_ns": 2.965,
+    "cp_post_impl_ns": 3.744,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "aoa_srch_a8_o1_timing_routed.rpt",
+    "wns_ns": 0.256,
+    "bram_tiles": 172.5,
+    "ramb36": 136,
+    "ramb18": 73
+   },
+   "impl_over_csynth": {
+    "lut": 0.362,
+    "ff": 0.519,
+    "dsp": 1.0,
+    "bram": 0.767
+   },
+   "impl_seconds": 2643.0,
+   "worst_path": {
+    "slack_ns": 0.256,
+    "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/icmp_ln558_reg_37526_pp0_iter5_reg_reg[0]_rep/C",
+    "destination": "systolic_engine_core_task/acc_r_12_reg[3]/D",
+    "delay_ns": 3.723,
+    "route_pct": 94.655,
+    "levels": 1,
+    "cells": "LUT4=1"
+   }
+  },
+  "unit_a8_sd": {
+   "top": "aoa_srch_a8_o2",
+   "params": {
+    "A": 8,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "form": 4,
+    "opts": [
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 450,
+    "dsp": 291,
+    "ff": 97604,
+    "lut": 85490,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 6,
+    "ii": 1
+   },
+   "build": {
+    "A": 8,
+    "opts": [
+     "systolic_drain"
+    ],
+    "scenarios": {
+     "late": {
+      "ok": true,
+      "failed": null,
+      "jobs": 4,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -42,
+       -2
+      ],
+      "period": 1675.0,
+      "read": 574
+     },
+     "values0": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -128,
+       -2
+      ],
+      "period": 4568.0,
+      "read": 574
+     },
+     "values1": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -128,
+       -2
+      ],
+      "period": 4568.0,
+      "read": 574
+     },
+     "values2": {
+      "ok": true,
+      "failed": null,
+      "jobs": 32,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -64,
+       -2
+      ],
+      "period": 4568.0,
+      "read": 574
+     },
+     "edges": {
+      "ok": true,
+      "failed": null,
+      "jobs": 2,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -4,
+       -2
+      ],
+      "period": 4568.0,
+      "read": 574
+     }
+    },
+    "alone": 4568,
+    "after_block": 3994,
+    "back_to_back": 4568.0
+   },
+   "impl": {
+    "lut": 43097,
+    "ff": 66856,
+    "dsp": 291,
+    "bram": 357,
+    "uram": 0,
+    "srl": 182,
+    "cp_post_synth_ns": 3.072,
+    "cp_post_impl_ns": 3.838,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "aoa_srch_a8_o2_timing_routed.rpt",
+    "wns_ns": 0.162,
+    "bram_tiles": 178.5,
+    "ramb36": 144,
+    "ramb18": 69
+   },
+   "impl_over_csynth": {
+    "lut": 0.504,
+    "ff": 0.685,
+    "dsp": 1.0,
+    "bram": 0.793
+   },
+   "impl_seconds": 3433.3,
+   "worst_path": {
+    "slack_ns": 0.162,
+    "source": "systolic_engine_core_task/pq_40_reg[5]/C",
+    "destination": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/accs_i_19_U/ram_reg_0_63_0_6/RAMA/WADR5",
+    "delay_ns": 3.719,
+    "route_pct": 97.903,
+    "levels": 0,
+    "cells": null
+   }
+  },
+  "unit_a8_fr": {
+   "top": "aoa_srch_a8_o4",
+   "params": {
+    "A": 8,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "form": 4,
+    "opts": [
+     "free_run"
+    ]
+   },
+   "csynth": {
+    "bram": 450,
+    "dsp": 291,
+    "ff": 89708,
+    "lut": 70514,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "A": 8,
+    "opts": [
+     "free_run"
+    ],
+    "scenarios": {
+     "late": {
+      "ok": true,
+      "failed": null,
+      "jobs": 4,
+      "alone": 4552,
+      "rtl_minus_pysim": [
+       -42,
+       -2
+      ],
+      "period": 1667.0,
+      "read": 574
+     },
+     "values0": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 4552,
+      "rtl_minus_pysim": [
+       -128,
+       -2
+      ],
+      "period": 4552.0,
+      "read": 574
+     },
+     "values1": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 4552,
+      "rtl_minus_pysim": [
+       -128,
+       -2
+      ],
+      "period": 4552.0,
+      "read": 574
+     },
+     "values2": {
+      "ok": true,
+      "failed": null,
+      "jobs": 32,
+      "alone": 4552,
+      "rtl_minus_pysim": [
+       -64,
+       -2
+      ],
+      "period": 4552.0,
+      "read": 574
+     },
+     "edges": {
+      "ok": true,
+      "failed": null,
+      "jobs": 2,
+      "alone": 4552,
+      "rtl_minus_pysim": [
+       -4,
+       -2
+      ],
+      "period": 4552.0,
+      "read": 574
+     }
+    },
+    "alone": 4552,
+    "after_block": 3978,
+    "back_to_back": 4552.0
+   },
+   "impl": {
+    "lut": 36719,
+    "ff": 52841,
+    "dsp": 291,
+    "bram": 354,
+    "uram": 0,
+    "srl": 1043,
+    "cp_post_synth_ns": 3.536,
+    "cp_post_impl_ns": 3.8,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "aoa_srch_a8_o4_timing_routed.rpt",
+    "wns_ns": 0.2,
+    "bram_tiles": 177.0,
+    "ramb36": 142,
+    "ramb18": 70
+   },
+   "impl_over_csynth": {
+    "lut": 0.521,
+    "ff": 0.589,
+    "dsp": 1.0,
+    "bram": 0.787
+   },
+   "impl_seconds": 2811.1,
+   "worst_path": {
+    "slack_ns": 0.2,
+    "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP_FR/pv_189_out_load_reg_45891_pp0_iter3_reg_reg[0]/C",
+    "destination": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP_FR/accs_i_51_U/ram_reg_0_63_14_20/RAME/I",
+    "delay_ns": 3.721,
+    "route_pct": 77.182,
+    "levels": 8,
+    "cells": "CARRY8=3 LUT3=1 LUT5=1 LUT6=2 MUXF7=1"
+   }
+  },
+  "unit_a8_all": {
+   "top": "aoa_srch_a8_o7",
+   "params": {
+    "A": 8,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "form": 4,
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 450,
+    "dsp": 291,
+    "ff": 103205,
+    "lut": 89728,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "A": 8,
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ],
+    "scenarios": {
+     "late": {
+      "ok": true,
+      "failed": null,
+      "jobs": 4,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -42,
+       -2
+      ],
+      "period": 1675.0,
+      "read": 574
+     },
+     "values0": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -128,
+       -2
+      ],
+      "period": 4568.0,
+      "read": 574
+     },
+     "values1": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -128,
+       -2
+      ],
+      "period": 4568.0,
+      "read": 574
+     },
+     "values2": {
+      "ok": true,
+      "failed": null,
+      "jobs": 32,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -64,
+       -2
+      ],
+      "period": 4568.0,
+      "read": 574
+     },
+     "edges": {
+      "ok": true,
+      "failed": null,
+      "jobs": 2,
+      "alone": 4568,
+      "rtl_minus_pysim": [
+       -4,
+       -2
+      ],
+      "period": 4568.0,
+      "read": 574
+     }
+    },
+    "alone": 4568,
+    "after_block": 3994,
+    "back_to_back": 4568.0
+   },
+   "impl": {
+    "lut": 35965,
+    "ff": 61618,
+    "dsp": 291,
+    "bram": 351,
+    "uram": 0,
+    "srl": 707,
+    "cp_post_synth_ns": 2.965,
+    "cp_post_impl_ns": 3.825,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "aoa_srch_a8_o7_timing_routed.rpt",
+    "wns_ns": 0.175,
+    "bram_tiles": 175.5,
+    "ramb36": 140,
+    "ramb18": 71
+   },
+   "impl_over_csynth": {
+    "lut": 0.401,
+    "ff": 0.597,
+    "dsp": 1.0,
+    "bram": 0.78
+   },
+   "impl_seconds": 2447.7,
+   "worst_path": {
+    "slack_ns": 0.175,
+    "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP_FR/and_ln568_208_reg_48825_pp0_iter4_reg_reg[0]/C",
+    "destination": "systolic_engine_core_task/hr_r_7_reg[38]/D",
+    "delay_ns": 3.805,
+    "route_pct": 96.531,
+    "levels": 1,
+    "cells": "LUT4=1"
+   }
+  },
+  "unit_a16_ns": {
+   "top": "aoa_srch_o1",
+   "params": {
+    "A": 16,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "form": 4,
+    "opts": [
+     "no_store"
+    ]
+   },
+   "csynth": {
+    "bram": 534,
+    "dsp": 1067,
+    "ff": 247391,
+    "lut": 226282,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "A": 16,
+    "opts": [
+     "no_store"
+    ],
+    "scenarios": {
+     "late": {
+      "ok": true,
+      "failed": null,
+      "jobs": 4,
+      "alone": 2035,
+      "rtl_minus_pysim": [
+       2,
+       13
+      ],
+      "period": 2036.0,
+      "read": 318
+     },
+     "values0": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 2035,
+      "rtl_minus_pysim": [
+       8,
+       512
+      ],
+      "period": 2035.0,
+      "read": 318
+     },
+     "values1": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 2035,
+      "rtl_minus_pysim": [
+       8,
+       512
+      ],
+      "period": 2035.0,
+      "read": 318
+     },
+     "values2": {
+      "ok": true,
+      "failed": null,
+      "jobs": 32,
+      "alone": 2035,
+      "rtl_minus_pysim": [
+       8,
+       256
+      ],
+      "period": 2035.0,
+      "read": 318
+     },
+     "edges": {
+      "ok": true,
+      "failed": null,
+      "jobs": 2,
+      "alone": 2035,
+      "rtl_minus_pysim": [
+       8,
+       16
+      ],
+      "period": 2035.0,
+      "read": 318
+     }
+    },
+    "alone": 2035,
+    "after_block": 1717,
+    "back_to_back": 2035.0
+   },
+   "impl": {
+    "lut": 88150,
+    "ff": 128415,
+    "dsp": 1066,
+    "bram": 366,
+    "uram": 0,
+    "srl": 4395,
+    "cp_post_synth_ns": 2.652,
+    "cp_post_impl_ns": 3.911,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "aoa_srch_timing_routed.rpt",
+    "wns_ns": 0.089,
+    "bram_tiles": 183.0,
+    "ramb36": 146,
+    "ramb18": 74
+   },
+   "impl_over_csynth": {
+    "lut": 0.39,
+    "ff": 0.519,
+    "dsp": 0.999,
+    "bram": 0.685
+   },
+   "impl_seconds": 3680.4,
+   "worst_path": {
+    "slack_ns": 0.089,
+    "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/i_reg_127909_reg[1]/C",
+    "destination": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/i_reg_127909_pp0_iter4_reg_reg[1]_rep__8/D",
+    "delay_ns": 3.89,
+    "route_pct": 97.995,
+    "levels": 0,
+    "cells": null
+   },
+   "impl_source": "step 4's build (lab/engine-fed-8, 2026-11-29: the store dropped unconditionally at PMAX 1), whose csynth is this build's exactly (LUT, FF, DSP, BRAM_18K, the step loop's depth and II); this build's own implementation was lost when /home filled (Vivado: 'HDDMProto::writeMessage failed')"
+  },
+  "unit_a16_sd": {
+   "top": "aoa_srch_o2",
+   "params": {
+    "A": 16,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "form": 4,
+    "opts": [
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 534,
+    "dsp": 1067,
+    "ff": 344626,
+    "lut": 252473,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 6,
+    "ii": 1
+   },
+   "build": {
+    "A": 16,
+    "opts": [
+     "systolic_drain"
+    ],
+    "scenarios": {
+     "late": {
+      "ok": true,
+      "failed": null,
+      "jobs": 4,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       1,
+       9
+      ],
+      "period": 2066.0,
+      "read": 318
+     },
+     "values0": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       6,
+       384
+      ],
+      "period": 2065.0,
+      "read": 318
+     },
+     "values1": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       6,
+       384
+      ],
+      "period": 2065.0,
+      "read": 318
+     },
+     "values2": {
+      "ok": true,
+      "failed": null,
+      "jobs": 32,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       6,
+       192
+      ],
+      "period": 2065.0,
+      "read": 318
+     },
+     "edges": {
+      "ok": true,
+      "failed": null,
+      "jobs": 2,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       6,
+       12
+      ],
+      "period": 2065.0,
+      "read": 318
+     }
+    },
+    "alone": 2065,
+    "after_block": 1747,
+    "back_to_back": 2065.0
+   }
+  },
+  "unit_a16_fr": {
+   "top": "aoa_srch_o4",
+   "params": {
+    "A": 16,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "form": 4,
+    "opts": [
+     "free_run"
+    ]
+   },
+   "csynth": {
+    "bram": 534,
+    "dsp": 1067,
+    "ff": 274760,
+    "lut": 170614,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 6,
+    "ii": 1
+   },
+   "build": {
+    "A": 16,
+    "opts": [
+     "free_run"
+    ],
+    "scenarios": {
+     "late": {
+      "ok": true,
+      "failed": null,
+      "jobs": 4,
+      "alone": 2031,
+      "rtl_minus_pysim": [
+       0,
+       5
+      ],
+      "period": 2032.0,
+      "read": 318
+     },
+     "values0": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 2031,
+      "rtl_minus_pysim": [
+       4,
+       256
+      ],
+      "period": 2031.0,
+      "read": 318
+     },
+     "values1": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 2031,
+      "rtl_minus_pysim": [
+       4,
+       256
+      ],
+      "period": 2031.0,
+      "read": 318
+     },
+     "values2": {
+      "ok": true,
+      "failed": null,
+      "jobs": 32,
+      "alone": 2031,
+      "rtl_minus_pysim": [
+       4,
+       128
+      ],
+      "period": 2031.0,
+      "read": 318
+     },
+     "edges": {
+      "ok": true,
+      "failed": null,
+      "jobs": 2,
+      "alone": 2031,
+      "rtl_minus_pysim": [
+       4,
+       8
+      ],
+      "period": 2031.0,
+      "read": 318
+     }
+    },
+    "alone": 2031,
+    "after_block": 1713,
+    "back_to_back": 2031.0
+   }
+  },
+  "unit_a16_all": {
+   "top": "aoa_srch_o7",
+   "params": {
+    "A": 16,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "form": 4,
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ]
+   },
+   "csynth": {
+    "bram": 534,
+    "dsp": 1067,
+    "ff": 392520,
+    "lut": 294900,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP_FR",
+    "depth": 7,
+    "ii": 1
+   },
+   "build": {
+    "A": 16,
+    "opts": [
+     "free_run",
+     "no_store",
+     "systolic_drain"
+    ],
+    "scenarios": {
+     "late": {
+      "ok": true,
+      "failed": null,
+      "jobs": 4,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       1,
+       9
+      ],
+      "period": 2066.0,
+      "read": 318
+     },
+     "values0": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       6,
+       384
+      ],
+      "period": 2065.0,
+      "read": 318
+     },
+     "values1": {
+      "ok": true,
+      "failed": null,
+      "jobs": 64,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       6,
+       384
+      ],
+      "period": 2065.0,
+      "read": 318
+     },
+     "values2": {
+      "ok": true,
+      "failed": null,
+      "jobs": 32,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       6,
+       192
+      ],
+      "period": 2065.0,
+      "read": 318
+     },
+     "edges": {
+      "ok": true,
+      "failed": null,
+      "jobs": 2,
+      "alone": 2065,
+      "rtl_minus_pysim": [
+       6,
+       12
+      ],
+      "period": 2065.0,
+      "read": 318
+     }
+    },
+    "alone": 2065,
+    "after_block": 1747,
+    "back_to_back": 2065.0
+   }
+  }
+ },
+ "tool": "Vitis HLS / Vivado / xsim 2025.1, xczu48dr-ffvg1517-2-e at 4 ns",
+ "date": "2026-11-29",
+ "default": {
+  "r8c8_none": {
+   "impl": {
+    "lut": 28371,
+    "ff": 37395,
+    "dsp": 276,
+    "bram": 259,
+    "uram": 0,
+    "srl": 1120,
+    "cp_post_synth_ns": 2.414,
+    "cp_post_impl_ns": 3.769,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": 0.231,
+    "bram_tiles": 129.5,
+    "ramb36": 121,
+    "ramb18": 17
+   },
+   "csynth": {
+    "bram": 277,
+    "dsp": 276,
+    "ff": 68160,
+    "lut": 63331,
+    "est_clock_ns": 2.92
+   },
+   "ends": [
+    1615,
+    3154,
+    3733,
+    5272
+   ],
+   "step_depth": 7,
+   "source": "fed_impl.json r8c8l8_fed, aoa_points.json r8c8l8_fed"
+  },
+  "r16c16_none": {
+   "impl": {
+    "lut": 85894,
+    "ff": 149117,
+    "dsp": 1043,
+    "bram": 266,
+    "uram": 0,
+    "srl": 146,
+    "cp_post_synth_ns": 3.446,
+    "cp_post_impl_ns": 4.847,
+    "timing_met": false,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": -14963.62,
+    "timing_report": "systolic_engine_timing_routed.rpt",
+    "wns_ns": -0.847,
+    "bram_tiles": 133.0,
+    "ramb36": 124,
+    "ramb18": 18
+   },
+   "csynth": {
+    "bram": 329,
+    "dsp": 1044,
+    "ff": 218410,
+    "lut": 174264,
+    "est_clock_ns": 2.92
+   },
+   "ends": [
+    590,
+    1136,
+    1202,
+    1748
+   ],
+   "step_depth": 6,
+   "source": "fed_impl.json r16c16_512 (= aoa_points r16c16l16_fed), aoa_points.json"
+  },
+  "unit_a8_none": {
+   "impl": {
+    "lut": 37289,
+    "ff": 52960,
+    "dsp": 291,
+    "bram": 363,
+    "uram": 0,
+    "srl": 1040,
+    "cp_post_synth_ns": 3.067,
+    "cp_post_impl_ns": 3.88,
+    "timing_met": true,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": 0.0,
+    "timing_report": "aoa_srch_a8_timing_routed.rpt",
+    "wns_ns": 0.12,
+    "bram_tiles": 181.5,
+    "ramb36": 148,
+    "ramb18": 67
+   },
+   "csynth": {
+    "bram": 450,
+    "dsp": 291,
+    "ff": 89701,
+    "lut": 75790,
+    "est_clock_ns": 2.92
+   },
+   "alone": 4554,
+   "after_block": 3980,
+   "back_to_back": 4554,
+   "source": "search_impl.json a8, units.ENGINE_FED_CYCLES"
+  },
+  "unit_a16_none": {
+   "impl": {
+    "lut": 106780,
+    "ff": 190938,
+    "dsp": 1066,
+    "bram": 366,
+    "uram": 0,
+    "srl": 188,
+    "cp_post_synth_ns": 3.672,
+    "cp_post_impl_ns": 5.108,
+    "timing_met": false,
+    "tool": "Xilinx Vivado v.2025.1",
+    "tns_ns": -29124.285,
+    "timing_report": "aoa_srch_timing_routed.rpt",
+    "wns_ns": -1.108,
+    "bram_tiles": 183.0,
+    "ramb36": 146,
+    "ramb18": 74
+   },
+   "csynth": {
+    "bram": 534,
+    "dsp": 1067,
+    "ff": 274280,
+    "lut": 192669,
+    "est_clock_ns": 2.92
+   },
+   "alone": 2033,
+   "after_block": 1715,
+   "back_to_back": 2033,
+   "source": "search_impl.json a16, units.ENGINE_FED_CYCLES"
+  }
+ },
+ "free_run_h2_probe": {
+  "what": "r8c8_all with the element's four products bound impl=dsp latency=0 (BIND_OP), under frp: the multipliers' pipeline registers become HLS's own (no enable under frp) instead of the DSPs'",
+  "step_loop": {
+   "loop": "STEP_FR",
+   "depth": 6,
+   "ii": 1
+  },
+  "multiplier_ce_ports": 0,
+  "note": "csynth and Vivado synthesis only (Vitis HLS / Vivado 2025.1); not implemented, not in the free_run option. A first attempt (the four products in one declaration) failed csynth's pre-synthesis without a message; one declaration and pragma a product passed.",
+  "synth_wns_ns": 1.035,
+  "synth_high_fanout_nets": [
+   {
+    "driver": "LUT2",
+    "net": "E[0]",
+    "fanout": "15886"
+   }
+  ]
+ }
+}
