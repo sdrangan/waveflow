@@ -66,6 +66,22 @@ platform records, so the cost is the gate flow's, as above.
 | **RTL simulation**, the whole design, 200 blocks | **44 to 70 s** of xsim plus about **16 s** to elaborate, on cached csynths | per design |
 | RTL simulation of a design from empty build roots | its devices' csynths, the crossbar IP and the compile first: minutes to tens of minutes | per new design |
 
+### With the real search units (v3)
+
+The rows above are the whole DUT with stand-in search units. With the units as built on the fed engine
+(`lab/engine-fed-8`, `examples/aoa_detect/xsim_cost.json`, `search_impl.json`; 2025.1, the lab machine):
+
+| | Stand-in units | Real units (two 16 × 16) |
+|---|---|---|
+| xsim speed | 10,445 cycles/s | **537 cycles/s** (19.5 times slower) |
+| Elaboration | 14.4 s | 72.8 s |
+| The system top (Verilog top and crossbar IP) | 26.6 s | 30.2 s |
+| A design at RTL, 200 / 500 / 5,000 blocks | 1 min / -- / -- | 14 min / 35 min / **5.4 h** |
+| Implementing a search unit, out of context | -- | 2.1 h at 16 × 16, 37 min at 8 × 8 |
+
+pysim on the same design takes about 14 s at 1,000 blocks and 70 s at 5,000 (one core), and matched the
+RTL's p99 to 0.04% ([the results](results.md#the-search-unit-as-built-on-the-fed-engine-v3)).
+
 pysim is about 30 to 45 times faster than xsim on the same blocks, and needs no per-design csynth.
 That ratio alone is not the pysim arm's advantage: what matters is that pysim can afford the **long
 trace** the tail metrics need on **every** design ([the short runs](dse.md#short-rtl-runs-against-pysim-on-the-long-trace)).
