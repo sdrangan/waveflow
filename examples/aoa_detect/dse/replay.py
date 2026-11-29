@@ -95,6 +95,7 @@ COST = {
     "controller_csynth": 18.0,
     "stream_csynth": 20.0,         # a dispatcher or arbiter at a pool size: 15 to 27 s
     "impl": 150.0,                 # a block out of context: 2 min 23 s to 2 min 32 s
+    "search_impl": {8: 2233.0, 16: 7654.0},   # v3: the search unit implemented (search_impl.json)
     "xbar_impl": 180.0,            # the crossbar with the ring's adaptor: about 3 min
     # per block configuration, the pysim arm only: its calibration systems' system top and xsim
     "capture_calib": 40.0,         # 26.4 s system_rtl + 13 to 15 s xsim, one system
@@ -146,7 +147,10 @@ def synth_cost(kind: tuple) -> float:
     if k == "capture":
         return COST["capture_csynth"] + COST["impl"]
     if k == "engine":
-        return COST["engine_csynth"][kind[1]] + COST["impl"]
+        from examples.aoa_detect.dse.space import RESOURCE_MODEL
+
+        impl = COST["search_impl"][kind[1]] if RESOURCE_MODEL["version"] >= "v3" else COST["impl"]
+        return COST["engine_csynth"][kind[1]] + impl
     if k == "check":
         return COST["check_csynth"] + COST["impl"]
     if k == "controller":
