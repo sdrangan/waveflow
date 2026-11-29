@@ -83,6 +83,13 @@ TAIL_CYCLES = 20
 CHECK_TAIL_CYCLES = 39
 
 
+#: A search on ``SystolicEngine`` **as built**, measured back to back at RTL (xsim 2025.1,
+#: ``plans/aoa_devices_rtl.md`` Part D, ``examples/systolic/aoa_points.json``): the Gram matrix and the
+#: scan at ``n_rx = 16``, ``B = L = 256``, bound by the engine's input (128-bit words, both operands of the
+#: Gram matrix streamed, 16-row panels), by the array's side.
+ENGINE_AS_BUILT_CYCLES = {8: 5912, 16: 5160}
+
+
 def systolic_cycles(n_rx: int, B: int, L: int, A: int, lanes: int | None = None) -> int:
     """A search's computation on an ``A x A`` array, after the block is read (analytic).
 
@@ -193,9 +200,19 @@ class SearchUnit(_Unit):
 
     A: int = 8
     lanes: int | None = None        # the array's output lanes (None: A, the drain never binds)
+    #: ``"analytic"``: the array's tiles (:func:`systolic_cycles`), what an engine fed at the ring's rate
+    #: would take; ``"as_built"``: ``SystolicEngine`` as measured (:data:`ENGINE_AS_BUILT_CYCLES`).
+    engine: str = "analytic"
 
     def compute_cycles(self) -> int:
         lay = self.layout
+        if self.engine == "as_built":
+            if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in ENGINE_AS_BUILT_CYCLES:
+                raise ValueError(f"{self.name}: the engine as built is measured at n_rx = 16, B = L = 256 "
+                                 f"and A in {sorted(ENGINE_AS_BUILT_CYCLES)}")
+            return ENGINE_AS_BUILT_CYCLES[self.A]
+        if self.engine != "analytic":
+            raise ValueError(f"{self.name}: engine must be 'analytic' or 'as_built', got {self.engine!r}")
         return systolic_cycles(lay.n_rx, lay.B, self.golden.cfg.L, self.A, self.lanes)
 
     def result(self, job, re, im):

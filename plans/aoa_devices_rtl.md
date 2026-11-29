@@ -208,8 +208,9 @@ If you have time for only some of the five, run them in this order.
 
 ## After Part F
 
-Go on to `plans/aoa_wide_ring_calib.md` (the window at 256 and 1,024 bits, the crossbar by width and port
-count, the port-per-bank device), under its rules.
+Go on to `plans/systolic_engine_fed.md` (the engine fed at its compute rate: Part D measured it 8.6 times
+slower than the search needs), then `plans/aoa_wide_ring_calib.md` (the window at 256 and 1,024 bits, the
+crossbar by width and port count, the port-per-bank device), each under its rules.
 
 ## Part F: docs and records
 
