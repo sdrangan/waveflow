@@ -70,7 +70,7 @@ MAX_CONFIRMS = 5
 #: The objective: ``"hard"`` (minimize p99 subject to loss <= MAX_LOSS) or ``"soft"`` (minimize
 #: J = p99 (1 + loss / MAX_LOSS), every design acceptable: a design losing 1% counts its p99 twice).
 #: The resource level is a hard constraint in both (synthesis measures it exactly).
-OBJ = {"mode": "hard", "confirms": MAX_CONFIRMS}
+OBJ = {"mode": "hard", "confirms": MAX_CONFIRMS, "metric": "p99"}
 #: The soft objective's exchange rate: a loss of this much doubles a design's p99.
 SOFT_LOSS = 0.01
 
@@ -78,8 +78,8 @@ SOFT_LOSS = 0.01
 def score(r: dict) -> float:
     """What the optimizer minimizes, on one design's results."""
     if OBJ["mode"] == "soft":
-        return r["p99"] * (1.0 + r["loss"] / SOFT_LOSS)
-    return r["p99"]
+        return r[OBJ["metric"]] * (1.0 + r["loss"] / SOFT_LOSS)
+    return r[OBJ["metric"]]
 
 
 def acceptable(r: dict) -> bool:
@@ -365,7 +365,7 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
     pick, confirms, secs = confirm()
     clock += secs
     tied = None                                # the pick within the optimum's p99 interval (ties counted)
-    band = p99_band(truth[optimum_key(level)]) if best else None
+    band = p99_band(truth[optimum_key(level)]) if best and OBJ["metric"] == "p99" else None
     if band and pick is not None and regret(pick) < math.inf:
         tied = bool(truth[pick]["p99"] <= band[1] and score(truth[pick]) <= best * band[1] / truth[optimum_key(level)]["p99"])
     return {"arm": arm, "level": level, "seed": seed, "designs": len(measured), "blocks_built": len(built),
@@ -375,12 +375,13 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
 
 
 def _init(rtl: str, mode: str = "hard", confirms: int = MAX_CONFIRMS, full: int | None = None,
-          short=None, levels=None, version: str | None = None, max_loss: float | None = None) -> None:
+          short=None, levels=None, version: str | None = None, max_loss: float | None = None,
+          metric: str = "p99") -> None:
     global MAX_LOSS
     RTL["model"] = rtl
     if max_loss is not None:
         MAX_LOSS = max_loss
-    OBJ.update(mode=mode, confirms=confirms)
+    OBJ.update(mode=mode, confirms=confirms, metric=metric)
     if version:
         import examples.aoa_detect.dse.oracle as oracle
         from examples.aoa_detect.dse.space import RESOURCE_MODEL
@@ -443,7 +444,7 @@ def plot_arms() -> tuple:
                         ("random", "RTL, random", "#ee7fac", ":")])
 
 
-def plot(rows: list[dict], path: Path, hours: float = 10.0, tol: float = 0.05) -> None:
+def plot(rows: list[dict], path: Path, hours: float | None = None, tol: float = 0.05) -> None:
     """The share of runs that, stopped at that time, would pick a design within *tol* of the optimum at
     RTL -- with an arm's confirmation runs counted in its time -- a panel per level; a dot at each arm's
     median total when it ends."""
@@ -453,7 +454,11 @@ def plot(rows: list[dict], path: Path, hours: float = 10.0, tol: float = 0.05) -
     import matplotlib.pyplot as plt
 
     text, text2, grid = "#191919", "#666666", "#e6e6e6"
-    t = np.linspace(0, hours, 401)
+    longest = max(r["total_s"] for r in rows) / 3600
+    log = hours is None and longest > 30          # a long trace: RTL arms run for days, on a log axis
+    if hours is None:
+        hours = 10.0 if longest <= 10 else float(np.ceil(longest * 1.05))
+    t = np.geomspace(1.0, hours, 401) if log else np.linspace(0, hours, 401)
     fig, axes = plt.subplots(1, len(LEVELS), figsize=(10.5, 3.9), dpi=160, sharey=True)
     for ax, level in zip(axes, LEVELS):
         for arm, label, color, ls in plot_arms():
@@ -474,7 +479,14 @@ def plot(rows: list[dict], path: Path, hours: float = 10.0, tol: float = 0.05) -
             ax.scatter([min(end, hours)], [fin], s=40, color=color, edgecolors="#ffffff", linewidths=2,
                        zorder=3)
         ax.set_title(f"resource level at most {level:.0%}", color=text, fontsize=10, loc="left")
-        ax.set_xlim(0, hours)
+        if log:
+            from matplotlib.ticker import FuncFormatter
+
+            ax.set_xscale("log")
+            ax.set_xlim(1.0, hours)
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
+        else:
+            ax.set_xlim(0, hours)
         ax.set_ylim(-3, 103)
         ax.grid(True, color=grid, linewidth=0.8)
         ax.set_axisbelow(True)
@@ -483,7 +495,7 @@ def plot(rows: list[dict], path: Path, hours: float = 10.0, tol: float = 0.05) -
         for sp in ("left", "bottom"):
             ax.spines[sp].set_color(grid)
         ax.tick_params(colors=text2, labelsize=8.5)
-        ax.set_xlabel("tool time, hours (serial)", color=text2, fontsize=9)
+        ax.set_xlabel("tool time, hours (serial" + (", log)" if log else ")"), color=text2, fontsize=9)
     axes[0].set_ylabel(f"runs with a pick within {tol:.0%} of the best (%)", color=text2, fontsize=9)
     h, lab = axes[0].get_legend_handles_labels()
     fig.legend(h, lab, loc="lower center", ncol=len(plot_arms()), frameon=False, fontsize=8.5,
@@ -506,16 +518,20 @@ def main(argv=None) -> None:
     ap.add_argument("--blocks", type=int, default=500, help="the full trace")
     ap.add_argument("--short", type=int, nargs="*", default=[200, 100, 50], help="the short traces")
     ap.add_argument("--levels", type=float, nargs="*", default=None)
+    ap.add_argument("--metric", default="p99", choices=["p99", "p90", "mean"],
+                    help="the decision-time statistic scored (p99; p90 or mean for a short trace)")
     ap.add_argument("--max-loss", type=float, default=None, help="the hard objective's loss cap (0.01)")
     ap.add_argument("--objective", default="hard", choices=["hard", "soft"])
     ap.add_argument("--confirms", type=int, default=MAX_CONFIRMS, help="the shortlist confirmed at RTL")
     a = ap.parse_args(argv)
-    init = (a.rtl, a.objective, a.confirms, a.blocks, a.short, a.levels, a.version, a.max_loss)
+    init = (a.rtl, a.objective, a.confirms, a.blocks, a.short, a.levels, a.version, a.max_loss, a.metric)
     _init(*init)
     a.arms = a.arms or list(ARMS)
     tag = a.rtl if (a.objective, a.confirms) == ("hard", MAX_CONFIRMS) else f"{a.rtl}_{a.objective}_c{a.confirms}"
     if a.max_loss is not None:
         tag += f"_loss{a.max_loss:g}"
+    if a.metric != "p99":
+        tag += f"_{a.metric}"
     if a.version:
         tag = f"{a.version}_b{a.blocks}_{tag}"
     jobs = [(arm, lv, s, a.trials) for arm in a.arms for lv in LEVELS if optimum(lv)
