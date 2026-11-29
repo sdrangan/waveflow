@@ -72,6 +72,12 @@ XSIM_CYCLES_PER_S = 5_000.0
 WORKLOAD = {"seed": 1, "blocks": 500}
 #: The workloads a benchmark can run on: ``timing_workload()`` with these overrides.
 WORKLOADS = {"timing": {}, "no_pulse": {"p_pulse_enter": 0.0}}
+#: The load scan (``plans/aoa_agentic.md``, *The workload*): the timing workload with its emitters'
+#: arrivals scaled by ``s`` -- activations (``p_on``), bursts (``p_burst``) and pulsing episodes
+#: (``p_pulse_enter``) -- and their durations kept.  ``load1`` is the timing workload itself.
+LOAD_SCAN = (0.75, 0.5, 0.35, 0.25)
+for _s in LOAD_SCAN:
+    WORKLOADS[f"load{_s:g}"] = {"p_on": 3 / 16 * _s, "p_burst": _s / 50, "p_pulse_enter": _s / 200}
 
 _wl_cache: dict = {}
 
