@@ -106,15 +106,24 @@ COST = {
     "xsim_200": (44.0, 70.0),      # 200 blocks, the smallest to the largest design (Part E)
 }
 
-ARMS = {
-    "rtl500": {"model": "rtl", "blocks": 500, "confirm": False, "sampler": "tpe"},
-    "rtl200": {"model": "rtl", "blocks": 200, "confirm": True, "sampler": "tpe"},
-    "rtl100": {"model": "rtl", "blocks": 100, "confirm": True, "sampler": "tpe"},
-    "rtl50": {"model": "rtl", "blocks": 50, "confirm": True, "sampler": "tpe"},
-    "pysim": {"model": "pysim", "blocks": 500, "confirm": True, "sampler": "tpe"},
-    "random": {"model": "rtl", "blocks": 500, "confirm": False, "sampler": "random"},
-    "sweep": {"model": "pysim", "blocks": 500, "confirm": True, "sampler": "all"},
-}
+#: The trace: the full length every pick is scored on, and the short ones an RTL arm may explore with.
+TRACE = {"full": 500, "short": (200, 100, 50)}
+ARMS: dict = {}
+
+
+def set_trace(full: int, short) -> None:
+    """The arms for a trace of *full* blocks, with RTL arms exploring on each *short* prefix."""
+    TRACE.update(full=full, short=tuple(short))
+    ARMS.clear()
+    ARMS[f"rtl{full}"] = {"model": "rtl", "blocks": full, "confirm": False, "sampler": "tpe"}
+    for b in short:
+        ARMS[f"rtl{b}"] = {"model": "rtl", "blocks": b, "confirm": True, "sampler": "tpe"}
+    ARMS["pysim"] = {"model": "pysim", "blocks": full, "confirm": True, "sampler": "tpe"}
+    ARMS["random"] = {"model": "rtl", "blocks": full, "confirm": False, "sampler": "random"}
+    ARMS["sweep"] = {"model": "pysim", "blocks": full, "confirm": True, "sampler": "all"}
+
+
+set_trace(500, (200, 100, 50))
 
 
 def block_configs(d: Design) -> dict[str, tuple]:
@@ -158,7 +167,28 @@ def calib_cost(kind: tuple) -> float:
     return 0.0                                # stream blocks and the crossbar: calibrated in the platform
 
 
+#: v3: xsim with the real search units (lab/engine-fed-8 014a95a7, ``examples/aoa_detect/xsim_cost.json``,
+#: xsim 2025.1 on the idle lab machine): design 6 (two 16 x 16 units on the fed engine, one vector unit)
+#: 537 cycles/s, elaboration 72.8 s, system top 30.2 s; design 1 with stand-in units 10,445 cycles/s and
+#: 14.4 s.  A unit's share is the difference over two units; an 8 x 8 unit's a quarter of it (its PEs: an
+#: estimate until timed).
+XSIM_V3 = {
+    "s_per_cycle": 1 / 10_445,
+    "unit_s_per_cycle": {16: (1 / 537 - 1 / 10_445) / 2, 8: (1 / 537 - 1 / 10_445) / 8},
+    "elaborate": 14.4,
+    "unit_elaborate": {16: (72.8 - 14.4) / 2, 8: (72.8 - 14.4) / 8},
+    "system_top": 30.2,
+}
+
+
 def rtl_cost(d: Design, blocks: int) -> float:
+    from examples.aoa_detect.dse.space import RESOURCE_MODEL
+
+    if RESOURCE_MODEL["version"] >= "v3":
+        x = XSIM_V3
+        cycles = blocks * 2083
+        sim = cycles * (x["s_per_cycle"] + d.n_search * x["unit_s_per_cycle"][d.A])
+        return COST["dut_csynth"] + x["system_top"] + x["elaborate"] + d.n_search * x["unit_elaborate"][d.A] + sim
     lo, hi = COST["xsim_200"]
     m = d.n_search + d.n_check                # 2 to 8 units
     xsim = (lo + (hi - lo) * (m - 2) / 6) * blocks / 200
@@ -168,9 +198,10 @@ def rtl_cost(d: Design, blocks: int) -> float:
 _TABLES: dict = {}
 
 
-def table(model: str, blocks: int = 500) -> dict:
+def table(model: str, blocks: int | None = None) -> dict:
     """A model's results on the first *blocks* of the trace (``"rtl"``: the RTL stand-in)."""
     model = RTL["model"] if model == "rtl" else model
+    blocks = TRACE["full"] if blocks is None else blocks
     if (model, blocks) not in _TABLES:
         _TABLES[(model, blocks)] = {k[0]: r for k, r in _load(model, "timing", blocks).items()}
     return _TABLES[(model, blocks)]
@@ -187,6 +218,30 @@ def ranked(measured: dict) -> list[str]:
             seen.add(sig)
             out.append(k)
     return out
+
+
+def p99_band(r: dict, conf: float = 0.95, n_boot: int = 2000, seed: int = 0) -> tuple[float, float] | None:
+    """A bootstrap interval on a run's p99 (its decision times resampled), from its largest times
+    (``t_top``, the top 3%: p99 of a resample sits among them) and its count of jobs."""
+    top, n = r.get("t_top"), r.get("n_jobs")
+    if not top or not n:
+        return None
+    top = np.sort(np.asarray(top, dtype=float))[::-1]
+    pos = (n - 1) * 0.01                       # p99 from the top, numpy's linear rule
+    j, frac = int(pos), pos - int(pos)
+    rng = np.random.default_rng(seed)
+    counts = rng.multinomial(n, [1.0 / n] * len(top) + [1.0 - len(top) / n], size=n_boot)[:, :-1]
+    cum = np.cumsum(counts, axis=1)
+    idx = lambda k: np.minimum(np.argmax(cum > k, axis=1), len(top) - 1)        # noqa: E731
+    v = (1 - frac) * top[idx(j)] + frac * top[idx(j + 1)]
+    a = (1 - conf) / 2
+    return float(np.quantile(v, a)), float(np.quantile(v, 1 - a))
+
+
+def optimum_key(level: float) -> str | None:
+    truth = table("rtl")
+    ok = [(score(r), k) for k, r in truth.items() if r["fits"] and r["util"] <= level and acceptable(r)]
+    return min(ok)[1] if ok else None
 
 
 def optimum(level: float) -> float | None:
@@ -218,7 +273,7 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
         if not a["confirm"]:
             return incumbent(), 0, 0.0
         short = ranked(measured)[:OBJ["confirms"]]
-        secs = sum(rtl_cost(Design(**truth[k]["design"]), 500) for k in short)
+        secs = sum(rtl_cost(Design(**truth[k]["design"]), TRACE["full"]) for k in short)
         ok = [k for k in short if regret(k) < math.inf]
         return (min(ok, key=regret) if ok else None), len(short), secs
 
@@ -297,15 +352,33 @@ def run_study(arm: str, level: float, seed: int, n_trials: int) -> dict:
     explore_clock = clock
     pick, confirms, secs = confirm()
     clock += secs
+    tied = None                                # the pick within the optimum's p99 interval (ties counted)
+    band = p99_band(truth[optimum_key(level)]) if best else None
+    if band and pick is not None and regret(pick) < math.inf:
+        tied = bool(truth[pick]["p99"] <= band[1] and score(truth[pick]) <= best * band[1] / truth[optimum_key(level)]["p99"])
     return {"arm": arm, "level": level, "seed": seed, "designs": len(measured), "blocks_built": len(built),
             "explore_s": explore_clock, "total_s": clock, **{f"{k}_s": v for k, v in spent.items()},
             "confirm_s": secs, "confirms": confirms, "pick": pick,
-            "regret": regret(pick), "trace": trace}
+            "regret": regret(pick), "tied": tied, "trace": trace}
 
 
-def _init(rtl: str, mode: str = "hard", confirms: int = MAX_CONFIRMS) -> None:
+def _init(rtl: str, mode: str = "hard", confirms: int = MAX_CONFIRMS, full: int | None = None,
+          short=None, levels=None, version: str | None = None) -> None:
     RTL["model"] = rtl
     OBJ.update(mode=mode, confirms=confirms)
+    if version:
+        import examples.aoa_detect.dse.oracle as oracle
+        from examples.aoa_detect.dse.space import RESOURCE_MODEL
+
+        oracle.MODEL_VERSION = version
+        oracle.CACHE = oracle.CACHE.parent / version
+        RESOURCE_MODEL["version"] = "v2" if version < "v3" else "v3"
+        _TABLES.clear()
+    if full is not None:
+        set_trace(full, short)
+    if levels:
+        global LEVELS
+        LEVELS = tuple(levels)
 
 
 def _job(args):
@@ -333,6 +406,8 @@ def summarize(rows: list[dict]) -> dict:
                    for k in ("synth", "calib", "sim", "confirm")},
                 "optimum_found": float(np.mean(reg <= 1.0 + 1e-9)),
                 "within_5pct": float(np.mean(reg <= 1.05)),
+                "tied_with_optimum": (float(np.mean([bool(r["tied"]) for r in rs]))
+                                      if any(r.get("tied") is not None for r in rs) else None),
                 "failed_pick": float(np.mean(~np.isfinite(reg))),
                 "median_regret": float(np.median(reg)),
                 "hours_to_5pct": round(float(np.median([first(r, 0.05) for r in rs])) / 3600, 2),
@@ -341,9 +416,16 @@ def summarize(rows: list[dict]) -> dict:
 
 
 #: The arms the plot shows, in the palette's first five slots (validated; labelled at each line's end).
-PLOT_ARMS = (("rtl500", "RTL, 500 blocks", "#257de0", "-"), ("rtl100", "RTL, 100 blocks", "#f47230", "--"),
-             ("pysim", "pysim, TPE", "#00b894", "-"), ("sweep", "pysim, the whole space", "#f2a600", "-."),
-             ("random", "RTL, random", "#ee7fac", ":"))
+def plot_arms() -> tuple:
+    """The plotted arms: RTL on the full trace and on the middle short one, pysim, the sweep, random."""
+    full, short = TRACE["full"], TRACE["short"]
+    mid = short[len(short) // 2] if short else None
+    out = [(f"rtl{full}", f"RTL, {full:,} blocks", "#257de0", "-")]
+    if mid:
+        out.append((f"rtl{mid}", f"RTL, {mid:,} blocks", "#f47230", "--"))
+    return tuple(out + [("pysim", "pysim, TPE", "#00b894", "-"),
+                        ("sweep", "pysim, the whole space", "#f2a600", "-."),
+                        ("random", "RTL, random", "#ee7fac", ":")])
 
 
 def plot(rows: list[dict], path: Path, hours: float = 10.0, tol: float = 0.05) -> None:
@@ -359,7 +441,7 @@ def plot(rows: list[dict], path: Path, hours: float = 10.0, tol: float = 0.05) -
     t = np.linspace(0, hours, 401)
     fig, axes = plt.subplots(1, len(LEVELS), figsize=(10.5, 3.9), dpi=160, sharey=True)
     for ax, level in zip(axes, LEVELS):
-        for arm, label, color, ls in PLOT_ARMS:
+        for arm, label, color, ls in plot_arms():
             rs = [r for r in rows if r["arm"] == arm and r["level"] == level]
             if not rs:
                 continue
@@ -389,7 +471,7 @@ def plot(rows: list[dict], path: Path, hours: float = 10.0, tol: float = 0.05) -
         ax.set_xlabel("tool time, hours (serial)", color=text2, fontsize=9)
     axes[0].set_ylabel(f"runs with a pick within {tol:.0%} of the best (%)", color=text2, fontsize=9)
     h, lab = axes[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="lower center", ncol=len(PLOT_ARMS), frameon=False, fontsize=8.5,
+    fig.legend(h, lab, loc="lower center", ncol=len(plot_arms()), frameon=False, fontsize=8.5,
                labelcolor=text)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -402,17 +484,25 @@ def main(argv=None) -> None:
     ap.add_argument("--seeds", type=int, default=30)
     ap.add_argument("--trials", type=int, default=150)
     ap.add_argument("--jobs", type=int, default=4)
-    ap.add_argument("--arms", nargs="*", default=list(ARMS))
-    ap.add_argument("--rtl", default="truth", choices=["truth", "truth_meas", "truth_fed"],
-                    help="the RTL stand-in (default: v2's truth)")
+    ap.add_argument("--arms", nargs="*", default=None, help="default: every arm of the trace")
+    ap.add_argument("--rtl", default="truth", choices=["truth", "truth_meas", "truth_fed", "pysim"],
+                    help="the RTL stand-in (default: v2's truth; v3's is pysim)")
+    ap.add_argument("--version", default=None, help="the model version of the caches (default: oracle's)")
+    ap.add_argument("--blocks", type=int, default=500, help="the full trace")
+    ap.add_argument("--short", type=int, nargs="*", default=[200, 100, 50], help="the short traces")
+    ap.add_argument("--levels", type=float, nargs="*", default=None)
     ap.add_argument("--objective", default="hard", choices=["hard", "soft"])
     ap.add_argument("--confirms", type=int, default=MAX_CONFIRMS, help="the shortlist confirmed at RTL")
     a = ap.parse_args(argv)
-    _init(a.rtl, a.objective, a.confirms)
+    init = (a.rtl, a.objective, a.confirms, a.blocks, a.short, a.levels, a.version)
+    _init(*init)
+    a.arms = a.arms or list(ARMS)
     tag = a.rtl if (a.objective, a.confirms) == ("hard", MAX_CONFIRMS) else f"{a.rtl}_{a.objective}_c{a.confirms}"
+    if a.version:
+        tag = f"{a.version}_b{a.blocks}_{tag}"
     jobs = [(arm, lv, s, a.trials) for arm in a.arms for lv in LEVELS if optimum(lv)
             for s in range(1 if ARMS[arm]["sampler"] == "all" else a.seeds)]
-    with ProcessPoolExecutor(a.jobs, initializer=_init, initargs=(a.rtl, a.objective, a.confirms)) as ex:
+    with ProcessPoolExecutor(a.jobs, initializer=_init, initargs=init) as ex:
         rows = list(ex.map(_job, jobs))
     out = OUT / tag
     out.mkdir(parents=True, exist_ok=True)

@@ -7,6 +7,19 @@ import examples.aoa_detect.dse.replay as R
 from examples.aoa_detect.dse.space import Design, designs
 
 
+@pytest.fixture(autouse=True)
+def _v2():
+    """The committed v2 caches (500 blocks, the v2 truth stand-in); v3 is restored after."""
+    import examples.aoa_detect.dse.oracle as oracle
+    from examples.aoa_detect.dse.space import RESOURCE_MODEL
+
+    saved = (oracle.MODEL_VERSION, oracle.CACHE, RESOURCE_MODEL["version"])
+    R._init("truth", version="v2", full=500, short=(200, 100, 50))
+    yield
+    oracle.MODEL_VERSION, oracle.CACHE, RESOURCE_MODEL["version"] = saved
+    R._TABLES.clear()
+
+
 def test_sweep_charges_every_block_once_and_finds_the_optimum():
     r = R.run_study("sweep", 0.5, 0, 0)
     configs = {}

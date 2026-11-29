@@ -71,8 +71,49 @@ def designs() -> list[Design]:
     return [Design(**dict(zip(keys, v))) for v in itertools.product(*(SPACE[k] for k in keys))]
 
 
-def resources(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
-    """The design's DSPs, URAM and LUTs, and ``util``: the largest fraction of the part's."""
+#: **v3: the systolic unit as built on the fed engine** (``examples/aoa_detect/search_unit.py``,
+#: ``SearchDevice``), after implementation (Vivado 2025.1, out of context at 4 ns): the fed engine as
+#: **implemented** (lab/engine-fed-8 337fd7ff, ``examples/systolic/fed_impl.json``: 16 x 16 85,894 LUT,
+#: 149,117 FF, 1,043 DSP, 266 BRAM_18K; 8 x 8 at Nmax 256 28,371 / 37,395 / 276 / 259), plus the unit's
+#: own share (its sequencer and reader: csynth's unit less csynth's engine at 16 x 16, 18,405 LUT, 55,870
+#: FF, 23 DSP, 205 BRAM_18K, scaled by the 16 x 16 engine's implementation / csynth ratio) -- an
+#: **estimate** until the units themselves are implemented.  BRAM in BRAM36 (half the BRAM_18K count).
+#: The 16 x 16 engine **misses 4 ns** (WNS -0.847 ns): kept in the space, on the lab's note that the
+#: worst path (the partial-sum store's control, unused at Pmax 1) is removable.
+SEARCH_UNIT = {
+    16: {"dsp": 1066, "lut": 94_966, "ff": 187_270, "bram": 216, "measured": False},
+    8: {"dsp": 299, "lut": 37_443, "ff": 75_548, "bram": 213, "measured": False},
+}
+#: The resource model in use: ``"v3"`` (the search unit as built, above) or ``"v2"`` (the analytic
+#: unit: the array's DSPs and an estimate of its control).
+RESOURCE_MODEL = {"version": "v3"}
+
+
+def resources(d: Design, C: int = 8, B: int = 256, n_rx: int = 16, version: str | None = None) -> dict:
+    """The design's DSPs, URAM, LUTs, FFs and BRAM, and ``util``: the largest fraction of the part's."""
+    if (version or RESOURCE_MODEL["version"]) == "v2":
+        return _resources_v2(d, C, B, n_rx)
+    cmac = form4_dsps_per_element(16, 16)
+    u = SEARCH_UNIT[d.A]
+    words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
+    uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)
+    masters = d.n_search + d.n_check
+    w = (d.bank_bits - 128) / (512 - 128)
+    reader = 600 + w * (1800 - 600)
+    check_lut = d.n_check * (1500 + reader)
+    used = {
+        "dsp": d.n_search * u["dsp"] + d.n_check * (n_rx * cmac + 2),
+        "uram": uram,
+        "lut": round((1368 + w * (4524 - 1368)) * masters / 4 + d.n_search * u["lut"] + check_lut),
+        "ff": round((935 + w * (2895 - 935)) * masters / 4 + d.n_search * u["ff"] + check_lut),
+        "bram": d.n_search * u["bram"],
+    }
+    util = max(used[k] / PART[k] for k in PART)
+    return {**used, "util": util}
+
+
+def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
+    """v2: the analytic unit (the array's DSPs; its control an estimate)."""
     cmac = form4_dsps_per_element(16, 16)
     dsp = d.n_search * d.A * d.A * cmac + d.n_check * (n_rx * cmac + 2)
     words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
@@ -90,4 +131,4 @@ def resources(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     return {**used, "util": util}
 
 
-__all__ = ["PART", "SPACE", "Design", "designs", "resources"]
+__all__ = ["PART", "RESOURCE_MODEL", "SEARCH_UNIT", "SPACE", "Design", "designs", "resources"]
