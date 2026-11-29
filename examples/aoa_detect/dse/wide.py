@@ -53,7 +53,7 @@ from examples.aoa_detect.dse.bench import (
     objectives,
     pareto,
 )
-from examples.aoa_detect.dse.oracle import TRUTH
+from examples.aoa_detect.dse.oracle import MODEL_VERSION, TRUTH
 from examples.aoa_detect.dse.space import PART
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.schemas import Kind
@@ -65,7 +65,7 @@ from examples.aoa_detect.workload import Workload, timing_workload
 N_H, N_V = 8, 4
 N_RX = N_H * N_V
 WORD_BITS = 32 * N_RX
-CACHE = Path(__file__).resolve().parent / "cache"
+CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 WORKLOAD = {"seed": 1, "blocks": 300}
 #: The workloads: the timing workload, or it without its pulsing episodes (a lighter load).
 WORKLOADS = {"timing": {}, "no_pulse": {"p_pulse_enter": 0.0}}

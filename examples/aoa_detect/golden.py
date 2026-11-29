@@ -140,7 +140,7 @@ class GoldenConfig:
     fixed: bool = True
     mode: str = "saturate"
     u_bits: int = 16
-    q_bits: int = 18
+    q_bits: int = 16              # 16-bit lanes in SystolicEngine (plans/aoa_search_engine.md)
     q_headroom: int = 10
     p_bits: int = 24
     p_headroom: int = 14
@@ -148,6 +148,10 @@ class GoldenConfig:
     y_headroom: int = 8
     pb_bits: int = 24
     pb_headroom: int = 14
+    #: The scan's output ``W = Q U`` as a stored register (``None``: exact, as an array that keeps its
+    #: sums; a width: requantized, as ``SystolicEngine`` stores its outputs, ``plans/aoa_search_engine.md``).
+    w_bits: int | None = 24       # 32-bit lanes: W needs the headroom of the strongest emitters
+    w_headroom: int = 14
 
     @property
     def n_rx(self) -> int:
@@ -218,7 +222,10 @@ class AoaGolden:
         c = self.cfg
         amp2 = float(2 ** (c.u_bits - 1) - 1) ** 2
         self.q_shift = _auto_shift(c.B * c.N0, c.q_bits, c.q_headroom)
-        p_noise = amp2 * c.n_rx * c.B * c.N0 / 2 ** self.q_shift
+        # W = Q u: under noise Q is about B N0 I, so an element of W is about B N0 |u_i| / 2^qs
+        self.w_shift = (0 if c.w_bits is None else
+                        _auto_shift(math.sqrt(amp2) * c.B * c.N0 / 2 ** self.q_shift, c.w_bits, c.w_headroom))
+        p_noise = amp2 * c.n_rx * c.B * c.N0 / 2 ** (self.q_shift + self.w_shift)
         self.p_shift = _auto_shift(p_noise, c.p_bits, c.p_headroom)
         self.y_shift = _auto_shift(math.sqrt(amp2 * c.n_rx * c.N0), c.y_bits, c.y_headroom)
         pb_noise = c.B * amp2 * c.n_rx * c.N0 / 2 ** (2 * self.y_shift)
@@ -231,7 +238,7 @@ class AoaGolden:
         self.tau_e = c.N0 / 2.0 * chi2_isf(c.pfa_gate, dof_e)            # on Σ|x|², LSB²
         self.tau_e_depart = self.tau_e * c.depart_gate_ratio
         # a.4: uᴴQ̂u · 2B / N0 ~ chi2(2B) per direction under noise; p_stored = norm2 · B · uᴴQ̂u / 2^(qs+ps)
-        self.p_scale = self.norm2 * c.B / 2.0 ** (self.q_shift + self.p_shift)   # (L,)
+        self.p_scale = self.norm2 * c.B / 2.0 ** (self.q_shift + self.w_shift + self.p_shift)   # (L,)
         x = chi2_isf(c.pfa_detect / c.L, 2 * c.B) / (2 * c.B)
         self.tau_p = self.p_scale * c.N0 * x                              # (L,), stored units
         # b.2: pb_stored = norm2 · Σ|uᴴx|² / 2^(2ys+pbs);  γ̂ = Σ|uᴴx|² / (B N0) − 1
@@ -251,16 +258,23 @@ class AoaGolden:
         c, f = self.cfg, self.cfg.fixed
         if not f:
             xr, xi = xr.astype(float), xi.astype(float)
-        # Q = X Xᴴ with X = xᵀ (n_rx x B): Qr = XrXrᵀ + XiXiᵀ, Qi = XiXrᵀ − XrXiᵀ
-        Qr = xr.T @ xr + xi.T @ xi
-        Qi = xi.T @ xr - xr.T @ xi
+        # The stored registers are the conjugates conj(Q) and conj(W), as SystolicEngine computes them
+        # from the ring's layout (plans/aoa_search_engine.md): conj(Q) = Aᴴ·B with A = B = x as stored
+        # (MUL_AH), conj(W) = conj(Q)·conj(U) (MUL).  Exactly Q and W in exact arithmetic; with rounding
+        # half up, the conjugate's imaginary part rounds as the engine rounds it.
+        Qr = xr.T @ xr + xi.T @ xi                  # Re conj(Q) = Re Q
+        Qc = xr.T @ xi - xi.T @ xr                  # Im conj(Q) = -Im Q
         Qr = requant(Qr, self.q_shift, c.q_bits, c.mode, f)
-        Qi = requant(Qi, self.q_shift, c.q_bits, c.mode, f)
-        # W = Q U (U: n_rx x L);  p_l = Re(u_lᴴ w_l) = Σ Ur Wr + Ui Wi
+        Qc = requant(Qc, self.q_shift, c.q_bits, c.mode, f)
+        # conj(W) = conj(Q) conj(U), U: n_rx x L
         Ur, Ui = self.Ur.T, self.Ui.T
-        Wr = Qr @ Ur - Qi @ Ui
-        Wi = Qr @ Ui + Qi @ Ur
-        p = (Ur * Wr + Ui * Wi).sum(axis=0)
+        Wr = Qr @ Ur + Qc @ Ui                      # Re conj(W) = Re W
+        Wc = Qc @ Ur - Qr @ Ui                      # Im conj(W) = -Im W
+        if c.w_bits is not None:                    # the scan's output stored, as the engine stores it
+            Wr = requant(Wr, self.w_shift, c.w_bits, c.mode, f)
+            Wc = requant(Wc, self.w_shift, c.w_bits, c.mode, f)
+        # p_l = Re(u_lᴴ w_l) = Σ Ur Re W + Ui Im W = Σ Ur Wr - Ui Wc
+        p = (Ur * Wr - Ui * Wc).sum(axis=0)
         return requant(p, self.p_shift, c.p_bits, c.mode, f)
 
     def depart_stat(self, xr: np.ndarray, xi: np.ndarray, ell: int):

@@ -80,12 +80,22 @@ Saturation is the expected choice; wrap is kept to show what it costs.
 |---|---|---|---|---|---|---|
 | Input sample $x$ | stream, ring | -- | 16 bits (Q1.15); 12 and 8 bits packed | saturate at the input | yes | A, R, **T** |
 | Energy sum | power detector | 44 bits ($B\, n_{rx} = 4096$ terms of 32 bits) | compared directly | -- | no | |
-| Gram matrix $\hat{Q}$ | systolic unit | 41 bits | **18 bits**, after the $1/B$ shift | saturate | yes | A, R |
+| Gram matrix $\hat{Q}$ | systolic unit | 41 bits | **16 bits**, after the $1/B$ shift (a 16-bit lane of `SystolicEngine`) | saturate | yes | A, R |
+| Scan output $W = \hat{Q} U$ | systolic unit | 37 bits | **24 bits**, headroom 14 (a 32-bit lane) | saturate | yes | A, R |
 | Steering vectors $U$ | constant table | -- | 16 bits | -- | yes | A, R |
 | Scan powers $p_\ell$ | systolic unit | 44 bits | **24 bits** | saturate | yes | A, R |
 | Departure projection $u^H X$ | vector unit | 37 bits | **18 bits** | saturate | yes | A, R |
 | Departure statistic $p_b$ | vector unit | 44 bits | **24 bits** | saturate | yes | A, R |
 | Thresholds | registers | -- | as the value each compares against | -- | follows | |
+
+**Decided 2026-11-29, for `SystolicEngine`** (`plans/aoa_search_engine.md`): $\hat{Q}$ at 16 bits and the
+scan's output $W$ stored at 24 bits with 14 bits of headroom. On the accuracy workload (800 blocks,
+seed 31) they add no miss over float and move the SNR at 90% detection by 0.12 dB; the median angular
+error stays 1.18°. $W$ needs the headroom: it scales with the power, and at 10 bits of headroom the
+strongest emitters saturate it (the angular error rises to 1.28°); at 18 bits with 14 of headroom the
+90th-percentile error rises from 1.92° to 2.21°. The golden stores the conjugates $\overline{\hat{Q}}$
+and $\overline{W}$, as the engine computes them from the ring's layout, so the two are bit-exact (rounding
+half up is not symmetric, so the conjugate's rounding is the one to match).
 
 Why these stored widths: 18 bits fits a DSP's narrow input (the xczu48dr's DSP48E2 multiplies 27 × 18 bits), so
 a wider $\hat{Q}$, $U$ or $u^H X$ costs a second DSP per multiply; 24 bits keeps a power's dynamic

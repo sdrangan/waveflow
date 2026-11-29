@@ -50,7 +50,9 @@ from examples.aoa_detect.study import system_decisions
 from examples.aoa_detect.system import BLOCK_CYCLES, AoaSystem
 from examples.aoa_detect.workload import Workload, timing_workload
 
-CACHE = Path(__file__).resolve().parent / "cache"
+#: The model version the sweeps run on (``cache/README.md``): its cache directory.
+MODEL_VERSION = "v2"
+CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
 TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
          "lanes_max": 8, "xbar_512": {"xbar_latency": 4.0, "xbar_travel": 4.0, "xbar_return": 2.0}}
@@ -112,12 +114,13 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
     return out
 
 
-def _cache_file(model: str, wl: str = "timing") -> Path:
-    return CACHE / (f"{model}.jsonl" if wl == "timing" else f"{model}.{wl}.jsonl")
+def _cache_file(model: str, wl: str = "timing", n_blocks: int = WORKLOAD["blocks"]) -> Path:
+    tag = ("" if wl == "timing" else f".{wl}") + ("" if n_blocks == WORKLOAD["blocks"] else f".b{n_blocks}")
+    return CACHE / f"{model}{tag}.jsonl"
 
 
-def _load(model: str, wl: str = "timing") -> dict:
-    f = _cache_file(model, wl)
+def _load(model: str, wl: str = "timing", n_blocks: int = WORKLOAD["blocks"]) -> dict:
+    f = _cache_file(model, wl, n_blocks)
     if not f.is_file():
         return {}
     out = {}
@@ -131,13 +134,13 @@ def evaluate(d: Design, model: str = "pysim", seed: int = WORKLOAD["seed"],
              n_blocks: int = WORKLOAD["blocks"], cache: bool = True, wl: str = "timing") -> dict:
     """The design's objectives under *model* (cached)."""
     if cache:
-        got = _load(model, wl).get((d.key, seed, n_blocks))
+        got = _load(model, wl, n_blocks).get((d.key, seed, n_blocks))
         if got is not None:
             return got
     r = _run(d, model, seed, n_blocks, wl)
     if cache:
         CACHE.mkdir(exist_ok=True)
-        with _cache_file(model, wl).open("a", encoding="utf-8") as f:
+        with _cache_file(model, wl, n_blocks).open("a", encoding="utf-8") as f:
             f.write(json.dumps(r) + "\n")
     return r
 
