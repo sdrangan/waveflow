@@ -64,8 +64,12 @@ static inline void copy_to(int k, hls::stream<TS>& s, hls::stream<T0>& d0, hls::
 
 }  // namespace stream_dispatch_body
 
-template <int W, int NB, int C, int RR, typename TI, typename TF, typename... TO>
-static void stream_dispatch_task(hls::stream<TI>& s_in, hls::stream<TF>& s_free, hls::stream<TO>&... m_out) {
+// ID tags an instance: each value its own function, so its own statics.  Two dispatchers with the same
+// parameters in one top are one function otherwise, their `held` and `next_k` shared -- csynth refuses
+// it ("feedback dependence ... for static variable").  StreamDispatch.hls_instance sets it; 0 (every
+// top with one of each) is the untagged form below.
+template <int ID, int W, int NB, int C, int RR, typename TI, typename TF, typename... TO>
+static void stream_dispatch_task_id(hls::stream<TI>& s_in, hls::stream<TF>& s_free, hls::stream<TO>&... m_out) {
     constexpr int N = sizeof...(TO);
     static_assert(N >= 2 && N <= 16, "stream_dispatch_task: 2 to 16 workers");
     static_assert(NB >= 1 && NB <= 255, "stream_dispatch_task: a job is 1 to 255 bursts");
@@ -113,6 +117,12 @@ TAKE:
     if (RR) next_k = (win + 1 == N) ? 0 : win + 1;
 
     stream_dispatch_body::copy_to<W, NB, 0>(win, s_in, m_out...);
+}
+
+template <int W, int NB, int C, int RR, typename TI, typename TF, typename... TO>
+static void stream_dispatch_task(hls::stream<TI>& s_in, hls::stream<TF>& s_free, hls::stream<TO>&... m_out) {
+#pragma HLS INLINE
+    stream_dispatch_task_id<0, W, NB, C, RR, TI, TF, TO...>(s_in, s_free, m_out...);
 }
 
 #endif  // WAVEFLOW_STREAMS_STREAM_DISPATCH_TASK_H
