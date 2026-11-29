@@ -2,15 +2,15 @@
 title: The flow's cost and accuracy
 parent: Emitter detection and AoA
 nav_order: 9
-summary: "What each step of the flow does, what it provides and what it costs, per device and in total -- csynth, RTL synthesis and implementation, timing calibration, pysim, RTL simulation -- and how accurate pysim is: block by block, the whole design against RTL, the ranking of designs, and where it was wrong. Then every design of the 16- and 32-antenna spaces as one point, its resource level against its delay and its missed detections, as pysim simulated it."
+summary: "What each step of the flow does, what it provides and what it costs, per device and in total (43 minutes to calibrate the whole design from nothing; about a minute of RTL simulation, or 5 seconds of pysim, per design) -- csynth, RTL synthesis and implementation, timing calibration, pysim, RTL simulation -- and how accurate pysim is: block by block, the whole design against RTL, the ranking of designs, and where it was wrong. Then every design of the 16- and 32-antenna spaces as one point, its resource level against its delay and its missed detections, as pysim simulated it."
 ---
 
 # The flow's cost and accuracy
 
-**Status: in progress.** The per-device times of csynth, implementation and calibration are being
-recorded by the lab (`plans/aoa_devices_rtl.md`, Part F, *Record what each calibration costs*); the
-table below gives what is measured so far and marks the rest. All tool numbers are Vitis HLS / Vivado /
-xsim 2025.1 on the `xczu48dr` at 4 ns.
+All tool numbers are Vitis HLS / Vivado / xsim 2025.1 on the `xczu48dr` at 4 ns; the lab machine has 8
+cores. The per-device calibration times are from `plans/aoa_devices_rtl.md` Part F
+(`examples/aoa_detect/calib_cost.py` -> `calib_cost.json`: every build step's wall time, each device's
+gate flow run alone from an empty build root).
 
 ## The steps, what they provide
 
@@ -28,26 +28,39 @@ designs that use them. pysim and RTL simulation are paid **per design and trace*
 
 ## What each step costs
 
-### Per device
+### Per device: calibrating it from nothing
 
-| Device | Configurations | csynth | Implementation | Calibration | Source |
-|---|---|---|---|---|---|
-| Capture and power detector | 4 (1 or 4 banks, catch-up on or off) | about 1 min each (5 csynths and 17 csims in 3 min) | to come | its 22 RTL gates from empty build roots, csynth and xsim included: 8 min 41 s | `plans/aoa_capture_rtl.md` |
-| Vector unit (with its reader) | 2 widths | to come | to come | 8 RTL gates; to come | Part B |
-| Controller with its pools | 1 here | to come | to come | 3 RTL gates; to come | Part C |
-| `SystolicEngine` | 8 × 8, 16 × 16 | **1 min 5 s**, **9 min 24 s** | to come | `aoa_pair`, about 1 min of xsim each; its cost-model calibration not run | Part D |
-| BRAM window (full-rate leaf) | 2 widths | -- (a Verilog leaf) | **2 min 23 s to 2 min 32 s** a point | 12 calibration runs; to come | the platform's records |
-| Crossbar with a window's adaptor | 2 widths | -- (vendor IP) | **about 3 min** a point | its settings from one traced run | `plans/bram_fullrate_port.md` |
-| Stream blocks (dispatcher, arbiter, demux) | 96 points | **15 to 27 s** a point (median 16) | -- | their decision cycles, a short xsim a point | the platform's records |
+Each device's gate flow run alone and serially from an empty build root, every step's wall time summed by
+kind (Part F). A *system* is one harness built and run at RTL: a configuration of the device against a
+workload.
 
-The calibration times are the ones still missing for most devices: xsim's own wall time was not kept in
-the records (`cost_seconds` 0). Part F of `plans/aoa_devices_rtl.md` records them.
+| Device | Systems | From empty | One system | csynth | System top and crossbar IP | xsim | pysim |
+|---|---|---|---|---|---|---|---|
+| Front end: the capture and its ring (Part A) | 9 (6 at 1 bank, 3 at 4) | 509 s | 57 s | 151 s | 237 s | 120 s | 1 s |
+| Vector unit and its reader (B) | 4 | 199 s | 50 s | 36 s | 105 s | 56 s | 2 s |
+| Controller with its pools (C) | 1 | 27 s | 27 s | 18 s | -- (no crossbar) | 9 s | -- |
+| `SystolicEngine`, 8 × 8 and 16 × 16 (D) | 6 (2 points × 3 workloads) | 1,051 s | 175 s | 579 s (the 16 × 16 csynth 9.5 min of it) | -- | 472 s | -- |
+| The whole DUT (E) | 6 (5 at 1 bank, 1 at 4) | 795 s | 132 s | 294 s (every device's top) | 160 s | 331 s | 9 s |
+| **The whole design** | **26** | **2,582 s (43 min)** | | | | | |
+
+**Implementation** (Vivado, for the cost axis's resource numbers), measured separately on the shared
+blocks:
+
+| Block | Implementation a point | Source |
+|---|---|---|
+| BRAM window, full-rate leaf | 2 min 23 s to 2 min 32 s | the platform's records |
+| Crossbar with a window's adaptor | about 3 min | `plans/bram_fullrate_port.md` |
+| Stream blocks (dispatcher, arbiter, demux) | csynth's estimate, 15 to 27 s a point (96 points) | the platform's records |
+
+The calibrated numbers themselves are constants beside their fits in the example
+(`capture.END_CYCLES`, `units.CHECK_TAIL_CYCLES`, `controller.MSG_CYCLES` / `RESULT_EXTRA_CYCLES`), not
+platform records, so the cost is the gate flow's, as above.
 
 ### In total, and per design
 
 | | Time | Per |
 |---|---|---|
-| All the block configurations this study needed, csynth to calibration | about 30 to 60 min on the lab machine, by the parts' gate runs (to be summed from Part F) | once |
+| **Calibrating the whole design** from empty build roots (26 systems, csynth to the fits) | **43 min** on 8 cores | once |
 | **pysim**, one design, 500 blocks (4.2 ms of signal) | **4.5 to 4.7 s** (median), one core | per design |
 | pysim, the 408 designs of the 16-antenna space | 35 min of CPU, about 9 min on 4 cores | per sweep |
 | **RTL simulation**, the whole design, 200 blocks | **44 to 70 s** of xsim plus about **16 s** to elaborate, on cached csynths | per design |
