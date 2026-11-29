@@ -422,6 +422,33 @@ the order in which the shared front serves readers that arrive together. Its one
 times pysim's), plus about 16 s to elaborate, on cached csynths. The truth oracle's cost above assumed
 5,000 cycles a second, about half the measured speed.
 
+## Short RTL runs against pysim on the long trace
+
+A fair protocol lets every arm submit unverified designs and run **short** RTL simulations to check
+them, since a long trace at RTL is expensive. So how much does a short run tell? Truth (the stand-in for
+RTL, model v2) run on the first 50, 100 and 200 blocks of the same trace, every one of the 408 designs,
+against the 500-block truth; beside it, pysim on the whole 500:
+
+| Estimate | Rank agreement with the 500-block truth: loss, p99 (Spearman) | Its pick at level ≤ 0.5 (loss ≤ 0.25% in its own numbers), scored in truth |
+|---|---|---|
+| RTL, 50 blocks | 0.87, 0.74 | 2.97% loss, p99 3,384 -- catch-up off |
+| RTL, 100 blocks | 0.89, 0.78 | 1.24%, 3,723 -- catch-up off |
+| RTL, 200 blocks | 0.96, 0.80 | 1.24%, 3,723 -- catch-up off |
+| **pysim, 500 blocks** | **0.98, 0.97** | **0.50%, 4,069: the true best at this level** -- catch-up on |
+
+**A short run is exact, but about the wrong thing.** The loss is decided by rare events -- the pulsing
+episodes, an episode about every 200 blocks, and the bursts. Over 50 blocks, 169 of the 408 designs lose
+nothing; over 500, 12 do. So the short runs see no reason for catch-up, prefer the designs without it
+(their latency is lower), and pick designs that miss 1.2 to 3% in the long trace. pysim, biased in level
+but run on the whole trace, sees the episodes, keeps catch-up, and picks the optimum.
+
+So for this design the value of the pysim arm is not speed on a run the RTL arm also makes; it is that
+pysim can afford the **long trace** that the tail metrics need, for every design, where the RTL arm can
+afford it for a few. A short RTL run is still the right check of the composition (Part E's), not of the
+statistics.
+
+## What this does not yet show
+
 
 
 - **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
