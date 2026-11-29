@@ -328,6 +328,55 @@ At $K = 16$ both blind runs reach 6,999 cycles at 0.5, **43% slower** than the b
 pysim has the best from its first 4. The 0.75 level adds nothing in this space: the DSPs step from one
 or two 16 × 16 arrays (0.5) straight to four (about 1). A richer space would make more levels count.
 
+## 32 antennas: the bus width, the banks and the ports on the curve
+
+With 16 antennas the sample word is 512 bits, one bank of the bus width holds it, and no resource
+level favours banking. With **32 antennas** (an 8 × 4 array) the word is 1,024 bits, the widest an
+AXI bus may be, so the ring's shape is a real choice (`dse/wide.py`, 768 designs, 512 that fit):
+
+- the bus: 1,024 bits (one bank), 512 (two), 256 (four), 128 (eight);
+- the banks behind **one adaptor front** (built) or **a crossbar port each** (not built:
+  `plans/aoa_wide_ring_calib.md`);
+- the ring in URAM or BRAM (1 MB at $R = 4$);
+- a 16 × 16 or a 32 × 32 array (the latter 4,096 DSPs, nearly the part); pools, $R$, catch-up.
+
+At 64 antennas (2,048-bit words) no design that fits keeps up -- the search's compute grows sixteenfold
+-- so the memory never matters there. Three things are extrapolated and marked as such: the window at
+256 and 1,024 bits (timed from the 512-bit record), the crossbar's LUTs and FFs at other widths and
+port counts, and timing closure at 1,024 bits, extrapolated to fail at 4 ns (those designs are marked
+`risky`, and the results are given with and without them). The vector unit's tail in these sweeps is
+the analytic 20 cycles; Part B measured 39 after they started.
+
+**The true front** (300 blocks of the timing workload at 32 antennas, seed 1):
+
+| | Bus on the front | Ports | Best loss |
+|---|---|---|---|
+| with the 1,024-bit bus | 19 of 29 at 1,024, 8 at 512 (two banks), 2 at 128 | 22 per bank, 7 shared | 7.4% |
+| without it | **24 of 28 at 512 (two banks)**, 4 at 128 | 27 per bank, 1 shared | 7.6% |
+
+- **The banks are on the curve when the wide bus is not available**: without the 1,024-bit bus, the
+  front is two 512-bit banks, almost all with a port each. Two banks behind one front read a block at
+  half the rate of two ports, and lose 5 to 10 points more.
+- **Narrow banks lose**: at 128 bits a block's read is over 2,000 cycles and the pools cannot keep up
+  (95% loss); they reach the front only at its low-latency, high-loss corner.
+- **URAM and BRAM tie** at most levels: the DSPs bind.
+- **The load is heavy**: 1.22 searches a block, as the larger array detects more emitters. The best
+  design still loses 7.4%, so the budget score with a 1% bound is empty at every level. A lighter
+  workload is needed for it.
+
+**The hidden effect, again.** Truth runs the 16 × 16 and 32 × 32 arrays at 8 lanes; the designer's
+pysim does not know. On **pysim's** front, 20 of 52 designs have the 32 × 32 array (13% loss); in
+truth they lose 30 to 62%, and none is on the true front. pysim ranks the designs as truth does all
+the same (Spearman 0.89 on loss, 0.92 on p99), and the pysim-guided method finds most of the front at
+once (scored as above, max cost):
+
+| Reference | Method | 1 | 2 | 4 | 8 | 16 | 32 |
+|---|---|---|---|---|---|---|---|
+| (0.5, 30,000) | pysim | 0.81 | 0.89 | 0.96 | 0.97 | 1.00 | 1.00 |
+| | random | 0.02 | 0.09 | 0.27 | 0.44 | 0.66 | 0.82 |
+| (0.25, 20,000) | pysim | 0.75 | 0.81 | 0.91 | 0.92 | 0.98 | 0.98 |
+| | random | 0.04 | 0.05 | 0.07 | 0.14 | 0.29 | 0.53 |
+
 ## What this does not yet show
 
 - **The bank width is still a single discovery**: no design with four 128-bit banks is on the front,
