@@ -184,6 +184,28 @@ Part E then uses the real unit instead of its stand-in, wherever this is done in
 The block-rate gate is the study's evidence: pysim's decision times against the RTL's on the same
 samples. Record both distributions (median, p90, p99, max) in the Record.
 
+**The composition's ranking** (added 2026-11-29). The study's results rest less on any one design's
+accuracy than on pysim ordering designs as the RTL does. A level error leaves the order; an unmodelled
+mechanism reorders it (the shared front, found at RTL, did). So run the block-rate gate on **five
+designs**, chosen to differ where the mechanisms are, at the 16-antenna sizes:
+
+| # | Ring | Systolic, vector | Catch-up | Why |
+|---|---|---|---|---|
+| 1 | 1 × 512 | 2, 2 | on | the recommended design |
+| 2 | 1 × 512 | 2, 2 | off | catch-up's effect |
+| 3 | 4 × 128, one front | 2, 2 | on | the shared port |
+| 4 | 1 × 512 | 1, 1 | on | an overloaded pool |
+| 5 | 1 × 512 | 4, 2 | on | a pool with room |
+
+Same 200 blocks for each. Record per design, RTL against pysim:
+- the median, p90, p99 and maximum decision time;
+- the missed detections against the golden;
+- the late reads and dropped notifications;
+- the order of the five by p99 and by loss in each backend (Spearman);
+- the wall time of each RTL run, next to pysim's.
+
+If you have time for only some of the five, run them in this order.
+
 ## After Part F
 
 Go on to `plans/aoa_wide_ring_calib.md` (the window at 256 and 1,024 bits, the crossbar by width and port
