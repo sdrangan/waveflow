@@ -1,0 +1,4 @@
+# The scene is committed although the root .gitignore drops *.xml.
+!denver.xml
+# Drops traced locally from the scene (scenario.py's default output) stay local.
+drops/
