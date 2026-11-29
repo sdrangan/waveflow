@@ -1,8 +1,9 @@
 # Plan: the emitter detector explored by an agent, with and without pysim
 
-**Status: DRAFT, 2026-11-29, for the user's review.** Written in the cloud planning session, after the
-black-box replay (`docs/examples/aoa_detect/optimizer.md`, v3). Nothing here runs until the user approves
-the decisions marked **(decide)**.
+**Status: DECIDED 2026-11-29.** Written in the cloud planning session, after the black-box replay
+(`docs/examples/aoa_detect/optimizer.md`, v3). The user's decisions: **K = 2** designs per level;
+submissions need **synthesis only** (the scorer confirms at RTL, charged to both arms alike); budgets of
+**24 and 96 tool-hours** on 4 worker slots; **5 runs** per arm per budget.
 
 ## Why
 
@@ -45,20 +46,20 @@ None of it knows CG except `ltbf_cg_mem.py`. This plan adds a second design.
    pysim's, and calibration is charged once per block configuration. pysim is RTL here: Part E matched it
    to 0.04% of p99 on the real units.
 4. **The objective, the Pareto ask.** At each resource level -- 30%, 50% and 80% -- submit up to **K**
-   designs **(decide: K = 2)**. Each is scored at RTL on the 5,000-block trace by the soft objective
+   designs (**K = 2**). Each is scored at RTL on the 5,000-block trace by the soft objective
    J = p99 × (1 + loss / 1%); an arm's score at a level is its best submission's regret against the
    level's optimum, with ties inside the bootstrap interval. The hard objective at 5% loss is reported
    alongside, from the same submissions.
-5. **The submit rule** **(decide)**:
-   - **(a) recommended:** submissions need synthesis only. The scorer runs each at RTL and charges both
+5. **The submit rule**:
+   - **(a) decided:** submissions need synthesis only. The scorer runs each at RTL and charges both
      arms the same confirmation (K × 3 runs at 5,000 blocks).
    - **(b)** each submission RTL-simulated by the arm on the full trace before it is accepted (the CG
      study's rule). That is 2.9 to 5.4 hours a design, so with K = 2 and three levels, up to 32 hours of
      every budget goes to confirmation.
-6. **The budget**: tool time on a simulated clock with **k = 4** worker slots **(decide: k)**. Two budgets
-   **(decide: 24 and 96 tool-hours)**: the smaller leaves the traditional arm short of RTL time, the larger
+6. **The budget**: tool time on a simulated clock with **k = 4** worker slots. Two budgets,
+   **24 and 96 tool-hours**: the smaller leaves the traditional arm short of RTL time, the larger
    lets it run the long trace on a few dozen designs. Each budget is a separate run.
-7. **Runs**: **5 per arm per budget (decide)**, on the model the SDK pins, the same brief except the
+7. **Runs**: **5 per arm per budget**, on the model the SDK pins, the same brief except the
    pysim and calibration calls. The sandbox has no access to the caches, the plans or the docs' results.
 8. **Pre-registration** (`prereg.py`, before any scored run): the objective, the levels, K, the budgets,
    the scoring, and the analysis -- per level and budget, the two arms' regret and tool time, with the
