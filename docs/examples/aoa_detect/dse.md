@@ -426,6 +426,14 @@ levels and 7,614 at the first.
 
 
 
+**The 32-antenna space on v2** (`dse/cache/v2/wide_*.jsonl`): the same conclusions to a few cycles.
+Without the 1,024-bit bus the true front is two 512-bit banks, 26 of its 27 designs with a port each;
+without pulsing, the lowest p99 losing at most 1% is 8,934 and 6,003 cycles at the 0.5 and 1.0 levels
+with the 1,024-bit bus (8,932 and 6,001 on v1), 11,009 and 7,058 without it. pysim's ranking against
+truth: Spearman 0.89 on loss, 0.92 on p99 (0.88 and 0.89 without pulsing).
+
+## pysim against RTL: the composition and its ranking
+
 The benchmark's truth is a stand-in for RTL. The RTL itself was run on the whole design
 (`plans/aoa_devices_rtl.md`, Part E; xsim 2025.1, 200 blocks of the timing workload at the block
 rate, the systolic units a stand-in timed as the analytic engine), on five designs chosen where the
