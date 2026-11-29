@@ -80,8 +80,10 @@ static inline void copy_from(int k, hls::stream<TD>& d, hls::stream<T0>& s0, hls
 
 }  // namespace stream_arbiter_body
 
-template <int W, int NB, int RR, typename TO, typename TS, typename... TI>
-static void stream_arbiter_task(hls::stream<TO>& m_out, hls::stream<TS>& m_sel, hls::stream<TI>&... s_in) {
+// ID tags an instance: each value its own function, so its own `next_k` (as stream_dispatch_task_id;
+// StreamArbiter.hls_instance sets it, 0 the untagged form below).
+template <int ID, int W, int NB, int RR, typename TO, typename TS, typename... TI>
+static void stream_arbiter_task_id(hls::stream<TO>& m_out, hls::stream<TS>& m_sel, hls::stream<TI>&... s_in) {
     constexpr int N = sizeof...(TI);
     static_assert(N >= 2 && N <= 16, "stream_arbiter_task: 2 to 16 inputs");
     static_assert(NB >= 1, "stream_arbiter_task: a frame is at least one burst");
@@ -109,6 +111,12 @@ SEARCH:
 
     streamutils::write_boundary_word<TS, W>(m_sel, ap_uint<W>(win), true);
     stream_arbiter_body::copy_from<W, NB, 0>(win, m_out, s_in...);
+}
+
+template <int W, int NB, int RR, typename TO, typename TS, typename... TI>
+static void stream_arbiter_task(hls::stream<TO>& m_out, hls::stream<TS>& m_sel, hls::stream<TI>&... s_in) {
+#pragma HLS INLINE
+    stream_arbiter_task_id<0, W, NB, RR, TO, TS, TI...>(m_out, m_sel, s_in...);
 }
 
 #endif  // WAVEFLOW_STREAMS_STREAM_ARBITER_TASK_H
