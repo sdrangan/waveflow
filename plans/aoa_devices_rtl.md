@@ -415,6 +415,62 @@ and threshold reads, the compare, two messages out: the mean difference was +2.1
 study's numbers (`docs/examples/aoa_detect/results.md`, main's `dse/cache/`) predate the measured
 models; **whether to rerun the study is the user's decision** (Part A's Record).
 
+### Part D (2026-11-29): `SystolicEngine` at the search's sizes, timing only -- branch `lab/aoa-engine`, from `origin/main` `30bcb246`
+
+**What was measured** (`examples/systolic/aoa_points.py`, results in `examples/systolic/aoa_points.json`):
+the engine's own harness (`engine_harness`'s codegen and system steps; one csynth a point, a system a
+workload), on the search's two commands -- the Gram matrix, `MUL_AH` with `m = n = 16` and `k = 256` as
+16 panels of `Kmax` = 16, and the scan, `MUL` with `m = 16`, `kp = 16`, `n = 256` -- each alone
+(`aoa_gram`, `aoa_scan`) and back to back twice (`aoa_pair`). Every run bit-exact through `compare`
+(the formats the engine's default tests use: `a` 12.3, `b` 12.4, `c` 12.5; timing does not depend on them,
+the lanes being 16 bits either way -- main has since chosen the search's formats, Q at 16 bits and W at
+24, `plans/aoa_search_engine.md`, which these runs do not use). The workloads are a subclass's
+(`search_engine()`): the engine's body and top are the framework's, unchanged.
+
+**The points the plan asked for, and what the engine allows**: `R = C = 8` at `L = 8` and `R = C = 16`.
+The engine refuses `R > L` (its drain schedule) -- so a 16 x 16 array takes 16 lanes, not 8 -- and builds
+words of 32, 64 or 128 bits (512 is not built): the 16 x 16 point is `L = 16` on 128-bit words.
+
+**csynth** (Vitis HLS 2025.1, `xczu48dr-ffvg1517-2-e`, 4 ns; the engine's top):
+
+| point | est. clock | DSP (of 4,272) | LUT | FF | BRAM_18K | csynth wall time |
+|---|---|---|---|---|---|---|
+| 8 x 8, L = 8 | 2.92 ns | 281 | 54,960 | 58,971 | 46 | 1 min 5 s |
+| 16 x 16, L = 16 | 2.92 ns | 1,049 | 170,137 | 219,137 | 84 | 9 min 24 s |
+
+**16 x 16 meets 4 ns in csynth's estimate**, at a quarter of the part's DSPs.
+
+**Cycles at RTL** (xsim 2025.1; each command's end, its output's last beat, from the run's start):
+
+| point | `aoa_gram` alone | `aoa_scan` alone | `aoa_pair` (Gram, scan, Gram, scan): each end | pysim, `aoa_pair`'s run | model: tiles a command |
+|---|---|---|---|---|---|
+| 8 x 8, L = 8 | 4,278 | 3,188 | 4,278 / 7,220 / 10,190 / 13,132 | 12,206 | 1,024 |
+| 16 x 16, L = 16 | 4,246 | 2,436 | 4,246 / 6,468 / 9,406 / 11,628 | 10,702 | 256 |
+
+Back to back, a search (a Gram matrix and a scan) takes **5,912 cycles at 8 x 8 and 5,160 at 16 x 16**
+(the pairs' intervals: 2,942 + 2,970 and 2,222 + 2,938). pysim's engine leads the RTL by about 30 cycles a
+command alone and 7-8% back to back.
+
+The period model (`period`, `panel_gap`) gives the tiles' cycles alone: 1,024 a command at 8 x 8, 256 at
+16 x 16. **The stream-fed engine is bound by its input**: the Gram matrix's two 256 x 16 operands are
+2,048 128-bit words before its last panel can finish, the scan's `U` 16 x 256 one of 1,024; the tiles'
+cycles hide behind them. In the systolic unit the block arrives from the ring at 512 bits (256 words) --
+a different, faster input -- so these runs bound the engine's compute, not the unit's time.
+
+**What this means for the design** (a decision for the user): `results.md`'s best point times a 16 x 16
+search at **598 cycles** (`systolic_cycles`, compute-bound); the engine as built takes **about 5,200**,
+bound by its input -- about 265 cycles a panel at both sizes (16 panels of `Kmax` = 16 for the Gram
+matrix: the operands' 128 words a panel at one a cycle, and the panel's fixed handoffs), words of 128
+bits at most, and both operands of the Gram matrix streamed though they are the same block. Reaching the
+598 would take an engine fed at the ring's 512 bits, fewer, longer panels (a larger `Kmax`), and the
+Gram matrix's operand read once (`A = B`) -- each an extension of the engine, not built. Part E's
+stand-in is timed at the 598, as the plan asks; its decision times are the design's *if* the unit
+computes in that.
+
+**The cost model's records**: not filed. The engine's calibration flow (`engine_harness --calibrate`) fits
+the core's `panel` phase on `workload("calib")`, every tile count of the configuration -- at `Nmax` 256
+that is 128 commands a point; not run here.
+
 ### Part E (2026-11-29): the whole DUT at RTL against pysim -- branch `lab/aoa-dut`, from `origin/main` `30bcb246`
 
 (Main had Parts A and B; Part C, on `lab/aoa-controller` and not yet merged, is on this branch as a
