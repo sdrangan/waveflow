@@ -364,6 +364,22 @@ the analytic 20 cycles; Part B measured 39 after they started.
   design still loses 7.4%, so the budget score with a 1% bound is empty at every level. A lighter
   workload is needed for it.
 
+**Without the pulsing** (the same 768 designs on the no-pulsing timing workload, 1,536 more evaluations,
+`wide.py --workload no_pulse`), lossless designs exist and the budget score has levels. The lowest
+p99 at each resource level among designs losing at most 1%, in truth:
+
+| Level | Best, the 1,024-bit bus allowed | Best, without it |
+|---|---|---|
+| ≤ 0.4 | none | none |
+| ≤ 0.5 | **8,932** cycles: 1 × 1,024 bits, one front, two 16 × 16 units, $R = 8$, catch-up | **11,007**: 2 × 512, a port per bank, two units |
+| ≤ 1.0 | **6,001**: 1 × 1,024, four units | **7,056**: 2 × 512, a port per bank, four units |
+
+The front is all one bus width once the width is fixed: 27 of 27 designs at 1,024 bits with it, 21 of 21
+at 512 (two banks, 20 with a port each) without it. pysim ranks the designs as truth does (Spearman
+0.88 on loss, 0.89 on p99). With $K = 4$ the pysim-guided method has the 0.5 level's optimum (8,932);
+it does **not** find the 1.0 level's (6,001) even with 16, its best there 8,932. Random search finds
+any design meeting 1% at the 0.5 level in 0 to 7% of orders with 4 to 16 evaluations.
+
 **The hidden effect, again.** Truth runs the 16 × 16 and 32 × 32 arrays at 8 lanes; the designer's
 pysim does not know. On **pysim's** front, 20 of 52 designs have the 32 × 32 array (13% loss); in
 truth they lose 30 to 62%, and none is on the true front. pysim ranks the designs as truth does all
