@@ -185,7 +185,8 @@ class AoaSystem:
         """Play *blocks* (``(block, re, im)``) at one every *block_cycles*, then run *tail_blocks* more
         periods for the last jobs.  Returns ``self``."""
         sim, clk = self.sim, self.clk
-        blocks = list(blocks)
+        if not hasattr(blocks, "__len__"):          # a sequence is read a block at a time (dse.oracle.Blocks)
+            blocks = list(blocks)
 
         def source():
             yield from self.cfg.write(self.thresholds())

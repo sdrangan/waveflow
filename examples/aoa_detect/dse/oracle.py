@@ -75,11 +75,35 @@ WORKLOADS = {"timing": {}, "no_pulse": {"p_pulse_enter": 0.0}}
 _wl_cache: dict = {}
 
 
+class Blocks:
+    """A trace's blocks ``(n, re, im)`` stored as int16 (the samples are 16-bit; int64 as the workload
+    yields them is 0.5 MB a block, 2.6 GB at 5,000), handed out as int64 one block at a time."""
+
+    def __init__(self, it):
+        self._n, self._re, self._im = [], [], []
+        for n, re, im in it:
+            assert max(abs(re).max(), abs(im).max()) < 2**15
+            self._n.append(n)
+            self._re.append(re.astype(np.int16))
+            self._im.append(im.astype(np.int16))
+
+    def __len__(self) -> int:
+        return len(self._n)
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return [self[j] for j in range(*i.indices(len(self)))]
+        return self._n[i], self._re[i].astype(np.int64), self._im[i].astype(np.int64)
+
+    def __iter__(self):
+        return (self[i] for i in range(len(self)))
+
+
 def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], wl: str = "timing"):
     k = (seed, n_blocks, wl)
     if k not in _wl_cache:
         w = Workload(timing_workload(seed=seed, **WORKLOADS[wl]))
-        blocks = list(w.blocks(n_blocks))
+        blocks = Blocks(w.blocks(n_blocks))
         truth = w.finish()
         gx = AoaGolden(GoldenConfig())
         gx.run(blocks)
@@ -124,6 +148,9 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
     det = np.asarray(score(system_decisions(s), truth, n_blocks, 16).emitter_detected, dtype=bool)
     jobs = [r for r in s.ctl.job_log if r[0] == Kind.ARRIVAL and r[4] is not None]
     t = np.array([r[4] - s.block_in[r[2]] for r in jobs]) if jobs else np.array([np.inf])
+    top = np.sort(t)[::-1][: max(1, int(np.ceil(0.03 * len(t))))]       # enough for a bootstrap of p99
+    out.update(p90=float(np.percentile(t, 90)), mean=float(np.mean(t)), n_jobs=int(len(t)),
+               t_top=[round(float(v), 1) for v in top], n_ref=int(ref.sum()), n_missed=int((ref & ~det).sum()))
     out.update(fits=True, loss=float((ref & ~det).sum() / max(1, ref.sum())), p99=float(np.percentile(t, 99)),
                late=int(s.ctl.counts["late"]), dropped=int(s.cap.counts["dropped"]), wall_s=wall)
     return out
