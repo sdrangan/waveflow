@@ -252,6 +252,40 @@ a parameter or an operation; unused, the engine is as it was -- its generated to
 | **Wide words** | `word_bits` 256 or 512: 8 or 16 values a word. The `B` loader takes a word a cycle, as at every width; the `A` loader takes a transposed block (`MUL_AH`, `GRAM`) whose rows fill whole words a word a cycle too. `MUL`'s `A` stays a value a cycle: a word's values share a row's bank. | `LW` divides `C`: at 512 bits `C ≥ 16` |
 | **The Gram matrix read once** | `GRAM` (above): one burst a panel, to both loaders | `a == b`, `n = m`, no `keep_a` |
 | **Long panels** | `Kmax` up to 256, so a `k` of 256 is one panel; with `Pmax` 1 the accumulator stays at `Kmax · Pmax` = 256 products | the blocks in block RAM: `X` `Mmax × Kmax` and `B` `Kmax × Nmax` values, two of each, and the `A` loader's copy for `keep_a` (`Mmax × Kmax`) |
+| **`GRAM`'s own output format** | `c_gram`, a class attribute of a subclass: `GRAM` rounds to it, every other command to `c` -- one engine for a Gram matrix and a product that round at different places | `c_gram` as wide as `c` (its bits travel as `c`'s) |
+| **A wider output** | `c` wider than `lane_bits`: `C` travels in lanes of 32 or 64 bits (`c_lane_bits`), the operands in `lane_bits` | -- (before, such a `c` was refused) |
+
+The last two are for the emitter example's search unit (`examples/aoa_detect/search_unit.py`): the
+Gram matrix `Q` rounds 8 bits below the scan `W`'s place relative to its own product, and `W` is 24 bits
+of 16-bit operands. A subclass names the format, and the composite hands it to its core:
+
+```python
+from typing import ClassVar
+
+from waveflow.linalg.systolic_engine import SystolicEngine
+from waveflow.simulation.simulation import Simulation
+from waveflow.utils.fixputils import Format, OMode, QMode
+
+
+def reg(W, I):
+    return Format(W, I, True, QMode.AP_RND, OMode.AP_SAT)
+
+
+class UnitEngine(SystolicEngine):          # c: W (24 bits); GRAM: Q at its own place, the same width
+    c_gram: ClassVar = reg(24, 32)
+
+
+eng = UnitEngine(name="eng", sim=Simulation(), Mmax=16, Kmax=256, Nmax=256, Pmax=1, R=16, C=16, L=16,
+                 word_bits=512, a=reg(16, 16), b=reg(16, 16), c=reg(24, 35))
+print(eng.c_lane_bits, eng.out_format(3) == reg(24, 32), eng.out_format(1) == reg(24, 35))
+```
+
+```text
+32 True True
+```
+
+The core takes the format's traits as one more template argument, appended only when the engine
+names one, so every other engine's top is the same.
 
 **At the emitter example's search** (`examples/systolic/aoa_points.py`, `r16c16l16_fed`: a 16 × 16 array
 at 16 lanes, 512-bit words, `Kmax` 256, `a = b`; Vitis HLS / xsim 2025.1), the Gram matrix of a 256 × 16

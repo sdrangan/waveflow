@@ -88,6 +88,13 @@ CHECK_TAIL_CYCLES = 39
 #: scan at ``n_rx = 16``, ``B = L = 256``, bound by the engine's input (128-bit words, both operands of the
 #: Gram matrix streamed, 16-row panels), by the array's side.
 ENGINE_AS_BUILT_CYCLES = {8: 5912, 16: 5160}
+#: A search on the systolic unit as built on the **fed** engine (``search_unit.py``, ``SearchDevice``: one
+#: ``SystolicEngine`` at 16 x 16 -- 512-bit words, ``GRAM``, ``Kmax`` 256 -- and its sequencer), measured at
+#: RTL (xsim 2025.1, ``search_system.py``'s ``late`` run, a job alone): from the block's last word to the
+#: result, one job at a time.  The engine alone runs the search's two commands in 612 cycles back to back
+#: (``examples/systolic/aoa_points.json``, ``r16c16l16_fed``); the unit adds the Gram matrix's return to the
+#: engine, the scan's 512 words of ``W`` and the largest of 256 directions.
+ENGINE_FED_CYCLES = {16: 1715}
 
 
 def systolic_cycles(n_rx: int, B: int, L: int, A: int, lanes: int | None = None) -> int:
@@ -201,18 +208,20 @@ class SearchUnit(_Unit):
     A: int = 8
     lanes: int | None = None        # the array's output lanes (None: A, the drain never binds)
     #: ``"analytic"``: the array's tiles (:func:`systolic_cycles`), what an engine fed at the ring's rate
-    #: would take; ``"as_built"``: ``SystolicEngine`` as measured (:data:`ENGINE_AS_BUILT_CYCLES`).
+    #: would take; ``"as_built"``: ``SystolicEngine`` as measured (:data:`ENGINE_AS_BUILT_CYCLES`);
+    #: ``"fed"``: the unit built on the fed engine, as measured (:data:`ENGINE_FED_CYCLES`).
     engine: str = "analytic"
 
     def compute_cycles(self) -> int:
         lay = self.layout
-        if self.engine == "as_built":
-            if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in ENGINE_AS_BUILT_CYCLES:
-                raise ValueError(f"{self.name}: the engine as built is measured at n_rx = 16, B = L = 256 "
-                                 f"and A in {sorted(ENGINE_AS_BUILT_CYCLES)}")
-            return ENGINE_AS_BUILT_CYCLES[self.A]
+        if self.engine in ("as_built", "fed"):
+            table = ENGINE_AS_BUILT_CYCLES if self.engine == "as_built" else ENGINE_FED_CYCLES
+            if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:
+                raise ValueError(f"{self.name}: the engine {self.engine} is measured at n_rx = 16, "
+                                 f"B = L = 256 and A in {sorted(table)}")
+            return table[self.A]
         if self.engine != "analytic":
-            raise ValueError(f"{self.name}: engine must be 'analytic' or 'as_built', got {self.engine!r}")
+            raise ValueError(f"{self.name}: engine must be 'analytic', 'as_built' or 'fed', got {self.engine!r}")
         return systolic_cycles(lay.n_rx, lay.B, self.golden.cfg.L, self.A, self.lanes)
 
     def result(self, job, re, im):
@@ -346,36 +355,38 @@ class CheckDevice(FreeRunMod):
 _CHECK_DEVICES: dict = {}
 
 
-def check_device(n_banks: int = 1) -> type[CheckDevice]:
-    """The device type of *n_banks* banks (its top ``aoa_check_<n>b``): its layout the design's ring
-    (``RingLayout(n_banks=...)``), its address map that layout's ``bus_map()`` -- the front end's views
-    at base 0 (``layout_of`` of the capture kernel gives the same bases)."""
-    nb = int(n_banks)
-    if nb not in _CHECK_DEVICES:
-        lay = RingLayout(n_banks=nb)
+def check_device(n_banks: int = 1, R: int = 8) -> type[CheckDevice]:
+    """The device type of *n_banks* banks and *R* slots (its top ``aoa_check_<n>b``, ``_r<R>`` for other
+    than 8): its layout the design's ring (``RingLayout(n_banks=..., R=...)``), its address map that
+    layout's ``bus_map()`` -- the front end's views at base 0 (``layout_of`` of the capture kernel gives
+    the same bases)."""
+    nb, R = int(n_banks), int(R)
+    if (nb, R) not in _CHECK_DEVICES:
+        lay = RingLayout(n_banks=nb, R=R)
+        top = f"aoa_check_{nb}b" + ("" if R == 8 else f"_r{R}")
 
         @dataclass
         class _Dev(CheckDevice):
-            cpp_kernel_name: ClassVar[str | None] = f"aoa_check_{nb}b"
+            cpp_kernel_name: ClassVar[str | None] = top
             layout: RingLayout = field(default_factory=lambda: lay)
 
             def __post_init__(self) -> None:
                 if self.layout != lay:
-                    raise ValueError(f"{self.name}: aoa_check_{nb}b is built for {lay}, got {self.layout}")
+                    raise ValueError(f"{self.name}: {top} is built for {lay}, got {self.layout}")
                 super().__post_init__()
 
-        _Dev.__name__ = _Dev.__qualname__ = f"CheckDevice{nb}b"
-        _CHECK_DEVICES[nb] = _Dev
-    return _CHECK_DEVICES[nb]
+        _Dev.__name__ = _Dev.__qualname__ = f"CheckDevice{nb}b" + ("" if R == 8 else f"R{R}")
+        _CHECK_DEVICES[nb, R] = _Dev
+    return _CHECK_DEVICES[nb, R]
 
 
-def check_top_spec(n_banks: int = 1):
+def check_top_spec(n_banks: int = 1, R: int = 8):
     """The device's csynth top (``composite_top_spec``) on a fresh instance: the unit's task and the
     reader's, the two links between them, the ``m_axi`` the reader's."""
     from waveflow.build.composite_gen import composite_top_spec
     from waveflow.simulation.simulation import Simulation
 
-    cls = check_device(n_banks)
+    cls = check_device(n_banks, R)
     dev = cls(name=cls.cpp_kernel_name, sim=Simulation())
     return composite_top_spec(dev, width=dev.layout.bank_bits)
 
