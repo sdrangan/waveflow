@@ -99,9 +99,14 @@ NVIDIA), on the rural Denver site the group has measured.
   - the cycle costs are +1, +7 and −1 per command;
   - 43 engine gates are running before the first commit;
   - then the scaling check from 4 × 4 to 32 × 32, and a recommendation on the defaults for the user.
-- **The laptop agent** is adding `examples/data/denver/` (the scene) and the shared utilities. The
-  requested shape: generic code in `waveflow/rfenv/`, the site's constants with the data, and
-  `examples/ltbf_cg_mem_dse/scenario.py` moved onto it.
+- **The Denver scene is in `main`** (`c73941fc`, `examples/data/denver/`, by the user's laptop agent):
+  `denver.xml` and 2,573 meshes (about 1.5 MB), `scenario.py` (the coverage grid, `make_drop(seed, grid)`,
+  `trace_drop`, `load_drop`: a three-sector site 40 m up, UEs 100 m to 2 km out, outside buildings, one
+  element traced per sector with each path's `k_rx` kept), `channel.py` (any `n x n` sector array applied
+  from `k_rx`; the frequency response on the LTBF study's OFDM band), `index.md`, and
+  `tests/examples/test_denver_data.py`. Its helpers are the LTBF study's: the aoa workload reuses the
+  coverage grid, the placement and the one-element trace, and needs its own time-domain application (a
+  4 × 4 URA in one sector, paths applied to samples at 30.72 MHz with `waveflow.rfenv.apply`).
 
 ## Next, in order
 
