@@ -141,15 +141,19 @@ class StandinDevice(FreeRunMod):
 
 
 @lru_cache(maxsize=None)
-def standin_device(tab: str) -> type[StandinDevice]:
-    """The device type of a scenario's table (its top ``aoa_srch_<table>``)."""
+def standin_device(tab: str, n_banks: int = 1) -> type[StandinDevice]:
+    """The device type of a scenario's table and a bank count (its top ``aoa_srch_<table>`` at one bank,
+    ``aoa_srch_<n>b_<table>`` at more): the ring's layout the front end's at that count."""
+    nb = int(n_banks)
+    lay = RingLayout(n_banks=nb)
 
     @dataclass
     class _Dev(StandinDevice):
-        cpp_kernel_name: ClassVar[str | None] = f"aoa_srch_{tab}"
+        cpp_kernel_name: ClassVar[str | None] = f"aoa_srch_{tab}" if nb == 1 else f"aoa_srch_{nb}b_{tab}"
         table: str = tab
+        layout: RingLayout = field(default_factory=lambda: lay)
 
-    _Dev.__name__ = _Dev.__qualname__ = f"StandinDevice_{tab}"
+    _Dev.__name__ = _Dev.__qualname__ = f"StandinDevice_{nb}b_{tab}"
     return _Dev
 
 

@@ -63,6 +63,17 @@ def scenario(name: str) -> Scenario:
 
 SCENARIOS = ("scripted", "rate")
 
+#: The designs of the composition's ranking (``plans/aoa_devices_rtl.md``, Part E): ``(ring banks,
+#: systolic units, vector units, catch-up)``.  1 is the recommended design; 2 without catch-up; 3 four
+#: 128-bit banks behind the one front; 4 a pool of one each (overloaded); 5 four systolic units (room).
+DESIGNS = {1: (1, 2, 2, True), 2: (1, 2, 2, False), 3: (4, 2, 2, True), 4: (1, 1, 1, True),
+           5: (1, 4, 2, True)}
+
+
+def top(name: str, design: int = 1) -> str:
+    """The system's top: ``aoa_dut_<scenario>`` for design 1, ``aoa_dut_<scenario>_d<k>`` for the others."""
+    return f"aoa_dut_{name}" if design == 1 else f"aoa_dut_{name}_d{design}"
+
 
 def thresholds(golden=None) -> Thresholds:
     """The detector's thresholds, as ``AoaSystem.thresholds``."""
@@ -72,21 +83,23 @@ def thresholds(golden=None) -> Thresholds:
     return Thresholds(arrival=math.ceil(g.tau_e), departure=math.ceil(g.tau_e_depart))
 
 
-def model(name: str):
+def model(name: str, design: int = 1):
     """``AoaSystem`` on the scenario, run: the pysim model of the design (its decision times)."""
     from examples.aoa_detect.golden import AoaGolden, GoldenConfig
     from examples.aoa_detect.search_standin import A, LANES
     from examples.aoa_detect.system import AoaSystem
 
     sc = scenario(name)
-    s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=2, n_check=2, A=A, lanes=LANES, n_banks=1,
-                  catch_up=True, front="shared")
+    nb, ns, nc, cu = DESIGNS[design]
+    s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=ns, n_check=nc, A=A, lanes=LANES, n_banks=nb,
+                  catch_up=cu, front="shared")
     s.run(sc.blocks, block_cycles=sc.block_cycles)
     return s
 
 
-def dut_system(name: str = "scripted", n_cycles: int | None = None):
-    """The scenario *name*'s whole DUT and testbench (the module docstring), as ``HwSystem(sim, dut)``."""
+def dut_system(name: str = "scripted", n_cycles: int | None = None, design: int = 1):
+    """The scenario *name*'s whole DUT and testbench (the module docstring) for *design* (:data:`DESIGNS`),
+    as ``HwSystem(sim, dut)``."""
     from examples.aoa_detect.controller import controller_device
     from examples.aoa_detect.search_standin import standin_device
     from examples.aoa_detect.units import PLATFORM, check_device
@@ -104,15 +117,16 @@ def dut_system(name: str = "scripted", n_cycles: int | None = None):
     sc = scenario(name)
     sim = Simulation()
     clk = Clock(freq=FREQ)
-    k = capture_kernel(1, True, 16)(name="cap", sim=sim, clk=clk)
+    nb, ns, nc, cu = DESIGNS[design]
+    k = capture_kernel(nb, cu, 16)(name="cap", sim=sim, clk=clk)
     bw, kc = k.bank_bits, k.bank_bits // 64
     front = build_mm_device(k, sim=sim, clk=clk, mem_dwidth=bw, prefix="cap_")
     for v in front.views.values():                    # the windows timed from their records
         if hasattr(v, "b_port"):
             v.calib_dir = PLATFORM
-    ctl = controller_device(2, 2)(name="ctl", sim=sim, clk=clk, platform_dir=PLATFORM)
-    srch = [standin_device(sc.table)(name=f"srch{u}", sim=sim, clk=clk) for u in range(2)]
-    chk = [check_device(1)(name=f"chk{u}", sim=sim, clk=clk) for u in range(2)]
+    ctl = controller_device(ns, nc)(name="ctl", sim=sim, clk=clk, platform_dir=PLATFORM)
+    srch = [standin_device(sc.table, nb)(name=f"srch{u}", sim=sim, clk=clk) for u in range(ns)]
+    chk = [check_device(nb)(name=f"chk{u}", sim=sim, clk=clk) for u in range(nc)]
     wr = MemWStream(name="wr", sim=sim, mem_dwidth=bw, clk=clk)
     rd = MemRStream(name="rd", sim=sim, mem_dwidth=bw, clk=clk)
     masters = [wr.m_mem, rd.m_mem, *(d.m_mem for d in srch), *(d.m_mem for d in chk)]
@@ -186,8 +200,9 @@ def dut_system(name: str = "scripted", n_cycles: int | None = None):
                            word_chunks=kc)
 
     sysm = HwSystem(sim, dut, n_cycles=int(n_cycles), inputs=inputs,
-                    fresh=lambda: dut_system(name, n_cycles))
+                    fresh=lambda: dut_system(name, n_cycles, design))
     sysm.clk, sysm.sc, sysm.kernel, sysm.front, sysm.ctl = clk, sc, k, front, ctl
+    sysm.design = design
     sysm.srch, sysm.chk, sysm.res, sysm.samp, sysm.out = srch, chk, res, samp, out
     return sysm
 
@@ -198,10 +213,11 @@ def results_of(words: list) -> list:
             for w in words]
 
 
-def counters_of(bursts: list) -> dict:
-    """The capture's counters, read back (the reader's one burst), through their schema."""
-    w = np.concatenate([np.asarray(b, dtype=np.uint64).reshape(-1, 8) for b in bursts])
-    c = Counters().deserialize(w, word_bw=512)
+def counters_of(bursts: list, bw: int = 512) -> dict:
+    """The capture's counters, read back (the reader's one burst at the bus width *bw*), through their
+    schema."""
+    w = np.concatenate([np.asarray(b, dtype=np.uint64).reshape(-1, bw // 64) for b in bursts])
+    c = Counters().deserialize(w, word_bw=bw)
     return {"blocks": int(c.blocks), "notified": int(c.notified), "dropped": int(c.dropped)}
 
 
@@ -222,5 +238,5 @@ def decisions(msgs) -> list[tuple]:
              int(m.ell)) for m in msgs]
 
 
-__all__ = ["FREQ", "SCENARIOS", "Scenario", "counters_of", "decision_times", "decisions", "dut_system",
+__all__ = ["DESIGNS", "FREQ", "SCENARIOS", "top", "Scenario", "counters_of", "decision_times", "decisions", "dut_system",
            "model", "results_of", "scenario", "thresholds"]

@@ -1,0 +1,218 @@
+{
+ "designs": [
+  {
+   "design": 1,
+   "rtl": {
+    "median": 1012.0,
+    "p90": 1595.5,
+    "p99": 2769.3499999999967,
+    "max": 3090.0,
+    "n": 306,
+    "timing_misses": 0,
+    "dropped": 0,
+    "notified": 308,
+    "results": 306,
+    "xsim_seconds": null
+   },
+   "pysim": {
+    "median": 1009.9999999989377,
+    "p90": 1594.4999999994907,
+    "p99": 2775.3499999993896,
+    "max": 3082.999999999942,
+    "n": 306,
+    "timing_misses": 0,
+    "dropped": 0,
+    "notified": 308,
+    "late": 0,
+    "results": 306,
+    "seconds": 1.54
+   },
+   "same_results": true,
+   "rtl_minus_pysim": {
+    "median": 2.999999999967258,
+    "p90": 15.499999999624606,
+    "p99": 31.999999999899593,
+    "max": 51.000000000116415,
+    "n": 306
+   }
+  },
+  {
+   "design": 2,
+   "rtl": {
+    "median": 1007.0,
+    "p90": 1590.0,
+    "p99": 2491.9,
+    "max": 2501.0,
+    "n": 306,
+    "timing_misses": 0,
+    "dropped": 0,
+    "notified": 308,
+    "results": 306,
+    "xsim_seconds": 53.96
+   },
+   "pysim": {
+    "median": 1002.4999999999418,
+    "p90": 1589.0000000000045,
+    "p99": 2502.6999999984896,
+    "max": 2513.000000000022,
+    "n": 306,
+    "timing_misses": 0,
+    "dropped": 0,
+    "notified": 308,
+    "late": 0,
+    "results": 306,
+    "seconds": 1.53
+   },
+   "same_results": true,
+   "rtl_minus_pysim": {
+    "median": 2.999999999301508,
+    "p90": 15.499999999624379,
+    "p99": 31.949999998669945,
+    "max": 48.000000000116415,
+    "n": 306
+   }
+  },
+  {
+   "design": 3,
+   "rtl": {
+    "median": 5824.0,
+    "p90": 11888.200000000003,
+    "p99": 14955.560000000001,
+    "max": 17365.0,
+    "n": 264,
+    "timing_misses": 21,
+    "dropped": 0,
+    "notified": 321,
+    "results": 264,
+    "xsim_seconds": 69.99
+   },
+   "pysim": {
+    "median": 5647.000000000142,
+    "p90": 11277.600000000828,
+    "p99": 14293.400000000687,
+    "max": 14999.000000000815,
+    "n": 267,
+    "timing_misses": 20,
+    "dropped": 0,
+    "notified": 314,
+    "late": 46,
+    "results": 267,
+    "seconds": 2.58
+   },
+   "same_results": false,
+   "rtl_minus_pysim": {
+    "median": 26.5000000001819,
+    "p90": 350.20000001222064,
+    "p99": 2859.2100000059036,
+    "max": 4711.000000128057,
+    "n": 260
+   }
+  },
+  {
+   "design": 4,
+   "rtl": {
+    "median": 980.0,
+    "p90": 2196.0,
+    "p99": 3710.9499999999957,
+    "max": 3783.0,
+    "n": 306,
+    "timing_misses": 0,
+    "dropped": 0,
+    "notified": 308,
+    "results": 306,
+    "xsim_seconds": 44.39
+   },
+   "pysim": {
+    "median": 981.0000000000182,
+    "p90": 2193.9999999994043,
+    "p99": 3710.9499999985233,
+    "max": 3783.9999999999127,
+    "n": 306,
+    "timing_misses": 0,
+    "dropped": 0,
+    "notified": 308,
+    "late": 0,
+    "results": 306,
+    "seconds": 1.47
+   },
+   "same_results": true,
+   "rtl_minus_pysim": {
+    "median": 2.0,
+    "p90": 7.999999999956344,
+    "p99": 21.899999998559338,
+    "max": 31.000000000582077,
+    "n": 306
+   }
+  },
+  {
+   "design": 5,
+   "rtl": {
+    "median": 1011.5,
+    "p90": 1651.0,
+    "p99": 1903.85,
+    "max": 1912.0,
+    "n": 306,
+    "timing_misses": 0,
+    "dropped": 0,
+    "notified": 308,
+    "results": 306,
+    "xsim_seconds": 61.24
+   },
+   "pysim": {
+    "median": 1008.4999999995198,
+    "p90": 1658.4999999999418,
+    "p99": 1900.9499999986147,
+    "max": 1907.9999999984866,
+    "n": 306,
+    "timing_misses": 0,
+    "dropped": 0,
+    "notified": 308,
+    "late": 0,
+    "results": 306,
+    "seconds": 1.53
+   },
+   "same_results": true,
+   "rtl_minus_pysim": {
+    "median": 2.999999999330612,
+    "p90": 9.00000000113505,
+    "p99": 52.94999999997043,
+    "max": 56.99999999854481,
+    "n": 306
+   }
+  }
+ ],
+ "order_by_p99": {
+  "rtl": [
+   5,
+   2,
+   1,
+   4,
+   3
+  ],
+  "pysim": [
+   5,
+   2,
+   1,
+   4,
+   3
+  ],
+  "spearman": 0.9999999999999999
+ },
+ "order_by_timing_misses": {
+  "rtl": [
+   1,
+   2,
+   4,
+   5,
+   3
+  ],
+  "pysim": [
+   1,
+   2,
+   4,
+   5,
+   3
+  ],
+  "spearman": 1.0
+ }
+}
