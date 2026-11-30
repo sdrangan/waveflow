@@ -100,23 +100,28 @@ class AoaSystem:
 
         # the ring: port B the capture's
         self.banks, self.hdr = ring_memories(sim, lay, clk, calib_dir=self.calib)
-        for b, (ep, mem) in enumerate(zip([*cap.ring, cap.ring_hdr], [*self.banks, self.hdr])):
+        if cap.ring_hdr is None:          # the pool writes no header and no unit reads one
+            self.hdr = None
+        hdr_eps = [] if self.hdr is None else [(cap.ring_hdr, self.hdr)]
+        for b, (ep, mem) in enumerate([*zip(cap.ring, self.banks), *hdr_eps]):
             bi = BramIF(name=f"bi{b}", sim=sim, clk=clk)
             bi.bind(ep_name="master", endpoint=ep)
             bi.bind(ep_name="slave", endpoint=mem.b_port)
-        mems = [*self.banks, self.hdr]
+        mems = [*self.banks] + ([] if self.hdr is None else [self.hdr])
         if self.front == "shared":
             from waveflow.hw.mm_adaptor import MemSlaveAdaptor
 
             self.ring_mm = MemSlaveAdaptor(name="ring_mm", sim=sim, views=mems, mem_dwidth=dw)
             slaves = [self.ring_mm.s_mem]
             bank_bases = [self.ring_mm.offset_of(b) for b in self.banks]
-            hdr_base = self.ring_mm.offset_of(self.hdr)
+            hdr_base = 0 if self.hdr is None else self.ring_mm.offset_of(self.hdr)
             ranges = [(0, self.ring_mm.span())]
         elif self.front == "per_bank":
             slaves = [m.s_mem for m in mems]
             bank_bases, hdr_base = lay.bus_map()
-            ranges = [*((b, lay.bank_bytes) for b in bank_bases), (hdr_base, lay.header_bytes)]
+            ranges = [*((b, lay.bank_bytes) for b in bank_bases)]
+            if self.hdr is not None:
+                ranges.append((hdr_base, lay.header_bytes))
         else:
             raise ValueError(f"front must be 'shared' or 'per_bank', got {self.front!r}")
 

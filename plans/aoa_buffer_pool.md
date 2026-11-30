@@ -33,8 +33,9 @@ trade is delay: a job may now wait as long as the queue is.
   not written until it is freed, so a read is never late.
 - **No catch-up** (the pool keeps no block it did not notify) and **no separate credits** (`n_cred`
   unused): the pool's space is v4's with those fixed, 108 designs (`space.designs("v4_pool")`).
-- **Not yet measured**: the pool's end of block is the ring's measured model (no catch-up), an estimate
-  until its HLS body; the allocation's few cycles are not in it.
+- **Measured at RTL** (*At RTL: the capture*, below): the pool's end of block is its own,
+  `capture.END_CYCLES_POOL_C12` (44, the ring's 53 less 9), the allocation's cycles in it; it borrowed the
+  ring's until then.
 
 ## The per-block metric (the user's, 2026-11-30)
 
@@ -146,3 +147,120 @@ pool against the ring with the same banks, array side, units and memory (`R`), n
 - **The rule** (`scan.RULE_V5`): v4's, on this metric -- block error ≤ 5%, at least 20 qualifying
   designs at each of 50 / 65 / 80% utilization, a front of at least 3 steps, means over seeds 1 to 3 at
   2,000 blocks, the heaviest load that passes; the ring's and the pool's designs together.
+
+## At RTL: the capture (2026-11-30, branch `lab/aoa-site-c12`)
+
+The pool's capture kernel built and gated as Part A of `plans/aoa_site_c12_rtl.md` gated the ring's: C = 12,
+two sample words a cycle, both bank shapes (2 x 512, 4 x 256), R = 4, the site's sector gate. All numbers
+Vitis HLS / Vivado / xsim 2025.1, `xczu48dr-ffvg1517-2-e`, 4 ns.
+
+**A property of step 1's design, found while building the drops' gate: the pool cannot run out at R = 2,
+4 or 8.** A channel holds one buffer -- a pending channel is not notified again -- so at most C = 12 buffers
+are held beside the C being written, against 32 / 64 / 128 in all (at two banks, a bank holds 16 / 32 / 64
+and its six channels need at most 12; at four, 8 / 16 / 32 against 6). Every stream crossing every block with
+nothing ever answered drops nothing at R = 2 and 4 at either bank count, in pysim and so at RTL
+(`test_at_r_2_and_4_the_pool_cannot_run_out`); the plan's `held` (20 / 52 / 116) is the pool's capacity,
+of which step 1 uses 12. So in step 1 the pool's drops are 0 by construction, R = 2 holds everything the
+pool can hold, and R = 4 and 8 buy nothing but memory -- step 2's re-checks while pending (several buffers
+a channel) are what would use them. **The drops' gate therefore runs on R = 1**, the smallest pool (two
+buffers free a bank at 2 x 512, one at 4 x 256), the same bodies: the only size a channel's single held
+buffer can exhaust. For the user: whether step 1's design space should keep R = 4 and 8 for the pool.
+
+**The bodies** (`src/aoa_capture_task.h`, beside the ring's; pysim `CaptureKernel(store="pool")`):
+
+- **The sample tasks**, `aoa_capture_samples_<n>b_w2_pool_task`: the block's `BufAlloc` first (each channel's
+  buffer; channel j's own buffer j at block 0), then the ring's loop -- a 1,024-bit beat a cycle, II = 1,
+  1,536 beats a block (1,537 at 4 x 256) -- each channel's words at its buffer's address (`cb[j]`, decided
+  once before the loop), no header, both energies a beat.
+- **The decide task**, `aoa_capture_decide_pool_task<C, NB, NBUF, BW, NSECT, GSHIFT>`: (1) the answers, each
+  freeing its channel's buffer to the tail of its bank's free list; (2) the thresholds and this block's
+  crossings, gated by sector (no catch-up); (3) **the allocation, decided before anything is sent**:
+  departures first by channel, then arrivals round-robin, each taking the head of its bank's list -- the
+  bank's never-used buffers first, in order, then the freed ones in the order they were freed (pysim's
+  deque, exactly) -- or dropped; (4) the next block's `BufAlloc`; (5) the notifications in the same order,
+  each `slot` the buffer it filled; (6) the counters. The free lists are a count of never-used buffers and a
+  queue of freed ones a bank (`pool_lists`: `FRESH = BPB - C / NB`, at most that many free at once). The
+  round-robin order is a compare and a subtract, not a remainder by 12 (Part B's lesson).
+- **The device** (`capture.capture_kernel(..., store="pool")`, top `aoa_capture_c12_<n>b_pool_r<R>_g1`): the bank
+  windows and the register bank in one adaptor, **no header window** (no unit reads one). pysim follows:
+  the pool's kernel has no `ring_hdr` port, its bench and `AoaSystem` bind none -- the study's model
+  unchanged, every result and cycle, on 120 blocks of two pool designs.
+- **pysim** (`capture.py`): the stage tasks, `build_fields` with `store` (a system's csynth copy kept the
+  ring otherwise), and per block the `BufAlloc` (`allocs`), its cycle after the block's last word
+  (`alloc_after`) and that last word (`last_at`), for the gates. `capture_build.POOL_VARIANTS_C12`,
+  `capture_csim` (`POOL_DESIGN` / `POOL_TB`: the testbench carries the `BufAlloc` link, so every one is
+  dumped), `capture_system` (the scenarios below, the pool's read-back), `capture_system_build.RUNS_POOL_C12`
+  (each run traced), `capture_impl --pool`.
+
+**The ring is untouched**: every file its builds render (C = 8 and 12, every bank count: 230 tops, tcl and
+headers) is byte for byte as before, the body file aside (the pool's code beside the ring's, under
+`#ifdef AOA_CAPTURE_POOL`, defined only where `buf_alloc12.h` is generated); the ring's capture gates, rerun on the changed body file, pass as Part A recorded them: C = 12's **60**
+(`test_aoa_capture_c12.py`, `-m "vitis or xsi"`) and C = 8's **44** (`test_aoa_capture_hls.py`,
+`test_aoa_capture_xsi.py`), their exact cycles included.
+
+**The scenarios** (`capture_system`, each answered by the controller stand-in from pysim's bench):
+
+| scenario | blocks | what it exercises |
+|---|---|---|
+| `siteg` (R = 4) | 24 of the gated site, seed 5, answered as the golden decides | the site: 11 notifications |
+| `churn12` (R = 4) | 12 of noise, the arrival threshold 0 (every stream crosses, passes the gate), answered absent at once | 12 allocations and 12 frees a block: 144 notifications, the free lists wrapped, every buffer used |
+| `tight12` (R = 4) | `churn12`'s, 8, **back to back** | every block's first word before its `BufAlloc`: the allocation's own cycle |
+| `full12` (**R = 1**) | `churn12`'s, channels 0 and 3 never answered | the pool exhausted: 26 notified, **96 dropped**; a held buffer holding its block to the end |
+
+**Gates** (`tests/examples/test_aoa_capture_pool.py`): fast 11 (the device, the pool's churn and drops, the
+no-exhaustion property, the end-of-block model); **`-m vitis` 10**; **`-m xsi` 40** -- 50 toolchain gates pass.
+
+| gate | 2 x 512 | 4 x 256 |
+|---|---|---|
+| csim vs `CaptureBench(store="pool")`: every notification, counter, bank word (padded depth) and every `BufAlloc`, word for word | `siteg`, `churn12` (R = 4), `full12` (R = 1): pass | the same |
+| csynth: the clock estimate; II | 2.780 ns; samples 1,536 beats, answers, allocation (24) and notify (24) all II = 1 | 2.780 ns; samples 1,537 beats, the rest the same |
+| csynth resources, R = 4 (R = 1) | 9,792 LUT, 6,788 FF, 64 DSP, 0 BRAM_18K (9,725, 6,706) | 12,889 LUT, 8,873 FF, 64 DSP (12,580, 8,793) |
+| XSI, 8 traced runs: `compare` clean; every notification word for word, its buffer in `slot`; the counters read back over the bus; the last block's buffers and every buffer still held read back, each holding its block | pass (4 runs) | pass (4 runs) |
+| XSI: every block's buffers off the waveform (port B of each bank): each block's writes in a bank cover exactly its channels' buffers, each word once, first written in channel order -- every `BufAlloc` as the sample task took it (all but each run's last, which no block follows) | 24 + 12 + 8 + 12 blocks, every one | the same |
+| XSI: no `BufAlloc` after the next block's first word, at 2,083 cycles a block -- every beat taken the cycle offered, the blocks 2,083 apart, pysim's `alloc_late` 0 | pass (3 runs) | pass (3 runs) |
+| XSI `tight12`: each block's wait for its `BufAlloc`, against the model | below | below |
+| XSI: each notification's cycle after its block's last word (each backend's own), against pysim's pool model | within a cycle, every one | the same |
+| XSI: the last notification and read-back word at the cycle recorded | 8 runs pinned | |
+
+The csynth resources against the ring's without catch-up (`aoa_capture_c12_2b_g1`, 9,125 LUT, 6,331 FF): the
+pool's free lists, allocation and buffer tables cost 667 LUT and 457 FF at 2 x 512.
+
+**The end of a block, measured** (the model pysim borrowed from the ring's, `end_cycles_of`, now its own):
+the ring's model without catch-up put every notification 8 or 9 cycles late -- the pool's decide body has no
+scan loop, its bits in a cycle and its send slots without a remainder by 12, and an allocation pass of 24
+cycles before them. **Refitted, `capture.END_CYCLES_POOL_C12` = 44** (the ring's 53 less 9), +1 at 4 x 256
+(`FOUR_BANK_C12_CYCLES`, as the ring's), a cycle an answer drained (12 answers a block in `churn12` cost what
+the model says), no credit term: of the 554 notifications of the eight runs **every one within a cycle, 496
+exact** (the rest a cycle later at RTL). `end_cycles_of(..., store="pool")`.
+
+**The `BufAlloc`'s cycle** (`tight12`, the blocks back to back): the sample task takes the next block's
+first two beats at once (the sample loop's pipeline restarts before the `BufAlloc` is read; their writes
+wait for it, so every word still goes to its new buffer -- the waveform shows it), then waits, and takes
+the third beat 45 cycles after the previous block's last word with no answer drained, 56 with twelve (46
+and 57 at 4 x 256). The model sends the `BufAlloc` at the first send slot: 43 / 55 (44 / 56) -- the gate holds
+each wait within two cycles of it. **pysim counts each such wait (`alloc_late`, 7 of 8 blocks) but does not
+hold the sample source back**: at RTL the blocks then come 1,578 to 1,590 cycles apart, in pysim 1,536. At
+the design's pacing it does not arise: the `BufAlloc` lands about 490 cycles before the next block's first
+word (the gap is 547), so neither backend waits.
+
+**What the refit changes in the study**: the pool's notifications 9 cycles earlier; on the 120-block run of
+two pool designs above, every decision the same and every result 9 cycles earlier (pysim). The pool's
+records in `dse/cache/v5` were made with the borrowed model.
+
+**Implementation** (`capture_impl.py --pool`, Vivado 2025.1, out of context at 4 ns, the device's sub-top:
+the capture kernel, its bank windows, register bank and adaptor; `capture_impl.json`, keys `c12_<n>b_pool_r4`):
+
+| device, R = 4 | WNS (ns) | WHS (ns) | LUT | FF | DSP | BRAM_18K (RAMB36 + RAMB18) | worst path |
+|---|---|---|---|---|---|---|---|
+| **pool**, 2 x 512 | **+0.170** | +0.040 | 11,183 | 13,398 | 64 | 456 (228 + 0) | the sample stage's energy sum, 10 levels |
+| **pool**, 4 x 256 | **+0.190** | +0.019 | 10,582 | 14,482 | 64 | 456 (228 + 0) | a bank's block-RAM read into its window's output register, 8 levels |
+| (the ring, catch-up on, Part A) 2 x 512 | +0.091 | +0.042 | 12,595 | 15,943 | 64 | 485 (242 + 1) | the energy sum, 12 levels |
+| (the ring, catch-up on, Part A) 4 x 256 | +0.107 | +0.019 | 11,493 | 16,395 | 64 | 471 (235 + 1) | the bank's read, 8 levels |
+
+**The pool closes 4 ns at R = 4 at both bank shapes, as built**, with more slack than the ring's device
+there; its block RAM is its banks alone (228 RAMB36 -- the ring's header window and catch-up history gone).
+The ring beside it has catch-up, which the pool cannot have, so the LUT and FF differences (-1,412 / -911
+LUT) are not the pool's alone; the ring without catch-up was not implemented at R = 4.  R = 8 (where the ring
+needed the cascade cap) and R = 1 (the drops' gate only) were not implemented.
+
+`WANT_XSI_GATES` 492 -> 532 (the 40 above). The fast aoa set: 186 passed, 2 skipped (`optuna`).

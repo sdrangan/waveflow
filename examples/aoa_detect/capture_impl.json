@@ -587,5 +587,95 @@
     "tool": "vivado 2025.1"
    }
   ]
+ },
+ "c12_2b_pool_r4": {
+  "n_banks": 2,
+  "R": 4,
+  "C": 12,
+  "store": "pool",
+  "sub": "cap",
+  "part": "xczu48dr-ffvg1517-2-e",
+  "period_ns": 4.0,
+  "synth_key": "cap_c12_2b_pool_r4_siteg_cap-39fb1095",
+  "synth": {
+   "lut": 11604,
+   "lutram": 20,
+   "srl": 4,
+   "ff": 13425,
+   "bram": 456,
+   "uram": 0,
+   "dsp": 64
+  },
+  "wns_synth_ns": 0.923,
+  "max_bram_cascade_height": null,
+  "impl": {
+   "lut": 11183,
+   "lutram": 12,
+   "srl": 4,
+   "ff": 13398,
+   "bram": 456,
+   "uram": 0,
+   "dsp": 64
+  },
+  "wns_ns": 0.17,
+  "whs_ns": 0.04,
+  "logic_levels": 10,
+  "critical_path": "u_cap/aoa_capture_samples_2b_w2_pool_task_12_256_4_axis_framed_word_framed_word_U0/grp_samples_pool_2x512_12_256_4_axis_s_fu_345/add_ln133_60_reg_4011_reg[11]/C -> u_cap/blk_U/U_aoa_capture_c12_2b_pool_r4_g1_fifo_w1025_d2_S_ShiftReg/SRL_SIG_reg[0][575]/D",
+  "clocks": "ap_clk:4.000",
+  "tool": "vivado 2025.1",
+  "pr_seconds": 395.691,
+  "synth_seconds": 113.689,
+  "post_route_opt": false,
+  "model": {
+   "uram": 32,
+   "bram": 0,
+   "bank_words": 6144,
+   "mem_words": 8192
+  }
+ },
+ "c12_4b_pool_r4": {
+  "n_banks": 4,
+  "R": 4,
+  "C": 12,
+  "store": "pool",
+  "sub": "cap",
+  "part": "xczu48dr-ffvg1517-2-e",
+  "period_ns": 4.0,
+  "synth_key": "cap_c12_4b_pool_r4_siteg_cap-9be42285",
+  "synth": {
+   "lut": 11005,
+   "lutram": 36,
+   "srl": 4,
+   "ff": 14486,
+   "bram": 456,
+   "uram": 0,
+   "dsp": 64
+  },
+  "wns_synth_ns": 0.923,
+  "max_bram_cascade_height": null,
+  "impl": {
+   "lut": 10582,
+   "lutram": 20,
+   "srl": 4,
+   "ff": 14482,
+   "bram": 456,
+   "uram": 0,
+   "dsp": 64
+  },
+  "wns_ns": 0.19,
+  "whs_ns": 0.019,
+  "logic_levels": 8,
+  "critical_path": "u_cap_ring3_mem/mem_reg_bram_8/CLKBWRCLK -> u_cap_ring3/dat_q_reg[1][68]/D",
+  "clocks": "ap_clk:4.000",
+  "tool": "vivado 2025.1",
+  "pr_seconds": 576.798,
+  "synth_seconds": 108.932,
+  "post_route_opt": false,
+  "model": {
+   "uram": 32,
+   "bram": 0,
+   "bank_words": 6144,
+   "mem_words": 8192
+  }
  }
 }

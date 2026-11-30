@@ -110,6 +110,16 @@ def scenario(name: str) -> Scenario:
         # C = 12's sector gate under catch-up (GATE12_TONES): answers 3,200 cycles late
         return Scenario(name, gate12_blocks(), Thresholds(arrival=GATE12_ARRIVAL, departure=0),
                         gate12_answer, answer_cycles=3200)
+    if name in ("churn12", "full12", "tight12"):
+        # the buffer pool at C = 12 (plans/aoa_buffer_pool.md): every stream crosses every block
+        # (churn_blocks, the arrival threshold 0, none departs).  churn12: answered absent at once, so
+        # every block allocates 12 buffers and frees 12 -- the free lists wrap; full12: FULL12_HELD never
+        # answered (on R = 1, the drops); tight12: churn12 with the blocks back to back, so each block's
+        # first word waits for its BufAlloc -- the allocation's own time
+        if name == "full12":
+            return Scenario(name, churn_blocks(), Thresholds(arrival=0, departure=0), full12_answer)
+        return Scenario(name, churn_blocks(8 if name == "tight12" else 12), Thresholds(arrival=0, departure=0),
+                        lambda m: ChState.ABSENT, block_cycles=0 if name == "tight12" else 2083)
     if name in ("siteg", "siteg_nocredit"):
         # C = 12 (plans/aoa_site_c12_rtl.md): 24 blocks of dse.oracle's gated three-sector site, seed 5,
         # the golden's thresholds -- answered at once as the golden decides, or never (the one credit's
@@ -159,18 +169,44 @@ def gate12_blocks(n_blocks: int = 11, seed: int = 12):
     return out
 
 
+def churn_blocks(n_blocks: int = 12, seed: int = 21):
+    """The pool's churn blocks: noise of +-40 on every channel (C = 12), so with the arrival threshold at 0
+    every stream crosses every block and passes the sector gate (its sectors' energies within a factor 2)."""
+    rng = np.random.default_rng(seed)
+    return [(n, rng.integers(-40, 41, size=(12, 256, 16)), rng.integers(-40, 41, size=(12, 256, 16)))
+            for n in range(n_blocks)]
+
+
+#: ``full12``'s channels never answered: each holds its buffer for good (R = 1: a bank's two free buffers,
+#: one at 4 x 256, are then short by one each).
+FULL12_HELD = (0, 3)
+
+
+def full12_answer(m):
+    """``full12``'s controller: channels :data:`FULL12_HELD` never answered, every other absent at once."""
+    return None if int(m.channel) in FULL12_HELD else ChState.ABSENT
+
+
 def unpack(variant):
-    """``(n_banks, catch_up, n_cred[, R[, C]])`` -> all five (``R`` 8 and ``C`` 8 by default)."""
+    """``(n_banks, catch_up, n_cred[, R[, C[, store]]])`` -> the first five (``R`` 8 and ``C`` 8 by default)."""
     nb, cu, nc, *rest = variant
     return nb, cu, nc, (rest[0] if rest else 8), (rest[1] if len(rest) > 1 else 8)
+
+
+def store_of(variant) -> str:
+    """A variant's store, its sixth field: ``"ring"`` by default, ``"pool"`` (``plans/aoa_buffer_pool.md``)."""
+    return str(variant[5]) if len(variant) > 5 else "ring"
 
 
 def _kernel_kw(variant) -> dict:
     nb, cu, nc, R, C = unpack(variant)
     from examples.aoa_detect.capture_build import gating
 
-    return {"n_banks": nb, "catch_up": cu, "n_cred": nc, "R": R, "C": C, "wpc": 2 if C == 12 else 1,
-            **gating(C)}
+    kw = {"n_banks": nb, "catch_up": cu, "n_cred": nc, "R": R, "C": C, "wpc": 2 if C == 12 else 1,
+          **gating(C)}
+    if store_of(variant) != "ring":
+        kw["store"] = store_of(variant)
+    return kw
 
 
 def answer_schedule(variant, sc: Scenario):
@@ -217,14 +253,25 @@ def plan(variant, sc: Scenario) -> Plan:
     lay = k.layout
     from examples.aoa_detect.capture_build import gating
 
-    cls = capture_kernel(nb, cu, nc, R=R, C=C, **gating(C))
+    cls = capture_kernel(nb, cu, nc, R=R, C=C, store=store_of(variant), **gating(C))
     from waveflow.hw.mm_device import layout_of
 
     dl = layout_of(cls, mem_dwidth=lay.bank_bits)
     bpw = lay.word_bytes
     reads, out = [], []
     nblk = len(sc.blocks)
-    if sc.readback:
+    if sc.readback and k.store == "pool":
+        # the pool: each channel's buffer of the last block, and every buffer still held (a pending
+        # channel's), which must hold its notified block still -- a held buffer is never written
+        d = k.decide
+        held = [(j, int(d.buf_of[j]), int(d.blk_of[j])) for j in range(k.C) if d.buf_of[j] >= 0]
+        last = [(j, int(k.samples.cur[j]), nblk - 1) for j in range(k.C)]
+        for j, buf, n in last + held:
+            _n, re, im = sc.blocks[n]
+            bank = dl[f"ring{lay.bank_of(j)}"].base
+            reads.append(((DEV_BASE + bank) // bpw + lay.chan_addr(buf, j), lay.chan_words))
+            out.append(np.asarray(lay.block_words(re[j], im[j]), dtype=np.uint64).reshape(lay.chan_words, -1))
+    elif sc.readback:
         for n, re, im in sc.blocks[max(0, nblk - k.R):]:
             slot = n % k.R
             reads.append(((DEV_BASE + dl["hdr"].base) // bpw + lay.header_addr(slot), 1))
@@ -264,7 +311,7 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
     clk = Clock(freq=FREQ)
     from examples.aoa_detect.capture_build import gating
 
-    k = capture_kernel(nb, cu, nc, R=R, C=C, **gating(C))(name="cap", sim=sim, clk=clk)
+    k = capture_kernel(nb, cu, nc, R=R, C=C, store=store_of(variant), **gating(C))(name="cap", sim=sim, clk=clk)
     bw, kc = k.bank_bits, k.bank_bits // 64
     dev = build_mm_device(k, sim=sim, clk=clk, mem_dwidth=bw, prefix="cap_")
     wr = MemWStream(name="wr", sim=sim, mem_dwidth=bw, clk=clk)
@@ -314,7 +361,8 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
     link("wdat_if", wdat.stream_ep, wr.s_in, bw)
     link("rcmd_if", rcmd.stream_ep, rd.s_cmd, bw)
     link("out_if", rd.m_out, out_snk.stream_ep, bw)
-    dut = DutTop.of(("" if C == 8 else f"cap_c{C}_") + (f"cap{nb}b" if C == 8 else f"{nb}b"), sim,
+    pool = "" if store_of(variant) == "ring" else f"_pool_r{R}"      # the pool's device, a module of its own
+    dut = DutTop.of(("" if C == 8 else f"cap_c{C}_") + (f"cap{nb}b" if C == 8 else f"{nb}b") + pool, sim,
                     comps=[dev, wr, rd], ifs=[xbar])
 
     bpw = bw // 8
@@ -540,6 +588,6 @@ def check(notif_words, out_words, p: Plan, where: str = "") -> None:
                              f"{p.want_out.shape[0]})")
 
 
-__all__ = ["FREQ", "PAIRS", "Plan", "READERS_START", "Scenario", "answer_schedule",
-           "capture_system", "check", "plan", "pysim_notif_latency", "pysim_read_times", "readers_system",
-           "rtl_notif_latency", "rtl_read_times", "scenario"]
+__all__ = ["FREQ", "FULL12_HELD", "PAIRS", "Plan", "READERS_START", "Scenario", "answer_schedule",
+           "capture_system", "check", "churn_blocks", "full12_answer", "plan", "pysim_notif_latency",
+           "pysim_read_times", "readers_system", "rtl_notif_latency", "rtl_read_times", "scenario", "store_of"]

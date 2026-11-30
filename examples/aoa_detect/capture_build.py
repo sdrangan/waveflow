@@ -13,7 +13,8 @@ At ``C = 12``, two sample words a cycle (``plans/aoa_site_c12_rtl.md``), the roo
 banks of 512 bits) and ``rtl256_c12/`` (four of 256), with the block message at 12 channels and the lane
 routines at 1,024 bits besides; a variant is ``(n_banks, catch_up, n_cred, R)`` (:data:`VARIANTS_C12`),
 its top ``aoa_capture_c12_2b_cu_g1``, ... -- at ``C = 12`` the decide stage gates arrivals by sector
-(:func:`gating`)
+(:func:`gating`).  The buffer pool's tops (``plans/aoa_buffer_pool.md``) are in the same roots, a variant
+``(n_banks, False, 16, R, "pool")`` (:data:`POOL_VARIANTS_C12`), its top ``aoa_capture_c12_2b_pool_r4_g1``
 
     python -m examples.aoa_detect.capture_build --banks 1 --csynth
     python -m examples.aoa_detect.capture_build --banks 2 --C 12 --csynth
@@ -38,6 +39,18 @@ VARIANTS = ((1, True, 16), (1, False, 16), (4, True, 16), (4, False, 16), (1, Tr
 #: counts, catch-up on and off, 16 credits and 4, the drop's one credit.
 VARIANTS_C12 = ((2, True, 16, 8), (2, False, 16, 8), (4, True, 16, 8), (4, False, 16, 8), (2, True, 4, 8),
                 (4, True, 4, 8), (2, True, 1, 8), (4, True, 1, 8))
+#: The buffer pool at C = 12 (``plans/aoa_buffer_pool.md``): ``(n_banks, catch_up, n_cred, R, "pool")`` -- no
+#: catch-up, the credits unused.  ``R = 4``, the design to start with, at both bank counts; and ``R = 1``, the
+#: smallest pool (2 buffers free a bank at 2 x 512, 1 at 4 x 256), the only one a channel's single held
+#: buffer can exhaust: the drops' gate.
+POOL_VARIANTS_C12 = ((2, False, 16, 4, "pool"), (4, False, 16, 4, "pool"), (2, False, 16, 1, "pool"),
+                     (4, False, 16, 1, "pool"))
+
+
+def variant_fields(variant) -> tuple:
+    """``(n_banks, catch_up, n_cred[, R[, store]])`` -> all five (``R`` 8 and ``store`` ``"ring"`` by default)."""
+    nb, cu, nc, *rest = variant
+    return int(nb), bool(cu), int(nc), int(rest[0]) if rest else 8, str(rest[1]) if len(rest) > 1 else "ring"
 
 
 def bus_bits(n_banks: int, C: int = 8) -> int:
@@ -63,8 +76,8 @@ def gating(C: int) -> dict:
     return dict(SITE_GATE)
 
 
-def top_of(n_banks: int, catch_up: bool, n_cred: int = 16, R: int = 8, C: int = 8) -> str:
-    return capture_kernel(n_banks, catch_up, n_cred, R=R, C=C, **gating(C)).cpp_kernel_name
+def top_of(n_banks: int, catch_up: bool, n_cred: int = 16, R: int = 8, C: int = 8, store: str = "ring") -> str:
+    return capture_kernel(n_banks, catch_up, n_cred, R=R, C=C, store=store, **gating(C)).cpp_kernel_name
 
 
 def schema_classes(C: int = 8):
@@ -88,6 +101,11 @@ def schema_classes(C: int = 8):
 
         be = block_energy(C)
         out += [be.elements["energy"]["schema"], be]
+    if int(C) == 12:                      # the buffer pool's allocation message, and its array
+        from examples.aoa_detect.schemas import buf_alloc
+
+        ba = buf_alloc(C)
+        out += [ba.elements["buf"]["schema"], ba]
     return out
 
 
@@ -134,8 +152,9 @@ def generate(n_banks: int, variants=None, root: Path | None = None, C: int = 8) 
         if not dst.exists() or dst.read_bytes() != src.read_bytes():
             shutil.copyfile(src, dst)
     every = VARIANTS if int(C) == 8 else VARIANTS_C12
-    for nb, cu, nc, *r in (variants or [v for v in every if v[0] == n_banks]):
-        spec = kernel_top_spec(nb, cu, nc, *r, C=C, **gating(C))     # (n_banks, catch_up, n_cred[, R])
+    for v in (variants or [v for v in every if v[0] == n_banks]):
+        nb, cu, nc, R, store = variant_fields(v)                        # (n_banks, catch_up, n_cred[, R[, store]])
+        spec = kernel_top_spec(nb, cu, nc, R, C=C, store=store, **gating(C))
         for path, text in ((root / GEN_DIR / f"{spec.top_name}.cpp", render_top(spec)),
                            (tcl_path(root, spec.top_name),
                             render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS))):
@@ -145,19 +164,19 @@ def generate(n_banks: int, variants=None, root: Path | None = None, C: int = 8) 
 
 
 def csynth(n_banks: int, catch_up: bool, n_cred: int = 16, root: Path | None = None, R: int = 8,
-           C: int = 8):
+           C: int = 8, store: str = "ring"):
     """Vitis HLS csynth of one variant's top under *root* (generated first): the completed process."""
     from waveflow.toolchain import toolchain
 
     root = Path(root or root_of(n_banks, C))
-    generate(n_banks, [(n_banks, catch_up, n_cred, R)], root, C=C)
-    top = top_of(n_banks, catch_up, n_cred, R, C)
+    generate(n_banks, [(n_banks, catch_up, n_cred, R, store)], root, C=C)
+    top = top_of(n_banks, catch_up, n_cred, R, C, store)
     return toolchain.run_vitis_hls(tcl_path(root, top), work_dir=root, capture_output=True)
 
 
 def report_dir(n_banks: int, catch_up: bool, n_cred: int = 16, R: int = 8, C: int = 8,
-               root: Path | None = None) -> Path:
-    top = top_of(n_banks, catch_up, n_cred, R, C)
+               root: Path | None = None, store: str = "ring") -> Path:
+    top = top_of(n_banks, catch_up, n_cred, R, C, store)
     return Path(root or root_of(n_banks, C)) / f"{top}_proj" / "solution1" / "syn" / "report"
 
 
@@ -168,10 +187,12 @@ def main(argv=None) -> None:     # pragma: no cover - driven by the gates and by
     ap.add_argument("--cred", type=int, default=16)
     ap.add_argument("--R", type=int, default=8)
     ap.add_argument("--C", type=int, choices=(8, 12), default=8)
+    ap.add_argument("--pool", action="store_true", help="the buffer pool (C = 12, no catch-up)")
     ap.add_argument("--csynth", action="store_true")
     a = ap.parse_args(argv)
     if a.csynth:
-        r = csynth(a.banks, not a.no_catch_up, a.cred, R=a.R, C=a.C)
+        r = csynth(a.banks, not (a.no_catch_up or a.pool), a.cred, R=a.R, C=a.C,
+                   store="pool" if a.pool else "ring")
         print((r.stdout or "")[-3000:])
     else:
         print(generate(a.banks, C=a.C))

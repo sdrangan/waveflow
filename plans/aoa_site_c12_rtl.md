@@ -1,6 +1,6 @@
 # Plan: the emitter detector at C = 12 at RTL -- the three-sector site's front end, controller and DUT
 
-**Status: READY for the lab machine, 2026-11-29**, after `lab/engine-scale` is finished and pushed.
+**Status: DONE, 2026-11-30** (Parts 0 to E on `lab/aoa-site-c12`; the *Record* below). Open for the user: the late-read model (Part D). Was: READY for the lab machine, 2026-11-29, after `lab/engine-scale`.
 Written in the cloud session (`session_01HnWt83xJd8WQD1tucM3tLx`) for the study's v4
 (`plans/aoa_sionna_workload.md`, `plans/aoa_study_handoff.md`). The pysim model it must match is on
 `claude/tender-dijkstra-vg12rz`: `examples/aoa_detect/capture.py`, `ring.py`, `system.py` (each takes
@@ -492,3 +492,36 @@ second, 4,211 to 5,921 s for the 1,083,560 cycles.
 assembles, the study's model gives the recorded counts per design; one strict xfail (design 5's late
 reads, above).  The RTL runs (about an hour and a half of xsim a design) stay by hand, not an XSI gate; their
 record is `dut_v4.json`.
+
+
+### Part E: records and docs (2026-11-30)
+
+**The platform records** (the plan's two):
+
+- **The capture's end of the block at C = 12: a constant with its source**, not a module record, for C = 8's
+  reasons (`plans/aoa_capture_rtl.md`, Stages 4 and 5: the decide stage's model is a structure -- a base by
+  variant, a cycle an answer drained, a cycle a send slot -- not a table a fixture fills, and the XSI gates
+  pin each run's cycles, `test_aoa_capture_c12.py`'s last-notification cycles, so a body that moves them fails
+  there and is re-measured).  `capture.END_CYCLES_C12` (67 / 53), `FOUR_BANK_C12_CYCLES` (1),
+  `CREDIT_C12_CYCLES` (-1 at one credit), read by `end_cycles_of(..., C)`; their note now says the gated
+  decide stage keeps them.  **It replaces** C = 8's `END_CYCLES` (41 / 38, +3 at four banks), which pysim
+  applied at C = 12 before Part A and which put it 13 to 27 cycles early.
+- **The 256-bit window: a module record**, filed in Part C (`modules/full_rate_memory_mod-c957022b/`: the
+  timing fit and turnaround, the routed resources).  **It replaces** the proxy: pysim timed a 256-bit bank
+  from the 512-bit record (`ring.ProxyTimedWindow`); `ring.RECORDED_BITS` is `(128, 256, 512)` and only
+  1,024 is proxied.  The crossbar's settings at 256 bits equal 128's and 512's: `XBAR_SETTINGS`' note says
+  so (no record type holds them).
+- **The other C = 12 constants**, each with its source in its module (Parts B and C):
+  `controller.MSG_CYCLES_C12` / `RESULT_EXTRA_CYCLES_C12` (replacing C = 8's 4 / 2 at C = 12),
+  `units.CHECK_TAIL_CYCLES_C12` (39), `units.FED_C12_EXTRA_CYCLES` (none) and the device's
+  `search_unit.SEQ_C12_EXTRA_CYCLES` (none).  The late-read cost (`SearchUnit.LATE_CYCLES`) is **not**
+  applied: the user's decision is open.
+
+**Docs**: `docs/examples/aoa_detect/timing.md` -- *The three-sector site: C = 12, two words a cycle* (every
+block's model at C = 12 beside C = 8's with its constant, why the end of the block grows with C, the
+front end's implementation, the 256-bit window, the whole DUT's five designs and its two departures, the late
+read marked open), the crossbar at 256 bits, the summary; `arch.md` -- the C = 12 devices in *The DUT and its
+devices* (tops, est. clock and DSP from their csynth reports, Vitis HLS 2025.1), *At C = 12: two words a
+cycle, gated by sector* under the capture (the two bank shapes' write patterns, the 1,024-bit link, the
+sector gate), and the ring at C = 12 (the shapes, the padding, block RAM not UltraRAM, the cascade cap at
+R = 8).  `pytest tests/docs`: 103 passed, 2 skipped (and the one quarantined test the repo already has).
