@@ -95,11 +95,11 @@ int main(int argc, char** argv) {{
 """
 
 
-def reference():
+def reference(C: int = 8):
     """The scripted system's pysim run: ``(handled [(port, message)], sent {port: [message]})``."""
     from examples.aoa_detect.ctl_system import ctl_system
 
-    s = ctl_system()
+    s = ctl_system(C=C)
     s.run()
     ctl = s.device.ctl
     return list(ctl.trace_in), {k: list(v) for k, v in ctl.trace_out.items()}
@@ -110,19 +110,19 @@ def _line(msg) -> str:
     return " ".join(f"{int(v):016x}" for v in w)
 
 
-def prepare(root: Path | None = None) -> tuple[Path, dict]:
+def prepare(root: Path | None = None, C: int = 8) -> tuple[Path, dict]:
     from examples.aoa_detect.controller import NPEND
     from waveflow.build.composite_gen import INCLUDE_DIR
 
-    root = Path(root or cb.root())
-    cb.generate(root)
-    handled, sent = reference()
-    d = root / f"csim_{cb.top_of()}"
+    root = Path(root or cb.root(C))
+    cb.generate(root, C=C)
+    handled, sent = reference(C)
+    d = root / f"csim_{cb.top_of(C=C)}"
     d.mkdir(parents=True, exist_ok=True)
     with open(d / "in.txt", "w", encoding="utf-8") as f:
         for port, m in handled:
             f.write(f"{IN_PORTS.index(port)} {_line(m)}\n")
-    fmt = {"C": 8, "NPEND": NPEND}
+    fmt = {"C": int(C), "NPEND": NPEND}
     (d / "csim_design.cpp").write_text(DESIGN.format(**fmt), encoding="utf-8")
     (d / "csim_tb.cpp").write_text(TB.format(**fmt), encoding="utf-8")
     inc = f"-I{(root / INCLUDE_DIR).as_posix()} -I{(root / 'src').as_posix()} -std=c++14"
@@ -150,10 +150,10 @@ def compare(d: Path, ref: dict) -> dict:
     return out
 
 
-def run(root: Path | None = None) -> dict:
+def run(root: Path | None = None, C: int = 8) -> dict:
     from waveflow.toolchain import toolchain
 
-    d, ref = prepare(root)
+    d, ref = prepare(root, C)
     r = toolchain.run_vitis_hls(d / "csim.tcl", work_dir=d, capture_output=True)
     text = (r.stdout or "") + (r.stderr or "")
     if r.returncode != 0 or "CSIM messages" not in text:

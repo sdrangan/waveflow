@@ -303,3 +303,54 @@ no-change leaf for a bank whose two ports never read and write one address toget
 writes, port A reads), chosen per window (`BramWindow(..., ram="ultra")`), its read latency published as
 `bram_t2p`'s is, and `dse/space.resources` counting what is built; or keep block RAM and correct the model.
 The user's choice: it decides whether R = 8 leaves room for the search units.
+
+**The user's decisions on Part A** (relayed by the supervising session, 2026-11-30): the ring stays in
+block RAM (no UltraRAM leaf); the exact-depth `bram_t2p` is a separate Waveflow task, not built here; the
+cascade cap of 4 is acceptable for the study's later builds at R = 8.
+
+### Part B: the controller at C = 12 (2026-11-30)
+
+**The body at C = 12, and a better form than the plan's "the same body".** `src/aoa_controller_task.h`
+was already templated on `C`; at 12 its two channel indexes (`(int)j % C`, `track[(int)m.channel % C]`)
+became a 12-cycle sequential remainder (`urem_8ns_5ns_4_12_seq_1`), the firing 2-17 cycles against 2-4 at
+C = 8, and at RTL a result took 23-26 cycles to its state message against pysim's 11-12 (Vitis HLS / xsim
+2025.1).  Hypothesis 1, confirmed: the index is `chan_idx<C>` -- the wrap `% C` at a power of two (C = 8's
+body unchanged: its 9 gates pass, exact cycles included, from fresh csynth), a clamp otherwise (every
+channel the capture sends is below C; pysim indexes with it as is).  Firing 2-5 cycles; csynth of
+`aoa_ctl_c12_2s2c` (the controller, two dispatchers, two arbiters, six 64-deep links; `xczu48dr`, 4 ns):
+**2.699 ns**, 3,151 LUT, 3,376 FF, 50 BRAM_18K, 0 DSP (C = 8: 2.699 ns, 2,872 LUT, 2,888 FF).
+
+**The device and its harness at C = 12**: `controller_device(n_search, n_check, C)` (top
+`aoa_ctl_c12_<s>s<c>c`, root `rtl512_c12/`), `ctl_csim` / `ctl_system` / `ctl_system_build` at `C`; the
+script 6 rounds of 12 channels (72 notifications, 40 decisions); the threshold tables are C = 8's (the
+golden's at C = 12, gated or not, are the same: 347 and 388).
+
+**Refitted** (`controller.MSG_CYCLES_C12` = 3, `RESULT_EXTRA_CYCLES_C12` = 4; C = 8's 4 and 2 stand): on
+the script at 12 channels a notification reached its job at a free unit 1.0 cycle quicker than on
+`MSG_CYCLES` (22 jobs, -3 to +1) and a result its state message 0.9 slower (70 results, -2 to +3).  After
+the refit: notifications -2 to +2 (mean 0.00), results -2 to +2 (mean 0.03).
+
+**Gates** (`tests/examples/test_aoa_controller_c12.py`; xsim 2025.1):
+
+| gate | result |
+|---|---|
+| csim vs pysim's `Controller`: the 144 messages it handled, a firing each | every state message (72), job (37 + 35) and result message (40), word for word |
+| csynth | 2.699 ns (above) |
+| every message as the reference says (counts, then every field) | pass |
+| every job to the unit pysim sent it to | pass |
+| the controller's own cycles: each message that waits for nothing (in pysim, and at RTL within 3 more) within 3 cycles of pysim, the mean within half a cycle; the last state / result message at 32,238 / 31,815 | pass: 22 notifications, 68 results |
+| `compare` (every stream word for word **in order**) | **xfail** (strict) |
+| every one of the 72 + 72 messages within 3 cycles, the mean within half a cycle (C = 8's gate as it stands) | **xfail** (strict) |
+
+**What fails, after two hypotheses** (hypothesis 1 above; hypothesis 2 confirmed by measurement and not
+fixed here): at 12 channels a round, 50 of the 72 jobs queue for a unit (26 of 48 at C = 8, shorter
+queues).  A job that waits reaches its unit later at RTL than in pysim -- +3.05 cycles on average one deep
+(37 jobs), +5.2 three deep (6), against 0.00 for the 22 that wait for nothing: pysim's `StreamDispatch` /
+`StreamArbiter` hand a freed unit its next job about 3 cycles fast under backlog.  So the departure result
+of tx 35 (its job had queued) reaches the controller 5 cycles after tx 33's arrival result in pysim and 1
+cycle before it at RTL; the controller takes an arrival result first, and the two cross: 2 of 72 state
+messages and 2 of 40 result messages in another order (every message right; `check` passes).  And a
+message that waits behind another waits a few cycles more or less (4 results beyond 3 cycles).  The pool
+blocks' hand-off is the framework's (`waveflow/streams`); calibrating it under backlog is a proposal for
+there, not done here.  In the whole DUT (Part D) the same pools hold the units' jobs: its p99 is measured
+against it directly.

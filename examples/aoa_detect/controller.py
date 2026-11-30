@@ -78,6 +78,25 @@ MSG_CYCLES = 4
 #: the compare, the result and the state messages out.  Measured likewise: a result to its state
 #: message 10 to 13 cycles at RTL, 2.1 more than pysim's on ``MSG_CYCLES`` alone, on average.
 RESULT_EXTRA_CYCLES = 2
+#: At ``C = 12`` (``plans/aoa_site_c12_rtl.md``, Part B; xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at 4 ns),
+#: the body's channel index a clamp (it was a 12-cycle remainder by 12) and its firing 2 to 5 cycles
+#: against 2 to 4, measured on the scripted system at 12 channels: a notification to its job at a free
+#: unit 1.0 cycle quicker than on :data:`MSG_CYCLES` (22 such jobs, -3 to +1), a result to its state
+#: message 0.9 slower (70 results, -2 to +3).  Refitted so: a message 3 cycles, a result 4 more.
+MSG_CYCLES_C12 = 3
+RESULT_EXTRA_CYCLES_C12 = 4
+
+
+def msg_cycles_of(C: int) -> int:
+    """A message handled, measured: :data:`MSG_CYCLES`, :data:`MSG_CYCLES_C12` at ``C = 12``."""
+    return MSG_CYCLES_C12 if int(C) == 12 else MSG_CYCLES
+
+
+def result_extra_of(C: int) -> int:
+    """A result's extra cycles, measured: :data:`RESULT_EXTRA_CYCLES`, :data:`RESULT_EXTRA_CYCLES_C12` at 12."""
+    return RESULT_EXTRA_CYCLES_C12 if int(C) == 12 else RESULT_EXTRA_CYCLES
+
+
 #: The pending table's entries: a ``tx_id``'s low 8 bits.
 NPEND = 256
 
@@ -99,8 +118,9 @@ class Controller(FreeRunMod):
     n_cred: int = 16
     golden: AoaGolden = field(default_factory=AoaGolden)
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
-    #: Cycles a message handled (analytic, :data:`MSG_CYCLES`; a study may perturb it).
-    msg_cycles: float = MSG_CYCLES
+    #: Cycles a message handled (``None``: the measured model, :func:`msg_cycles_of`; a study may
+    #: perturb it).
+    msg_cycles: float | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -116,6 +136,9 @@ class Controller(FreeRunMod):
                    self.m_result):
             self.add_endpoint(ep)
         self.tau_p, self.tau_pb = thresh_tables(self.golden)
+        if self.msg_cycles is None:
+            self.msg_cycles = msg_cycles_of(self.C)
+        self.result_extra = result_extra_of(self.C)
         # the table per channel
         self.state = np.full(self.C, ChState.ABSENT, dtype=np.int64)
         self.track = np.full(self.C, -1, dtype=np.int64)
@@ -139,7 +162,7 @@ class Controller(FreeRunMod):
             port = "s_dres"
         if r is not None:
             self.trace_in.append((port, r))
-            yield self.env.timeout((self.msg_cycles + RESULT_EXTRA_CYCLES) * self.clk.period)
+            yield self.env.timeout((self.msg_cycles + self.result_extra) * self.clk.period)
             yield from self._result(r)
             return
         m = yield from self.s_notif.get_schema(Notification)
@@ -234,7 +257,7 @@ class ControllerDevice(FreeRunMod):
     golden: AoaGolden = field(default_factory=AoaGolden)
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
     platform_dir: object = None
-    msg_cycles: float = MSG_CYCLES
+    msg_cycles: float | None = None
 
     def __post_init__(self) -> None:
         from waveflow.hw.interface import StreamIF
@@ -296,38 +319,43 @@ class ControllerDevice(FreeRunMod):
 _CTL_DEVICES: dict = {}
 
 
-def controller_device(n_search: int = 2, n_check: int = 2) -> type[ControllerDevice]:
-    """The device type of a pool size (its top ``aoa_ctl_<s>s<c>c``)."""
-    key = (int(n_search), int(n_check))
+def controller_device(n_search: int = 2, n_check: int = 2, C: int = 8) -> type[ControllerDevice]:
+    """The device type of a pool size (its top ``aoa_ctl_<s>s<c>c``) and channel count (``C = 12``, the
+    three-sector site: ``aoa_ctl_c12_<s>s<c>c``; the body's channel table is ``C`` entries, its
+    threshold tables the same)."""
+    key = (int(n_search), int(n_check), int(C))
     if key not in _CTL_DEVICES:
-        ns, nc = key
+        ns, nc, cc = key
+        top = ("aoa_ctl_" if cc == 8 else f"aoa_ctl_c{cc}_") + f"{ns}s{nc}c"
 
         @dataclass
         class _Dev(ControllerDevice):
-            cpp_kernel_name: ClassVar[str | None] = f"aoa_ctl_{ns}s{nc}c"
+            cpp_kernel_name: ClassVar[str | None] = top
             n_search: int = ns
             n_check: int = nc
+            C: int = cc
 
             def __post_init__(self) -> None:
-                if (self.n_search, self.n_check) != key:
-                    raise ValueError(f"{self.name}: aoa_ctl_{ns}s{nc}c is built for {key}")
+                if (self.n_search, self.n_check, self.C) != key:
+                    raise ValueError(f"{self.name}: {top} is built for (n_search, n_check, C) = {key}")
                 super().__post_init__()
 
-        _Dev.__name__ = _Dev.__qualname__ = f"ControllerDevice{ns}s{nc}c"
+        _Dev.__name__ = _Dev.__qualname__ = f"ControllerDevice{'' if cc == 8 else f'C{cc}'}{ns}s{nc}c"
         _CTL_DEVICES[key] = _Dev
     return _CTL_DEVICES[key]
 
 
-def controller_top_spec(n_search: int = 2, n_check: int = 2, platform_dir=None):
+def controller_top_spec(n_search: int = 2, n_check: int = 2, platform_dir=None, C: int = 8):
     """The device's csynth top (``composite_top_spec``) on a fresh instance: the controller's task and
     each pool's dispatcher's and arbiter's, the links between them."""
     from waveflow.build.composite_gen import composite_top_spec
     from waveflow.simulation.simulation import Simulation
 
-    cls = controller_device(n_search, n_check)
+    cls = controller_device(n_search, n_check, C)
     dev = cls(name=cls.cpp_kernel_name, sim=Simulation(), platform_dir=platform_dir)
     return composite_top_spec(dev, width=MSG_BW)
 
 
-__all__ = ["MSG_CYCLES", "NPEND", "RESULT_EXTRA_CYCLES", "POOL_LINK_DEPTH", "UNIT_LINK_DEPTH", "Controller", "ControllerDevice",
+__all__ = ["MSG_CYCLES", "MSG_CYCLES_C12", "NPEND", "RESULT_EXTRA_CYCLES", "RESULT_EXTRA_CYCLES_C12",
+           "msg_cycles_of", "result_extra_of", "POOL_LINK_DEPTH", "UNIT_LINK_DEPTH", "Controller", "ControllerDevice",
            "controller_device", "controller_top_spec", "thresh_tables"]

@@ -29,6 +29,16 @@
 #include "state_msg.h"
 #include "streamutils_hls.h"
 
+/// A channel's index into the C-entry tables: the channel itself -- every channel the capture sends is
+/// below C (pysim indexes with it as is).  At a power of two the wrap `% C` (a mask, as the body always
+/// had); otherwise a clamp, a compare: at C = 12 `% C` was a 12-cycle sequential remainder, the firing
+/// 2-17 cycles against 2-4 (Vitis HLS 2025.1, plans/aoa_site_c12_rtl.md, Part B).
+template <int C>
+inline int chan_idx(ap_uint<8> j) {
+#pragma HLS INLINE
+    return ((C & (C - 1)) == 0) ? (int)j % C : ((int)j < C ? (int)j : C - 1);
+}
+
 // C channels; NPEND pending entries (a power of two: a tx_id's low bits).
 template <int C, int NPEND, typename TN, typename TS, typename TAJ, typename TDJ, typename TAR,
           typename TDR, typename TR>
@@ -68,7 +78,7 @@ void aoa_controller_task(hls::stream<TN>& s_notif, hls::stream<TS>& m_state, hls
         const int e = (int)(tx % NPEND);
         const ap_uint<8> j = pend_ch[e];
         const ap_uint<32> n = pend_blk[e];
-        const int jj = (int)j % C;
+        const int jj = chan_idx<C>(j);
         if (st == ReadStatus::OK) {
             if (ares) {
                 if (p >= AOA_TAU_P[ell]) {                                   // a.4
@@ -121,7 +131,7 @@ void aoa_controller_task(hls::stream<TN>& s_notif, hls::stream<TS>& m_state, hls
             d.channel = m.channel;
             d.slot = m.slot;
             d.block = m.block;
-            d.ell = track[(int)m.channel % C];
+            d.ell = track[chan_idx<C>(m.channel)];
             streamutils::write_msg<128>(d, m_djob);
         }
     }
