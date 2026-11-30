@@ -53,7 +53,7 @@ NVIDIA), on the rural Denver site the group has measured.
    (`flow_cost.md`).
 8. **The TPE replay (v3).** Both arms pay synthesis and implementation (5.2 h). On 5,000 blocks scored
    by p99:
-   - RTL with TPE: 47 to 289 h per resource level;
+   - RTL with TPE: 47 to 275 h per resource level (re-run with the block-RAM ring, 2026-11-30);
    - pysim with TPE: 8 to 12 h;
    - pysim of the whole space, then one RTL confirmation: 15 h for every level.
 
@@ -180,4 +180,9 @@ level band (24 from 50% to 80%, 24 from 80% to 100%, 24 no longer fit). **At the
 on 500, hard (1% and 5%) and soft objectives. So the published regrets' reference points stand; the
 arms' trajectories may shift where a design's feasibility changed, which a re-run of the replays will
 show (queued after the v4 seed sweeps).
+
+**Re-run (2026-11-30)** at the published levels (soft 30 / 50 / 80%, hard at 5% 60 / 80%; 5,000 blocks p99
+and 500 blocks p90): every optimum and every arm's median regret is unchanged. The hours shift by up to
+15% as TPE's paths change (RTL with TPE 47 to 275 h, was 289; pysim of the whole space 14 h, was 15);
+`optimizer.md`'s v3 tables and figures are updated.
 
