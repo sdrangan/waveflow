@@ -181,7 +181,32 @@ them, one load is rerun at seed 1 to see whether anything moves (recorded below,
 336 designs re-simulated without the cache. The loss changes on 2 designs (at most 0.3 points); p99 by a
 median 0.2%, at most 4.9%; the designs qualifying at seed 1 are the same 60 / 180 / 252 at 0.5 / 0.65 /
 0.8, the best p99 6,373 → 6,388 and 4,700 → 4,715 cycles. The choice stands. (Part C's search-unit
-refit, 1 to 42 cycles, is not merged yet; it is smaller than these.)
+refit, 1 to 42 cycles, merged since, `07ac20d0`, is smaller than these.)
+
+## The trace length: the loss at 2,000 blocks is not settled (2026-11-30)
+
+The handoff's step 4 sets the trace length and tail statistic from the bootstrap interval. On the chosen
+load (`siteg_load0.25`) the ten best qualifying designs at 2,000 blocks were run at 5,000 and 10,000
+blocks, seeds 1 to 3 (pysim with the lab's Part A and B refits; `cache/v4/pysim.siteg_load0.25.b{5000,10000}.jsonl`):
+
+| design (all 2 x 512, 16 x 16) | util | mean loss 2k / 5k / 10k | mean p99 2k / 5k / 10k | p99 interval at 10k |
+|---|---|---|---|---|
+| 1 search, 1 check, R 4, n_cred 4 | 0.39 | 2.5 / 7.5 / 6.6% | 6,374 / 6,383 / 6,391 | ±0.8% |
+| the same, catch-up | 0.39 | 1.6 / 4.6 / 4.0% | 6,450 / 7,256 / 7,299 | ±14% |
+| 2 search, 1 check, R 2, n_cred 4 | 0.51 | 3.2 / 8.0 / 7.1% | 4,526 / 4,451 / 4,453 | ±3.0% |
+
+(the other seven are copies of these with more check units or credits, to the same loss.)
+
+- **The tail statistic settles**: p99 within about 3% at 5,000 blocks for all but one design (a two-mode
+  tail: one search queued behind another, 6.4k against 8.4k cycles); p90 within 0.1% across seeds.
+- **The loss does not settle at 2,000 blocks.** At load 0.25 a pulsing episode starts with
+  `p_pulse_enter` = 1/800 a block and lasts about 20 blocks: a 2,000-block trace holds about 2.5 episodes,
+  a 10,000-block one 12.5. The misses are mostly the episodes' pulses, so the 2,000-block loss is a few
+  random events; on all three seeds it is about a third of the long traces'. The emitter rate itself is
+  steady (165 to 195 golden detections a 1,000 blocks at every length).
+- **So the rule's pick does not survive a longer trace**: at 10,000 blocks one of these designs meets 5%
+  (4.0%); the rule's 20 at the lowest level would not. **The rule is not changed here** (the user's): the
+  choices are recorded for the user in the handoff.
 
 ## Gates
 
