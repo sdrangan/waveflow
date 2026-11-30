@@ -33,8 +33,10 @@ holds software (the host) and testbench models as well as hardware.
 """
 from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from waveflow.hw.hw_module import HwModule
@@ -120,15 +122,20 @@ class HwSystem(ABC):
 
     def __init__(self, sim: "Simulation", dut: HwModule, *, n_cycles: int | None = None,
                  inputs=None, check=None, run_until=None, fresh=None, calibration=None,
-                 golden=None) -> None:
+                 golden=None, sources=()) -> None:
         """*sim* holds every module; *dut* is the one root module synthesized.  The rest describes the
         run: *n_cycles* bounds the RTL run (``vectors/run.json``), *inputs* ``(root) -> None`` writes
         what the testbench plays, *check* ``(system) -> Any`` is what :meth:`run` returns, *run_until*
         ends a pysim run that never runs out of events, *fresh* ``() -> HwSystem`` rebuilds an
         unrun copy (:meth:`fresh`), *calibration* ``() -> CalibWorkload`` is
         :meth:`calibration_workload`, *golden* (``{recording: [burst words]}``, or a function
-        returning it) is what the golden says each recording holds (:meth:`golden_outputs`)."""
+        returning it) is what the golden says each recording holds (:meth:`golden_outputs`).
+        *sources* are the data files (or directories) the scenario, the check or the golden read --
+        absolute, or relative to the file that builds the system -- so the build DAG's freshness
+        follows them (:mod:`waveflow.build.freshness`); the Python it imports it follows by itself."""
         self.sim = sim
+        self.sources = tuple(sources)
+        self._wf_built_in = _builder_frame()
         self._dut = dut
         self.n_cycles = n_cycles
         self._inputs = inputs
@@ -479,6 +486,25 @@ def _boundary_eps(mod) -> list:
     from waveflow.build.composite_gen import _unpack_boundary
 
     return [_unpack_boundary(e) for e in getattr(mod, "boundary", ())]
+
+
+def _builder_frame() -> tuple[str, str | None] | None:
+    """``(file, module name)`` of the code that is building a system: the nearest caller outside the
+    framework (and outside generated code such as a dataclass's ``__init__``).  The build DAG's
+    freshness reads that module and what it imports (:func:`waveflow.build.freshness.design_sources`):
+    the builder holds the testbench's wiring and settings, which no class of the system carries."""
+    import sys
+
+    fw = str(Path(__file__).resolve().parent.parent)
+    f = sys._getframe(2)
+    while f is not None:
+        name = f.f_code.co_filename
+        if not name.startswith("<"):
+            path = str(Path(name).resolve())
+            if not (path == fw or path.startswith(fw + os.sep)):
+                return path, f.f_globals.get("__name__")
+        f = f.f_back
+    return None
 
 
 def _lowerable(obj) -> bool:

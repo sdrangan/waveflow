@@ -47,29 +47,218 @@ def framework_digest() -> str:
     return _FRAMEWORK
 
 
-def _class_sources(objs) -> str:
-    """The source files of every class (and base) of *objs* outside the framework and the standard
-    library, hashed."""
+def _excluded_roots() -> tuple[Path, ...]:
+    """The directories whose files are not the design's: the framework (``framework_digest`` has it),
+    the standard library and the installed packages."""
+    import sysconfig
+
     import waveflow
 
-    fw = Path(waveflow.__file__).resolve().parent
-    files: set[Path] = set()
+    roots = {Path(waveflow.__file__).resolve().parent}
+    for key in ("stdlib", "platstdlib", "purelib", "platlib"):
+        try:
+            roots.add(Path(sysconfig.get_path(key)).resolve())
+        except (KeyError, TypeError, OSError):
+            pass
+    return tuple(roots)
+
+
+def _is_design_file(p: Path, excluded: tuple[Path, ...]) -> bool:
+    """*p* is a source of the design (an example's, a user's, a test's), not the framework's, the
+    standard library's or an installed package's."""
+    if "site-packages" in p.parts or "dist-packages" in p.parts:
+        return False
+    return not any(r == p or r in p.parents for r in excluded)
+
+
+def _spec(name: str):
+    """The import spec of module *name*, found **without importing it** (nor any parent not yet
+    imported): a design's module may be heavy or have side effects, and a third-party package is
+    never walked.  ``None``: not found."""
+    import importlib.machinery
+    import sys
+
+    m = sys.modules.get(name)
+    if m is not None:
+        return getattr(m, "__spec__", None)
+    parent, _, last = name.rpartition(".")
+    try:
+        if not parent:
+            return importlib.machinery.PathFinder.find_spec(name)
+        ps = _spec(parent)
+        locs = getattr(ps, "submodule_search_locations", None) if ps is not None else None
+        return importlib.machinery.PathFinder.find_spec(last, list(locs)) if locs else None
+    except (ImportError, ValueError, AttributeError):
+        return None
+
+
+def _imported_names(path: Path, modname: str | None) -> set[str]:
+    """Every module *path* imports, anywhere in it (a function's local import too), as absolute
+    names, with their parent packages; ``from a import b`` names both ``a`` and ``a.b`` (``b`` may
+    be a submodule)."""
+    import ast
+
+    try:
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+    except (SyntaxError, ValueError, OSError):
+        return set()
+    pkg = None
+    if modname:
+        pkg = modname if path.name == "__init__.py" else modname.rpartition(".")[0]
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                if pkg is None:
+                    continue
+                parts = pkg.split(".") if pkg else []
+                if node.level - 1 > len(parts):
+                    continue
+                head = ".".join(parts[:len(parts) - (node.level - 1)])
+                base = ".".join(x for x in (head, base) if x)
+            if not base:
+                continue
+            out.add(base)
+            out.update(f"{base}.{a.name}" for a in node.names if a.name != "*")
+    # Importing ``a.b.c`` runs ``a`` and ``a.b`` (their ``__init__``) too.
+    return out | {n.rsplit(".", k)[0] for n in out for k in range(1, n.count(".") + 1)}
+
+
+def _module_name_of(obj) -> str | None:
+    """The module *obj* (a class, a function, a lambda, a bound method) was defined in."""
+    obj = getattr(obj, "__func__", obj)
+    return getattr(obj, "__module__", None)
+
+
+def _file_of(obj) -> Path | None:
+    obj = getattr(obj, "__func__", obj)
+    try:
+        f = inspect.getsourcefile(obj)
+    except (TypeError, OSError):
+        f = None
+    if not f:
+        code = getattr(obj, "__code__", None)
+        f = getattr(code, "co_filename", None)
+    if not f or f.startswith("<"):
+        return None
+    return Path(f).resolve()
+
+
+def _roots(sysm, objs) -> list[tuple[Path, str | None]]:
+    """Where the design's Python starts: the file of every class (and base) of *objs* and of the
+    system's own class; the files of the callables the system was given (its inputs, check, fresh,
+    golden, calibration -- typically closures in the module that builds it); and that module itself
+    (``HwSystem._wf_built_in``: the nearest frame outside the framework when it was constructed)."""
+    out: list[tuple[Path, str | None]] = []
+    for cls in {c for o in [*objs, sysm] for c in type(o).__mro__}:
+        f = _file_of(cls)
+        if f is not None:
+            out.append((f, _module_name_of(cls)))
+    for attr in ("_inputs", "_check", "_fresh", "_golden", "_calibration"):
+        fn = getattr(sysm, attr, None)
+        if callable(fn):
+            f = _file_of(fn)
+            if f is not None:
+                out.append((f, _module_name_of(fn)))
+    built = getattr(sysm, "_wf_built_in", None)
+    if built is not None:
+        out.append((Path(built[0]).resolve(), built[1]))
+    return out
+
+
+def design_sources(sysm, objs) -> list[Path]:
+    """Every Python file of the design that *sysm*'s run depends on (sorted): the :func:`_roots` and,
+    transitively, every design module they import -- found by reading the files' ``import``
+    statements, so the set does not depend on what one process happened to import first.  A module
+    of the framework, the standard library or an installed package is not walked."""
+    excluded = _excluded_roots()
+    seen: set[Path] = set()
+    todo = [(p, m) for p, m in _roots(sysm, objs) if _is_design_file(p, excluded)]
+    while todo:
+        path, modname = todo.pop()
+        if path in seen or not path.is_file():
+            continue
+        seen.add(path)
+        for name in sorted(_imported_names(path, modname)):
+            if name.split(".")[0] in ("waveflow",) or name.split(".")[0] in _stdlib():
+                continue
+            spec = _spec(name)
+            origin = getattr(spec, "origin", None) if spec is not None else None
+            if not origin or origin in ("built-in", "frozen") or not origin.endswith(".py"):
+                continue
+            f = Path(origin).resolve()
+            if f not in seen and _is_design_file(f, excluded):
+                todo.append((f, name))
+    return sorted(seen)
+
+
+def _stdlib() -> frozenset:
+    import sys
+
+    return frozenset(getattr(sys, "stdlib_module_names", ()))
+
+
+def _twin_headers(sysm, objs) -> list[Path]:
+    """The C++ twins the RTL testbench builds from beside the design (``BfmModel.header``): a
+    testbench participant's model that lives with the example, not in the framework."""
+    from waveflow.build.composite_gen import LoweringError, bfm_model_header, bfm_models
+    from waveflow.hw.hw_module import declares_hook
+
+    out: set[Path] = set()
     for o in objs:
-        for cls in type(o).__mro__:
-            try:
-                f = inspect.getsourcefile(cls)
-            except (TypeError, OSError):
-                continue
-            if not f:
-                continue
-            p = Path(f).resolve()
-            if fw in p.parents or "site-packages" in p.parts or "lib" == p.parent.name.lower():
-                continue
-            files.add(p)
-    h = hashlib.sha256()
-    for p in sorted(files):
+        if not declares_hook(o, "bfm_model"):
+            continue
+        try:
+            models = bfm_models(o)
+        except (LoweringError, TypeError, ValueError, AttributeError):
+            models = ()                # a model that cannot be resolved fails where it is used
+        out.update(Path(bfm_model_header(o, bm)).resolve() for bm in models
+                   if getattr(bm, "header", None) is not None)
+    return sorted(out)
+
+
+def declared_sources(sysm) -> list[Path]:
+    """The data inputs *sysm* declares (``HwSystem.sources``): files or directories its scenario,
+    its check or its golden read that are not Python -- a table, a channel file.  A relative path is
+    relative to the file that built the system."""
+    base = None
+    built = getattr(sysm, "_wf_built_in", None)
+    if built is not None:
+        base = Path(built[0]).resolve().parent
+    out = []
+    for s in getattr(sysm, "sources", ()) or ():
+        p = Path(s)
+        if not p.is_absolute() and base is not None:
+            p = base / p
+        out.append(p.resolve())
+    return sorted(set(out))
+
+
+def _hash_files(h, files) -> None:
+    for p in files:
         h.update(p.as_posix().encode())
-        h.update(p.read_bytes())
+        if p.is_dir():
+            for c in sorted(p.rglob("*")):
+                if c.is_file() and "__pycache__" not in c.parts:
+                    h.update(c.relative_to(p).as_posix().encode())
+                    h.update(c.read_bytes())
+        elif p.is_file():
+            h.update(p.read_bytes())
+        else:
+            h.update(b"<missing>")
+        h.update(b"\0")
+
+
+def _sources_digest(sysm, objs) -> str:
+    """The design's Python (:func:`design_sources`), its testbench twins' C++
+    (:func:`_twin_headers`) and its declared data inputs (:func:`declared_sources`), hashed."""
+    h = hashlib.sha256()
+    for part in (design_sources(sysm, objs), _twin_headers(sysm, objs), declared_sources(sysm)):
+        _hash_files(h, part)
+        h.update(b"\1")
     return h.hexdigest()
 
 
@@ -89,7 +278,7 @@ def _static_digest(sysm) -> str:
     knobs = sorted((o.name, sorted((k, repr(v)) for k, v in discover_dyn_params(o).items()))
                    for o in elems if not _inside(o, dut) and discover_dyn_params(o))
     h = hashlib.sha256()
-    for part in (framework_digest(), _class_sources(elems), repr(structure_signature(dut)),
+    for part in (framework_digest(), _sources_digest(sysm, elems), repr(structure_signature(dut)),
                  repr(knobs), scenario_digest(sysm)):
         h.update(part.encode())
         h.update(b"\0")
@@ -156,4 +345,5 @@ def stamp_file(work: Path, step_name: str) -> Path:
     return Path(work) / ".wf_fresh" / f"{step_name}.txt"
 
 
-__all__ = ["framework_digest", "stamp_file", "system_digest"]
+__all__ = ["declared_sources", "design_sources", "framework_digest", "stamp_file",
+           "system_digest"]
