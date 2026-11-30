@@ -47,11 +47,15 @@ class Design:
     #: Sample words the capture writes a cycle (``ring.RingLayout.wpc``): 1 in v1 to v3 (``C = 8``), 2 in
     #: v4 (``C = 12``).  Left out of the key at 1, so the earlier caches' keys stand.
     wpc: int = 1
+    #: ``"ring"`` or ``"pool"`` (``capture._CaptureStage.store``, ``plans/aoa_buffer_pool.md``): the pool
+    #: uses the ring's memories (``R`` sets their size) as single-channel buffers held until answered.
+    #: Left out of the key for the ring, so the earlier caches' keys stand.
+    store: str = "ring"
 
     @property
     def key(self) -> str:
         return ",".join(f"{k}={int(v) if isinstance(v, bool) else v}" for k, v in asdict(self).items()
-                        if not (k == "wpc" and v == 1))
+                        if not (k == "wpc" and v == 1) and not (k == "store" and v == "ring"))
 
     @property
     def bank_bits(self) -> int:
@@ -79,8 +83,20 @@ V4 = {"C": 12, "wpc": 2, "n_sect": 3}
 SPACE_V4 = {**SPACE, "n_banks": (2, 4), "R": (2, 4, 8)}
 
 
+#: **The buffer pool** at ``C = 12`` (``plans/aoa_buffer_pool.md``): v4's space with the pool in place of
+#: the ring, in the same memories (``R`` 2 / 4 / 8: 20 / 52 / 116 buffers to hold).  No catch-up (the pool
+#: keeps no unnotified block) and no credits beyond its free buffers (``n_cred`` unused, fixed at 16):
+#: 2 x 2 x 3 x 3 x 3 = 108 designs.
+SPACE_V4_POOL = {**SPACE_V4, "n_cred": (16,), "catch_up": (False,)}
+
+
 def designs(version: str = "v3") -> list[Design]:
-    """The space's designs: v1 to v3's (``C = 8``), or ``"v4"``'s (``C = 12``, two words a cycle)."""
+    """The space's designs: v1 to v3's (``C = 8``), ``"v4"``'s (``C = 12``, two words a cycle, the ring)
+    or ``"v4_pool"``'s (the same with the buffer pool)."""
+    if version == "v4_pool":
+        keys = list(SPACE_V4_POOL)
+        return [Design(**dict(zip(keys, v)), wpc=V4["wpc"], store="pool")
+                for v in itertools.product(*(SPACE_V4_POOL[k] for k in keys))]
     space, extra = (SPACE_V4, {"wpc": V4["wpc"]}) if version == "v4" else (SPACE, {})
     keys = list(space)
     return [Design(**dict(zip(keys, v)), **extra) for v in itertools.product(*(space[k] for k in keys))]
@@ -172,5 +188,5 @@ def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     return {**used, "util": util}
 
 
-__all__ = ["PART", "RESOURCE_MODEL", "RING_BANK_EXTRA", "SEARCH_UNIT", "SEARCH_UNIT_V4", "SPACE", "ring_ramb36", "SPACE_V4", "V4", "Design", "designs",
+__all__ = ["PART", "RESOURCE_MODEL", "RING_BANK_EXTRA", "SEARCH_UNIT", "SEARCH_UNIT_V4", "SPACE", "ring_ramb36", "SPACE_V4", "SPACE_V4_POOL", "V4", "Design", "designs",
            "resources"]

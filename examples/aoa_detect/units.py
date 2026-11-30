@@ -46,7 +46,7 @@ from typing import ClassVar
 import numpy as np
 
 from examples.aoa_detect.golden import AoaGolden
-from examples.aoa_detect.ring import CInt16, RingLayout
+from examples.aoa_detect.ring import CInt16, PoolLayout, RingLayout
 from examples.aoa_detect.schemas import (
     ArrivalJob,
     ArrivalResult,
@@ -217,7 +217,10 @@ class _Unit(FreeRunMod):
         t0 = self.env.now
         re, im = yield from self._read(job)
         t_read = self.env.now
-        ok = yield from self._header_ok(job)         # issued after the block's last word
+        if isinstance(self.layout, PoolLayout):     # a held buffer is never overwritten: no header
+            ok = True
+        else:
+            ok = yield from self._header_ok(job)     # issued after the block's last word
         rest = self.done_at(t0, t_read) - self.env.now
         if rest > 0:
             yield self.env.timeout(rest)

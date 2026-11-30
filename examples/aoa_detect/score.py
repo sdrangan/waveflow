@@ -307,3 +307,156 @@ def stream_loss(ref: SectorScore, sys_s: SectorScore) -> float:
         raise ValueError("stream_loss: the scores cover different streams")
     r, t = (np.asarray(v.stream_detected, dtype=bool) for v in (ref, sys_s))
     return float((r & ~t).sum() / max(1, r.sum()))
+
+
+# -- per block (plans/aoa_buffer_pool.md, *The per-block metric*) -------------------------------------
+@dataclass
+class BlockAnswers:
+    """What a detector said about each (frequency, block) of the site, from its decisions
+    (:func:`block_answers`): whether an emitter is present in any sector, and if so the sector it is
+    reported in and its global azimuth (the sector's azimuth plus the sector's yaw), rad."""
+
+    present: np.ndarray            # (n_freq, n_blocks) bool
+    sector: np.ndarray             # (n_freq, n_blocks) int, -1 where absent
+    az: np.ndarray                 # (n_freq, n_blocks) float, global azimuth, rad; NaN where absent
+    #: per stream (``sector * n_freq + freq``) and block: whether that stream is active
+    stream_active: np.ndarray      # (n_streams, n_blocks) bool
+
+
+def sector_yaw(s: int, n_sect: int) -> float:
+    """Sector *s*'s boresight in the global frame, rad (``rt_pool``: yaws 0, 120, 240 degrees)."""
+    return 2 * np.pi * s / n_sect
+
+
+def wrap(a):
+    """An angle wrapped to ``[-pi, pi)``."""
+    return (np.asarray(a) + np.pi) % (2 * np.pi) - np.pi
+
+
+def block_answers(decisions, n_blocks: int, wcfg) -> BlockAnswers:
+    """Each stream is active from the block of its arrival decision to the block before its departure
+    decision (a departure decided on block ``b`` says ``b`` is empty); the frequency is present when any
+    of its sectors is active, reported in the active sector with the largest SNR estimate."""
+    nf, ns = wcfg.n_freq, wcfg.n_sect
+    act = np.zeros((nf * ns, n_blocks), dtype=bool)
+    phi = np.full((nf * ns, n_blocks), np.nan)
+    gam = np.full((nf * ns, n_blocks), -np.inf)
+    by: dict[int, list] = {}
+    for d in decisions:
+        by.setdefault(int(d.channel), []).append(d)
+    for j, ds in by.items():
+        ds = sorted(ds, key=lambda d: d.block)
+        for i, d in enumerate(ds):
+            if d.kind != "arrival" or d.block >= n_blocks:
+                continue
+            end = next((x.block for x in ds[i + 1:] if x.kind == "departure"), n_blocks)
+            act[j, d.block:end] = True
+            phi[j, d.block:end] = d.phi
+            gam[j, d.block:end] = d.gamma_hat if np.isfinite(d.gamma_hat) else 0.0
+    a3, p3, g3 = (x.reshape(ns, nf, n_blocks) for x in (act, phi, gam))
+    present = a3.any(axis=0)
+    best = np.where(a3, g3, -np.inf).argmax(axis=0)
+    sector = np.where(present, best, -1)
+    yaw = np.array([sector_yaw(s, ns) for s in range(ns)])
+    az = np.where(present, wrap(np.take_along_axis(p3, best[None], 0)[0] + yaw[best]), np.nan)
+    return BlockAnswers(present, sector, az, act)
+
+
+def block_truth(truth, n_blocks: int, wcfg) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(present, home sector, global azimuth)`` per (frequency, block): an emitter is on for whole
+    blocks (``workload``: ``[start, end)``), its direction its home sector's truth (the line of sight,
+    else its strongest path there) turned to the global frame."""
+    nf, ns = wcfg.n_freq, wcfg.n_sect
+    present = np.zeros((nf, n_blocks), dtype=bool)
+    home = np.full((nf, n_blocks), -1)
+    az = np.full((nf, n_blocks), np.nan)
+    for e in truth:
+        if e.start >= n_blocks:
+            continue
+        end = n_blocks if e.end is None else min(e.end, n_blocks)
+        sphi = e.sector_phi if e.sector_phi is not None else (e.phi,) * ns
+        present[e.channel, e.start:end] = True
+        home[e.channel, e.start:end] = e.home
+        az[e.channel, e.start:end] = wrap(sphi[e.home] + sector_yaw(e.home, ns))
+    return present, home, az
+
+
+def stream_commit_cycles(job_log, block_in: dict, end_cycles: float, n_streams: int,
+                         n_blocks: int) -> np.ndarray:
+    """When each (stream, block)'s answer is **committed** -- can no longer change -- in cycles from
+    the block's last word in: a block whose end the capture evaluated with no job of that stream
+    outstanding is committed then (``end_cycles`` after its last word); a block that a job's own block
+    or a block skipped while the job was out is committed when that job is answered.  NaN for a
+    block whose covering job never returned in the run.  *job_log* is the controller's
+    (``[kind, stream, block, cycle notified, cycle answered, late]``)."""
+    t_in = np.array([block_in.get(n, np.nan) for n in range(n_blocks)], dtype=float)
+    out = np.tile(np.full(n_blocks, float(end_cycles)), (n_streams, 1))
+    t_dec = t_in + end_cycles
+    for _k, j, b, _t_n, t_a, _late in job_log:
+        if b >= n_blocks:
+            continue
+        t_a = np.inf if t_a is None else t_a
+        n = b
+        while n < n_blocks and (n == b or t_dec[n] < t_a):
+            out[j, n] = (t_a - t_in[n]) if np.isfinite(t_a) else np.nan
+            n += 1
+    return out
+
+
+@dataclass
+class BlockScore:
+    """:func:`score_blocks`' result: per (frequency, block)."""
+
+    occupied: int = 0              # blocks with an emitter on
+    empty: int = 0
+    missed: int = 0                # occupied, reported absent
+    false_alarms: int = 0          # empty, reported present
+    wrong_sector: int = 0          # correctly present, reported in a sector other than the home one
+    az_err_deg: list = field(default_factory=list)      # correctly present: |global azimuth error|
+    delay_cycles: list = field(default_factory=list)    # correctly present: commit, from the block's end
+    late: int = 0                  # correctly present but committed after the deadline (then missed)
+
+    @property
+    def miss_rate(self) -> float:
+        return self.missed / max(1, self.occupied)
+
+    @property
+    def fa_rate(self) -> float:
+        return self.false_alarms / max(1, self.empty)
+
+    def summary(self) -> dict:
+        az, dl = np.asarray(self.az_err_deg), np.asarray(self.delay_cycles)
+        q = lambda x, p: float(np.percentile(x, p)) if x.size else None
+        return {"occupied": self.occupied, "empty": self.empty, "miss_rate": self.miss_rate,
+                "fa_rate": self.fa_rate, "wrong_sector": self.wrong_sector / max(1, len(self.az_err_deg)),
+                "az_median_deg": q(az, 50), "az_p90_deg": q(az, 90), "delay_median": q(dl, 50),
+                "delay_p90": q(dl, 90), "delay_p99": q(dl, 99), "late": self.late}
+
+
+def score_blocks(ans: BlockAnswers, ref_present: np.ndarray, ref_home=None, ref_az=None,
+                 commit=None, deadline: float | None = None, n_sect: int = 3) -> BlockScore:
+    """Score per-block answers against a reference: the truth (:func:`block_truth`) or the golden's own
+    answers (:func:`block_answers` of its decisions, with ``ref_home`` / ``ref_az`` ``None``: presence
+    only).  *commit* (``(n_streams, n_blocks)``, :func:`stream_commit_cycles`) gives the delay: a
+    frequency's answer is committed when its last sector's is.  With a *deadline* (cycles), a present
+    answer committed later counts as a miss."""
+    s = BlockScore()
+    occ, rep = np.asarray(ref_present, bool), ans.present.copy()
+    nf, nb = occ.shape
+    if commit is not None:
+        dly = np.asarray(commit).reshape(n_sect, nf, nb).max(axis=0)
+        if deadline is not None:
+            lt = rep & occ & ~(dly <= deadline)
+            s.late = int(lt.sum())
+            rep &= ~lt
+    s.occupied, s.empty = int(occ.sum()), int((~occ).sum())
+    s.missed = int((occ & ~rep).sum())
+    s.false_alarms = int((~occ & rep).sum())
+    hit = occ & rep
+    if ref_az is not None:
+        s.az_err_deg = list(np.abs(np.degrees(wrap(ans.az[hit] - np.asarray(ref_az)[hit]))))
+    if ref_home is not None:
+        s.wrong_sector = int((ans.sector[hit] != np.asarray(ref_home)[hit]).sum())
+    if commit is not None:
+        s.delay_cycles = list(dly[hit])
+    return s

@@ -46,13 +46,19 @@ from examples.aoa_detect.dse.space import Design, resources
 from examples.aoa_detect.units import ENGINE_FED_CYCLES
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.schemas import Kind
-from examples.aoa_detect.score import score, score_sectors, stream_loss
+from examples.aoa_detect.score import (block_answers, block_truth, score, score_blocks, score_sectors,
+                                      stream_commit_cycles, stream_loss)
 from examples.aoa_detect.study import system_decisions
 from examples.aoa_detect.system import BLOCK_CYCLES, AoaSystem
 from examples.aoa_detect.workload import Workload, timing_workload
 
 #: The model version the sweeps run on (``cache/README.md``): its cache directory.
 MODEL_VERSION = "v3"
+#: The site's (``C = 12``) cache directory: ``"v4"``, the ring's records the v4 rule chose its load on
+#: (event metric only); ``"v5"``, the ring and the buffer pool, each record with the per-block metric
+#: besides (``plans/aoa_buffer_pool.md``).  The pool's capture end of block is the ring's model, an
+#: estimate until its RTL.
+SITE_VERSION = "v5"
 CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
 TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
@@ -150,6 +156,8 @@ def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], w
         if is_site(wl):
             ref = score_sectors(gx.decisions, truth, n_blocks, wcfg, gx.cfg)
             _ref_scores[k] = ref
+            _ref_blocks[k] = (block_truth(truth, n_blocks, wcfg),
+                              block_answers(gx.decisions, n_blocks, wcfg).present)
         else:
             ref = score(gx.decisions, truth, n_blocks, 16)
         _wl_cache[k] = (blocks, truth, np.asarray(ref.emitter_detected, dtype=bool))
@@ -158,6 +166,8 @@ def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], w
 
 #: The site workloads' golden scores (for the stream-level loss), by ``(seed, blocks, workload)``.
 _ref_scores: dict = {}
+#: ... and their per-block references (``score.block_truth``, the golden's ``block_answers`` presence).
+_ref_blocks: dict = {}
 
 
 #: v3's search unit: as built on the fed engine, both sides measured at RTL (``units.ENGINE_FED_CYCLES``:
@@ -175,7 +185,7 @@ def search_engine_kw(A: int, v4: bool = False) -> dict:
 
 def system_kw(d: Design, model: str) -> dict:
     kw = {"n_search": d.n_search, "n_check": d.n_check, "A": d.A, "n_banks": d.n_banks, "R": d.R,
-          "n_cred": d.n_cred, "catch_up": d.catch_up, "front": "shared", "wpc": d.wpc}
+          "n_cred": d.n_cred, "catch_up": d.catch_up, "front": "shared", "wpc": d.wpc, "store": d.store}
     if MODEL_VERSION >= "v3":
         if model != "pysim":
             raise ValueError("v3 has one model, pysim: the RTL of the whole DUT on the real search unit "
@@ -218,8 +228,15 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
                   **system_kw(d, model)).run(blocks, tail_blocks=20)
     wall = time.time() - t0
     if site:
-        sc = score_sectors(system_decisions(s), truth, n_blocks, wcfg, s.golden.cfg)
+        decs = system_decisions(s)
+        sc = score_sectors(decs, truth, n_blocks, wcfg, s.golden.cfg)
         out["stream_loss"] = stream_loss(_ref_scores[(seed, n_blocks, wl)], sc)
+        if SITE_VERSION >= "v5":                    # the per-block metric (plans/aoa_buffer_pool.md)
+            (tp, th, ta), gp = _ref_blocks[(seed, n_blocks, wl)]
+            ans = block_answers(decs, n_blocks, wcfg)
+            cm = stream_commit_cycles(s.ctl.job_log, s.block_in, s.cap.decide.end_cycles, wcfg.C, n_blocks)
+            out["blk"] = {"truth": score_blocks(ans, tp, th, ta, commit=cm).summary(),
+                          "golden": score_blocks(ans, gp, commit=cm).summary()}
     else:
         sc = score(system_decisions(s), truth, n_blocks, 16)
     det = np.asarray(sc.emitter_detected, dtype=bool)
@@ -233,14 +250,16 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
     return out
 
 
-def _cache_file(model: str, wl: str = "timing", n_blocks: int = WORKLOAD["blocks"]) -> Path:
-    """``cache/<version>/<model>[.<workload>][.b<blocks>].jsonl``; the site's workloads in ``cache/v4``."""
+def _cache_file(model: str, wl: str = "timing", n_blocks: int = WORKLOAD["blocks"],
+                version: str | None = None) -> Path:
+    """``cache/<version>/<model>[.<workload>][.b<blocks>].jsonl``; the site's workloads in
+    ``cache/<SITE_VERSION>`` (or *version*: ``"v4"``, the records the v4 rule chose its load on)."""
     tag = ("" if wl == "timing" else f".{wl}") + ("" if n_blocks == WORKLOAD["blocks"] else f".b{n_blocks}")
-    return (CACHE.parent / "v4" if is_site(wl) else CACHE) / f"{model}{tag}.jsonl"
+    return (CACHE.parent / (version or SITE_VERSION) if is_site(wl) else CACHE) / f"{model}{tag}.jsonl"
 
 
-def _load(model: str, wl: str = "timing", n_blocks: int = WORKLOAD["blocks"]) -> dict:
-    f = _cache_file(model, wl, n_blocks)
+def _load(model: str, wl: str = "timing", n_blocks: int = WORKLOAD["blocks"], version: str | None = None) -> dict:
+    f = _cache_file(model, wl, n_blocks, version)
     if not f.is_file():
         return {}
     out = {}

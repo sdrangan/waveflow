@@ -65,7 +65,9 @@ from typing import ClassVar
 
 import numpy as np
 
-from examples.aoa_detect.ring import CInt16, RingLayout
+from collections import deque
+
+from examples.aoa_detect.ring import CInt16, PoolLayout, RingLayout
 from examples.aoa_detect.schemas import (
     BlockEnergy,
     ChState,
@@ -75,6 +77,7 @@ from examples.aoa_detect.schemas import (
     StateMsg,
     Thresholds,
     block_energy,
+    buf_alloc,
 )
 from waveflow.hw.arrayutils import array
 from waveflow.hw.bram import BramIFMaster, word_element
@@ -174,10 +177,21 @@ class _CaptureStage(FreeRunMod):
     #: (:func:`end_cycles_of`); a number, an override (a study's perturbation, ``system.AoaSystem``).
     #: pysim only -- the HLS body is what it is.
     end_cycles: float | None = None
+    #: ``"ring"``: the ring of ``R`` slots (``arch.md``); ``"pool"``: the same memories as a pool of
+    #: single-channel buffers, a notified block's buffer held until its answer (``ring.PoolLayout``,
+    #: ``plans/aoa_buffer_pool.md``).  The pool is pysim only (no HLS body yet) and has no catch-up;
+    #: its credits are its free buffers, ``n_cred`` unused.
+    store: str = "ring"
 
     def _sizes(self) -> None:
-        self.layout = RingLayout(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks,
-                                 wpc=self.wpc)
+        if self.store not in ("ring", "pool"):
+            raise ValueError(f"{self.name}: store must be 'ring' or 'pool', got {self.store!r}")
+        if self.store == "pool" and self.catch_up:
+            raise ValueError(f"{self.name}: the pool keeps no unnotified block, so it has no catch-up")
+        Lay = PoolLayout if self.store == "pool" else RingLayout
+        self.layout = Lay(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks,
+                          wpc=self.wpc)
+        self.alloc_type = buf_alloc(self.C)
         self.bank_bits = self.layout.bank_bits
         self.blk_type = block_energy(self.C)
         self.blk_bw = blk_bits(self.C)
@@ -188,6 +202,8 @@ class _CaptureStage(FreeRunMod):
     HLS_BODIES: ClassVar[dict] = {(8, 1): (1, 4), (12, 2): (2, 4)}
 
     def _check_hls(self) -> None:
+        if self.store != "ring":
+            raise ValueError(f"{self.name}: the pool has no HLS body yet (plans/aoa_buffer_pool.md)")
         banks = self.HLS_BODIES.get((int(self.C), int(self.wpc)))
         if self.n_rx != 16 or banks is None or self.n_banks not in banks:
             raise ValueError(f"{self.name}: the HLS bodies are built for n_rx = 16 and (C, words a cycle, "
@@ -224,6 +240,14 @@ class CaptureSamples(_CaptureStage):
         self.add_endpoint(self.m_blk)
         self.block = 0
         self.energies: list[np.ndarray] = []                    # per block, for tests and traces
+        if self.store == "pool":
+            # the buffer each channel writes, from the decide stage's BufAlloc a block
+            self.s_alloc = FramedStreamIFSlave(name=f"{self.name}_s_alloc", sim=self.sim, bitwidth=MSG_BW)
+            self.add_endpoint(self.s_alloc)
+            self.cur = np.arange(self.C, dtype=np.int64)
+            #: Blocks whose first word came before the previous block's allocation (the sample path
+            #: would wait in hardware): expected 0, the decide stage ends well inside the block gap.
+            self.alloc_late = 0
 
     def kernel_task(self) -> KernelTask:
         """``aoa_capture_samples_<n>b_task`` (``src/aoa_capture_task.h``): a body a bank count; at two
@@ -242,7 +266,17 @@ class CaptureSamples(_CaptureStage):
         yield from wait_any(self.s_samp, begun=True)       # the block's first word is here
         t0 = self.env.now
         n, slot = self.block, self.block % self.R
-        self.ring_hdr.write(lay.header_addr(slot), lay.header_word(n)[0])  # the header first
+        pool = self.store == "pool"
+        if pool:
+            if n > 0:
+                m = yield from self.s_alloc.get_schema_nb(self.alloc_type)
+                if m is None:
+                    self.alloc_late += 1
+                    m = yield from self.s_alloc.get_schema(self.alloc_type)
+                assert int(m.block) == n - 1, (int(m.block), n)
+                self.cur = np.asarray(m.buf, dtype=np.int64).reshape(-1)
+        else:
+            self.ring_hdr.write(lay.header_addr(slot), lay.header_word(n)[0])  # the header first
         nsamp = self.C * self.B * self.n_rx
         x = yield from self.s_samp.get_array(CInt16, nsamp)  # the whole block, delivered
         v = x.val.reshape(self.B, self.C, self.n_rx)
@@ -251,7 +285,8 @@ class CaptureSamples(_CaptureStage):
         self.energies.append(energy)
         for j in range(self.C):                              # the samples, overlapped with arrival
             words = lay.block_words(re[:, j, :], im[:, j, :])
-            yield from self.ring[lay.bank_of(j)].write_pipelined(words, lay.chan_addr(slot, j), t_start=t0)
+            a = lay.chan_addr(int(self.cur[j]) if pool else slot, j)
+            yield from self.ring[lay.bank_of(j)].write_pipelined(words, a, t_start=t0)
         arr = self.blk_type.elements["energy"]["schema"]
         yield from self.m_blk.write(self.blk_type(block=n, energy=arr(energy.astype(np.int64))))
         self.block += 1
@@ -277,6 +312,14 @@ class CaptureDecide(_CaptureStage):
                                             bitwidth=self.bank_bits)
         for ep in (self.s_blk, self.s_cfg, self.s_state, self.m_notif, self.m_count):
             self.add_endpoint(ep)
+        if self.store == "pool":
+            self.m_alloc = FramedStreamIFMaster(name=f"{self.name}_m_alloc", sim=self.sim, bitwidth=MSG_BW)
+            self.add_endpoint(self.m_alloc)
+            lay = self.layout
+            self.cur = np.arange(self.C, dtype=np.int64)          # each channel's buffer being written
+            self.free = [deque(g for g in range(self.C, lay.n_bufs) if g % self.n_banks == b)
+                         for b in range(self.n_banks)]
+            self.buf_of = np.full(self.C, -1, dtype=np.int64)     # the buffer a pending channel holds
         self.state = np.full(self.C, ChanState.ABSENT, dtype=np.int64)
         self.tx_of = np.full(self.C, -1, dtype=np.int64)       # the pending notification's tx_id
         self.blk_of = np.full(self.C, -1, dtype=np.int64)      # ... and its block
@@ -332,6 +375,9 @@ class CaptureDecide(_CaptureStage):
             self.tx_of[j] = -1
             self.since[j] = self.blk_of[j] + 1
             self.outstanding -= 1
+            if self.store == "pool":                              # the answer frees the buffer
+                self.free[self.layout.bank_of(j)].append(int(self.buf_of[j]))
+                self.buf_of[j] = -1
         # 2. the thresholds, if the host committed new ones
         while True:
             cfg = yield from self.s_cfg.get_schema_nb(Thresholds)
@@ -359,23 +405,41 @@ class CaptureDecide(_CaptureStage):
         # earlier.
         words = Notification.nwords_per_inst(MSG_BW)
         t0 = t_last + (self.end_cycles + ANSWER_CYCLES * drained - words) * self.clk.period
+        pool = self.store == "pool"
+        plan = []                       # the notifications to send: (kind, channel, block, slot)
         for kind, chans in ((Kind.DEPARTURE, departs), (Kind.ARRIVAL, arrivals)):
             for j in chans:
                 b = hit[j]
-                if self.outstanding >= self.n_cred:
+                if pool:                                          # a free buffer in the channel's bank
+                    fl = self.free[self.layout.bank_of(j)]
+                    if not fl:
+                        self.counts["dropped"] += 1               # state unchanged; the buffer reused
+                        continue
+                    slot, self.cur[j] = int(self.cur[j]), fl.popleft()
+                    self.buf_of[j] = slot
+                elif self.outstanding + len(plan) >= self.n_cred:
                     self.counts["dropped"] += 1
                     continue
-                at = t0 + (j if kind == Kind.DEPARTURE else self.C + (j - rr) % self.C) * self.clk.period
-                if at > self.env.now:                     # its send slot (END_CYCLES)
-                    yield self.env.timeout(at - self.env.now)
-                tx = self.next_tx & 0xFFFF
-                self.next_tx += 1
-                yield from self.m_notif.write(Notification(
-                    tx_id=tx, block=b, channel=j, kind=kind, slot=b % self.R,
-                    energy=int(self.energies[b][j])))
-                self.state[j], self.tx_of[j], self.blk_of[j] = ChanState.PENDING, tx, b
-                self.outstanding += 1
-                self.counts["notified"] += 1
+                else:
+                    slot = b % self.R
+                plan.append((kind, j, b, slot))
+        if pool:                        # the next block's buffers, before its first word
+            if t0 > self.env.now:
+                yield self.env.timeout(t0 - self.env.now)
+            arr = self.alloc_type.elements["buf"]["schema"]
+            yield from self.m_alloc.write(self.alloc_type(block=n, buf=arr(self.cur.astype(np.int64))))
+        for kind, j, b, slot in plan:
+            at = t0 + (j if kind == Kind.DEPARTURE else self.C + (j - rr) % self.C) * self.clk.period
+            if at > self.env.now:                     # its send slot (END_CYCLES)
+                yield self.env.timeout(at - self.env.now)
+            tx = self.next_tx & 0xFFFF
+            self.next_tx += 1
+            yield from self.m_notif.write(Notification(
+                tx_id=tx, block=b, channel=j, kind=kind, slot=slot,
+                energy=int(self.energies[b][j])))
+            self.state[j], self.tx_of[j], self.blk_of[j] = ChanState.PENDING, tx, b
+            self.outstanding += 1
+            self.counts["notified"] += 1
         self.counts["blocks"] += 1
         yield from self.m_count.write(Counters(**self.counts))
 
@@ -414,7 +478,8 @@ class CaptureKernel(_CaptureStage):
             self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C)
         kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
                   n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, catch_up=self.catch_up,
-                  n_sect=self.n_sect, gate_shift=self.gate_shift, end_cycles=self.end_cycles)
+                  n_sect=self.n_sect, gate_shift=self.gate_shift, end_cycles=self.end_cycles,
+                  store=self.store)
         self.samples = CaptureSamples(name=f"{self.name}_samples", **kw)
         self.decide = CaptureDecide(name=f"{self.name}_decide", **kw)
         self.add_comp(self.samples)
@@ -426,6 +491,12 @@ class CaptureKernel(_CaptureStage):
         link.bind("master", self.samples.m_blk)
         link.bind("slave", self.decide.s_blk)
         self.add_if(link)
+        if self.store == "pool":        # the decide stage's buffer allocation, once a block
+            al = StreamIF(name=f"{self.name}_alloc_if", sim=self.sim, clk=self.clk, bitwidth=MSG_BW,
+                          framed=True, depth=2)
+            al.bind("master", self.decide.m_alloc)
+            al.bind("slave", self.samples.s_alloc)
+            self.add_if(al)
         rings = [f"ring_b{b}" for b in range(self.n_banks)]
         self.boundary = ["s_samp", "ring_hdr", *rings, "s_cfg", "s_state", "m_notif", "m_count"]
         self.s_samp, self.ring_hdr, self.ring = self.samples.s_samp, self.samples.ring_hdr, self.samples.ring

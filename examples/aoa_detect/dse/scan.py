@@ -52,7 +52,7 @@ def summarize_v4(rule: dict = RULE_V4) -> dict:
     out = {}
     for s in (1.0, *LOAD_SCAN):
         wl = rule["prefix"] if s == 1.0 else f"{rule['prefix']}_load{s:g}"
-        recs = _load("pysim", wl, rule["blocks"])
+        recs = _load("pysim", wl, rule["blocks"], version="v4")
         by: dict = {}
         for (key, seed, _b), r in recs.items():
             if seed in rule["seeds"]:
@@ -103,7 +103,7 @@ def summarize(blocks: int, site: bool = False, prefix: str = "site") -> dict:
         else:
             wl = "timing" if s == 1.0 else f"load{s:g}"
         rows = []
-        for r in _load("pysim", wl, blocks).values():
+        for r in _load("pysim", wl, blocks, version="v4").values():
             res = resources(Design(**r["design"]))
             if res["util"] <= 1 and r.get("loss") is not None:
                 rows.append({**r, **res})

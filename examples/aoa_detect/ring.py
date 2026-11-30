@@ -129,6 +129,53 @@ class RingLayout:
                           dtype=np.uint64)
 
 
+@dataclass(frozen=True)
+class PoolLayout(RingLayout):
+    """**The buffer pool** (``plans/aoa_buffer_pool.md``): the same memories as a ring of ``R`` slots
+    (each bank ``mem_words`` deep, the ring's depth padded to a power of two), used as a pool of
+    single-channel buffers, each one channel's block (``chan_words``).  A bank holds
+    ``bufs_per_bank = mem_words // chan_words`` buffers; the pool's **global** buffer ``g`` is buffer
+    ``g // n_banks`` of bank ``g % n_banks``, so a channel ``j`` (in bank ``j % n_banks``) only ever
+    uses buffers ``g`` with ``g % n_banks == j % n_banks``.  ``C`` buffers are always being written
+    (channel ``j`` starts in buffer ``j``); the rest, ``held``, are what notifications can keep.  No
+    header: a held buffer is never written until it is freed, so a read is never late."""
+
+    @property
+    def ring_words(self) -> int:
+        return self.R * self.slot_words
+
+    @property
+    def mem_words(self) -> int:
+        return 1 << (self.ring_words - 1).bit_length()
+
+    @property
+    def bank_words(self) -> int:
+        return self.mem_words
+
+    @property
+    def bufs_per_bank(self) -> int:
+        return self.mem_words // self.chan_words
+
+    @property
+    def n_bufs(self) -> int:
+        return self.n_banks * self.bufs_per_bank
+
+    @property
+    def held(self) -> int:
+        """Buffers beyond the ``C`` being written: the most notifications outstanding."""
+        return self.n_bufs - self.C
+
+    def chan_addr(self, slot: int, channel: int) -> int:
+        """The first word of buffer *slot* (a global buffer index) in *channel*'s bank."""
+        g = int(slot)
+        if g % self.n_banks != self.bank_of(channel):
+            raise ValueError(f"buffer {g} is not in channel {channel}'s bank")
+        return (g // self.n_banks) * self.chan_words
+
+    def check_t2p(self) -> None:
+        return None
+
+
 #: The widths the platform has window records for: 128 and 512 bits (``plans/bram_fullrate_port.md``) and 256
 #: (``plans/aoa_site_c12_rtl.md``, Part C: the full-rate leaf's fit there is the 512-bit one -- read 2 + 0 n,
 #: write 1 + 0 n, serialized -- its turnaround 1 cycle, the crossbar 2 / 1; xsim 2025.1).  1,024 is proxied.
@@ -185,4 +232,4 @@ def fill_slot(layout: RingLayout, banks, hdr, block: int, re: np.ndarray, im: np
         banks[layout.bank_of(j)].mem[a:a + layout.chan_words] = layout.block_words(re[j], im[j])
 
 
-__all__ = ["CInt16", "RingLayout", "fill_slot", "ring_memories"]
+__all__ = ["CInt16", "PoolLayout", "RingLayout", "fill_slot", "ring_memories"]

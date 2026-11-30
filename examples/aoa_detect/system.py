@@ -53,6 +53,9 @@ class AoaSystem:
     R: int = 8
     n_cred: int = 16
     catch_up: bool = False          # the capture's catch-up notifications
+    #: ``"ring"`` or ``"pool"`` (``capture._CaptureStage.store``): the pool holds a notified block's
+    #: buffer until its answer, and its credits are its free buffers (``ring.PoolLayout.held``).
+    store: str = "ring"
     #: The ring on the bus: ``"shared"``, every window a view of one slave adaptor (the device the
     #: RTL builds: one front, readers of different banks take turns); ``"per_bank"``, each window its
     #: own crossbar port (a device shape the generator does not build yet).
@@ -79,17 +82,18 @@ class AoaSystem:
         self.cap = cap = CaptureKernel(name="cap", sim=sim, C=c.C, n_rx=c.n_rx, B=c.B, R=self.R,
                                        n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, clk=clk,
                                        n_sect=c.n_sect, gate_shift=c.gate_shift,
-                                       catch_up=self.catch_up,
+                                       catch_up=self.catch_up, store=self.store,
                                        **({"end_cycles": self.perturb["end_cycles"]}
                                           if "end_cycles" in self.perturb else {}))
         lay = cap.layout
         dw = lay.bank_bits
-        self.ctl = ctl = Controller(name="ctl", sim=sim, C=c.C, n_cred=self.n_cred, golden=self.golden,
+        n_out = lay.held if self.store == "pool" else self.n_cred     # notifications outstanding at most
+        self.ctl = ctl = Controller(name="ctl", sim=sim, C=c.C, n_cred=n_out, golden=self.golden,
                                     clk=clk, **({"msg_cycles": self.perturb["msg_cycles"]}
                                                 if "msg_cycles" in self.perturb else {}))
 
         def link(name, m, s, bw=MSG_BW, depth=None, tlast=True):
-            i = StreamIF(name=name, sim=sim, bitwidth=bw, clk=clk, depth=depth or max(64, self.n_cred),
+            i = StreamIF(name=name, sim=sim, bitwidth=bw, clk=clk, depth=depth or max(64, n_out),
                          has_tlast=tlast)
             i.bind("master", m)
             i.bind("slave", s)

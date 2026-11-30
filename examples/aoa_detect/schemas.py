@@ -194,3 +194,36 @@ def block_energy(C: int) -> type[BlockEnergy]:
         "__module__": __name__,
         "elements": {"block": BlockEnergy.elements["block"],
                      "energy": {"schema": arr, "description": BlockEnergy.elements["energy"]["description"]}}})
+
+
+class BufArray(DataArray):
+    """The ``C`` channels' buffer indices (the buffer pool, ``plans/aoa_buffer_pool.md``)."""
+
+    nchan = 8
+    element_type = U8
+    static = True
+    max_shape = (8,)
+    cpp_storage = "raw"
+
+
+class BufAlloc(DataList):
+    """Inside the pool's capture kernel, its decide task to its sample task, once a block: the buffer
+    each channel writes its next block into (a channel notified at this block's end moves to a free
+    buffer; one not notified, or dropped, keeps its own)."""
+
+    elements = {
+        "block": {"schema": U32, "description": "the block whose end decided it"},
+        "buf": {"schema": BufArray, "description": "each channel's buffer for the next block"},
+    }
+
+
+@cache
+def buf_alloc(C: int) -> type[BufAlloc]:
+    """:class:`BufAlloc` for *C* channels."""
+    if int(C) == 8:
+        return BufAlloc
+    arr = type(f"BufArray{C}", (BufArray,), {"__module__": __name__, "nchan": int(C), "max_shape": (int(C),)})
+    return type(f"BufAlloc{C}", (BufAlloc,), {
+        "__module__": __name__,
+        "elements": {"block": BufAlloc.elements["block"],
+                     "buf": {"schema": arr, "description": BufAlloc.elements["buf"]["description"]}}})
