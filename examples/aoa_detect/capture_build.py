@@ -45,6 +45,10 @@ VARIANTS_C12 = ((2, True, 16, 8), (2, False, 16, 8), (4, True, 16, 8), (4, False
 #: buffer can exhaust: the drops' gate.
 POOL_VARIANTS_C12 = ((2, False, 16, 4, "pool"), (4, False, 16, 4, "pool"), (2, False, 16, 1, "pool"),
                      (4, False, 16, 1, "pool"))
+#: The pool with catch-up (``plans/aoa_buffer_pool.md``, *Decisions after step 1*): R = 4 at both bank counts;
+#: R = 1, where a hold finds no buffer free (its gate); and R = 2 and 8, the design space's others (the decide
+#: body's loops are as deep as its free lists make them, so its end of block is measured at each).
+POOL_CU_VARIANTS_C12 = tuple((nb, True, 16, R, "pool") for R in (4, 1, 2, 8) for nb in (2, 4))
 
 
 def variant_fields(variant) -> tuple:

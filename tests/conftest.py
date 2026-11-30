@@ -342,7 +342,9 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: bank shapes and the 256-bit window with two readers (tests/examples/test_aoa_readers_c12.py).
 #: 492 + 40 -> 532 on 2026-11-30 (plans/aoa_buffer_pool.md, *At RTL*): the buffer pool's capture at C = 12 on
 #: both bank shapes, eight traced systems (tests/examples/test_aoa_capture_pool.py).
-WANT_XSI_GATES = 532
+#: 532 + 50 -> 582 on 2026-11-30 (plans/aoa_buffer_pool.md, *At RTL*, *The pool's catch-up*): the pool's catch-up,
+#: ten traced systems (the same file).
+WANT_XSI_GATES = 582
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

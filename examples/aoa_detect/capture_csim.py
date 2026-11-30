@@ -265,6 +265,11 @@ def case(name: str) -> Case:
         g.run(blocks)
         return Case(name, blocks, thr(g), _golden_answer(g), delay=1, block_cycles=2083,
                     answer_cycles=3200)
+    if name in ("hold12", "nohold12"):         # the pool's catch-up (capture_system's): answers 1.5 blocks late
+        from examples.aoa_detect.capture_system import scenario
+
+        sc = scenario(name)
+        return Case(name, sc.blocks, sc.thresholds, sc.answer, delay=1, block_cycles=2083, answer_cycles=3200)
     if name in ("churn12", "full12"):          # the buffer pool (capture_system's): every stream crosses
         from examples.aoa_detect.capture_system import churn_blocks, full12_answer
 

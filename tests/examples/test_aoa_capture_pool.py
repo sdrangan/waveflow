@@ -14,6 +14,12 @@ credits but the free buffers.
   (the last block's and every one still held), every block's buffers off the waveform's bank writes (each
   ``BufAlloc`` as the sample stage took it), no ``BufAlloc`` after the next block's first word at the
   design's pacing, and with the blocks back to back the wait for it at the model's cycle.
+
+**With catch-up** (``store="pool", catch_up=True``; the plan's *Decisions after step 1*, *At RTL*, *The pool's
+catch-up*): the same gates on ``capture_system_build.RUNS_POOL_CU_C12`` -- the site (nothing held: answered at
+once), ``hold12`` (holds made, then notified from the held buffer or freed; R = 2, 4, 8) and ``nohold12``
+(R = 1: holds refused) -- csim on every notification, BufAlloc and counter, csynth at R = 1, 2, 4, 8, and each
+notification's cycle on the catch-up's end-of-block model (``capture.POOL_CU_C12_CYCLES``).
 """
 from __future__ import annotations
 
@@ -98,10 +104,57 @@ def test_at_r_2_and_4_the_pool_cannot_run_out(nb, R):
 
 def test_the_end_of_block_model_is_the_pools():
     """Measured at RTL (xsim 2025.1): the ring's model without catch-up less 9 cycles, +1 at 4 x 256, no
-    credit term."""
+    credit term; with catch-up, 14 to 17 cycles more by the bank count and R."""
     assert end_cycles_of(False, 2, 16, C, "pool") == 44
     assert end_cycles_of(False, 4, 1, C, "pool") == 45
     assert end_cycles_of(False, 2, 16, C) == 53                      # the ring's, as it was
+    assert [end_cycles_of(True, nb, 16, C, "pool", R) for nb in (2, 4) for R in (1, 2, 4, 8)] == \
+        [59, 59, 60, 60, 59, 61, 62, 62]
+
+
+@pytest.mark.parametrize("nb", [2, 4])
+def test_the_pools_catch_up_device_and_task(nb):
+    cls = capture_kernel(nb, True, 16, R=4, C=C, store="pool", **gating(C))
+    assert cls.cpp_kernel_name == f"aoa_capture_c12_{nb}b_cu_pool_r4_g1"
+    from waveflow.simulation.simulation import Simulation
+
+    k = cls(name="k", sim=Simulation())
+    assert k.ring_hdr is None
+    assert k.samples.kernel_task().task_fn == f"aoa_capture_samples_{nb}b_w2_pool_task"   # the same samples
+    t = k.decide.kernel_task()
+    assert t.task_fn == "aoa_capture_decide_pool_cu_task" and t.template_args == (C, nb, 64, 1024 // nb, 3, 1)
+
+
+@pytest.mark.parametrize("nb", [2, 4])
+def test_holds_are_notified_freed_or_refused(nb):
+    """``hold12`` (R = 4): four holds -- a search's (below departure) and a check's (above arrival) each
+    notified from its held buffer when the answer makes it count, each freed when not -- five notifications,
+    two of them caught up, each from the buffer held.  ``nohold12`` (R = 1): both holds refused, the
+    notifications those without catch-up."""
+    b, _sc = _cu_bench(nb, 4, "hold12")
+    assert b.k.counts == {"blocks": 12, "notified": 5, "dropped": 0}
+    assert b.k.decide.pool_counts == {"held": 4, "caught_up": 2, "no_hold": 0}
+    assert [(n, j, k) for n, j, k, _s in b.sent] == [(0, 1, 0), (1, 1, 1), (3, 1, 0), (7, 6, 0), (9, 6, 1)]
+    b, _sc = _cu_bench(nb, 1, "nohold12")
+    assert b.k.decide.pool_counts == {"held": 0, "caught_up": 0, "no_hold": 2}
+    plain, _sc = _cu_bench(nb, 1, "nohold12", catch_up=False)
+    assert b.sent == plain.sent and b.k.counts == plain.k.counts
+
+
+def _cu_bench(nb, R, scenario, catch_up=True):
+    from examples.aoa_detect.capture_system import scenario as scen
+
+    sc = scen(scenario)
+    b = CaptureBench(kernel_kw=dict(C=C, wpc=2, n_banks=nb, R=R, catch_up=catch_up, store="pool", **gating(C)),
+                     ring="window")
+    b.sent = []
+
+    def answer(m):
+        b.sent.append((int(m.block), int(m.channel), int(m.kind), int(m.slot)))
+        return sc.answer(m)
+
+    b.run(sc.blocks, sc.thresholds, answer, block_cycles=sc.block_cycles, answer_cycles=sc.answer_cycles)
+    return b, sc
 
 
 # -- Vitis HLS 2025.1 (-m vitis) ------------------------------------------------------------------------
@@ -127,6 +180,53 @@ def test_the_pools_bodies_under_csim_equal_pysim(nbR, case, notified, dropped):
     assert not r["errors"], r["errors"]
     assert (r["notifications"], r["dropped"]) == (notified, dropped)
     assert r["allocs"] == 2 * len(csim_case(case).blocks)            # a BufAlloc a block, two words
+
+
+CU_CSIM = [((2, 4), "siteg", 11), ((4, 4), "siteg", 11), ((2, 4), "hold12", 5), ((4, 4), "hold12", 5),
+           ((2, 1), "nohold12", 3), ((4, 1), "nohold12", 3)]
+
+
+@pytest.mark.vitis
+@pytest.mark.parametrize("nbR, case, notified", CU_CSIM, ids=lambda x: str(x))
+def test_the_pools_catch_up_under_csim_equals_pysim(nbR, case, notified):
+    """With catch-up: every notification (a caught-up one's block and buffer the held), counter, bank word
+    and BufAlloc (a hold moves its channel), word for word against ``CaptureBench(store="pool",
+    catch_up=True)``."""
+    from examples.aoa_detect.capture_csim import case as csim_case
+    from examples.aoa_detect.capture_csim import run as csim
+    from waveflow.toolchain import toolchain
+
+    if not toolchain.find_vitis_path():
+        pytest.skip("Vitis HLS not found")
+    nb, R = nbR
+    r = csim((nb, True, 16, R, C, "pool"), case)
+    assert "CSim done with 0 errors" in r["log"], r["log"][-3000:]
+    assert not r["errors"], r["errors"]
+    assert (r["notifications"], r["dropped"]) == (notified, 0)
+    assert r["allocs"] == 2 * len(csim_case(case).blocks)
+
+
+@pytest.mark.vitis
+@pytest.mark.parametrize("nb, R", [(nb, R) for R in (1, 2, 4, 8) for nb in (2, 4)])
+def test_the_pools_catch_up_csynth_closes_and_every_loop_takes_a_cycle(nb, R):
+    """With catch-up: under 4 ns, and the answers (two pushes an answer), allocation, holds and notify loops at
+    II = 1, the sample loop the pool's."""
+    from examples.aoa_detect import capture_build as cb
+    from waveflow.toolchain import toolchain
+    from waveflow.utils.csynthparse import loop_pipeline_ii, module_loops, synth_target
+
+    if not toolchain.find_vitis_path():
+        pytest.skip("Vitis HLS not found")
+    rdir = cb.report_dir(nb, True, 16, R, C, store="pool")
+    if not (rdir / f"{cb.top_of(nb, True, 16, R, C, 'pool')}_csynth.rpt").exists():
+        cb.csynth(nb, True, 16, R=R, C=C, store="pool")
+    t = synth_target(rdir)
+    assert t["estimated_period_ns"] < cb.PERIOD_NS, t
+    mods = [p.name[:-len("_csynth.xml")] for p in rdir.glob("*_csynth.xml")]
+    for loop in ("samples", "answers", "alloc", "holds", "notify"):
+        holders = [m for m in mods if loop in module_loops(rdir, m)]
+        assert len(holders) == 1, (loop, holders)
+        assert loop_pipeline_ii(rdir, holders[0], loop) == 1, loop
 
 
 @pytest.mark.vitis
@@ -156,9 +256,9 @@ def test_the_pools_csynth_closes_and_every_loop_takes_a_cycle(nb, R):
 # -- at RTL (-m xsi): the pool's systems, xsim 2025.1, traced ------------------------------------------
 
 def _runs():
-    from examples.aoa_detect.capture_system_build import RUNS_POOL_C12
+    from examples.aoa_detect.capture_system_build import RUNS_POOL_C12, RUNS_POOL_CU_C12
 
-    return list(RUNS_POOL_C12)
+    return list(RUNS_POOL_C12) + list(RUNS_POOL_CU_C12)
 
 
 def _xid(run):
@@ -218,7 +318,8 @@ def _acc(work, k) -> np.ndarray:
 
 
 #: Each run's notifications and drops (the counters, read back over the bus).
-COUNTS = {"siteg": (11, 0), "churn12": (144, 0), "tight12": (96, 0), "full12": (26, 96)}
+COUNTS = {"siteg": (11, 0), "churn12": (144, 0), "tight12": (96, 0), "full12": (26, 96), "hold12": (5, 0),
+          "nohold12": (3, 0)}
 
 
 @pytest.mark.xsi
@@ -315,7 +416,9 @@ def test_back_to_back_each_block_waits_for_its_bufalloc(runs, ran, run):
 @pytest.mark.parametrize("run", _runs(), ids=_xid)
 def test_each_notification_is_at_the_pools_end_of_block(runs, ran, run):
     """Each notification's cycle after its block's last word (each backend's own), RTL against pysim on
-    the pool's measured model (``capture.END_CYCLES_POOL_C12``): within a cycle, every one."""
+    the pool's measured model (``capture.END_CYCLES_POOL_C12``): within a cycle, every one, at RTL never
+    before pysim -- with catch-up (``POOL_CU_C12_CYCLES``) within a cycle either way (``hold12``'s departure
+    caught up at block 2 a cycle before)."""
     work, s = runs[run], ran[run]
     last_r = _acc(work, s.kernel)[:, -1]
     last_p = np.asarray(s.kernel.decide.last_at)
@@ -324,7 +427,8 @@ def test_each_notification_is_at_the_pools_end_of_block(runs, ran, run):
     lr = [int(c - last_r[int(np.searchsorted(last_r, c) - 1)]) for c in rn]
     lp = [round(c - last_p[int(np.searchsorted(last_p, c) - 1)]) for c in pn]
     assert len(lr) == len(lp) == COUNTS[run[1]][0]
-    assert all(0 <= a - b <= 1 for a, b in zip(lr, lp)), list(zip(lr, lp))[:8]
+    lo = -1 if run[0][1] else 0
+    assert all(lo <= a - b <= 1 for a, b in zip(lr, lp)), list(zip(lr, lp))[:8]
 
 
 #: Each run's last notification and its reader's last word, xsim 2025.1 (Vitis HLS 2025.1, ``xczu48dr`` at
@@ -334,6 +438,12 @@ WANT_LAST: dict[str, tuple[int, int]] = {
     "cap_c12_2b_pool_r4_tight12": (12730, 22500), "cap_c12_2b_pool_r1_full12": (24513, 32136),
     "cap_c12_4b_pool_r4_siteg": (32836, 59500), "cap_c12_4b_pool_r4_churn12": (24532, 41992),
     "cap_c12_4b_pool_r4_tight12": (12738, 29796), "cap_c12_4b_pool_r1_full12": (24514, 37000),
+    "cap_c12_2bcu_pool_r4_siteg": (32851, 55852), "cap_c12_2bcu_pool_r4_hold12": (20353, 34056),
+    "cap_c12_2bcu_pool_r1_nohold12": (9935, 26044), "cap_c12_2bcu_pool_r2_hold12": (20352, 34056),
+    "cap_c12_2bcu_pool_r8_hold12": (20353, 34056),
+    "cap_c12_4bcu_pool_r4_siteg": (32853, 59500), "cap_c12_4bcu_pool_r4_hold12": (20355, 37704),
+    "cap_c12_4bcu_pool_r1_nohold12": (9935, 29996), "cap_c12_4bcu_pool_r2_hold12": (20354, 37704),
+    "cap_c12_4bcu_pool_r8_hold12": (20355, 37704),
 }
 
 

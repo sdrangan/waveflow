@@ -136,7 +136,7 @@ pool against the ring with the same banks, array side, units and memory (`R`), n
   the first block that crosses the threshold its job's likely outcome would watch -- below the departure
   threshold for a search, at or above the arrival threshold for a check -- and, when the answer makes
   that block count, notify it from the held buffer; otherwise free it. With no buffer free the block is
-  not held. Its end of block is the ring's no-catch-up model, an estimate. At load 0.25 (step 1's
+  not held. Its end of block was the ring's no-catch-up model, an estimate; it is measured now (*At RTL*, *The pool's catch-up*). At load 0.25 (step 1's
   sweep) catch-up was what separated the false alarms: the ring's 0.25% of empty blocks with it, 2.5%
   without, the pool's 3.0%.
 - **The metric**: **block error** = miss rate (over occupied blocks) + false-alarm rate (over empty
@@ -207,7 +207,7 @@ headers) is byte for byte as before, the body file aside (the pool's code beside
 | `tight12` (R = 4) | `churn12`'s, 8, **back to back** | every block's first word before its `BufAlloc`: the allocation's own cycle |
 | `full12` (**R = 1**) | `churn12`'s, channels 0 and 3 never answered | the pool exhausted: 26 notified, **96 dropped**; a held buffer holding its block to the end |
 
-**Gates** (`tests/examples/test_aoa_capture_pool.py`): fast 11 (the device, the pool's churn and drops, the
+**Gates** (`tests/examples/test_aoa_capture_pool.py`): fast 9 (the device, the pool's churn and drops, the
 no-exhaustion property, the end-of-block model); **`-m vitis` 10**; **`-m xsi` 40** -- 50 toolchain gates pass.
 
 | gate | 2 x 512 | 4 x 256 |
@@ -264,6 +264,118 @@ LUT) are not the pool's alone; the ring without catch-up was not implemented at 
 needed the cascade cap) and R = 1 (the drops' gate only) were not implemented.
 
 `WANT_XSI_GATES` 492 -> 532 (the 40 above). The fast aoa set: 186 passed, 2 skipped (`optuna`).
+
+### The pool's catch-up (2026-11-30)
+
+The pool's catch-up of *Decisions after step 1*, built and gated as the pool was (*At RTL: the capture*): C = 12,
+two sample words a cycle, both bank shapes, the site's sector gate. All numbers Vitis HLS / Vivado / xsim
+2025.1, `xczu48dr-ffvg1517-2-e`, 4 ns.
+
+**The body** (`src/aoa_capture_task.h`): `aoa_capture_decide_pool_cu_task`, the pool's decide task with the
+holds -- **a firing of its own** (`end_of_block_pool_cu`), so the body without catch-up and its RTL are untouched
+(its tops render byte for byte as before; its gates pass, exact cycles included). The sample task is the
+pool's, unchanged (a hold only changes the buffer a `BufAlloc` names). Per firing:
+
+1. the answers: each pushes the buffer its job held to the tail of its bank's free list, then decides the
+   channel's held block, if any -- it **counts** when the answer is the state the held bit watches for (a
+   search answered active, its block below departure; a check answered absent, its block at or above
+   arrival), otherwise its buffer is **freed** right after the job's (pysim's order, so two pushes an
+   answer: the free lists are registers here, the answers loop II = 1);
+2. the thresholds and the block's two bits;
+3. the allocation, decided before anything is sent: a channel whose held block counts is notified **from the
+   held buffer** (its block's index and energy, kept with the hold), no buffer taken; any other as without
+   catch-up;
+4. **the holds** (12 cycles, after the allocation so notifications come first): a channel pending since an
+   earlier block, holding nothing, whose block crosses its job's watched threshold keeps that block's buffer
+   and moves to the head of its bank's free list; with none free the block is not held;
+5. the next block's `BufAlloc`, the notifications, the counters (the hardware counts no holds: `Counters` is
+   the ring's; pysim's `pool_counts` keeps them).
+
+pysim (`capture.py`): the refusal of the pool with catch-up removed; `kernel_task` picks the task;
+`end_cycles_of(..., store="pool", R)` its own model (below). `capture_build.POOL_CU_VARIANTS_C12` (R = 1, 2, 4,
+8, both bank counts), `capture_system` (two scenarios, the held buffers in the read-back, its device a module
+`..._cu_pool_r<R>`), `capture_system_build.RUNS_POOL_CU_C12`, `capture_csim` (the two cases), `capture_impl
+--pool --catch-up`.
+
+**The scenarios** -- answers 1.5 blocks late, one notification outstanding at a time (as the ring's `gate12`):
+csim answers a firing's notifications a firing later, and a controller stand-in answering late takes them one
+at a time, so two outstanding would land in different blocks in csim and in pysim / RTL.
+
+| scenario | what |
+|---|---|
+| `siteg` (R = 4) | the site, answered at once as the golden decides: no channel is pending at a block's end, so nothing is held -- the site with catch-up as without (11 notifications) |
+| `hold12` (R = 2, 4, 8) | crafted tones (`capture_system.HOLD12_TONES`): stream 1 arrives (answered active), and while pending falls below departure: **held**, then **notified from the held buffer** as a departure (answered absent); while pending it rises above arrival: held, notified as an arrival (answered absent); while pending it falls below departure: held, **freed** by the absent answer. Stream 6 arrives, departs (answered still active), and while pending rises above arrival: held, **freed**. Five notifications, two caught up; four holds |
+| `nohold12` (R = 1) | stream 2 notified and never answered, stream 4 notified (answered active): its bank has no buffer free, so both its holds -- below departure while its search is out, above arrival while its check is -- are **refused**; its notifications those without catch-up |
+
+Answers late on the site would hold blocks too (at 5,000 cycles, four holds in 24 blocks, all caught up, in
+pysim), but there the stand-in is never free: it answers one notification at a time, so the answers
+serialize, and neither csim nor a cycle-exact gate can follow them.
+
+**Gates** (`tests/examples/test_aoa_capture_pool.py`, the pool's file): fast 13 in all (4 new) (the device and task, the
+holds made, notified, freed and refused in pysim, the model); **`-m vitis` 14 more** (csim 6, csynth 8);
+**`-m xsi` 50 more**, the pool's five gates on the ten catch-up runs -- **114 toolchain gates pass** (24 Vitis, 90 XSI: the pool's 50 without catch-up among them, rerun).
+
+| gate | 2 x 512 | 4 x 256 |
+|---|---|---|
+| csim vs `CaptureBench(store="pool", catch_up=True)`: every notification (a caught-up one's block, energy and buffer the held ones), counter, bank word and `BufAlloc` (a hold moves its channel), word for word | `siteg`, `hold12` (R = 4), `nohold12` (R = 1): pass | the same |
+| csynth: the clock estimate; II | 2.842 to 2.901 ns (R = 1, 2, 4, 8); every loop II = 1 -- answers (two pushes), allocation (24), holds (12), notify (24) | 2.780 to 2.896 ns; the same |
+| XSI, 10 traced runs: `compare` clean; every notification word for word with its buffer; the counters; the read-back (the last block's buffers, every buffer still held) | pass (5 runs) | pass (5 runs) |
+| XSI: every block's buffers off the waveform's bank writes -- each `BufAlloc` as the sample task took it, a hold's move included | every block | every block |
+| XSI: no `BufAlloc` after the next block's first word (2,083 cycles a block) | pass | pass |
+| XSI: each notification's cycle on the catch-up's model | within a cycle, every one | the same |
+| XSI: the last notification and read-back word pinned | 5 runs | 5 runs |
+
+**The end of the block with catch-up, measured**: the holds' pass (12 cycles; 13 at 4 x 256 from R = 4) comes
+before the `BufAlloc` and the notifications, and the allocation loop is as deep as the free lists make it
+(csynth: 2 to 4 stages). So the extra depends on the bank count and R -- **measured at RTL at every R of the
+design space** (`hold12` at R = 2, 4, 8; `nohold12` at R = 1; the site at R = 4), `capture.POOL_CU_C12_CYCLES`,
+added to the pool's 44 (+1 at 4 x 256):
+
+| | R = 1 | R = 2 | R = 4 | R = 8 |
+|---|---|---|---|---|
+| 2 x 512 | +15 (59) | +15 (59) | +16 (60) | +16 (60) |
+| 4 x 256 | +14 (59) | +16 (61) | +17 (62) | +17 (62) |
+
+(At every point the extra is the holds' pass, the allocation loop's depth against the pool's without catch-up,
+and 3.) Of the 58 notifications of the ten runs **every one within a cycle, 42 exact**: each run's first a
+cycle later (as without catch-up), and in each `hold12` run the departure caught up at block 2 a cycle earlier
+at RTL -- not traced; the arrival caught up at block 4 is exact. The pool without catch-up keeps its 44:
+measured at R = 1 and 4, and its decide loops at R = 2 and 8 have the depths of R = 4's (csynth), so the model
+holds there by construction (not run at RTL).
+
+**csynth** (the pool's tops, est. clock, LUT, FF; 64 DSP, 0 BRAM_18K each):
+
+| top | R = 1 | R = 2 | R = 4 | R = 8 |
+|---|---|---|---|---|
+| without catch-up, 2 x 512 | 2.780 ns, 9,725 / 6,706 | 2.780 ns, 9,782 / 6,755 | 2.780 ns, 9,792 / 6,788 | 2.780 ns, 9,810 / 6,821 |
+| without catch-up, 4 x 256 | 2.780 ns, 12,580 / 8,793 | 2.844 ns, 12,808 / 8,746 | 2.780 ns, 12,889 / 8,873 | 2.780 ns, 12,902 / 8,890 |
+| with catch-up, 2 x 512 | 2.842 ns, 12,127 / 8,969 | 2.888 ns, 12,811 / 9,208 | 2.901 ns, 13,656 / 9,605 | 2.863 ns, 15,068 / 10,151 |
+| with catch-up, 4 x 256 | 2.795 ns, 15,085 / 11,036 | 2.896 ns, 16,127 / 11,315 | 2.861 ns, 16,835 / 11,695 | 2.780 ns, 18,401 / 12,273 |
+
+**Implementation** (`capture_impl.py --pool [--catch-up] --R 1 2`; Vivado 2025.1, out of context at 4 ns, the
+device's sub-top; `capture_impl.json`, keys `c12_<n>b[_cu]_pool_r<R>`):
+
+| device | WNS (ns) | WHS (ns) | LUT | FF | RAMB36 + RAMB18 | worst path (levels) |
+|---|---|---|---|---|---|---|
+| without catch-up, 2 x 512, R = 1 | **+0.171** | +0.021 | 10,931 | 13,077 | 56 + 2 | the front's address into a bank's block RAM (0) |
+| without catch-up, 4 x 256, R = 1 | **+0.444** | +0.020 | 10,284 | 13,913 | 56 + 4 | the sample stage's energy sum (9) |
+| without catch-up, 2 x 512, R = 2 | **+0.264** | +0.039 | 11,133 | 13,317 | 114 + 0 | the sample loop's control (1) |
+| without catch-up, 4 x 256, R = 2 | **+0.325** | +0.019 | 10,435 | 14,346 | 112 + 4 | the sample loop's control (3) |
+| with catch-up, 2 x 512, R = 1 | **+0.299** | +0.023 | 12,221 | 15,056 | 56 + 2 | the sample stage's energy sum (8) |
+| with catch-up, 4 x 256, R = 1 | **+0.256** | +0.023 | 11,668 | 16,066 | 56 + 4 | the sample task's state machine into a multiplier (3) |
+| with catch-up, 2 x 512, R = 2 | **+0.211** | +0.023 | 12,709 | 15,439 | 114 + 0 | the sample stage's energy sum (11) |
+| with catch-up, 4 x 256, R = 2 | **+0.190** | +0.020 | 12,157 | 16,550 | 112 + 4 | the sample input's register slice (3) |
+
+**Every point closes 4 ns, with catch-up and without.** Catch-up costs 1,290 / 1,384 LUT at R = 1 and 1,576 /
+1,722 at R = 2 (2 x 512 / 4 x 256), about 2,000 FF (its free lists in registers, the holds' state), and no block
+RAM: 56 RAMB36 (+2 / +4 RAMB18) at R = 1, 114 / 112 (+0 / +4) at R = 2, the banks alone. Every worst path is the
+sample stage's or a bank's port -- the energy sum, the sample loop's control, the input's register slice --
+none in the decide stage, catch-up's logic included.
+
+`WANT_XSI_GATES` 532 -> 582 (the 50 above). The ring and the pool without catch-up: untouched -- the ring's tops, tcl and headers
+render byte for byte as before (230 files) and so do the pool's without catch-up (its four tops and tcl); the
+ring's capture gates pass, rerun on the changed body file, **60** at C = 12 and **44** at C = 8, and the pool's
+own 50 within the file's 114. The fast aoa set: 191 passed, 2 skipped (`optuna`).
 
 ## The pool's records redone (2026-11-30)
 
