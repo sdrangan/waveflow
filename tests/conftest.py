@@ -335,7 +335,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 429 + 5 -> 434 on 2026-11-29 (the engine's scaling options): each of no_store, systolic_drain and free_run
 #: and all three at the fed 8 x 8 point, the drain and the free run on the centre, bit-exact at RTL
 #: (tests/examples/test_systolic_scale.py).
-WANT_XSI_GATES = 434
+#: 434 + 45 -> 479 on 2026-11-30 (lab/aoa-site-c12 Parts A and B): the capture at C = 12, two words a cycle,
+#: gated by sector (40, tests/examples/test_aoa_capture_c12.py) and the controller at C = 12 (5,
+#: tests/examples/test_aoa_controller_c12.py).
+WANT_XSI_GATES = 479
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
