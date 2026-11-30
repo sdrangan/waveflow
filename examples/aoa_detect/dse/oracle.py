@@ -56,9 +56,10 @@ from examples.aoa_detect.workload import Workload, timing_workload
 MODEL_VERSION = "v3"
 #: The site's (``C = 12``) cache directory: ``"v4"``, the ring's records the v4 rule chose its load on
 #: (event metric only); ``"v5"``, the ring and the buffer pool, each record with the per-block metric
-#: besides (``plans/aoa_buffer_pool.md``).  The pool's capture end of block is the ring's model, an
-#: estimate until its RTL.
-SITE_VERSION = "v5"
+#: besides (``plans/aoa_buffer_pool.md``); ``"v6"``, the same with the model frozen for the paper: a late
+#: search charged the RTL's measured time (``units.SearchUnit.LATE_CYCLES``) and the pool's end of block
+#: measured (``capture.END_CYCLES_POOL_C12``).  ``SITE_VERSION >= "v5"`` adds the per-block metric.
+SITE_VERSION = "v6"
 CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
 TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
@@ -235,6 +236,7 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
             (tp, th, ta), gp = _ref_blocks[(seed, n_blocks, wl)]
             ans = block_answers(decs, n_blocks, wcfg)
             cm = stream_commit_cycles(s.ctl.job_log, s.block_in, s.cap.decide.end_cycles, wcfg.C, n_blocks)
+            out["end_cycles"] = float(s.cap.decide.end_cycles)      # the capture's end-of-block model
             out["blk"] = {"truth": score_blocks(ans, tp, th, ta, commit=cm).summary(),
                           "golden": score_blocks(ans, gp, commit=cm).summary()}
     else:

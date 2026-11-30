@@ -209,6 +209,11 @@ class _Unit(FreeRunMod):
         """When the result is ready: the compute after the block is read."""
         return t_read + self.compute_scale * self.compute_cycles() * self.clk.period
 
+    def late_done_at(self, t0: float):
+        """When a ``LATE`` result is sent, the job taken at *t0*: ``None``, as a whole job (the vector unit's
+        tail is short; no measurement says otherwise)."""
+        return None
+
     def result(self, job, re, im):
         raise NotImplementedError
 
@@ -221,7 +226,8 @@ class _Unit(FreeRunMod):
             ok = True
         else:
             ok = yield from self._header_ok(job)     # issued after the block's last word
-        rest = self.done_at(t0, t_read) - self.env.now
+        late_at = None if ok else self.late_done_at(t0)
+        rest = (self.done_at(t0, t_read) if late_at is None else late_at) - self.env.now
         if rest > 0:
             yield self.env.timeout(rest)
         res = self.result(job, re, im) if ok else self.Res(kind=self.KIND, tx_id=job.tx_id,
@@ -290,6 +296,22 @@ class SearchUnit(_Unit):
         read), then the compute."""
         return (t_read + self.intake_cycles() * self.clk.period
                 + self.compute_scale * self.compute_cycles() * self.clk.period)
+
+    #: **A late search skips the scan** (``plans/aoa_site_c12_rtl.md``, Part D; xsim 2025.1): the unit reads
+    #: the block and the header, finds the header changed and answers ``LATE`` without the compute.  From
+    #: taking the job to the result, measured at RTL, by ``(n_banks, A)`` at ``C = 8`` and ``(n_banks, A, 2)``
+    #: at ``C = 12`` (two words a cycle).  Until 2026-11-30 the study charged a late search the whole search
+    #: (the user's decision to apply it, from the v6 site records; the v3 and v4 / v5 records were made
+    #: before it): at ``R = 2`` with one search unit the late reads fed each other, 139 against the RTL's 87.
+    LATE_CYCLES = {(1, 16): 670, (1, 8): 1668, (4, 16): 670, (4, 8): 1668,
+                   (2, 16, 2): 670, (2, 8, 2): 1686, (4, 16, 2): 974, (4, 8, 2): 1758}
+
+    def late_done_at(self, t0: float):
+        lay = self.layout
+        k = (lay.n_banks, int(self.A), 2) if lay.wpc == 2 else (lay.n_banks, int(self.A))
+        if k not in self.LATE_CYCLES:
+            return None             # unmeasured: a whole search, as before
+        return t0 + self.LATE_CYCLES[k] * self.clk.period
 
     def result(self, job, re, im):
         g = self.golden

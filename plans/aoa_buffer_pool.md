@@ -272,3 +272,15 @@ block (53 cycles); the lab measured the pool's at 44 (above). They are set aside
 records stand (its model is unchanged), and every pool design is re-run with the measured value once the
 pool's design space is settled (`R`: the lab's question below). Step 1's comparison above is from the
 set-aside records; the 9 cycles move every pool result earlier by the same amount.
+
+## The model frozen for the paper (2026-11-30, the user's decisions)
+
+- **The late-read fix applied**: a late search is charged the RTL's measured time (`units.SearchUnit.LATE_CYCLES`,
+  Part D of `plans/aoa_site_c12_rtl.md`, xsim 2025.1); design 5 of Part D now gives the RTL's counts (474,
+  3, 87, 383). The C = 8 study's records (v3) and the site's v4 / v5 were made before it and stay as made.
+- **The pool's end of block measured** (44 cycles, the lab's), its catch-up's to come from the lab.
+- **Cache v6**: every ring and pool design (432 + 216) on the five loads, seeds 1 to 3, 2,000 blocks; each
+  record names the end-of-block model it ran with (`end_cycles`). `RULE_V5` reads v6.
+- **The paper's path**: (1) this model; (2) the load scan and the rule, then the ten best at 10,000 blocks;
+  (3) six front designs at RTL against pysim on the per-block metric (the lab); (4) the DSE cost (replay)
+  and the agentic study, on the same records.

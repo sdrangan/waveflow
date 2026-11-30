@@ -6,9 +6,9 @@ by side -- so the RTL runs are by hand (``python -m examples.aoa_detect.dut_v4 r
 the record (``examples/aoa_detect/dut_v4.json``, the plan's Part D).  These tests need no toolchain: the
 designs are the plan's, each system assembles, and the study's model gives the recorded counts.
 
-One case is expected to fail, strictly: the study's model charges a ``LATE`` search the whole search, where
-the unit (RTL, and the device's pysim) skips the scan -- at ``R = 2`` with one search unit (design 5) the
-late reads feed each other (139 against the RTL's 87).  Recorded in the plan with the measured correction.
+Design 5 was the study's one miscount until 2026-11-30: its model charged a ``LATE`` search the whole search,
+where the unit skips the scan (139 late reads against the RTL's 87).  The model now charges the RTL's measured
+time (``units.SearchUnit.LATE_CYCLES``) and gives the RTL's counts.
 """
 from __future__ import annotations
 
@@ -48,10 +48,11 @@ def test_each_design_assembles(k):
 
 
 #: The study's model on the workload (``AoaSystem``, ``oracle.system_kw(d, "pysim")``), recorded
-#: 2026-11-30: ``(notified, dropped, late, results)``.  At RTL (xsim 2025.1): 1 to 3 the same; 4
-#: (444, 0, -, 439), the device's pysim parting from the RTL under three concurrent readers; 5 (474, 3, 87, 383).
+#: 2026-11-30, with the late search's measured time: ``(notified, dropped, late, results)``.  At RTL (xsim
+#: 2025.1): 1 to 3 and 5 the same; 4 (444, 0, -, 439), the device's pysim parting from the RTL under three
+#: concurrent readers.
 STUDY = {1: (498, 0, 0, 491), 2: (490, 3, 0, 483), 3: (468, 0, 1, 460), 4: (440, 0, 0, 435),
-         5: (433, 16, 139, 293)}
+         5: (474, 3, 87, 383)}
 
 
 @pytest.mark.parametrize("k", sorted(V.DESIGNS))
@@ -60,12 +61,3 @@ def test_the_studys_model_gives_the_record(k):
     got = (int(s.cap.counts["notified"]), int(s.cap.counts["dropped"]), int(s.ctl.counts["late"]), len(s.results))
     assert got == STUDY[k]
 
-
-@pytest.mark.xfail(strict=True, reason="the study charges a LATE search the whole search; the unit skips the "
-                                        "scan (plans/aoa_site_c12_rtl.md, Part D)")
-def test_a_late_search_costs_the_units_time():
-    """Design 5 (R = 2, one search unit): the study's model counts the RTL's notifications, drops and late
-    reads -- the device's pysim, whose results and counters are the RTL's, has 87 late reads."""
-    s = _model(5)
-    got = (int(s.cap.counts["notified"]), int(s.cap.counts["dropped"]), int(s.ctl.counts["late"]), len(s.results))
-    assert got == (474, 3, 87, 383)
