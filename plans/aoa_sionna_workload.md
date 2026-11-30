@@ -177,6 +177,12 @@ floor of the section above holds whatever the load. The pick is pysim's before t
 (the capture's end of block, the controller's messages, the search unit by 1 to 42 cycles); after merging
 them, one load is rerun at seed 1 to see whether anything moves (recorded below, the rule not changed).
 
+**After the refits** (`lab/aoa-site-c12` Parts A and B merged, `950ba149`): `siteg_load0.25`, seed 1, all
+336 designs re-simulated without the cache. The loss changes on 2 designs (at most 0.3 points); p99 by a
+median 0.2%, at most 4.9%; the designs qualifying at seed 1 are the same 60 / 180 / 252 at 0.5 / 0.65 /
+0.8, the best p99 6,373 → 6,388 and 4,700 → 4,715 cycles. The choice stands. (Part C's search-unit
+refit, 1 to 42 cycles, is not merged yet; it is smaller than these.)
+
 ## Gates
 
 `tests/examples/test_aoa_rt_workload.py`: 19 fast, 2 `sionna` (`WANT_SIONNA_GATES` 22 → 24). All pass.
