@@ -148,11 +148,12 @@ _ref_scores: dict = {}
 #: lab/engine-fed-dut a202f117 and lab/engine-fed-8 222e86b9, xsim 2025.1).
 
 
-def search_engine_kw(A: int) -> dict:
-    """How v3's search unit is timed at side *A*: as measured."""
+def search_engine_kw(A: int, v4: bool = False) -> dict:
+    """How the search unit is timed at side *A*: as measured -- v3's as built (``fed``), v4's with the
+    engine's store compiled out (``fed:no_store``, which closes 4 ns at 16 x 16; ``space.SEARCH_UNIT_V4``)."""
     if A not in ENGINE_FED_CYCLES:
         raise ValueError(f"the fed search unit is measured at A in {sorted(ENGINE_FED_CYCLES)}, not {A}")
-    return {"engine": "fed"}
+    return {"engine": "fed:no_store" if v4 else "fed"}
 
 
 def system_kw(d: Design, model: str) -> dict:
@@ -162,7 +163,7 @@ def system_kw(d: Design, model: str) -> dict:
         if model != "pysim":
             raise ValueError("v3 has one model, pysim: the RTL of the whole DUT on the real search unit "
                              "matched it to 0.04% of p99 (examples/aoa_detect/dut_real.json)")
-        kw.update(search_engine_kw(d.A))
+        kw.update(search_engine_kw(d.A, v4=d.wpc == 2))
         return kw
     if model == "pysim0":                        # the designer's pysim before the RTL found the shared front
         kw["front"] = "per_bank"
