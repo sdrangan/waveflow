@@ -151,8 +151,16 @@ to a power of two (`ring2<...>::MEMW`, `RingLayout.mem_words`):
   4 x 128 body's rotation with two phases instead of four).
 - The words through the generated lane routines (`read_boundary_lane<1024>`, `write_array_lane<512>` /
   `<256>`), the header word with the block's first beat, as at C = 8.
-- The decide stage is the C = 8 body at `C = 12`; only its message type comes from a traits
-  `blk_msg<C>` (`BlockEnergy` / `BlockEnergy12`).
+- The decide stage at `C = 12` **gates arrivals by sector** (the user's decision, 2026-11-30; pysim's
+  `golden.sector_gate`, `CaptureKernel(n_sect=3, gate_shift=1)`, merged from `claude/tender-dijkstra-vg12rz`
+  at `187009ce`): `sector_gate<C, NSECT, GSHIFT>` once a block with constant indices -- each frequency's
+  largest of its three sectors, and a stream's `acc << 1 >= max` -- ANDed into the arrival bit the decide
+  stage keeps for each slot, the bit catch-up reads.  The body is the C = 8 one: `aoa_capture_decide_body`
+  (inlined) behind two task wrappers, `aoa_capture_decide_task` (no gate: the C = 8 tops' task, its 44 gates
+  passing, exact cycles included) and `aoa_capture_decide_g_task<..., NSECT, GSHIFT>`; its message type
+  from a traits `blk_msg<C>` (`BlockEnergy` / `BlockEnergy12`).  The C = 12 tops end `_g1`
+  (`aoa_capture_c12_2b_cu_g1`, ...): at C = 12 the body is the site's, gated (`capture_build.gating`, from
+  `dse.oracle.SITE_GATE`).
 
 **A choice the plan did not make: the stages' link is 1,024 bits wide at C = 12** (`capture.blk_bits`; 512
 at C = 8). With the 512-bit link the block message (`block_energy(12)`, 608 bits) is two words, and its
@@ -161,27 +169,44 @@ generated reader walks them with the energies at a variable index: csynth estima
 message is one word and the reader one read: **2.873 ns**, and the top 6,851 LUT and 2,999 FF smaller
 (hypothesis 1; no second needed).
 
-**Gates** (`tests/examples/test_aoa_capture_c12.py`; the C = 8 gates' forms):
+**Gates** (`tests/examples/test_aoa_capture_c12.py`; the C = 8 gates' forms), on two workloads:
+
+- `siteg`: 24 blocks (seed 5) of `dse.oracle`'s gated site -- the site as the merge left it (a burst and a
+  pulsing episode on 2 of the 4 frequency channels) with the golden gated (`golden_kw("siteg")`): **11 jobs**
+  (21 ungated on the same blocks), its thresholds, a controller answering at once as the golden decides;
+  and `siteg_nocredit`, one credit never answered;
+- `gate12` (crafted, `capture_system.GATE12_TONES`): the gated bit under catch-up.  Answers come 1.5 blocks
+  late, one notification outstanding at a time; while pending, stream 3 crosses again alone (block 6) and
+  stream 2 under stream 6 at 4x its energy, the same frequency (block 3): catch-up sends stream 3's block 6
+  and not stream 2's block 3 (ungated it would send both); without catch-up, neither.  Late answers on
+  `siteg` would not do: no stream there crosses while pending (catch-up on and off send the same 11).
+  One outstanding at a time because csim answers every notification one firing late (`delay`) while the
+  controller stand-in answers one at a time: two outstanding would land in different blocks in the two, and
+  pysim's sink stamps a notification when the stand-in takes it, the RTL's when the device sends it.
 
 | gate | 2 x 512 | 4 x 256 |
 |---|---|---|
-| fast (pysim vs the golden, 24 site blocks; catch-up on / off): energies bit for bit, notifications = the golden's jobs, the ring's last `R` blocks and headers | pass | pass |
-| csim vs `CaptureBench(C=12, wpc=2)`, every notification, counter and ring word (padded depth): catch-up on / off, 16 and 4 credits, one credit never answered | 4 / 4 | 4 / 4 |
+| fast (pysim vs the gated golden on `siteg`, catch-up on / off): energies bit for bit, notifications = the golden's 11 jobs, the ring's last `R` blocks and headers; one credit: 1 notified, 54 dropped; `gate12` on / off, and ungated for contrast | pass | pass |
+| csim vs `CaptureBench(C=12, wpc=2, n_sect=3, gate_shift=1)`, every notification, counter and ring word (padded depth): `siteg` catch-up on / off and 4 credits, `siteg_nocredit`, `gate12` on / off | 6 / 6 | 6 / 6 |
 | csynth (`xczu48dr`, 4 ns): the clock estimate, the sample loop's II | 2.873 ns, II = 1 (1,536 beats) | 2.873 ns, II = 1 (1,537 beats) |
-| csynth resources of `aoa_capture_c12_<n>b_cu` (R = 8) | 11,367 LUT, 10,147 FF, 64 DSP, 2 BRAM_18K | 13,564 LUT, 12,142 FF, 64 DSP, 2 BRAM_18K |
-| XSI `site` (24 blocks, the golden's thresholds, answered at once): notifications word for word, counters, the ring read back over the crossbar (24,585 / 49,161 words), `compare` | pass (21 notifications), catch-up on and off | pass, on and off |
-| XSI `site_nocredit` (one credit, never answered) | 1 notification, 111 drops, read back | the same |
-| XSI: the sample path never stalls (a beat a cycle after block 0's one start-up stall; blocks 2,083 cycles apart) | pass (3 runs) | pass (3 runs) |
-| XSI: each notification within a cycle of pysim's refitted model; the last notification / read-back cycle | (32865, 82892) cu, (32851, 82892), (1621, 82892) c1 | (32866, 112076), (32852, 112076), (1622, 112076) |
+| csynth resources of `aoa_capture_c12_<n>b_cu_g1` (R = 8; ungated, 1,563 LUT and 216 FF fewer) | 12,930 LUT, 10,363 FF, 64 DSP, 2 BRAM_18K | 15,127 LUT, 12,358 FF, 64 DSP, 2 BRAM_18K |
+| XSI `siteg`: notifications word for word, counters, the ring read back over the crossbar (24,585 / 49,161 words), `compare` | pass (11 notifications), catch-up on and off | pass, on and off |
+| XSI `siteg_nocredit` (paced, as the system runs it) | 1 notification, 71 drops, read back | the same |
+| XSI `gate12`: the gated notifications, word for word | catch-up: (0,6), (2,2), (5,3), (6,3); without: the first three | the same |
+| XSI: the sample path never stalls (a beat a cycle after block 0's one start-up stall; blocks 2,083 cycles apart) | pass (5 runs) | pass (5 runs) |
+| XSI: each notification within a cycle of pysim's model; the last notification / read-back cycle | `siteg` (32859, 82892) cu, (32845, 82892); c1 (1621, 82892); `gate12` (16209, 59013) cu, (12030, 59013) | (32860, 112076), (32846, 112076); (1622, 112076); (16210, 88197), (12031, 88197) |
 
-All Vitis HLS / xsim 2025.1: 34 toolchain gates (`-m "vitis or xsi"`) in 5.5 minutes; the fast aoa set 141 passed,
-2 skipped (the baseline's 129 and the 12 new).  The C = 8 capture's gates on the branch (`test_aoa_capture_hls`,
-`test_aoa_capture_xsi`, `-m "vitis or xsi"`, their exact cycle counts included): **44 passed**, the 44 of the baseline.
+All Vitis HLS / xsim 2025.1: **60 toolchain gates** (`-m "vitis or xsi"`) in 5 minutes; the fast aoa set
+**146 passed, 2 skipped** (the baseline's 129 and 2, 3 merged, 14 new).  The C = 8 capture's gates on the
+branch (`test_aoa_capture_hls`, `test_aoa_capture_xsi`, `-m "vitis or xsi"`, their exact cycle counts
+included), from fresh csynth of the restructured decide task: **44 passed**, the 44 of the baseline.
 
 **The end of a block at C = 12** (xsim 2025.1): the C = 8 model (`END_CYCLES` 41, 38 without catch-up, +3 at four banks)
 put pysim 13-27 cycles early.  Refitted (`capture.END_CYCLES_C12`, `end_cycles_of(..., C)`): **67 with
 catch-up, 53 without, +1 at 4 x 256** (the sample loop's one extra beat; 4 x 128's was 3), **-1 at one
-credit** (C = 8: -2); every notification of the six runs within a cycle of RTL, 20 of each 21 exact.
+credit** (C = 8: -2); fitted ungated (every notification of the six runs within a cycle, 20 of each 21
+exact).  **The sector gate adds no cycle**: the same constants put every notification of the ten gated runs
+within a cycle (10 of 11 exact on `siteg`; the bits loop is still 12 cycles at II = 1 in csynth).
 
 **The cost grows with C**, from the decide stage's loops (csynth, Vitis HLS 2025.1): without catch-up
 53 against 38 -- the bits and scan loops a cycle a channel (+4 each) and the notify loop's pipeline 11 deep
@@ -191,42 +216,45 @@ against 41 -- besides those, the window scan at II = 2 (26 cycles against 11): a
 decide stage runs beside the next block's samples), so the body is left as the C = 8 one, as the plan asks;
 a local flag in the scan would remove the II = 2 (about 13 cycles) if the latency ever matters.
 
-**Held (the supervising session, 2026-11-29, after the above was built and pushed):** the decide stage at
-C = 12 is on hold -- the user may add per-frequency sector gating (notify only the strongest sector of each
-frequency channel), pysim's model of it to come on `claude/tender-dijkstra-vg12rz` first.  What stands until
-then is the C = 8 decide body instantiated at C = 12, unchanged but for its message type; provisional with
-it: `capture.END_CYCLES_C12` (and its 4 x 256 and one-credit terms), the decide csim cases, the XSI gates'
-notifications and `WANT_LAST`.  With gating these are rebuilt and refitted; the sample stage, its csim /
-csynth and the ring read-back, and the implementation numbers (the worst paths are the sample stage and the
-ring) stand.  No further decide-stage work (e.g. the scan's II = 2) until told.
+**The decide stage was held** (2026-11-29) for the user's sector gating, **then built with it**
+(2026-11-30, the supervising session): the above is the gated design; the first, ungated, build's numbers
+are in `9f6bd6ba` / `608970fa`.
 
 **Implementation** (`capture_impl.py` -> `capture_impl.json`; Vivado 2025.1, `xczu48dr-ffvg1517-2-e`, out of
-context at 4 ns, the device's sub-top: the capture kernel, its ring windows, header window, register bank
-and adaptor):
+context at 4 ns, the device's sub-top: the capture kernel with the sector-gated decide stage, its ring
+windows, header window, register bank and adaptor):
 
 | bank shape, R | WNS (ns) | LUT | FF | DSP | BRAM_18K (RAMB36 + RAMB18) | URAM (model) | worst path |
 |---|---|---|---|---|---|---|---|
-| 2 x 512, 2 | **+0.138** | 11,667 | 15,146 | 64 | 257 (128 + 1) | 0 (16) | the sample stage's energy sum (DSP out, 13 levels) |
-| 2 x 512, 4 | **+0.024** | 11,450 | 15,638 | 64 | 485 (242 + 1) | 0 (32) | the energy sum (11 levels) |
-| 2 x 512, 8 | **-0.024** | 14,358 | 17,253 | 64 | 941 (470 + 1) | 0 (64) | the energy sum: DSP out, 7 CARRY8, 12 levels, 3.975 ns (65 % route) |
-| 2 x 512, 8, H1: post-route `phys_opt_design -directive AggressiveExplore` | **0.000** (TNS 0) | 14,358 | 17,253 | 64 | 941 | 0 | the energy sum |
-| 2 x 512, 8, H2: `synth_design -max_bram_cascade_height 4` | **+0.003** | 14,520 | 17,462 | 64 | 941 (470 + 1) | 0 | the bus side's order FIFO pointer into a bank's port enable, 6 levels |
-| 4 x 256, 2 | **+0.313** | 10,255 | 15,516 | 64 | 243 (119 + 5) | 0 (16) | the bus front's address register into a bank's address, 0 levels |
-| 4 x 256, 4 | **+0.055** | 10,617 | 16,086 | 64 | 471 (235 + 1) | 0 (32) | a bank's block-RAM read into its window's output register |
-| 4 x 256, 8 | **-0.154** | 12,438 | 17,860 | 64 | 927 (463 + 1) | 0 (64) | a bank's 8-deep RAMB36 cascade (7 hops, 2.5 ns) into the window's `dat_q`, 4.089 ns |
-| 4 x 256, 8, H1: post-route `phys_opt_design` | -0.154 | 12,438 | 17,860 | 64 | 927 | 0 | the same cascade: not a placement problem |
-| 4 x 256, 8, H2: `synth_design -max_bram_cascade_height 4` | **+0.117** | 13,461 | 17,907 | 64 | 927 (463 + 1) | 0 | the 4 x 256 body's half-select register (replicated) into a bank's data in, 1 level |
+| 2 x 512, 2 | **+0.216** | 12,023 | 15,365 | 64 | 257 (128 + 1) | 0 (16) | the sample stage's energy sum (11 levels) |
+| 2 x 512, 4 | **+0.091** | 12,595 | 15,943 | 64 | 485 (242 + 1) | 0 (32) | the energy sum (12 levels) |
+| 2 x 512, 8 | **-0.100** | 15,388 | 17,631 | 64 | 941 (470 + 1) | 0 (64) | the energy sum (12 levels) |
+| 2 x 512, 8, H1: post-route `phys_opt_design -directive AggressiveExplore` | -0.015 | 15,389 | 17,631 | 64 | 941 | 0 | the energy sum |
+| 2 x 512, 8, H2: `synth_design -max_bram_cascade_height 4` | **+0.023** | 15,554 | 17,769 | 64 | 941 (470 + 1) | 0 | a bank's block-RAM read into its window's output register, 5 levels |
+| 4 x 256, 2 | **+0.267** | 11,219 | 15,727 | 64 | 243 (119 + 5) | 0 (16) | a bank's block-RAM read into its window's output register, 4 levels |
+| 4 x 256, 4 | **+0.107** | 11,493 | 16,395 | 64 | 471 (235 + 1) | 0 (32) | the same, 8 levels |
+| 4 x 256, 8 | **-0.063** | 13,442 | 18,122 | 64 | 927 (463 + 1) | 0 (64) | a bank's 8-deep RAMB36 cascade into the window's `dat_q`, 8 levels |
+| 4 x 256, 8, H1: post-route `phys_opt_design` | -0.063 | 13,442 | 18,122 | 64 | 927 | 0 | the same cascade: not a placement problem |
+| 4 x 256, 8, H2: `synth_design -max_bram_cascade_height 4` | **+0.083** | 14,635 | 18,287 | 64 | 927 (463 + 1) | 0 | the decide stage's notify loop (its channel register), 7 levels |
 
-**Two words a cycle closes at 4 ns at R = 2 and 4 at both bank counts as built, and at R = 8 only with a
-tool setting** (each a measurement setting, not a design change; neither is in Waveflow's system flow yet):
-2 x 512 with either (0.000 ns after a post-route physical optimization, +0.003 ns with block-RAM cascades
-capped at 4: two hypotheses, both closing, neither with margin), 4 x 256 only with the cascades capped at 4
-(+0.117 ns, 1,023 LUT for the cascades' output muxes; the post-route optimization leaves it at -0.154).
-The worst paths are not the two-words-a-cycle datapath's arithmetic growing but the ring's size: the same
-energy sum that has +0.138 ns at R = 2 loses it as the ring's 470 RAMB36 spread the design over the die,
+**Two words a cycle closes at 4 ns at R = 2 and 4 at both bank counts as built, and at R = 8 only with
+block-RAM cascades capped at 4** (`synth_design -max_bram_cascade_height 4`: a synthesis setting, not a
+design change, and not in Waveflow's system flow yet): +0.023 ns at 2 x 512 (166 LUT), +0.083 ns at 4 x 256
+(1,193 LUT for the cascades' output muxes).  The post-route optimization, which closed the ungated 2 x 512
+at exactly 0.000 ns, leaves the gated one at -0.015 and does not move 4 x 256: of the two hypotheses only the
+cascade cap closes both, with little margin at 2 x 512.  The sector gate costs 356 (2 x 512) to 964 (4 x 256) LUT at R = 2 and
+1,000 at R = 8 against the ungated build (`608970fa`'s table) and moves the slack by a placement's noise
+(+0.216 against +0.138 at 2 x 512, R = 2; -0.100 against -0.024 at R = 8); none of the worst paths is in it.
+The worst paths are not the two-words-a-cycle datapath's arithmetic growing but the ring's size: the
+energy sum that has +0.216 ns at R = 2 loses it as the ring's 470 RAMB36 spread the design over the die,
 and at 4 x 256 the bank's own cascade.  Ports carry no I/O delay (as `export_design -flow impl`); the period
-is the only constraint.  For the whole DUT (Part D and after) the R = 8 designs need the setting in their
-implementation flow, or the design-side fixes proposed below (an exact-depth bank shortens the cascade).
+is the only constraint.  For the whole DUT (Part D and after) the R = 8 designs need the cascade cap in their
+implementation flow, or the design-side fix proposed below (an exact-depth bank shortens the cascade).
+
+**A caution for anyone changing a C = 12 scenario**: the system build DAG does not see a change to a
+scenario's Python.  Redesigning `gate12` re-ran pysim for one run and reused the earlier RTL recordings in
+the others, three of which then compared stale results and passed; deleting the runs' `xsi_work` directories
+and running again gave the numbers above.
 
 **Non-power-of-two banks** (propose only): a bank's exact depth (`bank_words`, `R * 1,536`) would be
 **safe for this ring**: every address it makes is below `bank_words` -- the capture's writes (the fast test asserts the largest
