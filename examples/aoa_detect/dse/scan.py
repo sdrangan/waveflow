@@ -84,6 +84,67 @@ def summarize_v4(rule: dict = RULE_V4) -> dict:
             "loads": out, "chosen_load": chosen}
 
 
+#: **The rule restated for v5, the per-block metric** (the user's decisions, 2026-11-30, written here before
+#: the load scan's sweeps finished and before any arm runs; ``plans/aoa_buffer_pool.md``): the space is the
+#: ring's and the pool's designs together (``space.designs("v4")`` + ``designs("v4_pool")``); a design's
+#: **block error** -- (missed + false-alarm blocks) / occupied blocks, against the golden's own per-block
+#: answers -- must be at most 5%; its time objective the **block delay p99** (a block's last sample to its
+#: committed answer); the levels, counts and seeds as v4's.  Each a mean over the three seeds.
+RULE_V5 = {**RULE_V4, "max_error": 0.05, "version": "v5"}
+
+
+def block_error(r: dict) -> float:
+    """A record's block error against the golden: (missed + false alarms) / occupied blocks."""
+    g = r["blk"]["golden"]
+    return (g["miss_rate"] * g["occupied"] + g["fa_rate"] * g["empty"]) / max(1, g["occupied"])
+
+
+def summarize_v5(rule: dict = RULE_V5) -> dict:
+    """:data:`RULE_V5` on ``cache/v5``: per load, every design's block error and block delay p99 averaged
+    over the seeds, the qualifying designs per level (ring and pool counted together, and each apart) and
+    the front of (utilization, delay p99)."""
+    out = {}
+    for s in (1.0, *LOAD_SCAN):
+        wl = rule["prefix"] if s == 1.0 else f"{rule['prefix']}_load{s:g}"
+        recs = _load("pysim", wl, rule["blocks"], version=rule["version"])
+        by: dict = {}
+        for (key, seed, _b), r in recs.items():
+            if seed in rule["seeds"]:
+                by.setdefault(key, {})[seed] = r
+        rows, missing = [], 0
+        for key, per in by.items():
+            if len(per) < len(rule["seeds"]):
+                missing += 1
+                continue
+            r0 = next(iter(per.values()))
+            d = Design(**r0["design"])
+            res = resources(d)
+            if res["util"] > 1 or any("blk" not in r for r in per.values()):
+                continue
+            dl = [r["blk"]["golden"]["delay_p99"] for r in per.values()]
+            if any(x is None for x in dl):
+                continue
+            rows.append({"design": r0["design"], "store": d.store, "util": res["util"],
+                         "error": float(np.mean([block_error(r) for r in per.values()])),
+                         "p99": float(np.mean(dl))})
+        if not rows:
+            continue
+        ok = [r for r in rows if r["error"] <= rule["max_error"]]
+        per_lv = {f"{lv:g}": sum(1 for r in ok if r["util"] <= lv) for lv in rule["levels"]}
+        by_store = {st: {f"{lv:g}": sum(1 for r in ok if r["util"] <= lv and r["store"] == st)
+                         for lv in rule["levels"]} for st in ("ring", "pool")}
+        best = {f"{lv:g}": (round(min(r["p99"] for r in ok if r["util"] <= lv))
+                            if per_lv[f"{lv:g}"] else None) for lv in rule["levels"]}
+        out[f"{s:g}"] = {"workload": wl, "designs": len(rows), "missing_seeds": missing,
+                         "qualifying": per_lv, "qualifying_by_store": by_store, "best_p99": best,
+                         "front": front_steps(ok), "lowest_error": min(r["error"] for r in rows),
+                         "passes": all(v >= rule["min_qualifying"] for v in per_lv.values())
+                         and front_steps(ok) >= rule["min_front"]}
+    chosen = max((float(s) for s, v in out.items() if v["passes"]), default=None)
+    return {"rule": {k: (list(v) if isinstance(v, tuple) else v) for k, v in rule.items()},
+            "loads": out, "chosen_load": chosen}
+
+
 def front_steps(rows: list[dict]) -> int:
     pts = sorted((r["util"], r["p99"]) for r in rows)
     best, n = np.inf, 0
@@ -131,7 +192,13 @@ def main(argv=None) -> None:
     ap.add_argument("--site", action="store_true", help="the v4 three-sector site's workloads")
     ap.add_argument("--prefix", default="site", help="the site's workloads: site, or siteg (gated)")
     ap.add_argument("--v4", action="store_true", help="RULE_V4: the restated rule over three seeds")
+    ap.add_argument("--v5", action="store_true", help="RULE_V5: the rule on the per-block metric, ring and pool")
     a = ap.parse_args(argv)
+    if a.v5:
+        res = summarize_v5()
+        OUT.with_name("scan_v5.json").write_text(json.dumps(res, indent=1))
+        print(json.dumps(res, indent=1))
+        return
     if a.v4:
         res = summarize_v4()
         OUT.with_name("scan_v4.json").write_text(json.dumps(res, indent=1))
