@@ -53,6 +53,20 @@
 //     the first half of its word the beat it arrives and the second the next, when the other pair
 //     takes the beat: all four write every cycle, the loop one beat longer.
 // Both sum both channels' |x|^2 a beat.
+//
+// The buffer pool (plans/aoa_buffer_pool.md; pysim: CaptureKernel(store="pool")), at C = 12 two words a
+// cycle: the same memories, used as single-channel buffers (global buffer g is buffer g / NB of bank
+// g % NB), a notified block's buffer held until its answer.  Three tasks beside the ring's, `_pool`:
+//   * the sample tasks (`aoa_capture_samples_<n>b_w2_pool_task`): the block's `BufAlloc` first (the
+//     buffer each channel writes, from the decide task; channel j's own buffer j at block 0), then the
+//     ring's loop with each channel's words at its buffer's address -- no header;
+//   * the decide task (`aoa_capture_decide_pool_task`): the answers, each freeing its channel's buffer
+//     to the tail of its bank's free list; the thresholds and this block's bits (no catch-up); the
+//     allocation, decided before anything is sent -- departures first by channel, then arrivals
+//     round-robin, each taking the head of its bank's free list (the bank's never-used buffers first, in
+//     order, then the freed ones in the order they were freed) or dropped; the next block's `BufAlloc`;
+//     then the notifications, each carrying the buffer it filled; the counters.  No credits: the free
+//     buffers are the credits.
 #include "hls_stream.h"
 #include <ap_int.h>
 
@@ -60,6 +74,10 @@
 #if __has_include("block_energy12.h")
 #include "block_energy12.h"  // generated where a C = 12 body is built
 #define AOA_CAPTURE_C12 1
+#endif
+#if __has_include("buf_alloc12.h")
+#include "buf_alloc12.h"  // generated where the pool's C = 12 bodies are built
+#define AOA_CAPTURE_POOL 1
 #endif
 #include "ch_state.h"
 #include "complex__int16_array_utils.h"
@@ -469,6 +487,275 @@ typename blk_msg<C>::type block_message(ap_uint<32> n, const energy_t acc[C]) {
     return m;
 }
 
+#ifdef AOA_CAPTURE_POOL
+// ---- the buffer pool (plans/aoa_buffer_pool.md) ------------------------------------------------
+
+/// The pool's allocation message by its channel count: BufAlloc12 at 12.
+template <int C>
+struct alloc_msg;
+template <>
+struct alloc_msg<12> {
+    typedef BufAlloc12 type;
+};
+
+/// The pool's banks: the ring's memories (ring2's depth) as buffers of one channel's block each.
+template <int C, int B, int R, int NB, int BW>
+struct pool2 {
+    static const int CHW = B * WORD / BW;                     // a buffer: one channel's block
+    static const int MEMW = ring2<C, B, R, NB, BW>::MEMW;     // a bank, the ring's depth
+};
+
+/// The free lists, a bank each: NBUF buffers in all, BPB a bank, C / NB of each bank's always being
+/// written, so FRESH = BPB - C / NB never used at reset and at most FRESH free at once (a queue of QN).
+template <int C, int NB, int NBUF>
+struct pool_lists {
+    static const int BPB = NBUF / NB;
+    static const int FRESH = BPB - C / NB;
+    static const int QN = pow2ceil(FRESH);
+    static_assert(NB > 0 && (NB & (NB - 1)) == 0 && C % NB == 0, "C channels over a power-of-two of banks");
+    static_assert(FRESH >= 1, "a bank holds more buffers than its channels");
+};
+
+/// Each channel's buffer for this block: its own (j) at block 0, else the decide task's BufAlloc -- the
+/// firing's first blocking read.
+template <int C, typename TAlloc>
+void pool_buffers(hls::stream<TAlloc>& s_alloc, ap_uint<32> n, ap_uint<8> buf[C]) {
+#pragma HLS INLINE
+    if (n == 0) {
+        for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+            buf[j] = j;
+        }
+    } else {
+        typename alloc_msg<C>::type a;
+        streamutils::read_msg<MSG>(a, s_alloc);
+        for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+            buf[j] = a.buf.data[j];
+        }
+    }
+}
+
+/// The samples of a block, two words a cycle, into the pool's two 512-bit banks: channel j's words into
+/// its buffer buf[j] (bank j % 2), and each channel's energy.  The ring's loop, the address per channel.
+template <int C, int B, int R, typename TSamp>
+void samples_pool_2x512(hls::stream<TSamp>& s_samp, ap_uint<WORD> ring_b0[pool2<C, B, R, 2, WORD>::MEMW],
+                        ap_uint<WORD> ring_b1[pool2<C, B, R, 2, WORD>::MEMW], const ap_uint<8> buf[C],
+                        energy_t acc[C]) {
+    typedef pool2<C, B, R, 2, WORD> PL;
+    static_assert(C % 2 == 0, "two channels a beat");
+    const int NBEAT = C * B / 2, HALF = C / 2;    // beats a block; beats a sample
+    ap_uint<16> cb[C];                            // each channel's buffer's first word in its bank
+#pragma HLS ARRAY_PARTITION variable=cb complete dim=1
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        cb[j] = (ap_uint<16>)((buf[j] >> 1) * PL::CHW);
+    }
+samples:
+    for (int i = 0; i < NBEAT; i++) {
+#pragma HLS PIPELINE II=1
+        cu::value_type x[2 * NRX];
+#pragma HLS ARRAY_PARTITION variable=x complete dim=1
+        streamutils::tlast_status tl;
+        cu::read_boundary_lane<2 * WORD>(s_samp, x, 2 * NRX, tl);
+        const int k = i % HALF, sm = i / HALF;    // channels 2k (bank 0) and 2k+1 (bank 1); the sample
+        ap_uint<WORD> w0, w1;
+        cu::write_array_lane<WORD>(&x[0], &w0, NRX);
+        cu::write_array_lane<WORD>(&x[NRX], &w1, NRX);
+        ring_b0[cb[2 * k] + sm] = w0;
+        ring_b1[cb[2 * k + 1] + sm] = w1;
+        acc[2 * k] += word_energy(&x[0]);
+        acc[2 * k + 1] += word_energy(&x[NRX]);
+    }
+}
+
+/// The samples of a block, two words a cycle, into the pool's four 256-bit banks: the ring's bank pairs
+/// (samples_4x256), each word at its channel's buffer, and each channel's energy.
+template <int C, int B, int R, typename TSamp>
+void samples_pool_4x256(hls::stream<TSamp>& s_samp, ap_uint<256> ring_b0[pool2<C, B, R, 4, 256>::MEMW],
+                        ap_uint<256> ring_b1[pool2<C, B, R, 4, 256>::MEMW],
+                        ap_uint<256> ring_b2[pool2<C, B, R, 4, 256>::MEMW],
+                        ap_uint<256> ring_b3[pool2<C, B, R, 4, 256>::MEMW], const ap_uint<8> buf[C],
+                        energy_t acc[C]) {
+    typedef pool2<C, B, R, 4, 256> PL;
+    static_assert(C % 4 == 0 && (C / 2) % 2 == 0, "a beat's channels to one bank pair, alternating");
+    const int NBEAT = C * B / 2, HALF = C / 2;
+    const int PB = cu::lane_capacity<256>();      // samples a bank word
+    static_assert(cu::lane_capacity<256>() * 2 == NRX, "a sample word is two bank words");
+    ap_uint<16> cb[C];                            // each channel's buffer's first word in its bank
+#pragma HLS ARRAY_PARTITION variable=cb complete dim=1
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        cb[j] = (ap_uint<16>)((buf[j] >> 2) * PL::CHW);
+    }
+    ap_uint<256> pk[4][2];                        // per bank, its last word as two bank words
+#pragma HLS ARRAY_PARTITION variable=pk complete dim=0
+    ap_uint<16> base[4];                          // per bank, that word's first address
+#pragma HLS ARRAY_PARTITION variable=base complete dim=1
+samples:
+    for (int t = 0; t < NBEAT + 1; t++) {
+#pragma HLS PIPELINE II=1
+        if (t < NBEAT) {
+            cu::value_type x[2 * NRX];
+#pragma HLS ARRAY_PARTITION variable=x complete dim=1
+            streamutils::tlast_status tl;
+            cu::read_boundary_lane<2 * WORD>(s_samp, x, 2 * NRX, tl);
+            const int k = t % HALF, sm = t / HALF;
+            const int pr = t & 1;                 // the beat's bank pair: banks 2 pr and 2 pr + 1
+            for (int c = 0; c < 2; c++) {         // channel 2k + c, in bank 2 pr + c = (2k + c) % 4
+#pragma HLS UNROLL
+                for (int b = 0; b < 4; b++) {
+#pragma HLS UNROLL
+                    if (b == 2 * pr + c) {
+                        for (int h = 0; h < 2; h++) {
+#pragma HLS UNROLL
+                            cu::write_array_lane<256>(&x[c * NRX + h * PB], &pk[b][h], PB);
+                        }
+                        base[b] = cb[2 * k + c] + 2 * sm;
+                    }
+                }
+            }
+            acc[2 * k] += word_energy(&x[0]);
+            acc[2 * k + 1] += word_energy(&x[NRX]);
+        }
+        bank_write2<0, NBEAT>(ring_b0, t, base, pk);
+        bank_write2<1, NBEAT>(ring_b1, t, base, pk);
+        bank_write2<2, NBEAT>(ring_b2, t, base, pk);
+        bank_write2<3, NBEAT>(ring_b3, t, base, pk);
+    }
+}
+
+/// The channel at place i of the order: departures 0..C-1 by channel, then arrivals round-robin from rr
+/// (a compare and a subtract, not a remainder by C).
+template <int C>
+int pool_order(int i, ap_uint<8> rr) {
+#pragma HLS INLINE
+    if (i < C) return i;
+    const int t = (int)rr + (i - C);
+    return t >= C ? t - C : t;
+}
+
+/// The pool's end of block n.  NB banks, NBUF buffers; NSECT / GSHIFT: the sector gate of arrivals
+/// (sector_gate; GSHIFT < 0, none).
+template <int C, int NB, int NBUF, int BW, int NSECT, int GSHIFT, typename TCfg, typename TState,
+          typename TNotif, typename TCount, typename TAlloc>
+void end_of_block_pool(hls::stream<TCfg>& s_cfg, hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                       hls::stream<TCount>& m_count, hls::stream<TAlloc>& m_alloc, const energy_t acc[C],
+                       ap_uint<32> n, ap_uint<2> state[C], ap_uint<8> cur[C], ap_uint<8> held[C],
+                       ap_uint<8> fq[NB][pool_lists<C, NB, NBUF>::QN], ap_uint<8> nfresh[NB],
+                       ap_uint<8> qh[NB], ap_uint<8> qc[NB], energy_t& arrival, energy_t& departure,
+                       ap_uint<16>& next_tx, ap_uint<8>& rr, ap_uint<32>& c_blocks, ap_uint<32>& c_notified,
+                       ap_uint<32>& c_dropped) {
+    typedef pool_lists<C, NB, NBUF> FL;
+    // 1. the controller's answers: each ends a channel's pending state and frees the buffer it held,
+    //    to the tail of its bank's list (at most C: a channel holds one)
+answers:
+    for (int q = 0; q < C; q++) {
+        if (s_state.empty()) break;
+        StateMsg m;
+        streamutils::read_msg<MSG>(m, s_state);
+        const ap_uint<8> j = m.channel;
+        if (j < C) {
+            state[j] = (m.state == ChState::ACTIVE) ? ACTIVE : ABSENT;
+            const int b = (int)j & (NB - 1);
+            fq[b][(qh[b] + qc[b]) & (FL::QN - 1)] = held[j];
+            qc[b]++;
+        }
+    }
+    // 2. the thresholds, if the host committed new ones (the register bank holds one at a time)
+thresholds:
+    for (int q = 0; q < 2; q++) {
+        if (s_cfg.empty()) break;
+        Thresholds th;
+        streamutils::read_msg<BW>(th, s_cfg);
+        arrival = th.arrival;
+        departure = th.departure;
+    }
+    // ... and this block's crossings, by each channel's state (no catch-up: this block only)
+    bool gate[C];
+#pragma HLS ARRAY_PARTITION variable=gate complete dim=1
+    sector_gate<C, NSECT, GSHIFT>(acc, gate);
+    bool hit[C];
+#pragma HLS ARRAY_PARTITION variable=hit complete dim=1
+bits:
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        hit[j] = (state[j] == ACTIVE) ? (bool)(acc[j] < departure)
+                                      : (state[j] == ABSENT && acc[j] >= arrival && gate[j]);
+    }
+    // 3. the allocation, decided before anything is sent: each channel to notify takes the head of its
+    //    bank's list -- a never-used buffer while there is one, else the oldest freed -- or is dropped
+    bool send[C];
+    ap_uint<8> fill[C];                           // the buffer a notified channel just filled
+#pragma HLS ARRAY_PARTITION variable=send complete dim=1
+#pragma HLS ARRAY_PARTITION variable=fill complete dim=1
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        send[j] = false;
+        fill[j] = cur[j];
+    }
+alloc:
+    for (int i = 0; i < 2 * C; i++) {
+#pragma HLS PIPELINE II=1
+        const bool departures = i < C;
+        const int j = pool_order<C>(i, rr);
+        const bool want = hit[j] && (departures ? state[j] == ACTIVE : state[j] == ABSENT);
+        if (want) {
+            const int b = j & (NB - 1);
+            if (nfresh[b] < FL::FRESH) {
+                cur[j] = (ap_uint<8>)(C + b + NB * (int)nfresh[b]);
+                nfresh[b]++;
+                send[j] = true;
+            } else if (qc[b] > 0) {
+                cur[j] = fq[b][qh[b]];
+                qh[b] = (qh[b] + 1) & (FL::QN - 1);
+                qc[b]--;
+                send[j] = true;
+            } else {
+                c_dropped++;                      // its state unchanged; its buffer written again
+            }
+        }
+    }
+    // 4. the next block's buffers, before its first word
+    typename alloc_msg<C>::type al;
+    al.block = n;
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        al.buf.data[j] = cur[j];
+    }
+    streamutils::write_msg<MSG>(al, m_alloc);
+    // 5. the notifications, in the same order, each with the buffer its block is in
+notify:
+    for (int i = 0; i < 2 * C; i++) {
+#pragma HLS PIPELINE II=1
+        const bool departures = i < C;
+        const int j = pool_order<C>(i, rr);
+        if (send[j] && (departures ? state[j] == ACTIVE : state[j] == ABSENT)) {
+            Notification m;
+            m.tx_id = next_tx;
+            m.block = n;
+            m.channel = j;
+            m.kind = departures ? Kind::DEPARTURE : Kind::ARRIVAL;
+            m.slot = fill[j];
+            m.energy = acc[j];
+            streamutils::write_msg<MSG>(m, m_notif);
+            next_tx++;
+            state[j] = PENDING;
+            held[j] = fill[j];
+            c_notified++;
+        }
+    }
+    rr = (rr == C - 1) ? (ap_uint<8>)0 : (ap_uint<8>)(rr + 1);
+    // 6. the counters
+    c_blocks++;
+    Counters ct;
+    ct.blocks = c_blocks;
+    ct.notified = c_notified;
+    ct.dropped = c_dropped;
+    streamutils::write_msg<BW>(ct, m_count);
+}
+#endif  // AOA_CAPTURE_POOL
+
 }  // namespace aoa_capture
 
 /// The sample task, one bank of 512 bits.
@@ -602,5 +889,108 @@ void aoa_capture_decide_g_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cf
                                hls::stream<TCount>& m_count) {
     aoa_capture_decide_body<C, R, NCRED, CU, BW, NSECT, GSHIFT>(s_blk, s_cfg, s_state, m_notif, m_count);
 }
+
+#ifdef AOA_CAPTURE_POOL
+/// The pool's sample task at two words a cycle, two banks of 512 bits (C = 12).
+template <int C, int B, int R, typename TSamp, typename TAlloc, typename TBlk>
+void aoa_capture_samples_2b_w2_pool_task(hls::stream<TSamp>& s_samp, hls::stream<TAlloc>& s_alloc,
+                                         ap_uint<512> ring_b0[aoa_capture::pool2<C, B, R, 2, 512>::MEMW],
+                                         ap_uint<512> ring_b1[aoa_capture::pool2<C, B, R, 2, 512>::MEMW],
+                                         hls::stream<TBlk>& m_blk) {
+    static ap_uint<32> block = 0;
+#pragma HLS reset variable=block
+    ap_uint<8> buf[C];
+#pragma HLS ARRAY_PARTITION variable=buf complete dim=1
+    aoa_capture::pool_buffers<C>(s_alloc, block, buf);
+    aoa_capture::energy_t acc[C];
+#pragma HLS ARRAY_PARTITION variable=acc complete dim=1
+    for (int j = 0; j < C; j++) acc[j] = 0;
+    aoa_capture::samples_pool_2x512<C, B, R>(s_samp, ring_b0, ring_b1, buf, acc);
+    streamutils::write_msg<aoa_capture::blk_msg<C>::W>(aoa_capture::block_message<C>(block, acc), m_blk);
+    block++;
+}
+
+/// The pool's sample task at two words a cycle, four banks of 256 bits (C = 12).
+template <int C, int B, int R, typename TSamp, typename TAlloc, typename TBlk>
+void aoa_capture_samples_4b_w2_pool_task(hls::stream<TSamp>& s_samp, hls::stream<TAlloc>& s_alloc,
+                                         ap_uint<256> ring_b0[aoa_capture::pool2<C, B, R, 4, 256>::MEMW],
+                                         ap_uint<256> ring_b1[aoa_capture::pool2<C, B, R, 4, 256>::MEMW],
+                                         ap_uint<256> ring_b2[aoa_capture::pool2<C, B, R, 4, 256>::MEMW],
+                                         ap_uint<256> ring_b3[aoa_capture::pool2<C, B, R, 4, 256>::MEMW],
+                                         hls::stream<TBlk>& m_blk) {
+    static ap_uint<32> block = 0;
+#pragma HLS reset variable=block
+    ap_uint<8> buf[C];
+#pragma HLS ARRAY_PARTITION variable=buf complete dim=1
+    aoa_capture::pool_buffers<C>(s_alloc, block, buf);
+    aoa_capture::energy_t acc[C];
+#pragma HLS ARRAY_PARTITION variable=acc complete dim=1
+    for (int j = 0; j < C; j++) acc[j] = 0;
+    aoa_capture::samples_pool_4x256<C, B, R>(s_samp, ring_b0, ring_b1, ring_b2, ring_b3, buf, acc);
+    streamutils::write_msg<aoa_capture::blk_msg<C>::W>(aoa_capture::block_message<C>(block, acc), m_blk);
+    block++;
+}
+
+/// The pool's decide task: the end of each block, its BlockEnergy read first (the firing's blocking
+/// read).  NB banks, NBUF buffers in all (PoolLayout.n_bufs), BW the register bank's word; NSECT / GSHIFT
+/// the sector gate of arrivals (GSHIFT < 0: none).
+template <int C, int NB, int NBUF, int BW, int NSECT, int GSHIFT, typename TBlk, typename TCfg,
+          typename TState, typename TNotif, typename TCount, typename TAlloc>
+void aoa_capture_decide_pool_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+                                  hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                                  hls::stream<TCount>& m_count, hls::stream<TAlloc>& m_alloc) {
+    typedef aoa_capture::pool_lists<C, NB, NBUF> FL;
+    static ap_uint<2> state[C];
+#pragma HLS ARRAY_PARTITION variable=state complete dim=1
+#pragma HLS reset variable=state
+    static ap_uint<8> cur[C];                     // each channel's buffer being written
+#pragma HLS ARRAY_PARTITION variable=cur complete dim=1
+    static ap_uint<8> held[C];                    // the buffer a pending channel holds (read only then)
+#pragma HLS ARRAY_PARTITION variable=held complete dim=1
+    static bool started = false;                  // cur set to each channel's own buffer
+#pragma HLS reset variable=started
+    static ap_uint<8> fq[NB][FL::QN];             // a bank's freed buffers, oldest at qh
+#pragma HLS ARRAY_PARTITION variable=fq complete dim=1
+    static ap_uint<8> nfresh[NB];                 // a bank's never-used buffers handed out
+#pragma HLS ARRAY_PARTITION variable=nfresh complete dim=1
+#pragma HLS reset variable=nfresh
+    static ap_uint<8> qh[NB];
+#pragma HLS ARRAY_PARTITION variable=qh complete dim=1
+#pragma HLS reset variable=qh
+    static ap_uint<8> qc[NB];
+#pragma HLS ARRAY_PARTITION variable=qc complete dim=1
+#pragma HLS reset variable=qc
+    static aoa_capture::energy_t arrival = ~aoa_capture::energy_t(0);
+#pragma HLS reset variable=arrival
+    static aoa_capture::energy_t departure = 0;
+#pragma HLS reset variable=departure
+    static ap_uint<16> next_tx = 0;
+#pragma HLS reset variable=next_tx
+    static ap_uint<8> rr = 0;
+#pragma HLS reset variable=rr
+    static ap_uint<32> c_blocks = 0, c_notified = 0, c_dropped = 0;
+#pragma HLS reset variable=c_blocks
+#pragma HLS reset variable=c_notified
+#pragma HLS reset variable=c_dropped
+    typename aoa_capture::blk_msg<C>::type blk;
+    streamutils::read_msg<aoa_capture::blk_msg<C>::W>(blk, s_blk);
+    if (!started) {
+        for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+            cur[j] = j;
+        }
+        started = true;
+    }
+    aoa_capture::energy_t acc[C];
+#pragma HLS ARRAY_PARTITION variable=acc complete dim=1
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        acc[j] = blk.energy.data[j];
+    }
+    aoa_capture::end_of_block_pool<C, NB, NBUF, BW, NSECT, GSHIFT>(
+        s_cfg, s_state, m_notif, m_count, m_alloc, acc, blk.block, state, cur, held, fq, nfresh, qh, qc,
+        arrival, departure, next_tx, rr, c_blocks, c_notified, c_dropped);
+}
+#endif  // AOA_CAPTURE_POOL
 
 #endif  // AOA_CAPTURE_TASK_H

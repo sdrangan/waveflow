@@ -44,6 +44,15 @@ RUNS_C12 = tuple(((nb, cu, nc, 8, 12), sc) for nb in (2, 4)
                                     (True, 16, "gate12"), (False, 16, "gate12")))
 
 
+#: The buffer pool at C = 12 (``plans/aoa_buffer_pool.md``): a variant ``(n_banks, False, 16, R, 12, "pool")``, both
+#: bank counts -- R = 4 on the gated site (answered as the golden decides), on ``churn12`` (every stream every
+#: block, its free lists wrapping) and on ``tight12`` (the blocks back to back: the allocation's own time);
+#: R = 1 on ``full12`` (the pool exhausted: the drops).  Each traced (``trace=True``): every bank write, so
+#: every block's buffers -- each BufAlloc as the sample stage took it -- are read off the waveform.
+RUNS_POOL_C12 = tuple(((nb, False, 16, R, 12, "pool"), sc) for nb in (2, 4)
+                      for R, sc in ((4, "siteg"), (4, "churn12"), (4, "tight12"), (1, "full12")))
+
+
 #: The readers gate's systems (``capture_system.PAIRS``): two readers of two banks of four, of one
 #: bank of four, and the same pair on one 512-bit bank.
 READER_RUNS = ("diff4", "same4", "pair1")
@@ -54,9 +63,11 @@ def reader_top(pair: str) -> str:
 
 
 def top(variant, scenario: str) -> str:
-    from examples.aoa_detect.capture_system import unpack
+    from examples.aoa_detect.capture_system import store_of, unpack
 
     nb, cu, nc, R, C = unpack(variant)
+    if store_of(variant) == "pool":
+        return f"cap_c{C}_{nb}b_pool_r{R}_{scenario}"
     return (("" if C == 8 else f"cap_c{C}_") + (f"cap{nb}b" if C == 8 else f"{nb}b") + ("cu" if cu else "")
             + ("" if nc == 16 else f"c{nc}") + ("" if R == 8 else f"r{R}") + f"_{scenario}")
 
@@ -88,13 +99,14 @@ def build_dag(n_banks: int, runs=None, work_dir=WORK_DIR, readers=None, C: int =
     Run it with ``root_dir=capture_build.root_of(n_banks)``."""
     from waveflow.build.system_dag import add_system_steps
 
-    from examples.aoa_detect.capture_system import unpack
+    from examples.aoa_detect.capture_system import store_of, unpack
 
     every = RUNS if int(C) == 8 else RUNS_C12
     runs = [r for r in (every if runs is None else runs) if r[0][0] == n_banks and unpack(r[0])[4] == int(C)]
     pairs = [q for q in (READER_RUNS if readers is None else readers) if PAIRS[q][0] == n_banks] \
         if int(C) == 8 else []
-    variants = [unpack(v)[:4] if int(C) != 8 else v for v, _ in runs] + [(n_banks, True, 16)] * bool(pairs)
+    variants = [(unpack(v)[:4] + ((store_of(v),) if store_of(v) != "ring" else ())) if int(C) != 8 else v
+                for v, _ in runs] + [(n_banks, True, 16)] * bool(pairs)
     dag = BuildDag()
     dag.add(CaptureCodegenStep(name="codegen", n_banks=int(n_banks),
                                variants=tuple(dict.fromkeys(variants)), C=int(C)))
@@ -102,7 +114,8 @@ def build_dag(n_banks: int, runs=None, work_dir=WORK_DIR, readers=None, C: int =
     for variant, scenario in runs:
         t = top(variant, scenario)
         add_system_steps(dag, capture_system(variant, scenario), work_dir=work_dir, top=t,
-                         prefix=f"{t}_", sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
+                         prefix=f"{t}_", sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR),
+                         **({"trace": True} if store_of(variant) == "pool" else {}))
         prefixes[(variant, scenario)] = f"{t}_"
     for q in pairs:
         t = reader_top(q)
@@ -131,6 +144,7 @@ def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by 
     ap.add_argument("--cred", type=int, default=16)
     ap.add_argument("--C", type=int, choices=(8, 12), default=8)
     ap.add_argument("--scenario", default="golden")
+    ap.add_argument("--pool", type=int, default=None, help="the buffer pool at this R (C = 12)")
     ap.add_argument("--through", default="compare")
     ap.add_argument("--readers", default=None, help="a readers pair instead (diff4, same4, pair1)")
     a = ap.parse_args(argv)
@@ -140,6 +154,9 @@ def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by 
         a.banks = PAIRS[run][0]
     else:
         variant = (a.banks, not a.no_catch_up, a.cred) + ((8, a.C) if a.C != 8 else ())
+        if a.pool:
+            variant = (a.banks, False, 16, a.pool, 12, "pool")
+            a.C = 12
         run = (variant, a.scenario)
         dag, prefixes = build_dag(a.banks, [run], readers=[], C=a.C)
     p = prefixes[run]

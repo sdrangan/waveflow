@@ -17,8 +17,13 @@ m_notif    out: :class:`Notification`              the controller
 m_count    out: :class:`Counters`, once a block,   the register bank's status
            a bus word
 ring_b<i>  ``BramIFMaster``, write, one per bank   the ring's banks (port B)
-ring_hdr   ``BramIFMaster``, write                 the ring's header memory (port B)
+ring_hdr   ``BramIFMaster``, write                 the ring's header memory (port B); not the pool's
 ========== ======================================= =================================================
+
+**The pool** (``store="pool"``, ``plans/aoa_buffer_pool.md``) has no header port: a held buffer is never
+written until it is freed, so no reader checks one.  Its two stages are joined by a second message, the
+decide stage's :class:`~examples.aoa_detect.schemas.BufAlloc` a block (each channel's buffer for the
+next block), inside the kernel.
 
 **Choices, stated.**  Credits are an *outstanding count* kept here, not a ``CreditStreamIF``: a credit
 returns when the controller **answers** a notification (its :class:`StateMsg`), not when it reads it, so
@@ -119,6 +124,17 @@ CREDIT_CYCLES = {16: 0, 1: -2}
 END_CYCLES_C12 = {True: 67, False: 53}
 FOUR_BANK_C12_CYCLES = 1
 CREDIT_C12_CYCLES = {16: 0, 1: -1}
+#: The buffer pool's end of the block at ``C = 12`` (``plans/aoa_buffer_pool.md``, *At RTL*; Vitis HLS / xsim
+#: 2025.1, ``xczu48dr`` at 4 ns): the same model -- a base, a cycle an answer drained, a cycle a send slot,
+#: +1 at 4 x 256 (:data:`FOUR_BANK_C12_CYCLES`), no credit term (the pool has none) -- its base measured on the
+#: pool's decide body (``aoa_capture_decide_pool_task``): 9 cycles under the ring's 53 without catch-up (no
+#: scan loop, its bits a cycle, its send slots without a remainder by 12; an allocation pass of 2 C cycles
+#: before them).  Fitted on the 362 notifications of the six paced runs and the 192 of the two back to
+#: back (``capture_system``'s ``siteg``, ``churn12``, ``full12``, ``tight12``, both bank counts): every one
+#: within a cycle, 496 of 554 exact (the rest a cycle later at RTL).  Its BufAlloc leaves just before the
+#: first send slot -- at RTL the next block's samples could take it 45 cycles after the last word with no
+#: answer drained, 56 with twelve (one more at 4 x 256), against this model's 43 and 55.
+END_CYCLES_POOL_C12 = 44
 #: The link between the capture's two stages: one :class:`BlockEnergy` a block, two words.
 BLK_BW = 512
 
@@ -131,10 +147,12 @@ def blk_bits(C: int) -> int:
     return BLK_BW if int(C) == 8 else 1024
 
 
-def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int, C: int = 8) -> int:
+def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int, C: int = 8, store: str = "ring") -> int:
     """The measured model of a block's end: from its last word to the first send slot (:data:`END_CYCLES`
-    by variant at ``C = 8``, :data:`END_CYCLES_C12` at 12; xsim 2025.1).  Another ``C`` has no
+    by variant at ``C = 8``, :data:`END_CYCLES_C12` at 12, :data:`END_CYCLES_POOL_C12` for the pool; xsim 2025.1).  Another ``C`` has no
     measurement and takes 8's."""
+    if int(C) == 12 and store == "pool":     # the buffer pool's (no catch-up, no credits)
+        return END_CYCLES_POOL_C12 + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
     if int(C) == 12:
         return (END_CYCLES_C12[bool(catch_up)] + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
                 + CREDIT_C12_CYCLES.get(int(n_cred), 0))
@@ -180,8 +198,8 @@ class _CaptureStage(FreeRunMod):
     end_cycles: float | None = None
     #: ``"ring"``: the ring of ``R`` slots (``arch.md``); ``"pool"``: the same memories as a pool of
     #: single-channel buffers, a notified block's buffer held until its answer (``ring.PoolLayout``,
-    #: ``plans/aoa_buffer_pool.md``).  The pool is pysim only (no HLS body yet) and has no catch-up;
-    #: its credits are its free buffers, ``n_cred`` unused.
+    #: ``plans/aoa_buffer_pool.md``).  The pool has no catch-up and no header; its credits are its free
+    #: buffers, ``n_cred`` unused.  Its HLS bodies are built at ``C = 12``, two words a cycle.
     store: str = "ring"
 
     def _sizes(self) -> None:
@@ -203,8 +221,9 @@ class _CaptureStage(FreeRunMod):
     HLS_BODIES: ClassVar[dict] = {(8, 1): (1, 4), (12, 2): (2, 4)}
 
     def _check_hls(self) -> None:
-        if self.store != "ring":
-            raise ValueError(f"{self.name}: the pool has no HLS body yet (plans/aoa_buffer_pool.md)")
+        if self.store == "pool" and (int(self.C), int(self.wpc)) != (12, 2):
+            raise ValueError(f"{self.name}: the pool's HLS bodies are built at C = 12, two words a cycle "
+                             f"(plans/aoa_buffer_pool.md), got C = {self.C}, wpc = {self.wpc}")
         banks = self.HLS_BODIES.get((int(self.C), int(self.wpc)))
         if self.n_rx != 16 or banks is None or self.n_banks not in banks:
             raise ValueError(f"{self.name}: the HLS bodies are built for n_rx = 16 and (C, words a cycle, "
@@ -227,9 +246,11 @@ class CaptureSamples(_CaptureStage):
                                           bitwidth=32 * self.n_rx * self.wpc)
         self.add_endpoint(self.s_samp)
         self.bank_elem = word_element(self.bank_bits)
-        self.ring_hdr = BramIFMaster(name=f"{self.name}_ring_hdr", sim=self.sim,
-                                     element_type=self.bank_elem, nelem=self.R, access="write")
-        self.add_endpoint(self.ring_hdr)
+        self.ring_hdr = None              # the pool writes no header
+        if self.store == "ring":
+            self.ring_hdr = BramIFMaster(name=f"{self.name}_ring_hdr", sim=self.sim,
+                                         element_type=self.bank_elem, nelem=self.R, access="write")
+            self.add_endpoint(self.ring_hdr)
         self.ring = []
         for b in range(self.n_banks):
             ep = BramIFMaster(name=f"{self.name}_ring_b{b}", sim=self.sim, element_type=self.bank_elem,
@@ -253,8 +274,15 @@ class CaptureSamples(_CaptureStage):
     def kernel_task(self) -> KernelTask:
         """``aoa_capture_samples_<n>b_task`` (``src/aoa_capture_task.h``): a body a bank count; at two
         words a cycle ``aoa_capture_samples_<n>b_w2_task``, its banks padded to a power of two
-        (``RingLayout.mem_words``)."""
+        (``RingLayout.mem_words``).  The pool's, ``aoa_capture_samples_<n>b_w2_pool_task``: each channel
+        into the buffer its block's :class:`BufAlloc` names (``s_alloc``), no header."""
         self._check_hls()
+        if self.store == "pool":
+            return KernelTask(task_fn=f"aoa_capture_samples_{self.n_banks}b_w2_pool_task",
+                              header="aoa_capture_task.h",
+                              signature=("s_samp", "s_alloc", *(f"ring_b{b}" for b in range(self.n_banks)),
+                                         "m_blk"),
+                              template_args=(self.C, self.B, self.R), framed=("s_samp", "s_alloc", "m_blk"))
         name = f"aoa_capture_samples_{self.n_banks}b" + ("_w2" if self.wpc == 2 else "") + "_task"
         return KernelTask(task_fn=name,
                           header="aoa_capture_task.h",
@@ -303,7 +331,7 @@ class CaptureDecide(_CaptureStage):
         super().__post_init__()
         self._sizes()
         if self.end_cycles is None:
-            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C)
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C, self.store)
         self.s_blk = FramedStreamIFSlave(name=f"{self.name}_s_blk", sim=self.sim, bitwidth=self.blk_bw)
         self.s_cfg = FramedStreamIFSlave(name=f"{self.name}_s_cfg", sim=self.sim,
                                          bitwidth=self.bank_bits)
@@ -321,6 +349,11 @@ class CaptureDecide(_CaptureStage):
             self.free = [deque(g for g in range(self.C, lay.n_bufs) if g % self.n_banks == b)
                          for b in range(self.n_banks)]
             self.buf_of = np.full(self.C, -1, dtype=np.int64)     # the buffer a pending channel holds
+            #: Per block, at its end: each channel's buffer for the next block (its BufAlloc's), and the
+            #: cycles from the block's last word to its BufAlloc -- for tests.
+            self.allocs: list[np.ndarray] = []
+            self.alloc_after: list[float] = []
+            self.last_at: list[float] = []        # each block's last word, in cycles
         self.state = np.full(self.C, ChanState.ABSENT, dtype=np.int64)
         self.tx_of = np.full(self.C, -1, dtype=np.int64)       # the pending notification's tx_id
         self.blk_of = np.full(self.C, -1, dtype=np.int64)      # ... and its block
@@ -341,12 +374,21 @@ class CaptureDecide(_CaptureStage):
         """``aoa_capture_decide_task`` (``src/aoa_capture_task.h``), templated on the credits, catch-up
         and the register bank's word; with the sector gate of arrivals (``gate_shift`` set,
         ``golden.sector_gate``) ``aoa_capture_decide_g_task``, templated on ``n_sect`` and ``gate_shift``
-        besides."""
+        besides.  The pool's, ``aoa_capture_decide_pool_task``: templated on the banks and the buffers
+        (``PoolLayout.n_bufs``) instead of the credits, catch-up and ``R``, the gate always in its arguments
+        (``NSECT`` 1, ``GSHIFT`` -1: none), and its :class:`BufAlloc` out on ``m_alloc``."""
         self._check_hls()
         args = (self.C, self.R, self.n_cred, int(bool(self.catch_up)), self.bank_bits)
         gated = self.gate_shift is not None and self.n_sect > 1
         if gated and self.C % self.n_sect:
             raise ValueError(f"{self.n_sect} sectors do not divide C = {self.C}")
+        if self.store == "pool":
+            ports = ("s_blk", "s_cfg", "s_state", "m_notif", "m_count", "m_alloc")
+            return KernelTask(task_fn="aoa_capture_decide_pool_task", header="aoa_capture_task.h",
+                              signature=ports,
+                              template_args=(self.C, self.n_banks, self.layout.n_bufs, self.bank_bits)
+                              + ((self.n_sect, int(self.gate_shift)) if gated else (1, -1)),
+                              framed=ports)
         return KernelTask(task_fn="aoa_capture_decide_g_task" if gated else "aoa_capture_decide_task",
                           header="aoa_capture_task.h",
                           signature=("s_blk", "s_cfg", "s_state", "m_notif", "m_count"),
@@ -428,6 +470,9 @@ class CaptureDecide(_CaptureStage):
             if t0 > self.env.now:
                 yield self.env.timeout(t0 - self.env.now)
             arr = self.alloc_type.elements["buf"]["schema"]
+            self.allocs.append(self.cur.copy())
+            self.alloc_after.append((self.env.now - t_last) * self.clk.freq)
+            self.last_at.append(t_last * self.clk.freq)
             yield from self.m_alloc.write(self.alloc_type(block=n, buf=arr(self.cur.astype(np.int64))))
         for kind, j, b, slot in plan:
             at = t0 + (j if kind == Kind.DEPARTURE else self.C + (j - rr) % self.C) * self.clk.period
@@ -467,7 +512,7 @@ class CaptureKernel(_CaptureStage):
     #: bank's a bus word, the controller's 128 (``plans/stream_width_and_views.md``, Part A).
     endpoint_port_widths: ClassVar[bool] = True
     #: What a fresh copy (a system's csynth spec) is built with: every structural field.
-    build_fields: ClassVar[tuple] = ("C", "n_rx", "B", "R", "n_banks", "wpc", "n_cred", "catch_up")
+    build_fields: ClassVar[tuple] = ("C", "n_rx", "B", "R", "n_banks", "wpc", "n_cred", "catch_up", "store")
     #: Notifications outstanding at most (``n_cred``); catch-up: when a channel's answer comes,
     #: notify the earliest block since its job whose energy crossed the threshold of its new state, if
     #: that block is still in the ring (``results.md``, the blind time).
@@ -476,7 +521,7 @@ class CaptureKernel(_CaptureStage):
         super().__post_init__()
         self._sizes()
         if self.end_cycles is None:
-            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C)
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C, self.store)
         kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
                   n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, catch_up=self.catch_up,
                   n_sect=self.n_sect, gate_shift=self.gate_shift, end_cycles=self.end_cycles,
@@ -499,7 +544,8 @@ class CaptureKernel(_CaptureStage):
             al.bind("slave", self.samples.s_alloc)
             self.add_if(al)
         rings = [f"ring_b{b}" for b in range(self.n_banks)]
-        self.boundary = ["s_samp", "ring_hdr", *rings, "s_cfg", "s_state", "m_notif", "m_count"]
+        hdr = ["ring_hdr"] if self.store == "ring" else []        # the pool has none
+        self.boundary = ["s_samp", *hdr, *rings, "s_cfg", "s_state", "m_notif", "m_count"]
         self.s_samp, self.ring_hdr, self.ring = self.samples.s_samp, self.samples.ring_hdr, self.samples.ring
         for r in rings:
             setattr(self, r, getattr(self.samples, r))
@@ -536,7 +582,7 @@ class CaptureKernel(_CaptureStage):
 
 def capture_kernel(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16,
                    bram_leaf: str = "mm_bram_port_pipe", R: int = 8, C: int = 8, n_sect: int = 1,
-                   gate_shift: int | None = None) -> type[CaptureKernel]:
+                   gate_shift: int | None = None, store: str = "ring") -> type[CaptureKernel]:
     """The capture kernel type of the front-end device (``plans/aoa_capture_rtl.md``): its
     ``mm_views`` -- a window a bank (port B ``ring_b<b>``, write), the header window (port B
     ``ring_hdr``), and a register bank ``regs`` (``s_cfg`` its settings, :class:`Thresholds`; ``m_count``
@@ -546,31 +592,35 @@ def capture_kernel(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16,
     than 16 credits, ``_r<R>`` for other than 8 slots.  At ``C = 12`` (two words a cycle) the name begins
     ``aoa_capture_c12_`` and each window is the bank padded to a power of two (``RingLayout.mem_words``);
     with the sector gate of arrivals (*n_sect* sectors, *gate_shift*: ``golden.sector_gate``) it ends
-    ``_g<gate_shift>``.  An instance must keep the type's values (refused otherwise): the top's name says
-    them."""
+    ``_g<gate_shift>``.  The buffer pool (*store* ``"pool"``, ``plans/aoa_buffer_pool.md``): no header window,
+    no catch-up, the credits unused -- ``aoa_capture_c12_<n>b_pool_r<R>_g1``.  An instance must keep the
+    type's values (refused otherwise): the top's name says them."""
     gate = None if gate_shift is None or int(n_sect) == 1 else int(gate_shift)
     return _capture_kernel(int(n_banks), bool(catch_up), int(n_cred), str(bram_leaf), int(R), int(C),
-                           int(n_sect) if gate is not None else 1, gate)
+                           int(n_sect) if gate is not None else 1, gate, str(store))
 
 
 @cache
 def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str,
-                    R: int = 8, C: int = 8, n_sect: int = 1, gate_shift: int | None = None) -> type[CaptureKernel]:
+                    R: int = 8, C: int = 8, n_sect: int = 1, gate_shift: int | None = None,
+                    store: str = "ring") -> type[CaptureKernel]:
     from waveflow.hw.mm_device import BramWindow, RegBank
 
     wpc = 2 if C == 12 else 1
-    lay = RingLayout(C=C, n_banks=n_banks, R=R, wpc=wpc)
+    pool = store == "pool"
+    lay = (PoolLayout if pool else RingLayout)(C=C, n_banks=n_banks, R=R, wpc=wpc)
     views = tuple(BramWindow(f"ring{b}", nelem=lay.mem_words, port=f"ring_b{b}", access="write",
                              bram_leaf=bram_leaf) for b in range(n_banks))
-    views += (BramWindow("hdr", nelem=lay.R, port="ring_hdr", access="write", bram_leaf=bram_leaf),
-              RegBank("regs", cfg_port="s_cfg", status_port="m_count", cfg_type=Thresholds,
-                      status_type=Counters))
+    if not pool:                          # the pool writes no header
+        views += (BramWindow("hdr", nelem=lay.R, port="ring_hdr", access="write", bram_leaf=bram_leaf),)
+    views += (RegBank("regs", cfg_port="s_cfg", status_port="m_count", cfg_type=Thresholds,
+                      status_type=Counters),)
     top = ("aoa_capture_" + ("" if C == 8 else f"c{C}_") + f"{n_banks}b" + ("_cu" if catch_up else "")
-           + ("" if n_cred == 16 else f"_c{n_cred}") + ("" if R == 8 else f"_r{R}")
+           + ("_pool" if pool else ("" if n_cred == 16 else f"_c{n_cred}")) + ("" if R == 8 else f"_r{R}")
            + ("" if gate_shift is None else f"_g{gate_shift}"))
     leaf = {"mm_bram_port": "", "mm_bram_port_pipe": "Pipe"}[bram_leaf]
     fixed = {"n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R, "C": C, "wpc": wpc,
-             "n_sect": n_sect, "gate_shift": gate_shift}
+             "n_sect": n_sect, "gate_shift": gate_shift, "store": store}
 
     def __post_init__(self) -> None:
         CaptureKernel.__post_init__(self)
@@ -581,18 +631,19 @@ def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str,
     rname = "" if R == 8 else f"R{R}"
     cname = "" if C == 8 else f"Ch{C}"
     gname = "" if gate_shift is None else f"G{gate_shift}"
-    return dataclass(type(f"Capture{cname}{n_banks}b{'Cu' if catch_up else ''}C{n_cred}{rname}{gname}{leaf}",
+    pname = "Pool" if pool else ""
+    return dataclass(type(f"Capture{cname}{n_banks}b{'Cu' if catch_up else ''}{pname}C{n_cred}{rname}{gname}{leaf}",
                           (CaptureKernel,), {
         "__module__": __name__, "mm_views": views, "cpp_kernel_name": top, "bram_leaf": bram_leaf,
         "__post_init__": __post_init__,
         "__annotations__": {"n_banks": int, "catch_up": bool, "n_cred": int, "R": int, "C": int, "wpc": int,
-                            "n_sect": int, "gate_shift": "int | None"},
+                            "n_sect": int, "gate_shift": "int | None", "store": str},
         "n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R, "C": C, "wpc": wpc,
-        "n_sect": n_sect, "gate_shift": gate_shift}))
+        "n_sect": n_sect, "gate_shift": gate_shift, "store": store}))
 
 
 def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R: int = 8, C: int = 8,
-                    n_sect: int = 1, gate_shift: int | None = None):
+                    n_sect: int = 1, gate_shift: int | None = None, store: str = "ring"):
     """The capture's csynth top (``composite_top_spec``), elaborated as the system top elaborates it: a
     fresh kernel of the type, its ring ports bound to twins of the windows a device of its own gives
     it (``bind_window_twins``: each ``latency=`` pragma is its window's), its streams free."""
@@ -601,7 +652,8 @@ def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R
     from waveflow.hw.mm_device import build_mm_device
     from waveflow.simulation.simulation import Simulation
 
-    cls = capture_kernel(n_banks, catch_up, n_cred, R=R, C=C, n_sect=n_sect, gate_shift=gate_shift)
+    cls = capture_kernel(n_banks, catch_up, n_cred, R=R, C=C, n_sect=n_sect, gate_shift=gate_shift,
+                         store=store)
     held = cls(name=cls.cpp_kernel_name, sim=Simulation())
     build_mm_device(held, sim=held.sim, clk=held.clk, mem_dwidth=held.bank_bits)
     fresh = cls(name=cls.cpp_kernel_name, sim=Simulation())
@@ -671,17 +723,19 @@ class CaptureBench:
             bi.bind(ep_name="master", endpoint=ep)
             bi.bind(ep_name="slave", endpoint=port)
             self.banks.append(mem)
-        if self.ring == "t2p":
-            self.hdr = T2pBram(name="hdr", sim=sim, element_type=k.bank_elem, nelem=k.R)
-            port = self.hdr.wr_port
-        else:
-            self.hdr = MemSlaveBramWindow(name="hdr", sim=sim, mem_dwidth=k.bank_bits, nelem=k.R,
-                                          window=k.layout.header_bytes, clk=self.clk,
-                                          port_b_access="write")
-            port = self.hdr.b_port
-        bi = BramIF(name="bi_hdr", sim=sim, clk=self.clk)
-        bi.bind(ep_name="master", endpoint=k.ring_hdr)
-        bi.bind(ep_name="slave", endpoint=port)
+        self.hdr = None                   # the pool has no header
+        if k.ring_hdr is not None:
+            if self.ring == "t2p":
+                self.hdr = T2pBram(name="hdr", sim=sim, element_type=k.bank_elem, nelem=k.R)
+                port = self.hdr.wr_port
+            else:
+                self.hdr = MemSlaveBramWindow(name="hdr", sim=sim, mem_dwidth=k.bank_bits, nelem=k.R,
+                                              window=k.layout.header_bytes, clk=self.clk,
+                                              port_b_access="write")
+                port = self.hdr.b_port
+            bi = BramIF(name="bi_hdr", sim=sim, clk=self.clk)
+            bi.bind(ep_name="master", endpoint=k.ring_hdr)
+            bi.bind(ep_name="slave", endpoint=port)
         self.notifications: list[tuple[int, int, Kind, float]] = []   # (block, channel, kind, cycle)
         self.counters: list = []
 
