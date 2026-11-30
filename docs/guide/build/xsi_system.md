@@ -61,6 +61,7 @@ DUT boundary port is bound to nothing. The rest of the arguments describe the ru
 | `fresh` | `() -> HwSystem`, an unrun copy, for a second pysim pass (a calibration's) | the same call again |
 | `inputs`, `n_cycles` | a system with no software host: what the testbench plays, and the RTL run's bound | (the host writes its scenario) |
 | `calibration` | `() -> CalibWorkload`, the workload that calibrates the design's timed phases | |
+| `sources` | data files (or directories) the scenario, the check or the golden read, absolute or relative to the builder's file, so the [build's freshness](#system-freshness) follows them | |
 
 What the flows then use:
 
@@ -377,7 +378,12 @@ fresh while one digest of what they read is the one they last succeeded with
 ([`freshness`](../../../waveflow/build/freshness.py)). The digest covers:
 
 - the DUT's structure and the testbench participants' knobs (bundles, policies);
-- the source of every class in the system, and the framework itself;
+- the design's Python: the source of every class in the system, of the functions it was given
+  (`inputs`, `check`, `fresh`, ...) and of the module that built it, with every module of the design
+  they import -- so a change to a testbench setting, the check or a helper is seen even when the
+  scenario's bytes do not move; and the framework itself;
+- the testbench's C++ twins beside the design (`BfmModel.header`), and the data files the system
+  declares (`HwSystem(sources=...)`);
 - the scenario;
 - for the steps that read RTL, the source stamps of the system's tops;
 - for pysim, the calibration records its modules load, each module's own, found by its identity.

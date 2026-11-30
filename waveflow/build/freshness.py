@@ -7,8 +7,20 @@ one it last ran with (:func:`system_digest`):
 
 * the DUT's **structure** (``structure_signature`` of its root) and the testbench participants'
   init-time knobs (their ``DynParam``\\ s: bundles, policies);
-* the **source** of every class in the system that is not the framework's, and the framework itself
-  (every ``waveflow/`` source: a framework change re-verifies everything);
+* the **design's sources** (:func:`design_sources`): the file of every class in the system (and the
+  system's own class), of the callables it was given (``inputs``, ``check``, ``fresh``, ``golden``,
+  ``calibration``), and of the module that built it (the nearest caller outside the framework when
+  the ``HwSystem`` was constructed) -- with, transitively, every module of the design they import,
+  read from their ``import`` statements (a function's local import too; nothing is imported to find
+  them, and the set does not depend on what one process happened to import).  So a change to the
+  builder's Python that moves no byte of the scenario -- a testbench setting, the pysim check, an
+  expectation in a helper -- is seen.  The framework, the standard library and installed packages
+  are not walked;
+* the testbench participants' **C++ twins** that live beside the design (``BfmModel.header``);
+* the **data files** the system declares (``HwSystem(sources=...)``): what its scenario, check or
+  golden read that is not Python.  A data file only the check reads must be declared; one the
+  scenario reads is seen anyway, in the scenario's bytes;
+* the framework itself (every ``waveflow/`` source: a framework change re-verifies everything);
 * the **scenario** (``scenario_digest``: the bytes both runs read);
 * the **RTL** of the system's HLS tops (their csynth source stamps);
 * for a step whose result they change (``uses_records``: pysim, whose timing they are), the
@@ -19,6 +31,11 @@ one it last ran with (:func:`system_digest`):
 The static part is computed once per system object, before it runs (a run changes counters a
 signature would see); the RTL stamps and the records are read each time, since a csynth or a
 calibration earlier in the same build changes them.
+
+What the digest cannot see: a data file only the check or the golden reads, undeclared; a file a
+twin header ``#include``\\ s; Python reached other than by an ``import`` statement (``importlib``, a
+path built at run time); and an edit any of these steps' outputs do not depend on still re-runs them
+(a comment in an imported helper) -- the rule is conservative, by file.
 """
 from __future__ import annotations
 

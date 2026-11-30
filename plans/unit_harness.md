@@ -750,7 +750,7 @@ harness.  Adding the parameter moved the generator's identity (`markov_gen-26326
 **Fresh by a digest** (`waveflow/build/freshness.py`).  Every system step (`_SystemStep`: scenario,
 pysim, `system_rtl`, `system_xsi`, compare, a calibration) was never fresh.  Now each is fresh while
 one digest of what it reads equals the one it last succeeded with: the DUT's structure, the testbench's
-knobs, every non-framework class's source and the framework's, the scenario -- and, for the steps that
+knobs, every non-framework class's source (now the design's sources: below) and the framework's, the scenario -- and, for the steps that
 read them, the tops' RTL stamps (`uses_rtl`: not scenario, not pysim) and the calibration records the
 modules load, each its own by identity (`uses_records`: pysim only).  The digest is taken **before** the
 step runs (a run moves what the modules' identities hash) and stamped after it succeeds (`BuildDag` calls
@@ -759,6 +759,25 @@ calibration is fresh while its report names the same records.  A parent's pysim 
 calibrations (`add_system_steps(after=...)`, `BuildDag.require`), so its estimate is composed from what
 they just filed.  Steady state: an unchanged markov build runs `codegen` only (Python, seconds; csynth
 decides by content).
+
+**The design's sources, not only its classes (2026-11-30, `fix/dag-scenario-freshness`).**  The lab on
+`lab/aoa-site-c12` found a changed scenario left a system's steps fresh.  The mechanism: the digest
+hashed the files of the elements' *classes* and the scenario's *bytes*; the module that builds a system
+(`examples/aoa_detect/capture_system.py`: its scenarios, plan, check and testbench settings, in
+functions) defines no element's class, so an edit there that moved no byte of the scenario -- the pysim
+check, an expectation, a non-`DynParam` testbench setting -- was invisible, and pysim's stale verdict
+was reused (rewriting `capture_system.check` left the old digest unchanged).  A scenario change that
+does move the bytes, from a helper or a data file, was already caught.  Now the source part is
+`design_sources`: the files of the classes, of the system's callables (`inputs`, `check`, `fresh`,
+`golden`, `calibration`), of the builder module (`HwSystem` records the nearest frame outside the
+framework), and every design module they import, read from their `import` statements (deterministic,
+nothing imported; the framework, the standard library and installed packages not walked) -- twenty
+files of `aoa_detect` for the capture system, in 0.07 s; plus the testbench's example-local C++ twins
+(`BfmModel.header`) and declared data (`HwSystem(sources=...)`).  Still unseen: a data file only the
+check reads, undeclared; a twin's own `#include`s; Python reached without an `import` statement.
+Gate: `tests/build/test_freshness.py`.  The examples' codegen steps on the system flow never claim
+freshness (`is_fresh` False; csynth decides by content), so they have no such gap; the older examples'
+own DAGs keep the mtime rule on the one source file they declare.
 
 **Found on the way**: a digest of participants by name moved between builds (an unnamed endpoint takes
 a process-wide counter's name: `stream_if_slave0` against `stream_if_slave7`) -- only knob-carrying
