@@ -106,19 +106,57 @@ def scenario(name: str) -> Scenario:
         sc = [Emitter(channel=1, start=2, end=None, phi=0.0, eps=-0.05, snr_db=10.0)]
         blocks = list(Workload(WorkloadConfig(seed=6), script=sc).blocks(6))
         return Scenario(name, blocks, thr(), lambda m: None, readback=False)
-    if name in ("site", "site_nocredit"):
-        # C = 12 (plans/aoa_site_c12_rtl.md): 24 blocks of the three-sector site, seed 5, the golden's
-        # thresholds -- answered at once as the golden decides, or never (the one credit's drops)
+    if name == "gate12":
+        # C = 12's sector gate under catch-up (GATE12_TONES): answers 3,200 cycles late
+        return Scenario(name, gate12_blocks(), Thresholds(arrival=GATE12_ARRIVAL, departure=0),
+                        gate12_answer, answer_cycles=3200)
+    if name in ("siteg", "siteg_nocredit"):
+        # C = 12 (plans/aoa_site_c12_rtl.md): 24 blocks of dse.oracle's gated three-sector site, seed 5,
+        # the golden's thresholds -- answered at once as the golden decides, or never (the one credit's
+        # drops)
+        from examples.aoa_detect.dse.oracle import WORKLOADS, golden_kw
         from examples.aoa_detect.workload import timing_workload
 
-        g12 = AoaGolden(GoldenConfig(C=12))
-        blocks = list(Workload(timing_workload(mode="rt", C=12, n_sect=3, seed=5)).blocks(24))
+        g12 = AoaGolden(GoldenConfig(C=12, **golden_kw("siteg")))
+        blocks = list(Workload(timing_workload(seed=5, **WORKLOADS["siteg"])).blocks(24))
         th = Thresholds(arrival=math.ceil(g12.tau_e), departure=math.ceil(g12.tau_e_depart))
-        if name == "site_nocredit":
+        if name == "siteg_nocredit":
             return Scenario(name, blocks, th, lambda m: None)
         g12.run(blocks)
         return Scenario(name, blocks, th, _golden_answer(g12))
     raise ValueError(f"no capture scenario {name!r}")
+
+
+#: ``gate12``'s tones: ``{block: {stream: amplitude}}`` over noise of +-3 (C = 12, three sectors of four
+#: frequency channels, stream ``j = s * 4 + f``), every answer 3,200 cycles late (1.5 blocks), one
+#: notification outstanding at a time -- so the stand-in never queues one, and pysim, csim (``delay`` 1) and
+#: RTL see every answer in the same block.  Block 0: stream 6 (frequency 2, sector 1) crosses, answered
+#: active (it is never notified again: the departure threshold is 0).  Block 2: stream 2 (frequency 2,
+#: sector 0) crosses level with stream 6 and is notified; block 3, pending, it crosses again under stream 6
+#: at 4x its energy -- its arrival bit gated off.  Block 5: stream 3 crosses alone and is notified; block 6,
+#: pending, it crosses again, alone.  Catch-up, after each answer: stream 3's block 6, not stream 2's block 3
+#: -- the gated bit is the one it keeps (ungated it would send ``(3, 2)`` too); without catch-up, neither.
+GATE12_TONES = {0: {6: 100}, 2: {2: 100, 6: 100}, 3: {2: 100, 6: 200}, 5: {3: 100}, 6: {3: 100}}
+GATE12_ARRIVAL = 256 * 16 * 2 * 50 ** 2          # a tone of amplitude 50's energy: tones cross, noise does not
+
+
+def gate12_answer(m):
+    """``gate12``'s controller: stream 6 active, every other absent."""
+    return ChState.ACTIVE if int(m.channel) == 6 else ChState.ABSENT
+
+
+def gate12_blocks(n_blocks: int = 11, seed: int = 12):
+    """``gate12``'s blocks: ``(n, re, im)``, ``(12, 256, 16)`` integers (as ``Workload.blocks``)."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for n in range(n_blocks):
+        re = rng.integers(-3, 4, size=(12, 256, 16))
+        im = rng.integers(-3, 4, size=(12, 256, 16))
+        for j, a in GATE12_TONES.get(n, {}).items():
+            re[j] += a
+            im[j] += a
+        out.append((n, re, im))
+    return out
 
 
 def unpack(variant):
@@ -129,7 +167,10 @@ def unpack(variant):
 
 def _kernel_kw(variant) -> dict:
     nb, cu, nc, R, C = unpack(variant)
-    return {"n_banks": nb, "catch_up": cu, "n_cred": nc, "R": R, "C": C, "wpc": 2 if C == 12 else 1}
+    from examples.aoa_detect.capture_build import gating
+
+    return {"n_banks": nb, "catch_up": cu, "n_cred": nc, "R": R, "C": C, "wpc": 2 if C == 12 else 1,
+            **gating(C)}
 
 
 def answer_schedule(variant, sc: Scenario):
@@ -174,7 +215,9 @@ def plan(variant, sc: Scenario) -> Plan:
     bench, sent, answers, index = answer_schedule(variant, sc)
     k = bench.k
     lay = k.layout
-    cls = capture_kernel(nb, cu, nc, R=R, C=C)
+    from examples.aoa_detect.capture_build import gating
+
+    cls = capture_kernel(nb, cu, nc, R=R, C=C, **gating(C))
     from waveflow.hw.mm_device import layout_of
 
     dl = layout_of(cls, mem_dwidth=lay.bank_bits)
@@ -219,7 +262,9 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
     p = plan(variant, sc)
     sim = Simulation()
     clk = Clock(freq=FREQ)
-    k = capture_kernel(nb, cu, nc, R=R, C=C)(name="cap", sim=sim, clk=clk)
+    from examples.aoa_detect.capture_build import gating
+
+    k = capture_kernel(nb, cu, nc, R=R, C=C, **gating(C))(name="cap", sim=sim, clk=clk)
     bw, kc = k.bank_bits, k.bank_bits // 64
     dev = build_mm_device(k, sim=sim, clk=clk, mem_dwidth=bw, prefix="cap_")
     wr = MemWStream(name="wr", sim=sim, mem_dwidth=bw, clk=clk)

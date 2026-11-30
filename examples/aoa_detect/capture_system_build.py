@@ -9,7 +9,7 @@ top, the reader's and the writer's), the Verilog top with AMD's crossbar, the sc
 2025.1 and ``compare``.
 
     python -m examples.aoa_detect.capture_system_build --banks 1 --scenario golden
-    python -m examples.aoa_detect.capture_system_build --banks 2 --C 12 --scenario site
+    python -m examples.aoa_detect.capture_system_build --banks 2 --C 12 --scenario siteg
 
 At ``C = 12`` (``plans/aoa_site_c12_rtl.md``) the runs are :data:`RUNS_C12`, under ``rtl512_c12/`` and
 ``rtl256_c12/``; their gate is ``tests/examples/test_aoa_capture_c12.py``.
@@ -36,10 +36,12 @@ RUNS = (((1, True, 16), "golden"), ((4, True, 16), "golden"), ((1, True, 16), "c
         ((1, False, 16), "catchup"), ((1, True, 1), "nocredit"), ((1, True, 16), "endcost"))
 
 
-#: At C = 12, two words a cycle (``plans/aoa_site_c12_rtl.md``, Part A): both bank counts on the site,
-#: catch-up on and off, and one credit never answered.  A variant is ``(n_banks, catch_up, n_cred, R, C)``.
+#: At C = 12, two words a cycle (``plans/aoa_site_c12_rtl.md``, Part A): both bank counts on the gated site
+#: (``siteg``: the decide stage's sector gate, ``capture_build.gating``), catch-up on and off, one credit
+#: never answered, and the sector gate under catch-up (``gate12``, crafted blocks) with catch-up on and off.  A variant is ``(n_banks, catch_up, n_cred, R, C)``.
 RUNS_C12 = tuple(((nb, cu, nc, 8, 12), sc) for nb in (2, 4)
-                 for cu, nc, sc in ((True, 16, "site"), (False, 16, "site"), (True, 1, "site_nocredit")))
+                 for cu, nc, sc in ((True, 16, "siteg"), (False, 16, "siteg"), (True, 1, "siteg_nocredit"),
+                                    (True, 16, "gate12"), (False, 16, "gate12")))
 
 
 #: The readers gate's systems (``capture_system.PAIRS``): two readers of two banks of four, of one

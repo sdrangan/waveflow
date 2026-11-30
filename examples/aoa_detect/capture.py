@@ -295,12 +295,18 @@ class CaptureDecide(_CaptureStage):
 
     def kernel_task(self) -> KernelTask:
         """``aoa_capture_decide_task`` (``src/aoa_capture_task.h``), templated on the credits, catch-up
-        and the register bank's word."""
+        and the register bank's word; with the sector gate of arrivals (``gate_shift`` set,
+        ``golden.sector_gate``) ``aoa_capture_decide_g_task``, templated on ``n_sect`` and ``gate_shift``
+        besides."""
         self._check_hls()
-        return KernelTask(task_fn="aoa_capture_decide_task", header="aoa_capture_task.h",
+        args = (self.C, self.R, self.n_cred, int(bool(self.catch_up)), self.bank_bits)
+        gated = self.gate_shift is not None and self.n_sect > 1
+        if gated and self.C % self.n_sect:
+            raise ValueError(f"{self.n_sect} sectors do not divide C = {self.C}")
+        return KernelTask(task_fn="aoa_capture_decide_g_task" if gated else "aoa_capture_decide_task",
+                          header="aoa_capture_task.h",
                           signature=("s_blk", "s_cfg", "s_state", "m_notif", "m_count"),
-                          template_args=(self.C, self.R, self.n_cred, int(bool(self.catch_up)),
-                                         self.bank_bits),
+                          template_args=args + ((self.n_sect, int(self.gate_shift)) if gated else ()),
                           framed=("s_blk", "s_cfg", "s_state", "m_notif", "m_count"))
 
     def run_iter(self):
@@ -457,7 +463,8 @@ class CaptureKernel(_CaptureStage):
 
 
 def capture_kernel(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16,
-                   bram_leaf: str = "mm_bram_port_pipe", R: int = 8, C: int = 8) -> type[CaptureKernel]:
+                   bram_leaf: str = "mm_bram_port_pipe", R: int = 8, C: int = 8, n_sect: int = 1,
+                   gate_shift: int | None = None) -> type[CaptureKernel]:
     """The capture kernel type of the front-end device (``plans/aoa_capture_rtl.md``): its
     ``mm_views`` -- a window a bank (port B ``ring_b<b>``, write), the header window (port B
     ``ring_hdr``), and a register bank ``regs`` (``s_cfg`` its settings, :class:`Thresholds`; ``m_count``
@@ -465,14 +472,18 @@ def capture_kernel(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16,
     defaults are the design to build: one 512-bit bank, catch-up on.  The csynth'd top is named for what
     its body is built with: ``aoa_capture_<n_banks>b``, ``_cu`` with catch-up, ``_c<n_cred>`` for other
     than 16 credits, ``_r<R>`` for other than 8 slots.  At ``C = 12`` (two words a cycle) the name begins
-    ``aoa_capture_c12_`` and each window is the bank padded to a power of two (``RingLayout.mem_words``).
-    An instance must keep the type's values (refused otherwise): the top's name says them."""
-    return _capture_kernel(int(n_banks), bool(catch_up), int(n_cred), str(bram_leaf), int(R), int(C))
+    ``aoa_capture_c12_`` and each window is the bank padded to a power of two (``RingLayout.mem_words``);
+    with the sector gate of arrivals (*n_sect* sectors, *gate_shift*: ``golden.sector_gate``) it ends
+    ``_g<gate_shift>``.  An instance must keep the type's values (refused otherwise): the top's name says
+    them."""
+    gate = None if gate_shift is None or int(n_sect) == 1 else int(gate_shift)
+    return _capture_kernel(int(n_banks), bool(catch_up), int(n_cred), str(bram_leaf), int(R), int(C),
+                           int(n_sect) if gate is not None else 1, gate)
 
 
 @cache
 def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str,
-                    R: int = 8, C: int = 8) -> type[CaptureKernel]:
+                    R: int = 8, C: int = 8, n_sect: int = 1, gate_shift: int | None = None) -> type[CaptureKernel]:
     from waveflow.hw.mm_device import BramWindow, RegBank
 
     wpc = 2 if C == 12 else 1
@@ -483,9 +494,11 @@ def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str,
               RegBank("regs", cfg_port="s_cfg", status_port="m_count", cfg_type=Thresholds,
                       status_type=Counters))
     top = ("aoa_capture_" + ("" if C == 8 else f"c{C}_") + f"{n_banks}b" + ("_cu" if catch_up else "")
-           + ("" if n_cred == 16 else f"_c{n_cred}") + ("" if R == 8 else f"_r{R}"))
+           + ("" if n_cred == 16 else f"_c{n_cred}") + ("" if R == 8 else f"_r{R}")
+           + ("" if gate_shift is None else f"_g{gate_shift}"))
     leaf = {"mm_bram_port": "", "mm_bram_port_pipe": "Pipe"}[bram_leaf]
-    fixed = {"n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R, "C": C, "wpc": wpc}
+    fixed = {"n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R, "C": C, "wpc": wpc,
+             "n_sect": n_sect, "gate_shift": gate_shift}
 
     def __post_init__(self) -> None:
         CaptureKernel.__post_init__(self)
@@ -495,15 +508,19 @@ def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str,
 
     rname = "" if R == 8 else f"R{R}"
     cname = "" if C == 8 else f"Ch{C}"
-    return dataclass(type(f"Capture{cname}{n_banks}b{'Cu' if catch_up else ''}C{n_cred}{rname}{leaf}",
+    gname = "" if gate_shift is None else f"G{gate_shift}"
+    return dataclass(type(f"Capture{cname}{n_banks}b{'Cu' if catch_up else ''}C{n_cred}{rname}{gname}{leaf}",
                           (CaptureKernel,), {
         "__module__": __name__, "mm_views": views, "cpp_kernel_name": top, "bram_leaf": bram_leaf,
         "__post_init__": __post_init__,
-        "__annotations__": {"n_banks": int, "catch_up": bool, "n_cred": int, "R": int, "C": int, "wpc": int},
-        "n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R, "C": C, "wpc": wpc}))
+        "__annotations__": {"n_banks": int, "catch_up": bool, "n_cred": int, "R": int, "C": int, "wpc": int,
+                            "n_sect": int, "gate_shift": "int | None"},
+        "n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R, "C": C, "wpc": wpc,
+        "n_sect": n_sect, "gate_shift": gate_shift}))
 
 
-def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R: int = 8, C: int = 8):
+def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R: int = 8, C: int = 8,
+                    n_sect: int = 1, gate_shift: int | None = None):
     """The capture's csynth top (``composite_top_spec``), elaborated as the system top elaborates it: a
     fresh kernel of the type, its ring ports bound to twins of the windows a device of its own gives
     it (``bind_window_twins``: each ``latency=`` pragma is its window's), its streams free."""
@@ -512,7 +529,7 @@ def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R
     from waveflow.hw.mm_device import build_mm_device
     from waveflow.simulation.simulation import Simulation
 
-    cls = capture_kernel(n_banks, catch_up, n_cred, R=R, C=C)
+    cls = capture_kernel(n_banks, catch_up, n_cred, R=R, C=C, n_sect=n_sect, gate_shift=gate_shift)
     held = cls(name=cls.cpp_kernel_name, sim=Simulation())
     build_mm_device(held, sim=held.sim, clk=held.clk, mem_dwidth=held.bank_bits)
     fresh = cls(name=cls.cpp_kernel_name, sim=Simulation())

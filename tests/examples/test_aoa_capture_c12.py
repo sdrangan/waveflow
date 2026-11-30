@@ -1,11 +1,15 @@
 """The capture at C = 12, two sample words a cycle (``plans/aoa_site_c12_rtl.md``, Part A): the three-sector
-site's front end, ``CaptureKernel(C=12, wpc=2)`` into two banks of 512 bits or four of 256.
+site's front end, ``CaptureKernel(C=12, wpc=2, n_sect=3, gate_shift=1)`` into two banks of 512 bits or four
+of 256, its decide stage gating arrivals by sector (``golden.sector_gate``: a stream's arrival bit only if its
+energy shifted left one bit is at least the largest of its frequency's three sectors; the user's decision,
+2026-11-30).
 
-* fast: on 24 blocks of the site (``timing_workload(mode="rt", C=12, n_sect=3, seed=5)``) the kernel's
-  energies are the golden's bit for bit, its notifications (a controller answering at once as the golden
-  decides) exactly the golden's jobs, and the ring holds every sample of the last ``R`` blocks and each
-  slot's header -- at both bank counts, catch-up on and off; with one credit, never answered, a
-  notification is dropped and counted; a bank is padded to a power of two;
+* fast: on 24 blocks of ``dse.oracle``'s gated site (``siteg``, seed 5) the kernel's energies are the
+  golden's bit for bit, its notifications (a controller answering at once as the gated golden decides)
+  exactly the golden's jobs -- fewer than ungated -- and the ring holds every sample of the last ``R``
+  blocks and each slot's header, at both bank counts, catch-up on and off; with one credit, never
+  answered, a notification is dropped and counted; on ``gate12``'s crafted blocks catch-up keeps the
+  gated bit; a bank is padded to a power of two;
 * ``-m vitis`` / ``-m xsi``: the bodies under csim and at RTL, against it.
 """
 from __future__ import annotations
@@ -16,6 +20,8 @@ import numpy as np
 import pytest
 
 from examples.aoa_detect.capture import CaptureBench
+from examples.aoa_detect.capture_build import gating
+from examples.aoa_detect.dse.oracle import WORKLOADS, golden_kw
 from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 from examples.aoa_detect.ring import CInt16, RingLayout
 from examples.aoa_detect.schemas import ChState, Kind, SlotHeader, Thresholds
@@ -23,11 +29,21 @@ from examples.aoa_detect.workload import Workload, timing_workload
 from waveflow.hw.arrayutils import read_array
 
 NB = 24
-SITE = {"mode": "rt", "C": 12, "n_sect": 3}
+#: The gated site's counts on its 24 blocks: the golden's jobs (21 ungated), and one credit's drops --
+#: back to back (the bench's default) and paced at 2,083 cycles a block after the thresholds are written
+#: (the system's: ``capture_system``).
+JOBS, DROPS, DROPS_PACED = 11, 54, 71
 
 
 def _blocks(seed=5, nb=NB):
-    return list(Workload(timing_workload(seed=seed, **SITE)).blocks(nb))
+    return list(Workload(timing_workload(seed=seed, **WORKLOADS["siteg"])).blocks(nb))
+
+
+def _golden(blocks=None, gated=True):
+    g = AoaGolden(GoldenConfig(C=12, **(golden_kw("siteg") if gated else {})))
+    if blocks is not None:
+        g.run(blocks)
+    return g
 
 
 def _thresholds(g):
@@ -45,24 +61,28 @@ def _golden_answer(g):
     return answer
 
 
-def _kw(n_banks, **kw):
-    return {"C": 12, "wpc": 2, "n_banks": n_banks, **kw}
+def _kw(n_banks, gated=True, **kw):
+    return {"C": 12, "wpc": 2, "n_banks": n_banks, **(gating(12) if gated else {}), **kw}
+
+
+def _jobs(g):
+    return sorted((n, j, {"search": Kind.ARRIVAL, "check": Kind.DEPARTURE}[t]) for n, j, t in g.jobs)
 
 
 @pytest.mark.parametrize("catch_up", [True, False])
 @pytest.mark.parametrize("n_banks", [2, 4])
-def test_energies_ring_and_notifications_equal_the_golden(n_banks, catch_up):
+def test_energies_ring_and_notifications_equal_the_gated_golden(n_banks, catch_up):
     blocks = _blocks()
-    g = AoaGolden(GoldenConfig(C=12))
-    g.run(blocks)
+    g = _golden(blocks)
     b = CaptureBench(kernel_kw=_kw(n_banks, catch_up=catch_up), ring="window").run(
         blocks, _thresholds(g), _golden_answer(g))
     k = b.k
     assert k.block == NB and len(b.counters) == NB
     assert np.array_equal(np.array(k.energies), np.array([g.energy(re, im) for _, re, im in blocks]))
-    want = sorted((n, j, {"search": Kind.ARRIVAL, "check": Kind.DEPARTURE}[t]) for n, j, t in g.jobs)
+    want = _jobs(g)
     got = sorted((n, j, kind) for n, j, kind, _ in b.notifications)
-    assert got == want and len(got) > 5
+    assert len(want) == JOBS and got == want
+    assert len(_jobs(_golden(blocks, gated=False))) > JOBS        # the gate takes searches away
     assert k.counts == {"blocks": NB, "notified": len(want), "dropped": 0}
     for n, re, im in blocks[-k.R:]:
         slot = n % k.R
@@ -78,10 +98,33 @@ def test_energies_ring_and_notifications_equal_the_golden(n_banks, catch_up):
 @pytest.mark.parametrize("n_banks", [2, 4])
 def test_with_one_credit_never_answered_a_notification_is_dropped(n_banks):
     blocks = _blocks()
-    g = AoaGolden(GoldenConfig(C=12))
+    g = _golden()
     b = CaptureBench(kernel_kw=_kw(n_banks, n_cred=1)).run(blocks, _thresholds(g), lambda m: None)
-    assert b.k.counts["notified"] == 1 and b.k.counts["dropped"] > 0
-    assert b.k.counts["blocks"] == NB          # the sample path never waited
+    assert b.k.counts == {"blocks": NB, "notified": 1, "dropped": DROPS}   # the sample path never waited
+
+
+#: ``gate12``'s notifications ``(block, stream)``, every one an arrival (``capture_system.GATE12_TONES``).
+GATE12_WANT = {True: [(0, 6), (2, 2), (5, 3), (6, 3)], False: [(0, 6), (2, 2), (5, 3)]}
+
+
+@pytest.mark.parametrize("catch_up", [True, False])
+def test_catch_up_keeps_the_gated_bit(catch_up):
+    """Streams 2 and 3 each notified and answered 1.5 blocks late; while pending, stream 3 crosses again
+    alone (block 6) and stream 2 under stream 6, 4x its energy at the same frequency (block 3): catch-up
+    sends stream 3's block 6 and not stream 2's block 3 (ungated it would send both); without catch-up,
+    neither."""
+    from examples.aoa_detect.capture_system import scenario
+
+    sc = scenario("gate12")
+
+    def notified(gated):
+        b = CaptureBench(kernel_kw=_kw(2, gated=gated, catch_up=catch_up), ring="window").run(
+            sc.blocks, sc.thresholds, sc.answer, block_cycles=sc.block_cycles, answer_cycles=sc.answer_cycles)
+        assert all(kind == Kind.ARRIVAL for _n, _j, kind, _ in b.notifications)
+        return sorted((n, j) for n, j, _kind, _ in b.notifications)
+
+    assert notified(True) == GATE12_WANT[catch_up]
+    assert ((3, 2) in notified(False)) == catch_up                 # what the gate keeps catch-up from
 
 
 @pytest.mark.parametrize("R, mem", [(2, 4096), (4, 8192), (8, 16_384)])
@@ -94,10 +137,14 @@ def test_a_bank_is_padded_to_a_power_of_two(n_banks, R, mem):
 
 # -- with Vitis HLS 2025.1 (-m vitis): the bodies under csim, and csynth -----------------------------------
 
-#: Each variant ``(n_banks, catch_up, n_cred, R, C)`` on its case: the site answered as the golden decides
-#: (catch-up on and off, 16 credits and 4), and one credit never answered.
-CSIM_RUNS = [((nb, cu, nc, 8, 12), "site_nocredit" if nc == 1 else "site")
-             for nb in (2, 4) for cu, nc in ((True, 16), (False, 16), (True, 4), (True, 1))]
+#: Each variant ``(n_banks, catch_up, n_cred, R, C)`` on its case: the gated site answered as the golden
+#: decides (catch-up on and off, 16 credits and 4), one credit never answered, and ``gate12`` (the gated bit
+#: under catch-up, on and off).
+CSIM_RUNS = [((nb, cu, nc, 8, 12), c) for nb in (2, 4)
+             for cu, nc, c in ((True, 16, "siteg"), (False, 16, "siteg"), (True, 4, "siteg"),
+                               (True, 1, "siteg_nocredit"), (True, 16, "gate12"), (False, 16, "gate12"))]
+#: Each case's notifications.
+CSIM_NOTIFIED = {"siteg": JOBS, "siteg_nocredit": 1, "gate12": None}
 
 
 def _cid(run):
@@ -109,7 +156,7 @@ def _cid(run):
 @pytest.mark.parametrize("run", CSIM_RUNS, ids=_cid)
 def test_the_body_under_csim_equals_pysim(run):
     """Every notification, every counter, the whole ring (each bank's padded depth) and its headers,
-    word for word against ``CaptureBench(C=12, wpc=2)``."""
+    word for word against ``CaptureBench(C=12, wpc=2, n_sect=3, gate_shift=1)``."""
     from examples.aoa_detect.capture_csim import run as csim
     from waveflow.toolchain import toolchain
 
@@ -119,7 +166,8 @@ def test_the_body_under_csim_equals_pysim(run):
     r = csim(variant, name)
     assert "CSim done with 0 errors" in r["log"], r["log"][-3000:]
     assert not r["errors"], r["errors"]
-    assert r["notifications"] == (1 if variant[2] == 1 else 21) and r["counters"] > 0
+    want = CSIM_NOTIFIED[name] if name != "gate12" else len(GATE12_WANT[variant[1]])
+    assert r["notifications"] == want and r["counters"] > 0
 
 
 @pytest.fixture(scope="module")
@@ -220,24 +268,35 @@ def _runs_c12():
 
 
 @pytest.mark.xsi
-@pytest.mark.parametrize("run", [r for r in _runs_c12() if r[1] == "site"], ids=_xid)
+@pytest.mark.parametrize("run", [r for r in _runs_c12() if r[1] == "siteg"], ids=_xid)
 def test_notifications_and_the_ring_equal_pysim(runs, run):
-    """Every notification word for word (21, the golden's jobs), the counters, and the ring read back
+    """Every notification word for word (the gated golden's jobs), the counters, and the ring read back
     over the crossbar after the run: each channel's block of the last R blocks, their headers, the
     counters -- with catch-up and without."""
     work, sysm = _rtl_check(runs, run)
     k = sysm.kernel
-    assert len(_cycles(work, "notif")) == len(sysm.plan.sent) == 21
-    assert sysm.plan.bench.k.counts == {"blocks": NB, "notified": 21, "dropped": 0}
+    assert len(_cycles(work, "notif")) == len(sysm.plan.sent) == JOBS
+    assert sysm.plan.bench.k.counts == {"blocks": NB, "notified": JOBS, "dropped": 0}
     assert _bundle(work, "out", k.bank_bits // 64).shape[0] == k.R * (1 + k.C * k.layout.chan_words) + 1
 
 
 @pytest.mark.xsi
-@pytest.mark.parametrize("run", [r for r in _runs_c12() if r[1] == "site_nocredit"], ids=_xid)
+@pytest.mark.parametrize("run", [r for r in _runs_c12() if r[1] == "siteg_nocredit"], ids=_xid)
 def test_with_one_credit_a_notification_is_dropped_and_counted(runs, run):
     work, sysm = _rtl_check(runs, run)
     assert len(_cycles(work, "notif")) == 1
-    assert sysm.plan.bench.k.counts == {"blocks": NB, "notified": 1, "dropped": 111}   # read back too
+    assert sysm.plan.bench.k.counts == {"blocks": NB, "notified": 1, "dropped": DROPS_PACED}   # read back too
+
+
+@pytest.mark.xsi
+@pytest.mark.parametrize("run", [r for r in _runs_c12() if r[1] == "gate12"], ids=_xid)
+def test_catch_up_keeps_the_gated_bit_at_rtl(runs, run):
+    """``gate12`` at RTL: the notifications word for word, and they are the gated ones (catch-up sends
+    stream 3's block 6, not stream 2's block 3)."""
+    work, sysm = _rtl_check(runs, run)
+    got = sorted((int(m.block), int(m.channel)) for m in sysm.plan.sent)
+    assert got == GATE12_WANT[run[0][1]]
+    assert len(_cycles(work, "notif")) == len(got)
 
 
 #: Words of the first block taken a cycle late at RTL (as at C = 8, xsim 2025.1).
@@ -255,7 +314,7 @@ def test_the_sample_path_never_stalls(runs, run):
     sysm = capture_system(*run)
     nw = sysm.kernel.C * sysm.kernel.B // sysm.kernel.wpc
     acc = _cycles(work, "samp_acc").reshape(-1, nw)
-    assert acc.shape[0] == len(sysm.plan.sc.blocks) == NB
+    assert acc.shape[0] == len(sysm.plan.sc.blocks)
     assert (np.diff(acc[1:], axis=1) == 1).all()
     assert (np.diff(acc[1:, 0]) == sysm.plan.sc.block_cycles).all()
     assert int((np.diff(acc[0]) != 1).sum()) <= START_UP_STALLS
@@ -265,18 +324,33 @@ def test_the_sample_path_never_stalls(runs, run):
 #: (Vitis HLS 2025.1, ``xczu48dr`` at 4 ns), recorded 2026-11-29.  Exact: a cycle that moves is a
 #: behaviour change.
 WANT_LAST: dict[str, tuple[int, int]] = {
-    "cap_c12_2bcu_site": (32865, 82892), "cap_c12_2b_site": (32851, 82892),
-    "cap_c12_2bcuc1_site_nocredit": (1621, 82892),
-    "cap_c12_4bcu_site": (32866, 112076), "cap_c12_4b_site": (32852, 112076),
-    "cap_c12_4bcuc1_site_nocredit": (1622, 112076),
+    "cap_c12_2bcu_siteg": (32859, 82892), "cap_c12_2b_siteg": (32845, 82892),
+    "cap_c12_2bcuc1_siteg_nocredit": (1621, 82892),
+    "cap_c12_2bcu_gate12": (16209, 59013), "cap_c12_2b_gate12": (12030, 59013),
+    "cap_c12_4bcu_siteg": (32860, 112076), "cap_c12_4b_siteg": (32846, 112076),
+    "cap_c12_4bcuc1_siteg_nocredit": (1622, 112076),
+    "cap_c12_4bcu_gate12": (16210, 88197), "cap_c12_4b_gate12": (12031, 88197),
 }
+
+
+@pytest.mark.xsi
+@pytest.mark.parametrize("run", _runs_c12(), ids=_xid)
+def test_the_last_cycles_are_exact(runs, run):
+    """The run's last notification and read-back word, at the cycle recorded (a cycle that moves is a
+    behaviour change)."""
+    work = runs[run]
+    last = (int(_cycles(work, "notif")[-1]), int(_cycles(work, "out")[-1]))
+    assert last == WANT_LAST[_xid(run)], last
 
 
 @pytest.mark.xsi
 @pytest.mark.parametrize("run", _runs_c12(), ids=_xid)
 def test_the_end_of_block_cost_is_the_models(runs, run):
     """Each notification's cycle after its block's last beat, at RTL against pysim on the model refitted
-    at C = 12 (``capture.END_CYCLES_C12``): within a cycle, every one; and the run's last cycles exact."""
+    at C = 12 (``capture.END_CYCLES_C12``; the sector gate adds no cycle): within a cycle, every one.
+    (``gate12`` keeps one notification outstanding at a time: a controller stand-in answering late takes
+    notifications one at a time, and pysim's sink stamps one when it is taken, the RTL's when it is sent
+    -- the same cycle only while the stand-in is free.)"""
     from examples.aoa_detect.capture_system import (capture_system, pysim_notif_latency,
                                                     rtl_notif_latency)
 
@@ -288,5 +362,3 @@ def test_the_end_of_block_cost_is_the_models(runs, run):
     assert len(rtl) == len(pys) == len(sysm.plan.sent)
     worst = max(abs(a - b) for a, b in zip(rtl, pys))
     assert worst <= 1, list(zip(rtl, pys))
-    last = (int(_cycles(work, "notif")[-1]), int(_cycles(work, "out")[-1]))
-    assert last == WANT_LAST[_xid(run)], last

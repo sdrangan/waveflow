@@ -2,10 +2,10 @@
 (``plans/aoa_capture_rtl.md``, Stage 1).
 
     python -m examples.aoa_detect.capture_csim --banks 1 --case golden
-    python -m examples.aoa_detect.capture_csim --banks 2 --C 12 --case site    # two words a cycle
+    python -m examples.aoa_detect.capture_csim --banks 2 --C 12 --case siteg   # two words a cycle
 
-For one variant ``(n_banks, catch_up, n_cred[, R, C])`` and one case (at ``C = 12``: ``site``, 24 blocks of
-the three-sector site answered as the golden decides, or ``site_nocredit``): writes the blocks' sample words, the
+For one variant ``(n_banks, catch_up, n_cred[, R, C])`` and one case (at ``C = 12``: ``siteg``, 24 blocks
+of ``dse.oracle``'s gated three-sector site answered as the golden decides, or ``siteg_nocredit``): writes the blocks' sample words, the
 thresholds and the answers as text, a design file that calls the two stages' bodies on
 top-level AXI-Stream words and plain arrays for the ring, and a testbench that pushes the thresholds,
 then for each block its words, fires the body once (one block), and answers each notification the body
@@ -46,7 +46,7 @@ void capture_csim(hls::stream<samp_t>& s_samp, hls::stream<bank_t>& s_cfg, hls::
     typedef streamutils::framed_word<{BLKW}> blk_t;
     static hls::stream<blk_t> blk("blk");
     {SAMP_TASK}<{C}, {B}, {R}, samp_t, blk_t>(s_samp, ring_hdr{BANK_ARGS}, blk);
-    aoa_capture_decide_task<{C}, {R}, {NCRED}, {CU}, {BW}, blk_t, bank_t, msg_t, msg_t, bank_t>(
+    {DECIDE_TASK}<{DECIDE_ARGS}, blk_t, bank_t, msg_t, msg_t, bank_t>(
         blk, s_cfg, s_state, m_notif, m_count);
 }}
 """
@@ -201,12 +201,18 @@ def case(name: str) -> Case:
               for c in (0, 3, 5)]
         blocks = list(Workload(WorkloadConfig(seed=4), script=sc).blocks(10))
         return Case(name, blocks, thr(g), lambda m: None)
-    if name in ("site", "site_nocredit"):      # C = 12: 24 blocks of the three-sector site, seed 5
+    if name == "gate12":                       # C = 12's sector gate under catch-up (capture_system's)
+        from examples.aoa_detect.capture_system import GATE12_ARRIVAL, gate12_answer, gate12_blocks
+
+        return Case(name, gate12_blocks(), Thresholds(arrival=GATE12_ARRIVAL, departure=0),
+                    gate12_answer, delay=1, block_cycles=2083, answer_cycles=3200)
+    if name in ("siteg", "siteg_nocredit"):    # C = 12: 24 blocks of dse.oracle's gated site
+        from examples.aoa_detect.dse.oracle import WORKLOADS, golden_kw
         from examples.aoa_detect.workload import timing_workload
 
-        g12 = AoaGolden(GoldenConfig(C=12))
-        blocks = list(Workload(timing_workload(mode="rt", C=12, n_sect=3, seed=5)).blocks(24))
-        if name == "site_nocredit":
+        g12 = AoaGolden(GoldenConfig(C=12, **golden_kw("siteg")))
+        blocks = list(Workload(timing_workload(seed=5, **WORKLOADS["siteg"])).blocks(24))
+        if name == "siteg_nocredit":
             return Case(name, blocks, thr(g12), lambda m: None)
         g12.run(blocks)
         return Case(name, blocks, thr(g12), _golden_answer(g12))
@@ -240,7 +246,8 @@ def reference(variant, c: Case):
             answers[int(m.tx_id)] = int(st)
         return st
 
-    kw = {"n_banks": nb, "catch_up": cu, "n_cred": nc, "R": R, "C": C, "wpc": 2 if C == 12 else 1}
+    kw = {"n_banks": nb, "catch_up": cu, "n_cred": nc, "R": R, "C": C, "wpc": 2 if C == 12 else 1,
+          **cb.gating(C)}
     b = CaptureBench(kernel_kw=kw, ring="window").run(
         c.blocks, c.thresholds, answer, block_cycles=c.block_cycles, answer_cycles=c.answer_cycles)
     b.sent_messages = sent                       # every Notification, as the controller received it
@@ -275,6 +282,9 @@ def prepare(variant, c: Case, root: Path | None = None) -> tuple[Path, object]:
     fmt = dict(BW=bw, SW=sw, BLKW=k.samples.blk_bw, R=k.R, NB=nb, C=k.C, B=k.B, NCRED=nc, CU=int(cu), DEPTH=depth,
                NW=k.C * k.B // k.wpc, NBLK=len(c.blocks), DELAY=c.delay,
                SAMP_TASK=k.samples.kernel_task().task_fn,
+               # the decide task as the top calls it: ungated, or with the sector gate's two arguments
+               DECIDE_TASK=k.decide.kernel_task().task_fn,
+               DECIDE_ARGS=", ".join(str(a) for a in k.decide.kernel_task().template_args),
                BANK_PARAMS="".join(f", ap_uint<{bw}> ring_b{b}[{depth}]" for b in range(nb)),
                BANK_ARGS="".join(f", ring_b{b}" for b in range(nb)),
                TB_BANK_ARGS="".join(f", bank[{b}]" for b in range(nb)))

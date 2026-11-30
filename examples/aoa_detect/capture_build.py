@@ -12,7 +12,8 @@ top and ``.tcl`` (``xczu48dr`` at 4 ns).  A variant is ``(n_banks, catch_up, n_c
 At ``C = 12``, two sample words a cycle (``plans/aoa_site_c12_rtl.md``), the roots are ``rtl512_c12/`` (two
 banks of 512 bits) and ``rtl256_c12/`` (four of 256), with the block message at 12 channels and the lane
 routines at 1,024 bits besides; a variant is ``(n_banks, catch_up, n_cred, R)`` (:data:`VARIANTS_C12`),
-its top ``aoa_capture_c12_2b_cu``, ...
+its top ``aoa_capture_c12_2b_cu_g1``, ... -- at ``C = 12`` the decide stage gates arrivals by sector
+(:func:`gating`)
 
     python -m examples.aoa_detect.capture_build --banks 1 --csynth
     python -m examples.aoa_detect.capture_build --banks 2 --C 12 --csynth
@@ -51,8 +52,19 @@ def root_of(n_banks: int, C: int = 8) -> Path:
     return HERE / (f"rtl{bus_bits(n_banks, C)}" + ("" if int(C) == 8 else f"_c{int(C)}"))
 
 
+def gating(C: int) -> dict:
+    """The sector gate of arrivals a ``C``-channel body is built with: at ``C = 12`` the three-sector
+    site's (``dse.oracle.SITE_GATE``, the user's decision of 2026-11-30: ``n_sect`` 3, ``gate_shift`` 1),
+    none at 8."""
+    if int(C) != 12:
+        return {}
+    from examples.aoa_detect.dse.oracle import SITE_GATE
+
+    return dict(SITE_GATE)
+
+
 def top_of(n_banks: int, catch_up: bool, n_cred: int = 16, R: int = 8, C: int = 8) -> str:
-    return capture_kernel(n_banks, catch_up, n_cred, R=R, C=C).cpp_kernel_name
+    return capture_kernel(n_banks, catch_up, n_cred, R=R, C=C, **gating(C)).cpp_kernel_name
 
 
 def schema_classes(C: int = 8):
@@ -123,7 +135,7 @@ def generate(n_banks: int, variants=None, root: Path | None = None, C: int = 8) 
             shutil.copyfile(src, dst)
     every = VARIANTS if int(C) == 8 else VARIANTS_C12
     for nb, cu, nc, *r in (variants or [v for v in every if v[0] == n_banks]):
-        spec = kernel_top_spec(nb, cu, nc, *r, C=C)     # (n_banks, catch_up, n_cred[, R])
+        spec = kernel_top_spec(nb, cu, nc, *r, C=C, **gating(C))     # (n_banks, catch_up, n_cred[, R])
         for path, text in ((root / GEN_DIR / f"{spec.top_name}.cpp", render_top(spec)),
                            (tcl_path(root, spec.top_name),
                             render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS))):

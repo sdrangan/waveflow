@@ -19,7 +19,8 @@
 //      first blocking read comes first;
 //   2. the block's `BlockEnergy` (its index, each channel's sum) to the decide task.
 //
-// The decide task (`aoa_capture_decide_task`, CaptureDecide.run_iter), on each `BlockEnergy`:
+// The decide task (`aoa_capture_decide_task`, CaptureDecide.run_iter; `aoa_capture_decide_g_task` with the
+// sector gate of arrivals, golden.sector_gate, at C = 12), on each `BlockEnergy`:
 //   1. never blocking: the controller's answers (`StateMsg`: a channel's state, and a credit back),
 //      then the thresholds (`Thresholds`, from the register bank), then this block's energies and two
 //      bits a channel (below the departure threshold, at or above the arrival one) kept R blocks deep;
@@ -313,9 +314,35 @@ samples:
     }
 }
 
+/// The sector gate (golden.sector_gate): with NSECT sectors of C / NSECT frequency channels (stream
+/// j = s * NF + f), stream j may start an arrival only if its energy shifted left GSHIFT bits is at least
+/// the largest of its frequency's sectors.  GSHIFT < 0: no gate (every stream may).  Constant indices
+/// only -- a max of NSECT and a compare a stream, once a block.
+template <int C, int NSECT, int GSHIFT>
+void sector_gate(const energy_t acc[C], bool gate[C]) {
+#pragma HLS INLINE
+    static_assert(GSHIFT < 0 || C % NSECT == 0, "sectors of equal frequency channels");
+    const int NF = C / NSECT;
+    const int SH = GSHIFT < 0 ? 0 : GSHIFT;
+frequencies:
+    for (int f = 0; f < NF; f++) {
+#pragma HLS UNROLL
+        energy_t m = acc[f];
+        for (int s = 1; s < NSECT; s++) {
+#pragma HLS UNROLL
+            if (acc[s * NF + f] > m) m = acc[s * NF + f];
+        }
+        for (int s = 0; s < NSECT; s++) {
+#pragma HLS UNROLL
+            gate[s * NF + f] = GSHIFT < 0 || (((ap_uint<64>)acc[s * NF + f]) << SH) >= (ap_uint<64>)m;
+        }
+    }
+}
+
 /// The end of block n: answers, thresholds, this block's bits, the notifications, the counters.
-template <int C, int R, int NCRED, int CU, int BW, typename TCfg, typename TState, typename TNotif,
-          typename TCount>
+/// NSECT / GSHIFT: the sector gate of arrivals (sector_gate; GSHIFT < 0, the default, none).
+template <int C, int R, int NCRED, int CU, int BW, int NSECT = 1, int GSHIFT = -1, typename TCfg,
+          typename TState, typename TNotif, typename TCount>
 void end_of_block(hls::stream<TCfg>& s_cfg, hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
                   hls::stream<TCount>& m_count, const energy_t acc[C], ap_uint<32> n,
                   ap_uint<2> state[C], ap_uint<32> blk_of[C], ap_uint<32> since[C],
@@ -347,11 +374,15 @@ thresholds:
     }
     // ... and this block's energies and bits, against them
     const ap_uint<8> slot = n % R;
+    // the arrival bit gated by sector (all true without a gate): the bit catch-up keeps
+    bool gate[C];
+#pragma HLS ARRAY_PARTITION variable=gate complete dim=1
+    sector_gate<C, NSECT, GSHIFT>(acc, gate);
 bits:
     for (int j = 0; j < C; j++) {
         ehist[slot][j] = acc[j];
         below[slot][j] = acc[j] < departure;
-        above[slot][j] = acc[j] >= arrival;
+        above[slot][j] = acc[j] >= arrival && gate[j];
     }
     // 3. which channels, and for which block -- decided before any is sent
     bool hit[C];
@@ -504,13 +535,15 @@ void aoa_capture_samples_4b_w2_task(hls::stream<TSamp>& s_samp, ap_uint<256> rin
     block++;
 }
 
-/// The decide task: the end of each block, its BlockEnergy read first (the firing's blocking read).
-/// BW: the register bank's word (the bus width).
-template <int C, int R, int NCRED, int CU, int BW, typename TBlk, typename TCfg, typename TState,
-          typename TNotif, typename TCount>
-void aoa_capture_decide_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+/// The decide stage's firing, inlined into its task: the end of each block, its BlockEnergy read first
+/// (the firing's blocking read).  BW: the register bank's word.  NSECT / GSHIFT: the sector gate of
+/// arrivals (sector_gate; GSHIFT < 0, none).
+template <int C, int R, int NCRED, int CU, int BW, int NSECT, int GSHIFT, typename TBlk, typename TCfg,
+          typename TState, typename TNotif, typename TCount>
+void aoa_capture_decide_body(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
                              hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
                              hls::stream<TCount>& m_count) {
+#pragma HLS INLINE
     static ap_uint<2> state[C];
 #pragma HLS ARRAY_PARTITION variable=state complete dim=1
 #pragma HLS reset variable=state
@@ -547,9 +580,27 @@ void aoa_capture_decide_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
 #pragma HLS UNROLL
         acc[j] = blk.energy.data[j];
     }
-    aoa_capture::end_of_block<C, R, NCRED, CU, BW>(
+    aoa_capture::end_of_block<C, R, NCRED, CU, BW, NSECT, GSHIFT>(
         s_cfg, s_state, m_notif, m_count, acc, blk.block, state, blk_of, since, ehist, below, above,
         arrival, departure, outstanding, next_tx, rr, c_blocks, c_notified, c_dropped);
+}
+
+/// The decide task, no gate: every stream may start an arrival (the C = 8 design's).
+template <int C, int R, int NCRED, int CU, int BW, typename TBlk, typename TCfg, typename TState,
+          typename TNotif, typename TCount>
+void aoa_capture_decide_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+                             hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                             hls::stream<TCount>& m_count) {
+    aoa_capture_decide_body<C, R, NCRED, CU, BW, 1, -1>(s_blk, s_cfg, s_state, m_notif, m_count);
+}
+
+/// The decide task with the sector gate of arrivals (C = 12, the three-sector site: NSECT = 3, GSHIFT = 1).
+template <int C, int R, int NCRED, int CU, int BW, int NSECT, int GSHIFT, typename TBlk, typename TCfg,
+          typename TState, typename TNotif, typename TCount>
+void aoa_capture_decide_g_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+                               hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                               hls::stream<TCount>& m_count) {
+    aoa_capture_decide_body<C, R, NCRED, CU, BW, NSECT, GSHIFT>(s_blk, s_cfg, s_state, m_notif, m_count);
 }
 
 #endif  // AOA_CAPTURE_TASK_H

@@ -46,7 +46,7 @@ def root_of(base: Path, nb: int) -> Path:
 def _dag(nb: int, R: int):
     from examples.aoa_detect.capture_system_build import build_dag
 
-    run = (variant(nb, R), "site")
+    run = (variant(nb, R), "siteg")
     dag, prefixes = build_dag(nb, [run], readers=[], C=C)
     return dag, prefixes[run]
 
