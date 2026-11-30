@@ -354,3 +354,76 @@ message that waits behind another waits a few cycles more or less (4 results bey
 blocks' hand-off is the framework's (`waveflow/streams`); calibrating it under backlog is a proposal for
 there, not done here.  In the whole DUT (Part D) the same pools hold the units' jobs: its p99 is measured
 against it directly.
+
+### Part C: the readers at C = 12, and the 256-bit window (2026-11-30)
+
+**The readers read a channel's block by `RingLayout` at C = 12** (2 x 512 and 4 x 256; channel `j` in bank
+`j % n_banks`, the banks at the capture device's view bases -- the same `bus_map()`).
+
+- **The check unit**: its body (`src/aoa_check_unit_task.h`) was already banked
+  (`BASE + (ch % NB) * STRIDE + slot * SLOT_W + (ch / NB) * NW`); `units.check_device(n_banks, R, C)` (top
+  `aoa_check_c12_<n>b`, roots `rtl512_c12/` and `rtl256_c12/`, the capture's), its guard opened to two words
+  a cycle at 2 or 4 banks and to the gated golden (the steering table does not depend on `C` or the gate).
+- **The search sequencer** (`src/aoa_search_seq_task.h`): its firing an inlined `aoa_search_seq_body` on the
+  ring in `NBK` banks of `RBW` bits, the C = 8 `aoa_search_seq_task` a wrapper of it at one bank
+  (C = 8's tops unchanged), `aoa_search_seq_nb_task` at C = 12; the block re-worded to the engine's word
+  either way -- forwarded (16 x 16 on 512, 8 x 8 on 256), split (8 x 8 on 512, as C = 8's), or **joined**
+  (16 x 16 on 256: two ring words, a word a cycle in, into an engine word, the generated lane routines);
+  pysim's sequencer already read by `RingLayout` (its one-bank guard opened, the join's engine words
+  anchored to the last ring word).  `search_device(R, A, opts, n_banks, C)`: top `aoa_srch_c12_<n>b[_a8]_o1`
+  (v4's `fed:no_store`), roots `rtl_srch_c12_<n>b[_a8]/`.
+- **Scenarios** (both units, on two blocks of `dse.oracle`'s gated site, seed 11): `late12` (C = 8's `late`
+  on channels 11, 5, 4, 6: every bank of 2 and of 4 and an offset within a bank other than 0) and
+  `values12` (a job on each of the 12 channels of both slots).
+
+**The check unit at RTL** (xsim 2025.1, Vitis HLS 2025.1, `xczu48dr` at 4 ns): every result the golden's
+and `LATE` where the slot was overwritten, `compare` clean, at both bank counts.  A job alone took one cycle
+more than C = 8's 39-cycle tail gives (357 cycles at 2 x 512, 661 at 4 x 256; pysim 356 and 660), every
+result of 24 back to back a cycle later a job: **refitted** `units.CHECK_TAIL_CYCLES_C12` = 40 (C = 8's 39
+stands), after which the job alone is exact and every result within a cycle of pysim.
+
+**The search unit at RTL** (v4's `fed:no_store`, both scenarios at each bank count and side; xsim 2025.1,
+Vitis HLS 2025.1, `xczu48dr` at 4 ns): every result the golden's and `LATE` where the slot was overwritten,
+`compare` clean, at all four -- the join (16 x 16 on 4 x 256) included.  A search alone, from its job's
+acceptance to its result, against the device's own pysim and against the study's model (`units.SearchUnit`
+on a `UnitBench`, what `AoaSystem` runs):
+
+| `(n_banks, A)`, the block's path | RTL | device pysim (C = 8's constants) | the study's model |
+|---|---|---|---|
+| 2 x 512, 16 x 16, forwarded | 2,036 | 2,027 | 2,035 |
+| 2 x 512, 8 x 8, split (as C = 8's) | 4,557 | 4,554 | 4,556 |
+| 4 x 256, 16 x 16, **joined** | 2,340 | 2,331 | 2,339 |
+| 4 x 256, 8 x 8, forwarded | 4,646 | 4,602 | 4,604 |
+
+**Refitted, measured**: the study's model a cycle a job at three of the four (the banked address, as the
+check unit's) and 42 at 4 x 256 on 8 x 8 (not traced) -- `units.FED_C12_EXTRA_CYCLES`; the device's pysim,
+the body's fixed cycles and the scan's tail by `(n_banks, A)` from `late12`'s `OK` and `LATE` jobs --
+`search_unit.SEQ_C12_EXTRA_CYCLES` (16 x 16: 3 and 6, the engine's `no_store` stage among them; 8 x 8 split:
+0 and 3; 8 x 8 forwarded: 24 and 20).  After them: every job alone exact in both models, `values12` back to
+back exactly pysim's, `late12` within 2 cycles (8 x 8 on 2 x 512: its `LATE` jobs still 16 and 17 long in
+pysim, C = 8's over-count of 18 and 19, inside C = 8's bound of 37).  C = 8's constants and gates stand.
+
+**Gates** (`tests/examples/test_aoa_readers_c12.py`): fast -- the devices' tops and tasks, the 256-bit record,
+the study's model alone on a `UnitBench` at both bank counts (within a cycle of the RTL); `-m xsi` -- the check
+unit's four runs and the search unit's eight (every result, `compare`, the job alone exact, every result's
+cycle), and two readers on a 256-bit window over the crossbar (RTL 2,430 / 2,449, pysim within 2 %).
+All Vitis HLS / xsim 2025.1: the file's **13 toolchain gates pass** (`-m "vitis or xsi"`); the C = 8 readers'
+gates (`test_aoa_check_hls`, `test_aoa_check_xsi`, `test_aoa_search_unit`, `-m "vitis or xsi"`) pass from fresh
+builds of the restructured sequencer, **26**, the baseline's 26; the fast aoa set 158 passed, 2 skipped.
+
+**The 256-bit window** (`plans/aoa_wide_ring_calib.md`'s method, the full-rate leaf `mm_bram_port_pipe`;
+records in the platform, `modules/full_rate_memory_mod-c957022b/`):
+
+| what | 256 bits | (512 bits, the record beside it) |
+|---|---|---|
+| timing fit (`bram_window`, xsim 2025.1): a read beyond the bus's cycle a word / a write | 2 + 0 n / 1 + 0 n, serialized, exact | the same |
+| turnaround (one reader, 63 back-to-back bursts) | 1.0 cycle | 1.0 |
+| crossbar (one reader's trace): a request / a read beat | 2 / 1 cycles | 2 / 1 |
+| two readers on one window over the crossbar, each block's read: RTL / pysim (memory and window) | 2,430, 2,449 / 2,425, 2,445 (-0.21 %) | the 128-bit cycles |
+| one reader, pysim | 1,228 | 1,228 (RTL 1,233) |
+| routed resources, the memory's slot (Vivado 2025.1, 4 ns, in a ring of registers) | WNS +1.378 ns, 470 LUT, 802 FF, 15 BRAM_18K | +1.106, 1,381, 1,598, 29 |
+| closure alone / behind a 4-master crossbar (the timing gate's runs) | +1.739 / **+0.447 ns** (2,224 LUT, 1,578 FF; worst path in the crossbar, AR state to RDATA); no path from the memory to the read data | +1.052 / +0.520 |
+
+So the proxy's extrapolation was right: `ring.RECORDED_BITS` is now `(128, 256, 512)` and pysim's 4 x 256
+ring loads the 256-bit record (the same numbers).  `bram_window_contention` gained `--widths` / `--counts`
+(the defaults the recorded runs).

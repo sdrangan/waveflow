@@ -135,8 +135,9 @@ class SearchSeq(FreeRunMod):
     def __post_init__(self) -> None:
         super().__post_init__()
         lay = self.layout
-        if lay.n_banks != 1:
-            raise ValueError(f"{self.name}: the unit reads the ring at one bank (a sample a word)")
+        if not (lay.n_banks == 1 or (lay.wpc == 2 and lay.n_banks in (2, 4))):
+            raise ValueError(f"{self.name}: the unit reads the ring at one bank (a sample a word) or, two "
+                             f"words a cycle, at 2 or 4 banks; got {lay.n_banks} banks, wpc = {lay.wpc}")
         if not self.bank_bases:
             self.bank_bases, self.hdr_base = lay.bus_map()
         dw, w = lay.bank_bits, self.ew
@@ -205,7 +206,14 @@ class SearchSeq(FreeRunMod):
         # forwarded a word a cycle as it arrives -- the burst's first word a burst's length ago -- or
         # re-worded, an engine word a cycle from the first ring word
         first = self.env.now - (len(block) - 1) * period
-        yield from self.m_eng.write_pipelined(self.block_words(block), first + period)
+        ew_words = self.block_words(block)
+        if self.ew > lay.bank_bits:
+            # joined: an engine word once its last ring word is in (ew / bank_bits of them), the last a
+            # cycle after the block's last ring word -- anchored there (the engine waits on its input)
+            nwe = np.asarray(ew_words).reshape(-1, max(1, self.ew // 64)).shape[0]
+            yield from self.m_eng.write_pipelined(ew_words, first + (len(block) - nwe + 1) * period)
+        else:
+            yield from self.m_eng.write_pipelined(ew_words, first + period)
         t_read = self.env.now
         yield from self.m_rcmd.write(MRCmd(addr=(self.hdr_base + lay.header_addr(slot) * wb) // wb, len=1))
         hdr = yield from self.s_data.get_schema(SlotHeader)
@@ -229,7 +237,8 @@ class SearchSeq(FreeRunMod):
             res = self.answer(tx, wre.reshape(n, L), wim.reshape(n, L))
         # the body's own time, measured: its loops' fills and drains, and for a scan the largest direction
         A = int(self.A)
-        yield self.env.timeout((SEQ_FIXED_CYCLES[A] + (SEQ_TAIL_CYCLES[A] if ok else 0)) * period)
+        fx, tl = SEQ_C12_EXTRA_CYCLES[(lay.n_banks, A)] if lay.wpc == 2 else (0, 0)
+        yield self.env.timeout((SEQ_FIXED_CYCLES[A] + fx + ((SEQ_TAIL_CYCLES[A] + tl) if ok else 0)) * period)
         yield from self.m_res.write(res)
         self.log.append((tx, t0, t_read, self.env.now))
 
@@ -242,15 +251,23 @@ class SearchSeq(FreeRunMod):
         return systolic_io_traits(f["a"], f["b"], f["c"], 16, 32)
 
     def kernel_task(self) -> KernelTask:
+        """``aoa_search_seq_task`` (one bank of a sample a word, C = 8) or ``aoa_search_seq_nb_task`` (the
+        ring in ``n_banks`` banks of ``bank_bits``, C = 12), ``src/aoa_search_seq_task.h``."""
         lay, g = self.layout, self.golden
         wb = lay.word_bytes
-        return KernelTask(
-            task_fn="aoa_search_seq_task", header="aoa_search_seq_task.h",
-            signature=("s_job", "m_res", "m_rcmd", "s_data", "m_eng", "s_eng", "s_est"),
-            template_args=(lay.n_rx, lay.B, g.cfg.L, lay.C, int(self.bank_bases[0]) // wb,
-                           int(self.hdr_base) // wb, g.cfg.q_bits, g.p_shift, g.cfg.p_bits,
-                           self.io_traits.id, self.ew),
-            framed=("s_job", "m_res", "m_eng", "s_eng", "s_est"))
+        sig = ("s_job", "m_res", "m_rcmd", "s_data", "m_eng", "s_eng", "s_est")
+        framed = ("s_job", "m_res", "m_eng", "s_eng", "s_est")
+        tail = (g.cfg.q_bits, g.p_shift, g.cfg.p_bits, self.io_traits.id, self.ew)
+        base, hdr = int(self.bank_bases[0]) // wb, int(self.hdr_base) // wb
+        if lay.n_banks == 1 and lay.bank_bits == 32 * lay.n_rx:
+            return KernelTask(task_fn="aoa_search_seq_task", header="aoa_search_seq_task.h", signature=sig,
+                              template_args=(lay.n_rx, lay.B, g.cfg.L, lay.C, base, hdr) + tail,
+                              framed=framed)
+        stride = (int(self.bank_bases[1]) - int(self.bank_bases[0])) // wb if lay.n_banks > 1 else 0
+        return KernelTask(task_fn="aoa_search_seq_nb_task", header="aoa_search_seq_task.h", signature=sig,
+                          template_args=(lay.n_rx, lay.B, g.cfg.L, lay.C, lay.n_banks, lay.bank_bits, base,
+                                         stride, hdr) + tail,
+                          framed=framed)
 
 
 DATA_DEPTH = 32
@@ -271,6 +288,14 @@ SEQ_TAIL_CYCLES = {16: 256 + 8 + 18, 8: 256 + 8 + 18 + 21 - 49}
 #: path (the block re-worded, ``Q``'s 64 words), not traced further.  The engine alone at 8 x 8 is pysim-fast
 #: by 23, as at 16 x 16 (``aoa_points``).
 SEQ_FIXED_CYCLES = {16: 21, 8: 0}
+#: At ``C = 12`` (the ring in 2 or 4 banks; ``plans/aoa_site_c12_rtl.md``, Part C), v4's unit
+#: (``search_device(R, A, ("no_store",), n_banks, 12)``): what the body's fixed cycles and the scan's tail
+#: take beyond the above, by ``(n_banks, A)``, measured (xsim 2025.1, ``late12`` / ``values12``: a job alone, a
+#: ``LATE`` one, back to back).  16 x 16 at either bank count: 3 on every job and 6 more on a scan (the
+#: engine's ``no_store`` stage and the banked address); 8 x 8 on 2 x 512 (re-worded, as at C = 8): 3 on a scan
+#: (its ``LATE`` jobs still run 16 and 17 long, as C = 8's 18 and 19); 8 x 8 on 4 x 256 (forwarded): 24 and
+#: 20, not traced.
+SEQ_C12_EXTRA_CYCLES = {(2, 16): (3, 6), (4, 16): (3, 6), (2, 8): (0, 3), (4, 8): (24, 20)}
 
 
 @dataclass
@@ -336,26 +361,31 @@ class SearchDevice(FreeRunMod):
 _SEARCH_DEVICES: dict = {}
 
 
-def unit_top(R: int = 8, A: int = 16, opts=()) -> str:
+def unit_top(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8) -> str:
     """The device's top: ``aoa_srch``, ``_a<A>`` for other than 16, ``_r<R>`` for other than 8 slots, and
-    ``_o<OPT>`` with the engine's scaling options (``OPT`` the core's option bits)."""
+    ``_o<OPT>`` with the engine's scaling options (``OPT`` the core's option bits); at ``C = 12`` (the ring
+    in ``n_banks`` banks, two words a cycle) ``aoa_srch_c12_<n>b...``."""
     from waveflow.linalg.systolic_engine import CORE_OPTIONS
 
     bits = sum(CORE_OPTIONS[o] for o in set(opts))
-    return ("aoa_srch" + ("" if int(A) == 16 else f"_a{int(A)}") + ("" if int(R) == 8 else f"_r{int(R)}")
+    head = "aoa_srch" if int(C) == 8 else f"aoa_srch_c{int(C)}_{int(n_banks)}b"
+    return (head + ("" if int(A) == 16 else f"_a{int(A)}") + ("" if int(R) == 8 else f"_r{int(R)}")
             + (f"_o{bits}" if bits else ""))
 
 
-def search_device(R: int = 8, A: int = 16, opts=()) -> type[SearchDevice]:
-    """The device type for a ring of *R* slots at one 512-bit bank and an *A* x *A* engine with the
-    scaling options *opts* (its top :func:`unit_top`): its addresses the layout's ``bus_map()``, as the
-    front end places its views."""
-    R, A, opts = int(R), int(A), tuple(sorted(set(opts)))
-    if (R, A, opts) == (8, 16, ()):
+def search_device(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8) -> type[SearchDevice]:
+    """The device type for a ring of *R* slots at one 512-bit bank (``C = 8``) or, at ``C = 12``, in
+    *n_banks* banks two words a cycle (``RingLayout(C=12, n_banks=..., wpc=2)``), and an *A* x *A* engine
+    with the scaling options *opts* (its top :func:`unit_top`): its addresses the layout's ``bus_map()``,
+    as the front end places its views."""
+    R, A, opts, nb, C = int(R), int(A), tuple(sorted(set(opts))), int(n_banks), int(C)
+    if C == 8 and nb != 1:
+        raise ValueError("at C = 8 the unit reads the ring at one bank")
+    if (R, A, opts, nb, C) == (8, 16, (), 1, 8):
         return SearchDevice
-    if (R, A, opts) not in _SEARCH_DEVICES:
-        lay = RingLayout(n_banks=1, R=R)
-        top = unit_top(R, A, opts)
+    if (R, A, opts, nb, C) not in _SEARCH_DEVICES:
+        lay = RingLayout(n_banks=1, R=R) if C == 8 else RingLayout(C=C, n_banks=nb, R=R, wpc=2)
+        top = unit_top(R, A, opts, nb, C)
         side = A
 
         @dataclass
@@ -371,5 +401,5 @@ def search_device(R: int = 8, A: int = 16, opts=()) -> type[SearchDevice]:
                 super().__post_init__()
 
         _Dev.__name__ = _Dev.__qualname__ = f"SearchDevice{top[8:].replace('_', '').upper() or ''}"
-        _SEARCH_DEVICES[R, A, opts] = _Dev
-    return _SEARCH_DEVICES[R, A, opts]
+        _SEARCH_DEVICES[R, A, opts, nb, C] = _Dev
+    return _SEARCH_DEVICES[R, A, opts, nb, C]

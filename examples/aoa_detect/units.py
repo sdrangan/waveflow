@@ -81,6 +81,10 @@ TAIL_CYCLES = 20
 #: was ``TAIL_CYCLES`` (20, analytic).  A constant with its source, not a platform record: the gate pins
 #: the time exactly (``WANT_ALONE``), so a body that changes it fails there and is re-measured.
 CHECK_TAIL_CYCLES = 39
+#: At ``C = 12`` (the ring in 2 or 4 banks, ``plans/aoa_site_c12_rtl.md``, Part C; xsim 2025.1): one more -- a
+#: job alone 357 cycles at 2 x 512 (661 at 4 x 256) against pysim's 356 (660) on 39, and every result of 24
+#: back to back a cycle later a job; the banked address before the block's read.
+CHECK_TAIL_CYCLES_C12 = 40
 
 
 #: A search on ``SystolicEngine`` **as built**, measured back to back at RTL (xsim 2025.1,
@@ -110,6 +114,14 @@ ENGINE_FED_OPT_CYCLES = {
     "free_run": {16: 1713, 8: 3978},
     "all": {16: 1747, 8: 3994},
 }
+#: At ``C = 12`` (the ring in 2 or 4 banks, two words a cycle; ``plans/aoa_site_c12_rtl.md``, Part C): a search
+#: alone on v4's unit (``search_device(R, A, ("no_store",), n_banks, 12)``) at RTL (xsim 2025.1) against this
+#: model's, by ``(n_banks, A)``: 2,036 / 2,035 at 2 x 512 and 16 x 16, 4,557 / 4,556 at 2 x 512 and 8 x 8,
+#: 2,340 / 2,339 at 4 x 256 and 16 x 16 (the block's 512 ring words joined two to an engine word) -- a
+#: cycle a job, the banked address, as the check unit's (``CHECK_TAIL_CYCLES_C12``) -- and 4,646 / 4,604 at
+#: 4 x 256 and 8 x 8 (the ring's word the engine's, forwarded): 42, measured, not traced.  Added to the
+#: compute.
+FED_C12_EXTRA_CYCLES = {(2, 16): 1, (2, 8): 1, (4, 16): 1, (4, 8): 42}
 #: The fed engine's word by the array's side (``search_unit.ENGINES``): the block enters the engine a
 #: word a cycle, so where its word is narrower than the ring's the block's last word is in the engine
 #: after the reader has delivered it (8 x 8: 512 words of 256 bits against the bank's 256 of 512).
@@ -242,16 +254,23 @@ class SearchUnit(_Unit):
             if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:
                 raise ValueError(f"{self.name}: the engine {self.engine} is measured at n_rx = 16, "
                                  f"B = L = 256 and A in {sorted(table)}")
-            return table[self.A]
+            return table[self.A] + self._c12_extra()
         if self.engine in ("as_built", "fed"):
             table = ENGINE_AS_BUILT_CYCLES if self.engine == "as_built" else ENGINE_FED_CYCLES
             if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:
                 raise ValueError(f"{self.name}: the engine {self.engine} is measured at n_rx = 16, "
                                  f"B = L = 256 and A in {sorted(table)}")
-            return table[self.A]
+            return table[self.A] + (self._c12_extra() if self.engine == "fed" else 0)
         if self.engine != "analytic":
             raise ValueError(f"{self.name}: engine must be 'analytic', 'as_built' or 'fed', got {self.engine!r}")
         return systolic_cycles(lay.n_rx, lay.B, self.golden.cfg.L, self.A, self.lanes)
+
+    def _c12_extra(self) -> int:
+        """At two words a cycle (``C = 12``), :data:`FED_C12_EXTRA_CYCLES`; none at C = 8."""
+        lay = self.layout
+        if lay.wpc != 2:
+            return 0
+        return FED_C12_EXTRA_CYCLES[(lay.n_banks, int(self.A))]
 
     def intake_cycles(self) -> int:
         """On the fed engine, the cycles from the reader's last word of the block to the engine's: the
@@ -295,7 +314,7 @@ class CheckUnit(_Unit):
     lanes: int = 16
 
     def compute_cycles(self) -> int:
-        return CHECK_TAIL_CYCLES
+        return CHECK_TAIL_CYCLES_C12 if self.layout.wpc == 2 else CHECK_TAIL_CYCLES
 
     def done_at(self, t0: float, t_read: float) -> float:
         """The computation follows the words as they arrive, a sample every ``n_rx / lanes`` cycles, so
@@ -324,13 +343,17 @@ class CheckUnit(_Unit):
     def _check_hls(self) -> None:
         from examples.aoa_detect.golden import GoldenConfig
 
+        import dataclasses
+
         lay, c = self.layout, self.golden.cfg
-        if lay.n_rx != 16 or lay.n_banks not in (1, 4) or lay.B > 512:
-            raise ValueError(f"{self.name}: the HLS body is built for n_rx = 16, 1 or 4 banks and "
+        banks = (1, 4) if lay.wpc == 1 else (2, 4)        # a word a cycle (C = 8), or two (C = 12)
+        if lay.n_rx != 16 or lay.n_banks not in banks or lay.B > 512:
+            raise ValueError(f"{self.name}: the HLS body is built for n_rx = 16, {banks} banks and "
                              f"B <= 512, got n_rx = {lay.n_rx}, {lay.n_banks} banks, B = {lay.B}")
         if not c.fixed or c.mode != "saturate":
             raise ValueError(f"{self.name}: the HLS body is the fixed-point golden, saturating")
-        if c != GoldenConfig():
+        # the steering table is the default golden's: a channel count or the sector gate does not move it
+        if dataclasses.replace(c, C=8, n_sect=1, gate_shift=None) != GoldenConfig():
             raise ValueError(f"{self.name}: the steering table (check_build.steer_table) is the default "
                              f"golden's; this unit's golden is configured otherwise")
 
@@ -400,15 +423,15 @@ class CheckDevice(FreeRunMod):
 _CHECK_DEVICES: dict = {}
 
 
-def check_device(n_banks: int = 1, R: int = 8) -> type[CheckDevice]:
+def check_device(n_banks: int = 1, R: int = 8, C: int = 8) -> type[CheckDevice]:
     """The device type of *n_banks* banks and *R* slots (its top ``aoa_check_<n>b``, ``_r<R>`` for other
-    than 8): its layout the design's ring (``RingLayout(n_banks=..., R=...)``), its address map that
-    layout's ``bus_map()`` -- the front end's views at base 0 (``layout_of`` of the capture kernel gives
-    the same bases)."""
-    nb, R = int(n_banks), int(R)
-    if (nb, R) not in _CHECK_DEVICES:
-        lay = RingLayout(n_banks=nb, R=R)
-        top = f"aoa_check_{nb}b" + ("" if R == 8 else f"_r{R}")
+    than 8; at ``C = 12``, two words a cycle, ``aoa_check_c12_<n>b``): its layout the design's ring
+    (``RingLayout(n_banks=..., R=...)``), its address map that layout's ``bus_map()`` -- the front end's
+    views at base 0 (``layout_of`` of the capture kernel gives the same bases)."""
+    nb, R, C = int(n_banks), int(R), int(C)
+    if (nb, R, C) not in _CHECK_DEVICES:
+        lay = RingLayout(n_banks=nb, R=R) if C == 8 else RingLayout(C=C, n_banks=nb, R=R, wpc=2)
+        top = ("aoa_check_" if C == 8 else f"aoa_check_c{C}_") + f"{nb}b" + ("" if R == 8 else f"_r{R}")
 
         @dataclass
         class _Dev(CheckDevice):
@@ -420,18 +443,19 @@ def check_device(n_banks: int = 1, R: int = 8) -> type[CheckDevice]:
                     raise ValueError(f"{self.name}: {top} is built for {lay}, got {self.layout}")
                 super().__post_init__()
 
-        _Dev.__name__ = _Dev.__qualname__ = f"CheckDevice{nb}b" + ("" if R == 8 else f"R{R}")
-        _CHECK_DEVICES[nb, R] = _Dev
-    return _CHECK_DEVICES[nb, R]
+        _Dev.__name__ = _Dev.__qualname__ = (f"CheckDevice{'' if C == 8 else f'C{C}'}{nb}b"
+                                             + ("" if R == 8 else f"R{R}"))
+        _CHECK_DEVICES[nb, R, C] = _Dev
+    return _CHECK_DEVICES[nb, R, C]
 
 
-def check_top_spec(n_banks: int = 1, R: int = 8):
+def check_top_spec(n_banks: int = 1, R: int = 8, C: int = 8):
     """The device's csynth top (``composite_top_spec``) on a fresh instance: the unit's task and the
     reader's, the two links between them, the ``m_axi`` the reader's."""
     from waveflow.build.composite_gen import composite_top_spec
     from waveflow.simulation.simulation import Simulation
 
-    cls = check_device(n_banks, R)
+    cls = check_device(n_banks, R, C)
     dev = cls(name=cls.cpp_kernel_name, sim=Simulation())
     return composite_top_spec(dev, width=dev.layout.bank_bits)
 
@@ -540,5 +564,5 @@ class UnitBench:
         return got
 
 
-__all__ = ["CHECK_TAIL_CYCLES", "DATA_DEPTH", "TAIL_CYCLES", "CheckDevice", "CheckUnit", "SearchUnit", "UnitBench",
+__all__ = ["CHECK_TAIL_CYCLES", "CHECK_TAIL_CYCLES_C12", "FED_C12_EXTRA_CYCLES", "DATA_DEPTH", "TAIL_CYCLES", "CheckDevice", "CheckUnit", "SearchUnit", "UnitBench",
            "check_device", "check_top_spec", "systolic_cycles"]
