@@ -338,7 +338,9 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 434 + 45 -> 479 on 2026-11-30 (lab/aoa-site-c12 Parts A and B): the capture at C = 12, two words a cycle,
 #: gated by sector (40, tests/examples/test_aoa_capture_c12.py) and the controller at C = 12 (5,
 #: tests/examples/test_aoa_controller_c12.py).
-WANT_XSI_GATES = 479
+#: 479 + 13 -> 492 on 2026-11-30 (lab/aoa-site-c12 Part C): the check and search units at C = 12 on both
+#: bank shapes and the 256-bit window with two readers (tests/examples/test_aoa_readers_c12.py).
+WANT_XSI_GATES = 492
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
