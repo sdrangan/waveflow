@@ -208,6 +208,36 @@ blocks, seeds 1 to 3 (pysim with the lab's Part A and B refits; `cache/v4/pysim.
   (4.0%); the rule's 20 at the lowest level would not. **The rule is not changed here** (the user's): the
   choices are recorded for the user in the handoff.
 
+## The late reads: what the RTL's cost would change (2026-11-30)
+
+The lab's Part D (`plans/aoa_site_c12_rtl.md`) found that a search unit whose read arrives late skips
+the scan at RTL, while the study's `units._Unit.run_iter` charges it a full search; design 5 lost 38.7% in
+pysim against 21.2% at RTL (xsim 2025.1). A fix that charges a late search the RTL's cycles
+(`SearchUnit.LATE_CYCLES`, measured per (A, depth, n_banks): 670 to 1,758) gives design 5 the RTL's counts.
+**It is not applied**: it changes the C = 8 results too, and it is the user's decision. To show what it
+would change, seed 1 was re-run at 2,000 blocks on all five loads with the fix, uncached, in a scratch
+worktree (pysim with the lab's Part A to C refits), against the committed seed-1 records:
+
+| load | designs whose loss moved | largest drop in loss | qualifying at 0.5 / 0.65 / 0.8, now → fixed | best p99 at 0.5 / 0.65, now → fixed | front |
+|---|---|---|---|---|---|
+| 0.25 | 112 | 12 points | 60/180/252 → 72/192/264 | 6,373/4,700 → 4,820/3,090 | 2 → 2 |
+| 0.35 | 159 | 22 | 6/30/42 → 0/24/36 | 8,307/6,583 → –/6,610 | 3 → 2 |
+| 0.5 | 137 | 33 | 15/68/103 → 15/68/103 | 6,376/4,437 → 6,394/4,454 | 4 → 4 |
+| 0.75 | 218 | 49 | 0/18/30 → 0/19/31 | –/6,858 → –/6,885 | 2 → 2 |
+| 1 | 206 | 58 | 4/28/46 → 6/30/48 | 8,621/6,572 → 7,680/6,599 | 3 → 3 |
+
+(one seed, so the front is one trace's, not the rule's three-seed mean.)
+
+- **The load would stand.** No heavier load reaches 20 qualifying designs at the lowest level with the fix
+  either, so on seed 1 the rule would still pick 0.25.
+- **The optimum would not.** The fix lowers loss only on designs that read late, by up to 58 points at
+  full load, and raises no design's loss more than 0.6 points. At load 0.25 it lets a design that waits
+  less qualify: two banks, A = 16, R = 2. At the lowest level, one search unit and n_cred 16 has p99
+  4,820 against 6,373. At 0.65, two search units and n_cred 4 have 3,090 against 4,700: a third lower at
+  both levels. The v4 sweeps' optimum, and anything scored against it, depends on this decision.
+- p99 elsewhere moves by a median 0.2%. At the heavy loads (0.75 and 1) the median falls 8 to 10%,
+  because late searches no longer hold a unit for a full scan.
+
 ## Gates
 
 `tests/examples/test_aoa_rt_workload.py`: 19 fast, 2 `sionna` (`WANT_SIONNA_GATES` 22 → 24). All pass.
@@ -242,6 +272,10 @@ blocks, seeds 1 to 3 (pysim with the lab's Part A and B refits; `cache/v4/pysim.
 - **The elevation grid.** 0.7% of positions lie below the golden's −15°. Widen it, or leave them as the
   near edge (a `param.md` decision, for step 3).
 - Moving emitters (Doppler).
+- **The trace length** (above): the loss at 2,000 blocks rests on about 2.5 pulsing episodes. Keep the
+  rule as it is, re-scan at 10,000 blocks, or fix the episode schedule (a set number per trace).
+- **The late-read model** (above): apply the RTL's cost of a late search, which moves the C = 8 results too,
+  or keep the study's full charge and record the difference.
 
 ## History
 
