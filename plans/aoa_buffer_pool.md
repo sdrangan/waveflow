@@ -264,3 +264,11 @@ LUT) are not the pool's alone; the ring without catch-up was not implemented at 
 needed the cascade cap) and R = 1 (the drops' gate only) were not implemented.
 
 `WANT_XSI_GATES` 492 -> 532 (the 40 above). The fast aoa set: 186 passed, 2 skipped (`optuna`).
+
+## The pool's records redone (2026-11-30)
+
+The pool's records in `cache/v5` (step 1's sweep at load 0.25) were made with the ring's borrowed end of
+block (53 cycles); the lab measured the pool's at 44 (above). They are set aside, not kept: the ring's
+records stand (its model is unchanged), and every pool design is re-run with the measured value once the
+pool's design space is settled (`R`: the lab's question below). Step 1's comparison above is from the
+set-aside records; the 9 cycles move every pool result earlier by the same amount.
