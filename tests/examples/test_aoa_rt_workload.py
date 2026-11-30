@@ -322,8 +322,31 @@ def test_the_ring_at_twelve_channels_takes_two_words_a_cycle():
     RingLayout(C=8, R=8, n_banks=4).check_t2p()          # v3's ring is unchanged
 
 
-@pytest.mark.parametrize("n_banks", [2, 4])
-def test_the_dut_at_twelve_channels_answers_as_the_golden(n_banks):
+def test_sector_gating_keeps_the_strongest_sectors_of_each_frequency():
+    from examples.aoa_detect.golden import sector_gate
+
+    e = np.array([10, 40, 5, 0,   20, 40, 9, 0,   80, 41, 3, 0])     # 3 sectors x 4 frequencies
+    assert sector_gate(e, 3, None).all() and sector_gate(e, 1, 0).all()
+    assert list(sector_gate(e, 3, 0)) == [0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1]
+    assert list(sector_gate(e, 3, 1)) == [0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1]
+
+
+def test_sector_gating_halves_the_goldens_searches_and_keeps_its_detections():
+    wcfg = timing_workload(seed=1, **SITE)
+    w = Workload(wcfg)
+    blocks = list(w.blocks(300))
+    gs = []
+    for k in (None, 1):
+        g = AoaGolden(GoldenConfig(C=12, n_sect=3, gate_shift=k))
+        g.run(blocks)
+        gs.append((g, score_sectors(g.decisions, w.truth, 300, wcfg, g.cfg)))
+    (g0, s0), (g1, s1) = gs
+    assert g1.counts["searches"] < 0.6 * g0.counts["searches"]
+    assert s1.emitter_detected == s0.emitter_detected
+
+
+@pytest.mark.parametrize("n_banks,gate_shift", [(2, None), (4, None), (2, 1)])
+def test_the_dut_at_twelve_channels_answers_as_the_golden(n_banks, gate_shift):
     """The whole DUT in pysim at C = 12, two words a cycle, with units to spare on a light site load:
     every job the golden ran, nothing late or dropped, and the same emitters detected."""
     from examples.aoa_detect.study import system_decisions
@@ -332,9 +355,10 @@ def test_the_dut_at_twelve_channels_answers_as_the_golden(n_banks):
     wcfg = timing_workload(seed=4, p_on=1 / 32, p_burst=0.0, p_pulse_enter=0.0, **SITE)
     w = Workload(wcfg)
     blocks = list(w.blocks(80))
-    g = AoaGolden(GoldenConfig(C=12))
+    g = AoaGolden(GoldenConfig(C=12, n_sect=3, gate_shift=gate_shift))
     g.run(blocks)
-    sysm = AoaSystem(golden=AoaGolden(GoldenConfig(C=12)), n_search=4, n_check=4, A=16, engine="fed",
+    sysm = AoaSystem(golden=AoaGolden(GoldenConfig(C=12, n_sect=3, gate_shift=gate_shift)), n_search=4,
+                     n_check=4, A=16, engine="fed",
                      n_banks=n_banks, wpc=2, R=8, catch_up=True, front="shared").run(blocks, tail_blocks=12)
     assert sysm.ctl.counts["late"] == 0 and sysm.cap.counts["dropped"] == 0
     assert sysm.ctl.counts["searches"] == g.counts["searches"] > 10

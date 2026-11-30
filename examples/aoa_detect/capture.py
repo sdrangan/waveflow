@@ -143,6 +143,9 @@ class _CaptureStage(FreeRunMod):
     wpc: int = 1
     n_cred: int = 16
     catch_up: bool = False
+    #: Sector gating of arrivals (``golden.sector_gate``): ``n_sect`` sectors, ``gate_shift`` (``None``: off).
+    n_sect: int = 1
+    gate_shift: int | None = None
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
     #: From a block's last word to its end's first send slot: ``None``, the measured model
     #: (:func:`end_cycles_of`); a number, an override (a study's perturbation, ``system.AoaSystem``).
@@ -296,7 +299,10 @@ class CaptureDecide(_CaptureStage):
                 break
             self.arrival, self.departure = int(cfg.arrival), int(cfg.departure)
         # ... and this block's two bits, against them
-        self.bits.append((energy < self.departure, energy >= self.arrival))
+        from examples.aoa_detect.golden import sector_gate
+
+        self.bits.append((energy < self.departure,
+                          (energy >= self.arrival) & sector_gate(energy, self.n_sect, self.gate_shift)))
         # 3. which channels to notify, and for which block: departures first, then arrivals
         #    round-robin.  Without catch-up, the current block; with it, the earliest block since the
         #    channel's last job whose energy crossed its state's threshold, kept in the ring.
@@ -368,7 +374,7 @@ class CaptureKernel(_CaptureStage):
             self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred)
         kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
                   n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, catch_up=self.catch_up,
-                  end_cycles=self.end_cycles)
+                  n_sect=self.n_sect, gate_shift=self.gate_shift, end_cycles=self.end_cycles)
         self.samples = CaptureSamples(name=f"{self.name}_samples", **kw)
         self.decide = CaptureDecide(name=f"{self.name}_decide", **kw)
         self.add_comp(self.samples)

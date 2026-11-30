@@ -92,9 +92,23 @@ for _s in LOAD_SCAN:
     WORKLOADS[f"site_load{_s:g}"] = {**SITE, **WORKLOADS[f"load{_s:g}"]}
 
 
+#: **Sector gating** (``golden.sector_gate``): ``siteg`` and ``siteg_load<s>`` are the site's workloads
+#: with the golden's and the capture's arrivals gated to the sectors within 3 dB of a frequency's
+#: strongest (``gate_shift`` 1): half the searches, the same detections (1,000 blocks of ``site``).
+SITE_GATE = {"n_sect": 3, "gate_shift": 1}
+WORKLOADS["siteg"] = dict(SITE)
+for _s in LOAD_SCAN:
+    WORKLOADS[f"siteg_load{_s:g}"] = dict(WORKLOADS[f"site_load{_s:g}"])
+
+
 def is_site(wl: str) -> bool:
     """A v4 workload: the three-sector site."""
     return wl.startswith("site")
+
+
+def golden_kw(wl: str) -> dict:
+    """The golden's configuration beyond ``C`` for workload *wl*: the gated site's sector gating."""
+    return dict(SITE_GATE) if wl.startswith("siteg") else {}
 
 
 _wl_cache: dict = {}
@@ -131,7 +145,7 @@ def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], w
         w = Workload(wcfg)
         blocks = Blocks(w.blocks(n_blocks))
         truth = w.finish()
-        gx = AoaGolden(GoldenConfig(C=wcfg.C))
+        gx = AoaGolden(GoldenConfig(C=wcfg.C, **golden_kw(wl)))
         gx.run(blocks)
         if is_site(wl):
             ref = score_sectors(gx.decisions, truth, n_blocks, wcfg, gx.cfg)
@@ -200,7 +214,8 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
     blocks, truth, ref = workload(seed, n_blocks, wl)
     wcfg = timing_workload(seed=seed, **WORKLOADS[wl])
     t0 = time.time()
-    s = AoaSystem(golden=AoaGolden(GoldenConfig(C=wcfg.C)), **system_kw(d, model)).run(blocks, tail_blocks=20)
+    s = AoaSystem(golden=AoaGolden(GoldenConfig(C=wcfg.C, **golden_kw(wl))),
+                  **system_kw(d, model)).run(blocks, tail_blocks=20)
     wall = time.time() - t0
     if site:
         sc = score_sectors(system_decisions(s), truth, n_blocks, wcfg, s.golden.cfg)

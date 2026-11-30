@@ -78,6 +78,7 @@ class AoaSystem:
         self.clk = clk = Clock(freq=250e6)
         self.cap = cap = CaptureKernel(name="cap", sim=sim, C=c.C, n_rx=c.n_rx, B=c.B, R=self.R,
                                        n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, clk=clk,
+                                       n_sect=c.n_sect, gate_shift=c.gate_shift,
                                        catch_up=self.catch_up,
                                        **({"end_cycles": self.perturb["end_cycles"]}
                                           if "end_cycles" in self.perturb else {}))
