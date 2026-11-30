@@ -104,13 +104,36 @@ FOUR_BANK_CYCLES = 3
 #: The credits the body is built for change the answers loop's bound, and its fixed cost: measured at
 #: 16 (the design's) and 1 (the drops' gate: 39 + answers + slot); another count is taken as 16's.
 CREDIT_CYCLES = {16: 0, 1: -2}
+#: At ``C = 12``, two words a cycle (``plans/aoa_site_c12_rtl.md``, Part A; Vitis HLS / xsim 2025.1,
+#: ``xczu48dr`` at 4 ns): the same model, its constants refitted on the 21 notifications of each of the
+#: ``site`` runs and the one of ``site_nocredit`` (``capture_system``; every notification within a cycle,
+#: 20 of each 21 exact).  The cost grows with ``C``: without catch-up 53 against 38 -- the bits and scan
+#: loops a cycle a channel (+4 each) and the notify loop's pipeline 8 stages deeper (its slots modulo
+#: 12, not a mask) -- and with catch-up 67 against 41, the window scan at II = 2 (a carried dependence on
+#: its ``hit`` flags; II = 1 at ``C = 8``).  Four banks of 256 bits add one cycle (the sample loop's one
+#: extra beat), one credit takes one off.
+END_CYCLES_C12 = {True: 67, False: 53}
+FOUR_BANK_C12_CYCLES = 1
+CREDIT_C12_CYCLES = {16: 0, 1: -1}
 #: The link between the capture's two stages: one :class:`BlockEnergy` a block, two words.
 BLK_BW = 512
 
 
-def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int) -> int:
+def blk_bits(C: int) -> int:
+    """The stages' link width at *C* channels: :data:`BLK_BW` at 8; at 12, 1,024 bits, so that the block's
+    message (``block_energy(12)``, 608 bits) is one word -- at 512 bits its reader walks two words with
+    the energies at a variable index, the decide stage's slowest path (an estimate of 4.13 ns against
+    4, Vitis HLS 2025.1, ``plans/aoa_site_c12_rtl.md``'s record)."""
+    return BLK_BW if int(C) == 8 else 1024
+
+
+def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int, C: int = 8) -> int:
     """The measured model of a block's end: from its last word to the first send slot (:data:`END_CYCLES`
-    by variant, xsim 2025.1)."""
+    by variant at ``C = 8``, :data:`END_CYCLES_C12` at 12; xsim 2025.1).  Another ``C`` has no
+    measurement and takes 8's."""
+    if int(C) == 12:
+        return (END_CYCLES_C12[bool(catch_up)] + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
+                + CREDIT_C12_CYCLES.get(int(n_cred), 0))
     base = END_CYCLES if catch_up else END_CYCLES_NO_CATCH_UP
     return base + (FOUR_BANK_CYCLES if n_banks == 4 else 0) + CREDIT_CYCLES.get(int(n_cred), 0)
 
@@ -154,13 +177,21 @@ class _CaptureStage(FreeRunMod):
                                  wpc=self.wpc)
         self.bank_bits = self.layout.bank_bits
         self.blk_type = block_energy(self.C)
+        self.blk_bw = blk_bits(self.C)
+
+    #: The configurations an HLS body is built for: ``(C, wpc) -> bank counts``.  ``C = 8`` a word a
+    #: cycle into one 512-bit bank or four of 128; ``C = 12`` (the three-sector site) two words a cycle
+    #: into two banks of 512 or four of 256 (``plans/aoa_site_c12_rtl.md``).
+    HLS_BODIES: ClassVar[dict] = {(8, 1): (1, 4), (12, 2): (2, 4)}
 
     def _check_hls(self) -> None:
-        if self.n_rx != 16 or self.n_banks not in (1, 4) or self.C != 8 or self.wpc != 1:
-            raise ValueError(f"{self.name}: the HLS body is built for C = 8, n_rx = 16, a word a cycle "
-                             f"and 1 or 4 banks, got C = {self.C}, n_rx = {self.n_rx}, wpc = {self.wpc}, "
-                             f"n_banks = {self.n_banks}")
-        self.layout.check_t2p()
+        banks = self.HLS_BODIES.get((int(self.C), int(self.wpc)))
+        if self.n_rx != 16 or banks is None or self.n_banks not in banks:
+            raise ValueError(f"{self.name}: the HLS bodies are built for n_rx = 16 and (C, words a cycle, "
+                             f"banks) in {self.HLS_BODIES}, got C = {self.C}, n_rx = {self.n_rx}, "
+                             f"wpc = {self.wpc}, n_banks = {self.n_banks}")
+        if self.wpc == 1:
+            self.layout.check_t2p()        # C = 8: a bank a power of two deep, nothing padded
 
 
 @dataclass
@@ -186,15 +217,18 @@ class CaptureSamples(_CaptureStage):
             setattr(self, f"ring_b{b}", ep)
             self.add_endpoint(ep)
             self.ring.append(ep)
-        self.m_blk = FramedStreamIFMaster(name=f"{self.name}_m_blk", sim=self.sim, bitwidth=BLK_BW)
+        self.m_blk = FramedStreamIFMaster(name=f"{self.name}_m_blk", sim=self.sim, bitwidth=self.blk_bw)
         self.add_endpoint(self.m_blk)
         self.block = 0
         self.energies: list[np.ndarray] = []                    # per block, for tests and traces
 
     def kernel_task(self) -> KernelTask:
-        """``aoa_capture_samples_<n>b_task`` (``src/aoa_capture_task.h``): a body a bank count."""
+        """``aoa_capture_samples_<n>b_task`` (``src/aoa_capture_task.h``): a body a bank count; at two
+        words a cycle ``aoa_capture_samples_<n>b_w2_task``, its banks padded to a power of two
+        (``RingLayout.mem_words``)."""
         self._check_hls()
-        return KernelTask(task_fn=f"aoa_capture_samples_{self.n_banks}b_task",
+        name = f"aoa_capture_samples_{self.n_banks}b" + ("_w2" if self.wpc == 2 else "") + "_task"
+        return KernelTask(task_fn=name,
                           header="aoa_capture_task.h",
                           signature=("s_samp", "ring_hdr", *(f"ring_b{b}" for b in range(self.n_banks)),
                                      "m_blk"),
@@ -230,8 +264,8 @@ class CaptureDecide(_CaptureStage):
         super().__post_init__()
         self._sizes()
         if self.end_cycles is None:
-            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred)
-        self.s_blk = FramedStreamIFSlave(name=f"{self.name}_s_blk", sim=self.sim, bitwidth=BLK_BW)
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C)
+        self.s_blk = FramedStreamIFSlave(name=f"{self.name}_s_blk", sim=self.sim, bitwidth=self.blk_bw)
         self.s_cfg = FramedStreamIFSlave(name=f"{self.name}_s_cfg", sim=self.sim,
                                          bitwidth=self.bank_bits)
         self.s_state = FramedStreamIFSlave(name=f"{self.name}_s_state", sim=self.sim, bitwidth=MSG_BW)
@@ -269,7 +303,7 @@ class CaptureDecide(_CaptureStage):
     def run_iter(self):
         blk = yield from self.s_blk.get_schema(self.blk_type)
         # The block's last word came in the message's own transfer (a word a cycle) ago.
-        t_last = self.env.now - self.blk_type.nwords_per_inst(BLK_BW) * self.clk.period
+        t_last = self.env.now - self.blk_type.nwords_per_inst(self.blk_bw) * self.clk.period
         n = int(blk.block)
         energy = np.asarray(blk.energy, dtype=np.int64).reshape(-1)
         self.energies.append(energy)
@@ -365,7 +399,7 @@ class CaptureKernel(_CaptureStage):
         super().__post_init__()
         self._sizes()
         if self.end_cycles is None:
-            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred)
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C)
         kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
                   n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, catch_up=self.catch_up,
                   end_cycles=self.end_cycles)
@@ -375,7 +409,7 @@ class CaptureKernel(_CaptureStage):
         self.add_comp(self.decide)
         # One message a block, taken within the next block's END_CYCLES: two deep is one in hand and
         # one arriving.
-        link = StreamIF(name=f"{self.name}_blk_if", sim=self.sim, clk=self.clk, bitwidth=BLK_BW,
+        link = StreamIF(name=f"{self.name}_blk_if", sim=self.sim, clk=self.clk, bitwidth=blk_bits(self.C),
                         framed=True, depth=2)
         link.bind("master", self.samples.m_blk)
         link.bind("slave", self.decide.s_blk)
@@ -417,33 +451,35 @@ class CaptureKernel(_CaptureStage):
 
 
 def capture_kernel(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16,
-                   bram_leaf: str = "mm_bram_port_pipe", R: int = 8) -> type[CaptureKernel]:
+                   bram_leaf: str = "mm_bram_port_pipe", R: int = 8, C: int = 8) -> type[CaptureKernel]:
     """The capture kernel type of the front-end device (``plans/aoa_capture_rtl.md``): its
     ``mm_views`` -- a window a bank (port B ``ring_b<b>``, write), the header window (port B
     ``ring_hdr``), and a register bank ``regs`` (``s_cfg`` its settings, :class:`Thresholds`; ``m_count``
     its status, :class:`Counters`) -- in one adaptor, placed by size; port A is *bram_leaf*.  The
     defaults are the design to build: one 512-bit bank, catch-up on.  The csynth'd top is named for what
     its body is built with: ``aoa_capture_<n_banks>b``, ``_cu`` with catch-up, ``_c<n_cred>`` for other
-    than 16 credits, ``_r<R>`` for other than 8 slots.  An instance must keep the type's values (refused
-    otherwise): the top's name says them."""
-    return _capture_kernel(int(n_banks), bool(catch_up), int(n_cred), str(bram_leaf), int(R))
+    than 16 credits, ``_r<R>`` for other than 8 slots.  At ``C = 12`` (two words a cycle) the name begins
+    ``aoa_capture_c12_`` and each window is the bank padded to a power of two (``RingLayout.mem_words``).
+    An instance must keep the type's values (refused otherwise): the top's name says them."""
+    return _capture_kernel(int(n_banks), bool(catch_up), int(n_cred), str(bram_leaf), int(R), int(C))
 
 
 @cache
 def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str,
-                    R: int = 8) -> type[CaptureKernel]:
+                    R: int = 8, C: int = 8) -> type[CaptureKernel]:
     from waveflow.hw.mm_device import BramWindow, RegBank
 
-    lay = RingLayout(n_banks=n_banks, R=R)
-    views = tuple(BramWindow(f"ring{b}", nelem=lay.bank_words, port=f"ring_b{b}", access="write",
+    wpc = 2 if C == 12 else 1
+    lay = RingLayout(C=C, n_banks=n_banks, R=R, wpc=wpc)
+    views = tuple(BramWindow(f"ring{b}", nelem=lay.mem_words, port=f"ring_b{b}", access="write",
                              bram_leaf=bram_leaf) for b in range(n_banks))
     views += (BramWindow("hdr", nelem=lay.R, port="ring_hdr", access="write", bram_leaf=bram_leaf),
               RegBank("regs", cfg_port="s_cfg", status_port="m_count", cfg_type=Thresholds,
                       status_type=Counters))
-    top = (f"aoa_capture_{n_banks}b" + ("_cu" if catch_up else "") + ("" if n_cred == 16 else f"_c{n_cred}")
-           + ("" if R == 8 else f"_r{R}"))
+    top = ("aoa_capture_" + ("" if C == 8 else f"c{C}_") + f"{n_banks}b" + ("_cu" if catch_up else "")
+           + ("" if n_cred == 16 else f"_c{n_cred}") + ("" if R == 8 else f"_r{R}"))
     leaf = {"mm_bram_port": "", "mm_bram_port_pipe": "Pipe"}[bram_leaf]
-    fixed = {"n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R}
+    fixed = {"n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R, "C": C, "wpc": wpc}
 
     def __post_init__(self) -> None:
         CaptureKernel.__post_init__(self)
@@ -452,14 +488,16 @@ def _capture_kernel(n_banks: int, catch_up: bool, n_cred: int, bram_leaf: str,
             raise ValueError(f"{type(self).__name__} is built with {fixed}; this instance has {bad}")
 
     rname = "" if R == 8 else f"R{R}"
-    return dataclass(type(f"Capture{n_banks}b{'Cu' if catch_up else ''}C{n_cred}{rname}{leaf}", (CaptureKernel,), {
+    cname = "" if C == 8 else f"Ch{C}"
+    return dataclass(type(f"Capture{cname}{n_banks}b{'Cu' if catch_up else ''}C{n_cred}{rname}{leaf}",
+                          (CaptureKernel,), {
         "__module__": __name__, "mm_views": views, "cpp_kernel_name": top, "bram_leaf": bram_leaf,
         "__post_init__": __post_init__,
-        "__annotations__": {"n_banks": int, "catch_up": bool, "n_cred": int, "R": int},
-        "n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R}))
+        "__annotations__": {"n_banks": int, "catch_up": bool, "n_cred": int, "R": int, "C": int, "wpc": int},
+        "n_banks": n_banks, "catch_up": catch_up, "n_cred": n_cred, "R": R, "C": C, "wpc": wpc}))
 
 
-def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R: int = 8):
+def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R: int = 8, C: int = 8):
     """The capture's csynth top (``composite_top_spec``), elaborated as the system top elaborates it: a
     fresh kernel of the type, its ring ports bound to twins of the windows a device of its own gives
     it (``bind_window_twins``: each ``latency=`` pragma is its window's), its streams free."""
@@ -468,7 +506,7 @@ def kernel_top_spec(n_banks: int = 1, catch_up: bool = True, n_cred: int = 16, R
     from waveflow.hw.mm_device import build_mm_device
     from waveflow.simulation.simulation import Simulation
 
-    cls = capture_kernel(n_banks, catch_up, n_cred, R=R)
+    cls = capture_kernel(n_banks, catch_up, n_cred, R=R, C=C)
     held = cls(name=cls.cpp_kernel_name, sim=Simulation())
     build_mm_device(held, sim=held.sim, clk=held.clk, mem_dwidth=held.bank_bits)
     fresh = cls(name=cls.cpp_kernel_name, sim=Simulation())
@@ -504,7 +542,7 @@ class CaptureBench:
         self.clk = Clock(freq=250e6)
         self.k = CaptureKernel(name="cap", sim=self.sim, **self.kernel_kw)
         k, sim = self.k, self.sim
-        wb = 32 * k.n_rx
+        wb = 32 * k.n_rx * k.wpc                 # the sample stream: wpc sample words a beat
 
         def link(name, m, s, bw, depth):
             i = StreamIF(name=name, sim=sim, bitwidth=bw, clk=self.clk, depth=depth)
@@ -516,7 +554,7 @@ class CaptureBench:
         self.st = FramedStreamIFMaster(name="st", sim=sim, bitwidth=MSG_BW)
         self.nt = FramedStreamIFSlave(name="nt", sim=sim, bitwidth=MSG_BW)
         self.ct = FramedStreamIFSlave(name="ct", sim=sim, bitwidth=k.bank_bits)
-        link("l_samp", self.src, k.s_samp, wb, k.C * k.B)
+        link("l_samp", self.src, k.s_samp, wb, k.C * k.B // k.wpc)
         link("l_cfg", self.cfg, k.s_cfg, k.bank_bits, self.link_depth)
         link("l_state", self.st, k.s_state, MSG_BW, self.link_depth)
         link("l_notif", k.m_notif, self.nt, MSG_BW, max(self.link_depth, k.n_cred))
@@ -525,12 +563,13 @@ class CaptureBench:
             raise ValueError(f"CaptureBench: ring must be 't2p' or 'window', got {self.ring!r}")
         self.banks = []
         for b, ep in enumerate(k.ring):
+            depth = k.layout.mem_words          # a bank, padded to a power of two at C = 12
             if self.ring == "t2p":
-                mem = T2pBram(name=f"bank{b}", sim=sim, element_type=k.bank_elem, nelem=k.bank_words)
+                mem = T2pBram(name=f"bank{b}", sim=sim, element_type=k.bank_elem, nelem=depth)
                 port = mem.wr_port
             else:
                 mem = MemSlaveBramWindow(name=f"bank{b}", sim=sim, mem_dwidth=k.bank_bits,
-                                         nelem=k.bank_words, window=k.bank_words * k.bank_bits // 8,
+                                         nelem=depth, window=depth * k.bank_bits // 8,
                                          clk=self.clk, port_b_access="write")
                 port = mem.b_port
             bi = BramIF(name=f"bi{b}", sim=sim, clk=self.clk)
@@ -585,6 +624,6 @@ class CaptureBench:
         for proc in (source, controller, counters):
             sim.env.process(proc())
         n = len(blocks)
-        per = max(block_cycles, k.C * k.B + END_CYCLES + 8) + answer_cycles
+        per = max(block_cycles, k.C * k.B // k.wpc + END_CYCLES + 8) + answer_cycles
         sim.run_sim(until=(n + 2) * per * self.clk.period)
         return self
