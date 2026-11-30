@@ -185,6 +185,15 @@ against 41 -- besides those, the window scan at II = 2 (26 cycles against 11): a
 decide stage runs beside the next block's samples), so the body is left as the C = 8 one, as the plan asks;
 a local flag in the scan would remove the II = 2 (about 13 cycles) if the latency ever matters.
 
+**Held (the supervising session, 2026-11-29, after the above was built and pushed):** the decide stage at
+C = 12 is on hold -- the user may add per-frequency sector gating (notify only the strongest sector of each
+frequency channel), pysim's model of it to come on `claude/tender-dijkstra-vg12rz` first.  What stands until
+then is the C = 8 decide body instantiated at C = 12, unchanged but for its message type; provisional with
+it: `capture.END_CYCLES_C12` (and its 4 x 256 and one-credit terms), the decide csim cases, the XSI gates'
+notifications and `WANT_LAST`.  With gating these are rebuilt and refitted; the sample stage, its csim /
+csynth and the ring read-back, and the implementation numbers (the worst paths are the sample stage and the
+ring) stand.  No further decide-stage work (e.g. the scan's II = 2) until told.
+
 **Implementation** (`capture_impl.py` -> `capture_impl.json`; Vivado 2025.1, `xczu48dr-ffvg1517-2-e`, out of
 context at 4 ns, the device's sub-top: the capture kernel, its ring windows, header window, register bank
 and adaptor):
