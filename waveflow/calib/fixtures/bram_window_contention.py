@@ -22,6 +22,7 @@ What it measures (all xsim 2025.1, 250 MHz):
   beat's from the front's R to the reader's, from the same trace.
 
     python -m waveflow.calib.fixtures.bram_window_contention [--work <dir>] [--platform-dir <dir>]
+                                                             [--file] [--widths 256 --counts 2]
 """
 from __future__ import annotations
 
@@ -373,9 +374,15 @@ def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by 
                     default=(packaged_platforms_dir() or Path(".")) / PLATFORM)
     ap.add_argument("--file", action="store_true",
                     help="file each one-reader run's turnaround fit on the platform")
+    ap.add_argument("--widths", nargs="*", type=int, default=None,
+                    help="instead of the recorded runs: one reader (the turnaround, the crossbar's "
+                         "latency) and --counts readers on the full-rate leaf at each of these widths")
+    ap.add_argument("--counts", nargs="*", type=int, default=[2])
     a = ap.parse_args(argv)
     store = a.platform_dir.resolve()
-    runs = build_dag(a.work.resolve(), store, TURNAROUND_RUNS + CONTENTION_RUNS)
+    chosen = (TURNAROUND_RUNS + CONTENTION_RUNS if not a.widths else
+              [(n, "mm_bram_port_pipe", dw) for dw in a.widths for n in [1, *a.counts]])
+    runs = build_dag(a.work.resolve(), store, chosen)
     for (n, leaf, dw), (dag, root, p, work) in runs.items():
         res = dag.run(BuildConfig(root_dir=root, params={}), through=f"{p}compare")
         bad = {k: r.message for k, r in res.items() if not r.success}

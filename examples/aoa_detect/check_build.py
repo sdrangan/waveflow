@@ -26,14 +26,14 @@ BODY = "aoa_check_unit_task.h"
 TABLE = "aoa_steer.h"
 
 
-def bus_bits(n_banks: int) -> int:
-    return 512 // int(n_banks)
+def bus_bits(n_banks: int, C: int = 8) -> int:
+    return (1024 if int(C) == 12 else 512) // int(n_banks)
 
 
-def root_of(n_banks: int) -> Path:
+def root_of(n_banks: int, C: int = 8) -> Path:
     """The build root of a bank count: one a bus width (the memory reader's and writer's tops have one
     name at every width)."""
-    return HERE / f"rtl{bus_bits(n_banks)}"
+    return HERE / (f"rtl{bus_bits(n_banks, C)}" + ("" if int(C) == 8 else f"_c{int(C)}"))
 
 
 def schema_classes():
@@ -77,8 +77,9 @@ def steer_table(golden=None) -> str:
             f"#endif  // AOA_STEER_H\n")
 
 
-def generate(n_banks: int, root: Path | None = None, R: int = 8) -> Path:
-    """Everything before csynth under *root* for the device of *n_banks* banks (and *R* slots)."""
+def generate(n_banks: int, root: Path | None = None, R: int = 8, C: int = 8) -> Path:
+    """Everything before csynth under *root* for the device of *n_banks* banks (and *R* slots; at ``C = 12``
+    the capture's two-words-a-cycle roots, ``rtl512_c12/`` and ``rtl256_c12/``)."""
     from examples.aoa_detect.units import check_top_spec
     from waveflow.build.build import BuildConfig, BuildDag
     from waveflow.build.streamutils import StreamUtilsStep
@@ -86,9 +87,9 @@ def generate(n_banks: int, root: Path | None = None, R: int = 8) -> Path:
     from waveflow.hw.arrayutils import ArrayUtilsStep
     from waveflow.hw.dataschema import DataList, DataSchemaStep
 
-    root = Path(root or root_of(n_banks))
+    root = Path(root or root_of(n_banks, C))
     root.mkdir(parents=True, exist_ok=True)
-    bw = bus_bits(n_banks)
+    bw = bus_bits(n_banks, C)
     generate_readers(root, bw)
     widths = sorted({128, bw})
     inner = BuildDag()
@@ -106,7 +107,7 @@ def generate(n_banks: int, root: Path | None = None, R: int = 8) -> Path:
     src, dst = HERE / SRC_DIR / BODY, root / SRC_DIR / BODY
     if not dst.exists() or dst.read_bytes() != src.read_bytes():
         shutil.copyfile(src, dst)
-    spec = check_top_spec(n_banks, R)
+    spec = check_top_spec(n_banks, R, C)
     files[root / GEN_DIR / f"{spec.top_name}.cpp"] = render_top(spec)
     files[tcl_path(root, spec.top_name)] = render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS)
     for path, text in files.items():
@@ -116,23 +117,23 @@ def generate(n_banks: int, root: Path | None = None, R: int = 8) -> Path:
     return root
 
 
-def top_of(n_banks: int) -> str:
+def top_of(n_banks: int, C: int = 8) -> str:
     from examples.aoa_detect.units import check_device
 
-    return check_device(n_banks).cpp_kernel_name
+    return check_device(n_banks, C=C).cpp_kernel_name
 
 
-def csynth(n_banks: int, root: Path | None = None):
+def csynth(n_banks: int, root: Path | None = None, C: int = 8):
     """Vitis HLS csynth of the device's top under *root* (generated first): the completed process."""
     from waveflow.toolchain import toolchain
 
-    root = Path(root or root_of(n_banks))
-    generate(n_banks, root)
-    return toolchain.run_vitis_hls(tcl_path(root, top_of(n_banks)), work_dir=root, capture_output=True)
+    root = Path(root or root_of(n_banks, C))
+    generate(n_banks, root, C=C)
+    return toolchain.run_vitis_hls(tcl_path(root, top_of(n_banks, C)), work_dir=root, capture_output=True)
 
 
-def report_dir(n_banks: int) -> Path:
-    return root_of(n_banks) / f"{top_of(n_banks)}_proj" / "solution1" / "syn" / "report"
+def report_dir(n_banks: int, C: int = 8) -> Path:
+    return root_of(n_banks, C) / f"{top_of(n_banks, C)}_proj" / "solution1" / "syn" / "report"
 
 
 def main(argv=None) -> None:     # pragma: no cover - driven by the gates and by hand

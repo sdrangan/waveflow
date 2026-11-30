@@ -90,12 +90,53 @@ def _image(lay: RingLayout, slots: dict) -> list[tuple[int, np.ndarray]]:
     return runs
 
 
-def scenario(name: str, n_banks: int = 1) -> Scenario:
+#: At C = 12, the channels the jobs read: every bank of 2 and of 4, an offset within a bank other than 0.
+C12_CHANNELS = (11, 5, 4, 6)
+
+
+def _scenario_c12(name: str, lay: RingLayout) -> Scenario:
+    """``late12`` / ``values12``: C = 12's (the ring in ``lay``'s banks), on two blocks of ``dse.oracle``'s
+    gated site (seed 11).  ``late12`` as ``late`` on :data:`C12_CHANNELS`; ``values12`` a job on each of
+    the 12 channels of both slots (a direction each), against ``AoaGolden.depart_stat``."""
+    from examples.aoa_detect.dse.oracle import WORKLOADS
+    from examples.aoa_detect.golden import AoaGolden, GoldenConfig
+    from examples.aoa_detect.schemas import DepartureJob, ReadStatus
+    from examples.aoa_detect.workload import Workload, timing_workload
+
+    g = AoaGolden(GoldenConfig())
+    (n0, re0, im0), (n1, re1, im1) = list(Workload(timing_workload(seed=11, **WORKLOADS["siteg"])).blocks(2))
+    fill = _image(lay, {0: (n0, re0, im0), 1: (n1, re1, im1)})
+    start = _start(fill)
+    if name == "values12":
+        jobs, want = [], []
+        for slot, (n, re, im) in ((0, (n0, re0, im0)), (1, (n1, re1, im1))):
+            for ch in range(lay.C):
+                tx, ell = len(jobs) + 1, (37 * len(jobs) + 5) % g.cfg.L
+                jobs.append(DepartureJob(tx_id=tx, channel=ch, slot=slot, block=n, ell=ell))
+                want.append((ReadStatus.OK, int(g.depart_stat(re[ch], im[ch], ell))))
+        return Scenario(name, fill, jobs, want, [], [0] * (len(jobs) - 1), start)
+    a, b, c_, d = C12_CHANNELS
+    jobs = [DepartureJob(tx_id=1, channel=a, slot=1, block=n1, ell=7),       # alone: the time
+            DepartureJob(tx_id=2, channel=b, slot=0, block=n0, ell=3),       # overwritten mid-read
+            DepartureJob(tx_id=3, channel=c_, slot=0, block=n0, ell=5),      # the slot, after
+            DepartureJob(tx_id=4, channel=d, slot=1, block=n1, ell=9)]       # the other slot
+    want = [(ReadStatus.OK, int(g.depart_stat(re1[a], im1[a], 7))), (ReadStatus.LATE, 0),
+            (ReadStatus.LATE, 0), (ReadStatus.OK, int(g.depart_stat(re1[d], im1[d], 9)))]
+    _b, hdr = lay.bus_map()
+    new = np.asarray(lay.header_word(n0 + lay.R), dtype=np.uint64).reshape(1, -1)
+    when = start + LATE_GAP + OVERWRITE_AFTER * max(1, lay.chan_words // 256)
+    return Scenario(name, fill, jobs, want, [(when, hdr // lay.word_bytes, new)], [LATE_GAP - 1, 200, 200],
+                    start)
+
+
+def scenario(name: str, n_banks: int = 1, C: int = 8) -> Scenario:
     from examples.aoa_detect.check_csim import case
     from examples.aoa_detect.golden import AoaGolden, GoldenConfig
     from examples.aoa_detect.schemas import DepartureJob, ReadStatus
     from examples.aoa_detect.workload import Workload, WorkloadConfig
 
+    if name in ("late12", "values12"):
+        return _scenario_c12(name, RingLayout(C=int(C), n_banks=n_banks, R=8, wpc=2))
     lay = RingLayout(n_banks=n_banks)
     nwords = lambda runs: sum(len(w) for _a, w in runs)          # noqa: E731
     if name.startswith("values"):
@@ -150,8 +191,9 @@ def check(results: np.ndarray, sc: Scenario, where: str = "") -> None:
             raise AssertionError(f"{where}result {i}: {got}, the golden's {want}")
 
 
-def check_system(name: str = "values0", n_banks: int = 1):
-    """The scenario *name*'s system (the module docstring), as ``HwSystem(sim, dut)``."""
+def check_system(name: str = "values0", n_banks: int = 1, C: int = 8):
+    """The scenario *name*'s system (the module docstring), as ``HwSystem(sim, dut)``; at ``C = 12`` the
+    ring in *n_banks* banks, two words a cycle (``late12``, ``values12``)."""
     from waveflow.calib.fixtures.bram_window_contention import TimedSink
     from waveflow.hw.clock import Clock
     from waveflow.hw.hw_system import DutTop, HwSystem
@@ -165,12 +207,12 @@ def check_system(name: str = "values0", n_banks: int = 1):
 
     from examples.aoa_detect.units import PLATFORM, check_device
 
-    sc = scenario(name, n_banks)
-    lay = RingLayout(n_banks=n_banks)
+    sc = scenario(name, n_banks, C)
+    lay = RingLayout(n_banks=n_banks) if int(C) == 8 else RingLayout(C=int(C), n_banks=n_banks, R=8, wpc=2)
     bw, kc, wb = lay.bank_bits, lay.bank_bits // 64, lay.word_bytes
     sim = Simulation()
     clk = Clock(freq=FREQ)
-    dev = check_device(n_banks)(name="chk", sim=sim, clk=clk)
+    dev = check_device(n_banks, C=C)(name="chk", sim=sim, clk=clk)
     _b, hdr = lay.bus_map()
     span = 1 << (hdr + lay.header_bytes - 1).bit_length()          # the front end's span
     ring = FullRateMemoryMod(name="ring", sim=sim, word_size=bw, inline=False, nwords_tot=span // wb,
@@ -216,7 +258,8 @@ def check_system(name: str = "values0", n_banks: int = 1):
                     queue_size=64)
     link("job_if", job.stream_ep, dev.s_job, MSG_BW)
     link("res_if", dev.m_res, res.stream_ep, MSG_BW)
-    dut = DutTop.of(f"chk{n_banks}b", sim, comps=[dev, *writers, ring], ifs=[xbar])
+    dut = DutTop.of(("chk" if int(C) == 8 else f"chk_c{int(C)}_") + f"{n_banks}b", sim,
+                    comps=[dev, *writers, ring], ifs=[xbar])
 
     def inputs(root) -> None:
         v = Path(root) / "vectors"
@@ -241,9 +284,10 @@ def check_system(name: str = "values0", n_banks: int = 1):
         check(words(res), sc, where="pysim: ")
         return sysm
 
-    n_cycles = sc.start + len(sc.jobs) * JOB_BOUND[n_banks] + sum(sc.job_gaps) + 3000
+    bound = JOB_BOUND[n_banks] if int(C) == 8 else lay.chan_words + 400       # a read and its compute
+    n_cycles = sc.start + len(sc.jobs) * bound + sum(sc.job_gaps) + 3000
     sysm = HwSystem(sim, dut, n_cycles=int(n_cycles), inputs=inputs, check=check_run,
-                    fresh=lambda: check_system(name, n_banks))
+                    fresh=lambda: check_system(name, n_banks, C))
     sysm.clk, sysm.data_width, sysm.sc, sysm.layout = clk, bw, sc, lay
     sysm.device, sysm.ring, sysm.writers, sysm.job, sysm.res = dev, ring, writers, job, res
     return sysm

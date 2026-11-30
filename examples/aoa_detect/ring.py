@@ -129,15 +129,17 @@ class RingLayout:
                           dtype=np.uint64)
 
 
-#: The widths the platform has window records for (``plans/bram_fullrate_port.md``): 128 and 512 bits.
-RECORDED_BITS = (128, 512)
+#: The widths the platform has window records for: 128 and 512 bits (``plans/bram_fullrate_port.md``) and 256
+#: (``plans/aoa_site_c12_rtl.md``, Part C: the full-rate leaf's fit there is the 512-bit one -- read 2 + 0 n,
+#: write 1 + 0 n, serialized -- its turnaround 1 cycle, the crossbar 2 / 1; xsim 2025.1).  1,024 is proxied.
+RECORDED_BITS = (128, 256, 512)
 
 
 def _window_class():
     from waveflow.hw.mm_bram import MemSlaveBramWindow
 
     class ProxyTimedWindow(MemSlaveBramWindow):
-        """A window at a width the platform has no record for (256 or 1,024 bits): timed from the
+        """A window at a width the platform has no record for (1,024 bits): timed from the
         512-bit record, an **extrapolation** (a word a cycle, the same latency and turnaround) until the
         width is measured (``plans/aoa_wide_ring_calib.md``)."""
 

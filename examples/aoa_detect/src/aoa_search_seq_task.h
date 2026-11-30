@@ -16,9 +16,11 @@
 // The engine's C words carry 24-bit registers in 32-bit lanes (SystolicEngine.c_lane_bits): a value's
 // stored integer is its lane's top 24 bits, read through the generated c_mem element.
 //
-// The ring is one bank of NRX * 32 bits (a sample a word); the engine's word WBW is that (16 x 16: 512
-// bits) or narrower (8 x 8: 256, as the engine needs C a multiple of a word's values): the block is then
-// re-worded on its way, a ring word's NRX values into RBW / WBW engine words, a word a cycle out.
+// The ring is one bank of NRX * 32 bits (a sample a word: aoa_search_seq_task, C = 8) or NBK banks of RBW
+// bits (aoa_search_seq_nb_task, C = 12: 2 x 512, 4 x 256), channel j in bank j % NBK at
+// BASE + (j % NBK) * STRIDE (RingLayout).  The engine's word WBW is the ring's (16 x 16 on 512 bits, 8 x 8
+// on 256), narrower (8 x 8 on 512: a ring word's values into RBW / WBW engine words, a word a cycle out)
+// or wider (16 x 16 on 256: WBW / RBW ring words, a word a cycle in, into an engine word).
 #include <ap_int.h>
 #include <hls_stream.h>
 #include <type_traits>
@@ -69,29 +71,32 @@ ap_int<BITS> saturate(ap_int<W> v) {
 
 }  // namespace aoa_search
 
-// NRX antennas, B samples a block, L directions, C channels; the ring at one WBW-bit bank whose base is
-// bus word BASE, the header memory's HDR; QB the Gram matrix's width, PS / PB p's shift and width; IOID
-// the engine's message traits (a_mem, b_mem: 16-bit lanes; c_mem: 32-bit lanes).
-template <int NRX, int B, int L, int C, unsigned long long BASE, unsigned long long HDR, int QB,
-          int PS, int PB, int IOID, int WBW, typename TJob, typename TRes, typename TEng,
-          typename TEngIn, typename TEst>
-void aoa_search_seq_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
-                         hls::stream<ap_uint<NRX * 32> >& m_rcmd, hls::stream<ap_uint<NRX * 32> >& s_data,
+// NRX antennas, B samples a block, L directions, C channels; the ring in NBK banks of RBW bits, bank b's
+// base bus word BASE + b * STRIDE, the header memory's HDR; QB the Gram matrix's width, PS / PB p's shift
+// and width; IOID the engine's message traits (a_mem, b_mem: 16-bit lanes; c_mem: 32-bit lanes); WBW the
+// engine's word.  The firing, inlined into its task.
+template <int NRX, int B, int L, int C, int NBK, int RBW, unsigned long long BASE, unsigned long long STRIDE,
+          unsigned long long HDR, int QB, int PS, int PB, int IOID, int WBW, typename TJob, typename TRes,
+          typename TEng, typename TEngIn, typename TEst>
+void aoa_search_seq_body(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
+                         hls::stream<ap_uint<RBW> >& m_rcmd, hls::stream<ap_uint<RBW> >& s_data,
                          hls::stream<TEng>& m_eng, hls::stream<TEngIn>& s_eng,
                          hls::stream<TEst>& s_est) {
+#pragma HLS INLINE
     typedef wf_systolic_io_traits<IOID> IO;
     typedef typename IO::a_mem::value_type ae_t;   // 16-bit lanes: A and B of the scan
     typedef typename ae_t::value_type ap_t;        // a part of one (16 integer bits)
     typedef typename IO::c_mem::value_type ce_t;   // 32-bit lanes: Q and W from the engine
 #pragma HLS ARRAY_PARTITION variable = AOA_UR cyclic factor = 16 dim = 1
 #pragma HLS ARRAY_PARTITION variable = AOA_UI cyclic factor = 16 dim = 1
-    const int RBW = NRX * 32;                                  // the ring's word: a sample
     const int AW = IO::a_mem::template lane_capacity<WBW>();   // 16 a word at 512 bits, 8 at 256
     const int CW = IO::c_mem::template lane_capacity<WBW>();   // 8 a word at 512 bits, 4 at 256
-    const int NW = B;                                          // the block, in ring words (a sample each)
+    const int RV = RBW / 32;                                   // a ring word's values
+    const int NW = B * NRX / RV;                               // the block, in ring words
     const int NWE = B * NRX / AW;                              // the block, in engine words
-    const int SLOT_W = C * NW;
-    static_assert(RBW % WBW == 0, "the engine's word divides the ring's");
+    const int SLOT_W = (C / NBK) * NW;                         // a slot in a bank
+    static_assert(C % NBK == 0 && (NBK & (NBK - 1)) == 0, "the channels spread evenly over the banks");
+    static_assert(RBW % WBW == 0 || WBW % RBW == 0, "one word divides the other");
     const int QW = NRX * NRX / CW, AQ = NRX * NRX / AW;        // Q in words out, and back in
     const int BWD = NRX * L / AW;                              // conj(U), in words
     const int WWD = NRX * L / CW;                              // W, in words
@@ -101,7 +106,8 @@ void aoa_search_seq_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
     streamutils::read_msg<128>(job, s_job);
     const int ch = (int)job.channel;
     MRCmd rd;
-    rd.addr = BASE + (unsigned long long)(int)job.slot * SLOT_W + (unsigned long long)ch * NW;
+    rd.addr = BASE + (unsigned long long)(ch % NBK) * STRIDE + (unsigned long long)(int)job.slot * SLOT_W +
+              (unsigned long long)(ch / NBK) * NW;
     rd.len = NW;
     rd.write_stream<RBW>(m_rcmd);
     EngineCmd g;
@@ -123,10 +129,29 @@ WAIT_BLOCK: while (s_data.empty()) {
             const ap_uint<WBW> d = s_data.read();
             streamutils::write_boundary_word<TEng, WBW>(m_eng, d, i == NW - 1);
         }
+    } else if (RBW < WBW) {
+        typedef typename complex__fixed16_16_array_utils::value_type xe_t;
+        static_assert(std::is_same<xe_t, ae_t>::value, "the ring's samples are the engine's A elements");
+        const int NJ = RBW < WBW ? WBW / RBW : 1;              // ring words an engine word
+        ae_t y[AW];
+#pragma HLS ARRAY_PARTITION variable = y complete dim = 1
+    JOIN:
+        for (int i = 0; i < NW; ++i) {  // NJ ring words, a word a cycle, into an engine word
+#pragma HLS PIPELINE II = 1
+            const int h = i % NJ;
+            xe_t x[RV];
+#pragma HLS ARRAY_PARTITION variable = x complete dim = 1
+            complex__fixed16_16_array_utils::read_stream_lane<RBW>(s_data, x);
+            for (int k = 0; k < RV; ++k) {
+#pragma HLS UNROLL
+                y[h * RV + k] = x[k];
+            }
+            if (h == NJ - 1) IO::a_mem::template write_framed_stream_lane<WBW>(y, m_eng, i == NW - 1, AW);
+        }
     } else {
         typedef typename complex__fixed16_16_array_utils::value_type xe_t;
         static_assert(std::is_same<xe_t, ae_t>::value, "the ring's samples are the engine's A elements");
-        xe_t x[RBW / 32];
+        xe_t x[RV];
 #pragma HLS ARRAY_PARTITION variable = x complete dim = 1
     REWORD:
         for (int i = 0; i < NWE; ++i) {  // a ring word into RBW / WBW engine words, a word a cycle
@@ -279,6 +304,30 @@ BEST: for (int k = 1; k < NB; ++k) {  // the eight: the larger ratio, and of equ
     r.ell = best;
     r.p = best_p;
     streamutils::write_msg<128>(r, m_res);
+}
+
+// The sequencer, the ring at one bank of NRX * 32 bits (C = 8): bank 0 at BASE.
+template <int NRX, int B, int L, int C, unsigned long long BASE, unsigned long long HDR, int QB,
+          int PS, int PB, int IOID, int WBW, typename TJob, typename TRes, typename TEng,
+          typename TEngIn, typename TEst>
+void aoa_search_seq_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
+                         hls::stream<ap_uint<NRX * 32> >& m_rcmd, hls::stream<ap_uint<NRX * 32> >& s_data,
+                         hls::stream<TEng>& m_eng, hls::stream<TEngIn>& s_eng,
+                         hls::stream<TEst>& s_est) {
+    aoa_search_seq_body<NRX, B, L, C, 1, NRX * 32, BASE, 0, HDR, QB, PS, PB, IOID, WBW>(
+        s_job, m_res, m_rcmd, s_data, m_eng, s_eng, s_est);
+}
+
+// The sequencer, the ring in NBK banks of RBW bits (C = 12: 2 x 512, 4 x 256).
+template <int NRX, int B, int L, int C, int NBK, int RBW, unsigned long long BASE, unsigned long long STRIDE,
+          unsigned long long HDR, int QB, int PS, int PB, int IOID, int WBW, typename TJob, typename TRes,
+          typename TEng, typename TEngIn, typename TEst>
+void aoa_search_seq_nb_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
+                            hls::stream<ap_uint<RBW> >& m_rcmd, hls::stream<ap_uint<RBW> >& s_data,
+                            hls::stream<TEng>& m_eng, hls::stream<TEngIn>& s_eng,
+                            hls::stream<TEst>& s_est) {
+    aoa_search_seq_body<NRX, B, L, C, NBK, RBW, BASE, STRIDE, HDR, QB, PS, PB, IOID, WBW>(
+        s_job, m_res, m_rcmd, s_data, m_eng, s_eng, s_est);
 }
 
 #endif  // AOA_SEARCH_SEQ_TASK_H

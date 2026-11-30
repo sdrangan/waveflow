@@ -27,10 +27,15 @@ SRC_DIR = "src"
 RUNS = ("late", "values0", "values1", "values2", "edges")
 
 
-def top(scenario: str, A: int = 16, opts=()) -> str:
+#: At C = 12, each bank shape's and side's systems.
+RUNS_C12 = ("late12", "values12")
+
+
+def top(scenario: str, A: int = 16, opts=(), n_banks: int = 1, C: int = 8) -> str:
     from examples.aoa_detect.search_system import _opt_suffix
 
-    base = "srch1b" + ("" if A == 16 else f"_a{A}") + _opt_suffix(opts)
+    head = "srch1b" if int(C) == 8 else f"srch_c{int(C)}_{int(n_banks)}b"
+    base = head + ("" if A == 16 else f"_a{A}") + _opt_suffix(opts)
     return f"{base}_{scenario}"
 
 
@@ -44,34 +49,40 @@ class SearchCodegenStep(BuildStep):
                                 "src": Path(SRC_DIR)}
     A: int = 16
     opts: tuple = ()
+    n_banks: int = 1
+    C: int = 8
 
     def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
         return False
 
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
-        root = sb.generate(Path(config.root_dir), A=self.A, opts=tuple(self.opts))
+        root = sb.generate(Path(config.root_dir), A=self.A, opts=tuple(self.opts), n_banks=self.n_banks,
+                           C=self.C)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR, "src": root / SRC_DIR}
 
 
-def build_dag(runs=RUNS, work_dir=WORK_DIR, A: int = 16, opts=()) -> tuple[BuildDag, dict]:
+def build_dag(runs=RUNS, work_dir=WORK_DIR, A: int = 16, opts=(), n_banks: int = 1, C: int = 8
+              ) -> tuple[BuildDag, dict]:
     """``codegen`` and the system steps of each scenario of *runs*, each prefixed by its top:
     ``(dag, {scenario: prefix})``.  Run it with ``root_dir=search_build.ROOT`` (or a root of one's own)."""
     from waveflow.build.system_dag import add_system_steps
 
     dag = BuildDag()
-    dag.add(SearchCodegenStep(name="codegen", A=int(A), opts=tuple(sorted(set(opts)))))
+    dag.add(SearchCodegenStep(name="codegen", A=int(A), opts=tuple(sorted(set(opts))), n_banks=int(n_banks),
+                              C=int(C)))
     prefixes = {}
     for scenario in runs:
-        t = top(scenario, A, opts)
-        add_system_steps(dag, search_system(scenario, A=A, opts=opts), work_dir=work_dir, top=t, prefix=f"{t}_",
-                         sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
+        t = top(scenario, A, opts, n_banks, C)
+        add_system_steps(dag, search_system(scenario, A=A, opts=opts, n_banks=n_banks, C=C), work_dir=work_dir,
+                         top=t, prefix=f"{t}_", sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
         prefixes[scenario] = f"{t}_"
     return dag, prefixes
 
 
-def work_of(scenario: str, root: Path | None = None, work_dir=WORK_DIR, A: int = 16, opts=()) -> Path:
-    t = top(scenario, A, opts)
-    return Path(root or sb.ROOT) / work_dir / f"{t}_{t}"
+def work_of(scenario: str, root: Path | None = None, work_dir=WORK_DIR, A: int = 16, opts=(), n_banks: int = 1,
+            C: int = 8) -> Path:
+    t = top(scenario, A, opts, n_banks, C)
+    return Path(root or (sb.ROOT if int(C) == 8 else sb.root_of(A, n_banks, C))) / work_dir / f"{t}_{t}"
 
 
 def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by hand
@@ -81,17 +92,19 @@ def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by 
     ap.add_argument("--root")
     ap.add_argument("--A", type=int, default=16, choices=(16, 8))
     ap.add_argument("--opts", default="", help="the engine's scaling options, comma-separated")
+    ap.add_argument("--C", type=int, choices=(8, 12), default=8)
+    ap.add_argument("--banks", type=int, choices=(1, 2, 4), default=1)
     a = ap.parse_args(argv)
-    root = Path(a.root) if a.root else sb.ROOT
+    root = Path(a.root) if a.root else (sb.ROOT if a.C == 8 else sb.root_of(a.A, a.banks, a.C))
     opts = tuple(o for o in a.opts.split(",") if o)
-    dag, prefixes = build_dag(a.scenario, A=a.A, opts=opts)
+    dag, prefixes = build_dag(a.scenario, A=a.A, opts=opts, n_banks=a.banks, C=a.C)
     for sc in a.scenario:
         p = prefixes[sc]
         res = dag.run(BuildConfig(root_dir=root, params={}), through=f"{p}{a.through}")
         bad = {k: r.message[-3000:] for k, r in res.items() if not r.success}
         if bad:
             raise SystemExit(f"{p}: {bad}")
-        print(f"{p}{a.through} ok: {work_of(sc, root, A=a.A, opts=opts)}", flush=True)
+        print(f"{p}{a.through} ok: {work_of(sc, root, A=a.A, opts=opts, n_banks=a.banks, C=a.C)}", flush=True)
 
 
 if __name__ == "__main__":     # pragma: no cover

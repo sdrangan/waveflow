@@ -1,0 +1,549 @@
+{
+ "workload": {
+  "name": "siteg",
+  "seed": 1,
+  "blocks": 500,
+  "block_cycles": 2083,
+  "tail_blocks": 20
+ },
+ "search_unit": "fed:no_store",
+ "tools": "Vitis HLS / Vivado / xsim 2025.1, xczu48dr at 4 ns",
+ "designs": [
+  {
+   "design": 1,
+   "params": {
+    "n_banks": 2,
+    "A": 16,
+    "n_search": 2,
+    "n_check": 1,
+    "R": 8,
+    "n_cred": 16,
+    "catch_up": true,
+    "wpc": 2
+   },
+   "rtl": {
+    "search": {
+     "median": 2432.0,
+     "p90": 6425.200000000002,
+     "p99": 13125.539999999999,
+     "max": 14928.0,
+     "n": 247
+    },
+    "all": {
+     "median": 2159.0,
+     "p90": 5321.0,
+     "p99": 12963.000000000004,
+     "max": 14928.0,
+     "n": 491
+    },
+    "loss": 0.018018018018018018,
+    "n_missed": 4,
+    "n_ref": 222,
+    "stream_loss": 0.01593625498007968,
+    "dropped": 0,
+    "notified": 498,
+    "results": 491,
+    "late": 0,
+    "xsim_seconds": 5921.2,
+    "xsim_cycles_per_s": 182.99668986016349
+   },
+   "pysim": {
+    "search": {
+     "median": 2431.0000000029104,
+     "p90": 6422.199999999082,
+     "p99": 13124.779999998675,
+     "max": 14925.999999998254,
+     "n": 247
+    },
+    "all": {
+     "median": 2173.999999998603,
+     "p90": 5319.000000004307,
+     "p99": 12961.699999999537,
+     "max": 14925.999999998254,
+     "n": 491
+    },
+    "loss": 0.018018018018018018,
+    "n_missed": 4,
+    "n_ref": 222,
+    "stream_loss": 0.01593625498007968,
+    "dropped": 0,
+    "notified": 498,
+    "late": 0,
+    "results": 491,
+    "seconds": 6.3
+   },
+   "device": {
+    "searches": 251,
+    "checks": 247,
+    "detections": 247,
+    "stops": 244,
+    "late": 0,
+    "answered": 498,
+    "capture": {
+     "blocks": 500,
+     "notified": 498,
+     "dropped": 0
+    },
+    "results": 491,
+    "same_results_as_rtl": true,
+    "only_rtl": 0,
+    "only_device": 0,
+    "same_counters_as_rtl": true
+   },
+   "same_results": true,
+   "rtl_minus_pysim": {
+    "median": 1.9999999984866008,
+    "p90": 8.000000000058208,
+    "p99": 30.200000000820772,
+    "max": 49.00000000116415,
+    "n": 491
+   },
+   "abs_rtl_minus_pysim": {
+    "median": 2.9999999999417923,
+    "p90": 13.999999999883585,
+    "p99": 32.49999999818404,
+    "max": 49.00000000116415,
+    "n": 491
+   }
+  },
+  {
+   "design": 2,
+   "params": {
+    "n_banks": 2,
+    "A": 16,
+    "n_search": 2,
+    "n_check": 2,
+    "R": 4,
+    "n_cred": 4,
+    "catch_up": true,
+    "wpc": 2
+   },
+   "rtl": {
+    "search": {
+     "median": 2427.0,
+     "p90": 4687.6,
+     "p99": 6838.239999999998,
+     "max": 6894.0,
+     "n": 243
+    },
+    "all": {
+     "median": 2138.0,
+     "p90": 4512.4,
+     "p99": 6592.36,
+     "max": 6894.0,
+     "n": 483
+    },
+    "loss": 0.036036036036036036,
+    "n_missed": 8,
+    "n_ref": 222,
+    "stream_loss": 0.03187250996015936,
+    "dropped": 3,
+    "notified": 490,
+    "results": 483,
+    "late": 0,
+    "xsim_seconds": 5918.5,
+    "xsim_cycles_per_s": 183.08017234096476
+   },
+   "pysim": {
+    "search": {
+     "median": 2434.9999999992433,
+     "p90": 4718.799999997506,
+     "p99": 6847.6599999981645,
+     "max": 6904.000000000102,
+     "n": 243
+    },
+    "all": {
+     "median": 2144.00000000163,
+     "p90": 4519.799999998528,
+     "p99": 6603.179999999686,
+     "max": 6904.000000000102,
+     "n": 483
+    },
+    "loss": 0.036036036036036036,
+    "n_missed": 8,
+    "n_ref": 222,
+    "stream_loss": 0.03187250996015936,
+    "dropped": 3,
+    "notified": 490,
+    "late": 0,
+    "results": 483,
+    "seconds": 3.0
+   },
+   "device": {
+    "searches": 247,
+    "checks": 243,
+    "detections": 243,
+    "stops": 240,
+    "late": 0,
+    "answered": 490,
+    "capture": {
+     "blocks": 500,
+     "notified": 490,
+     "dropped": 3
+    },
+    "results": 483,
+    "same_results_as_rtl": true,
+    "only_rtl": 0,
+    "only_device": 0,
+    "same_counters_as_rtl": true
+   },
+   "same_results": true,
+   "rtl_minus_pysim": {
+    "median": -8.999999999650754,
+    "p90": -4.999999998486601,
+    "p99": 12.899999999892932,
+    "max": 44.999999998137355,
+    "n": 483
+   },
+   "abs_rtl_minus_pysim": {
+    "median": 8.999999999883585,
+    "p90": 15.000000002793968,
+    "p99": 36.8999999965425,
+    "max": 60.00000000570435,
+    "n": 483
+   }
+  },
+  {
+   "design": 3,
+   "params": {
+    "n_banks": 4,
+    "A": 8,
+    "n_search": 4,
+    "n_check": 1,
+    "R": 4,
+    "n_cred": 16,
+    "catch_up": true,
+    "wpc": 2
+   },
+   "rtl": {
+    "search": {
+     "median": 5332.0,
+     "p90": 7123.0,
+     "p99": 9508.5,
+     "max": 10086.0,
+     "n": 231
+    },
+    "all": {
+     "median": 4745.0,
+     "p90": 6096.3,
+     "p99": 9496.41,
+     "max": 10086.0,
+     "n": 460
+    },
+    "loss": 0.08558558558558559,
+    "n_missed": 19,
+    "n_ref": 222,
+    "stream_loss": 0.0796812749003984,
+    "dropped": 0,
+    "notified": 468,
+    "results": 460,
+    "late": 1,
+    "xsim_seconds": 5544.0,
+    "xsim_cycles_per_s": 195.44733044733044
+   },
+   "pysim": {
+    "search": {
+     "median": 5345.000000000102,
+     "p90": 7132.000000013271,
+     "p99": 9520.699999999288,
+     "max": 10096.999999996624,
+     "n": 231
+    },
+    "all": {
+     "median": 4754.50000000064,
+     "p90": 6101.100000007439,
+     "p99": 9510.63999999897,
+     "max": 10096.999999996624,
+     "n": 460
+    },
+    "loss": 0.08558558558558559,
+    "n_missed": 19,
+    "n_ref": 222,
+    "stream_loss": 0.0796812749003984,
+    "dropped": 0,
+    "notified": 468,
+    "late": 1,
+    "results": 460,
+    "seconds": 3.4
+   },
+   "device": {
+    "searches": 235,
+    "checks": 233,
+    "detections": 231,
+    "stops": 229,
+    "late": 1,
+    "answered": 468,
+    "capture": {
+     "blocks": 500,
+     "notified": 468,
+     "dropped": 0
+    },
+    "results": 460,
+    "same_results_as_rtl": true,
+    "only_rtl": 0,
+    "only_device": 0,
+    "same_counters_as_rtl": true
+   },
+   "same_results": true,
+   "rtl_minus_pysim": {
+    "median": -10.999999999970896,
+    "p90": -5.999999999805004,
+    "p99": 13.63999999659385,
+    "max": 36.99999999208376,
+    "n": 460
+   },
+   "abs_rtl_minus_pysim": {
+    "median": 11.0,
+    "p90": 17.999999996711267,
+    "p99": 43.410000003518036,
+    "max": 81.99999999511056,
+    "n": 460
+   }
+  },
+  {
+   "design": 4,
+   "params": {
+    "n_banks": 2,
+    "A": 8,
+    "n_search": 2,
+    "n_check": 2,
+    "R": 8,
+    "n_cred": 16,
+    "catch_up": false,
+    "wpc": 2
+   },
+   "rtl": {
+    "search": {
+     "median": 4762.0,
+     "p90": 7140.0,
+     "p99": 9710.2,
+     "max": 9910.0,
+     "n": 221
+    },
+    "all": {
+     "median": 4644.0,
+     "p90": 5121.4,
+     "p99": 9644.92,
+     "max": 9910.0,
+     "n": 439
+    },
+    "loss": 0.13063063063063063,
+    "n_missed": 29,
+    "n_ref": 222,
+    "stream_loss": 0.11952191235059761,
+    "dropped": 0,
+    "notified": 444,
+    "results": 439,
+    "late": null,
+    "xsim_seconds": 4211.4,
+    "xsim_cycles_per_s": 257.2921118867835
+   },
+   "pysim": {
+    "search": {
+     "median": 4941.999999999243,
+     "p90": 7129.600000003166,
+     "p99": 10057.820000005308,
+     "max": 10407.999999995227,
+     "n": 219
+    },
+    "all": {
+     "median": 4640.999999999709,
+     "p90": 5254.200000002677,
+     "p99": 9788.640000000978,
+     "max": 10407.999999995227,
+     "n": 435
+    },
+    "loss": 0.13963963963963963,
+    "n_missed": 31,
+    "n_ref": 222,
+    "stream_loss": 0.12749003984063745,
+    "dropped": 0,
+    "notified": 440,
+    "late": 0,
+    "results": 435,
+    "seconds": 2.9
+   },
+   "device": {
+    "searches": 223,
+    "checks": 217,
+    "detections": 219,
+    "stops": 216,
+    "late": 0,
+    "answered": 440,
+    "capture": {
+     "blocks": 500,
+     "notified": 440,
+     "dropped": 0
+    },
+    "results": 435,
+    "same_results_as_rtl": false,
+    "only_rtl": 11,
+    "only_device": 7,
+    "same_counters_as_rtl": false
+   },
+   "same_results": false,
+   "rtl_minus_pysim": {
+    "median": 3.0000000001164153,
+    "p90": 8.999999996775296,
+    "p99": 33.72999999630325,
+    "max": 4357.000000003143,
+    "n": 428
+   },
+   "abs_rtl_minus_pysim": {
+    "median": 5.9999999983701855,
+    "p90": 194.00000000430737,
+    "p99": 428.879999999476,
+    "max": 4357.000000003143,
+    "n": 428
+   }
+  },
+  {
+   "design": 5,
+   "params": {
+    "n_banks": 4,
+    "A": 16,
+    "n_search": 1,
+    "n_check": 1,
+    "R": 2,
+    "n_cred": 4,
+    "catch_up": false,
+    "wpc": 2
+   },
+   "rtl": {
+    "search": {
+     "median": 2688.0,
+     "p90": 3556.6000000000004,
+     "p99": 4253.5599999999995,
+     "max": 5621.0,
+     "n": 193
+    },
+    "all": {
+     "median": 2417.0,
+     "p90": 3246.4000000000015,
+     "p99": 4251.18,
+     "max": 5621.0,
+     "n": 383
+    },
+    "loss": 0.21171171171171171,
+    "n_missed": 47,
+    "n_ref": 222,
+    "stream_loss": 0.23107569721115537,
+    "dropped": 3,
+    "notified": 474,
+    "results": 383,
+    "late": 87,
+    "xsim_seconds": 4636.0,
+    "xsim_cycles_per_s": 233.72735116479723
+   },
+   "pysim": {
+    "search": {
+     "median": 2682.9999999983556,
+     "p90": 3546.900000007928,
+     "p99": 4236.989999997916,
+     "max": 5619.99999999546,
+     "n": 148
+    },
+    "all": {
+     "median": 2417.000000002794,
+     "p90": 3279.7999999974973,
+     "p99": 4064.199999999659,
+     "max": 5619.99999999546,
+     "n": 293
+    },
+    "loss": 0.38738738738738737,
+    "n_missed": 86,
+    "n_ref": 222,
+    "stream_loss": 0.4103585657370518,
+    "dropped": 16,
+    "notified": 433,
+    "late": 139,
+    "results": 293,
+    "seconds": 3.1
+   },
+   "device": {
+    "searches": 284,
+    "checks": 190,
+    "detections": 193,
+    "stops": 190,
+    "late": 87,
+    "answered": 474,
+    "capture": {
+     "blocks": 500,
+     "notified": 474,
+     "dropped": 3
+    },
+    "results": 383,
+    "same_results_as_rtl": true,
+    "only_rtl": 0,
+    "only_device": 0,
+    "same_counters_as_rtl": true
+   },
+   "same_results": false,
+   "rtl_minus_pysim": {
+    "median": 1.0000000011350494,
+    "p90": 372.4999999974852,
+    "p99": 974.5499999959545,
+    "max": 1140.9999999999272,
+    "n": 250
+   },
+   "abs_rtl_minus_pysim": {
+    "median": 2.9999999972060323,
+    "p90": 583.9999999974796,
+    "p99": 1082.690000006807,
+    "max": 1848.000000000713,
+    "n": 250
+   }
+  }
+ ],
+ "order_by_p99": {
+  "rtl": [
+   5,
+   2,
+   3,
+   4,
+   1
+  ],
+  "pysim": [
+   5,
+   2,
+   3,
+   4,
+   1
+  ],
+  "spearman": 0.9999999999999999
+ },
+ "order_by_loss": {
+  "rtl": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "pysim": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "spearman": 0.9999999999999999
+ },
+ "order_by_stream_loss": {
+  "rtl": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "pysim": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "spearman": 0.9999999999999999
+ }
+}

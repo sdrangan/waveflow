@@ -354,3 +354,141 @@ message that waits behind another waits a few cycles more or less (4 results bey
 blocks' hand-off is the framework's (`waveflow/streams`); calibrating it under backlog is a proposal for
 there, not done here.  In the whole DUT (Part D) the same pools hold the units' jobs: its p99 is measured
 against it directly.
+
+### Part C: the readers at C = 12, and the 256-bit window (2026-11-30)
+
+**The readers read a channel's block by `RingLayout` at C = 12** (2 x 512 and 4 x 256; channel `j` in bank
+`j % n_banks`, the banks at the capture device's view bases -- the same `bus_map()`).
+
+- **The check unit**: its body (`src/aoa_check_unit_task.h`) was already banked
+  (`BASE + (ch % NB) * STRIDE + slot * SLOT_W + (ch / NB) * NW`); `units.check_device(n_banks, R, C)` (top
+  `aoa_check_c12_<n>b`, roots `rtl512_c12/` and `rtl256_c12/`, the capture's), its guard opened to two words
+  a cycle at 2 or 4 banks and to the gated golden (the steering table does not depend on `C` or the gate).
+- **The search sequencer** (`src/aoa_search_seq_task.h`): its firing an inlined `aoa_search_seq_body` on the
+  ring in `NBK` banks of `RBW` bits, the C = 8 `aoa_search_seq_task` a wrapper of it at one bank
+  (C = 8's tops unchanged), `aoa_search_seq_nb_task` at C = 12; the block re-worded to the engine's word
+  either way -- forwarded (16 x 16 on 512, 8 x 8 on 256), split (8 x 8 on 512, as C = 8's), or **joined**
+  (16 x 16 on 256: two ring words, a word a cycle in, into an engine word, the generated lane routines);
+  pysim's sequencer already read by `RingLayout` (its one-bank guard opened, the join's engine words
+  anchored to the last ring word).  `search_device(R, A, opts, n_banks, C)`: top `aoa_srch_c12_<n>b[_a8]_o1`
+  (v4's `fed:no_store`), roots `rtl_srch_c12_<n>b[_a8]/`.
+- **Scenarios** (both units, on two blocks of `dse.oracle`'s gated site, seed 11): `late12` (C = 8's `late`
+  on channels 11, 5, 4, 6: every bank of 2 and of 4 and an offset within a bank other than 0) and
+  `values12` (a job on each of the 12 channels of both slots).
+
+**The check unit at RTL** (xsim 2025.1, Vitis HLS 2025.1, `xczu48dr` at 4 ns): every result the golden's
+and `LATE` where the slot was overwritten, `compare` clean, at both bank counts.  A job alone took one cycle
+more than C = 8's 39-cycle tail gives (357 cycles at 2 x 512, 661 at 4 x 256; pysim 356 and 660), every
+result of 24 back to back a cycle later a job: **refitted** `units.CHECK_TAIL_CYCLES_C12` = 40 (C = 8's 39
+stands), after which the job alone is exact and every result within a cycle of pysim.
+
+**The search unit at RTL** (v4's `fed:no_store`, both scenarios at each bank count and side; xsim 2025.1,
+Vitis HLS 2025.1, `xczu48dr` at 4 ns): every result the golden's and `LATE` where the slot was overwritten,
+`compare` clean, at all four -- the join (16 x 16 on 4 x 256) included.  A search alone, from its job's
+acceptance to its result, against the device's own pysim and against the study's model (`units.SearchUnit`
+on a `UnitBench`, what `AoaSystem` runs):
+
+| `(n_banks, A)`, the block's path | RTL | device pysim (C = 8's constants) | the study's model |
+|---|---|---|---|
+| 2 x 512, 16 x 16, forwarded | 2,036 | 2,027 | 2,035 |
+| 2 x 512, 8 x 8, split (as C = 8's) | 4,557 | 4,554 | 4,556 |
+| 4 x 256, 16 x 16, **joined** | 2,340 | 2,331 | 2,339 |
+| 4 x 256, 8 x 8, forwarded | 4,646 | 4,602 | 4,604 |
+
+**Refitted, measured**: the study's model a cycle a job at three of the four (the banked address, as the
+check unit's) and 42 at 4 x 256 on 8 x 8 (not traced) -- `units.FED_C12_EXTRA_CYCLES`; the device's pysim,
+the body's fixed cycles and the scan's tail by `(n_banks, A)` from `late12`'s `OK` and `LATE` jobs --
+`search_unit.SEQ_C12_EXTRA_CYCLES` (16 x 16: 3 and 6, the engine's `no_store` stage among them; 8 x 8 split:
+0 and 3; 8 x 8 forwarded: 24 and 20).  After them: every job alone exact in both models, `values12` back to
+back exactly pysim's, `late12` within 2 cycles (8 x 8 on 2 x 512: its `LATE` jobs still 16 and 17 long in
+pysim, C = 8's over-count of 18 and 19, inside C = 8's bound of 37).  C = 8's constants and gates stand.
+
+**Gates** (`tests/examples/test_aoa_readers_c12.py`): fast -- the devices' tops and tasks, the 256-bit record,
+the study's model alone on a `UnitBench` at both bank counts (within a cycle of the RTL); `-m xsi` -- the check
+unit's four runs and the search unit's eight (every result, `compare`, the job alone exact, every result's
+cycle), and two readers on a 256-bit window over the crossbar (RTL 2,430 / 2,449, pysim within 2 %).
+All Vitis HLS / xsim 2025.1: the file's **13 toolchain gates pass** (`-m "vitis or xsi"`); the C = 8 readers'
+gates (`test_aoa_check_hls`, `test_aoa_check_xsi`, `test_aoa_search_unit`, `-m "vitis or xsi"`) pass from fresh
+builds of the restructured sequencer, **26**, the baseline's 26; the fast aoa set 158 passed, 2 skipped.
+
+**The 256-bit window** (`plans/aoa_wide_ring_calib.md`'s method, the full-rate leaf `mm_bram_port_pipe`;
+records in the platform, `modules/full_rate_memory_mod-c957022b/`):
+
+| what | 256 bits | (512 bits, the record beside it) |
+|---|---|---|
+| timing fit (`bram_window`, xsim 2025.1): a read beyond the bus's cycle a word / a write | 2 + 0 n / 1 + 0 n, serialized, exact | the same |
+| turnaround (one reader, 63 back-to-back bursts) | 1.0 cycle | 1.0 |
+| crossbar (one reader's trace): a request / a read beat | 2 / 1 cycles | 2 / 1 |
+| two readers on one window over the crossbar, each block's read: RTL / pysim (memory and window) | 2,430, 2,449 / 2,425, 2,445 (-0.21 %) | the 128-bit cycles |
+| one reader, pysim | 1,228 | 1,228 (RTL 1,233) |
+| routed resources, the memory's slot (Vivado 2025.1, 4 ns, in a ring of registers) | WNS +1.378 ns, 470 LUT, 802 FF, 15 BRAM_18K | +1.106, 1,381, 1,598, 29 |
+| closure alone / behind a 4-master crossbar (the timing gate's runs) | +1.739 / **+0.447 ns** (2,224 LUT, 1,578 FF; worst path in the crossbar, AR state to RDATA); no path from the memory to the read data | +1.052 / +0.520 |
+
+So the proxy's extrapolation was right: `ring.RECORDED_BITS` is now `(128, 256, 512)` and pysim's 4 x 256
+ring loads the 256-bit record (the same numbers).  `bram_window_contention` gained `--widths` / `--counts`
+(the defaults the recorded runs).
+
+
+### Part D: the whole DUT at C = 12, five designs, RTL against pysim (2026-11-30)
+
+**Built and run** (`examples/aoa_detect/dut_v4.py`): the five designs of the table above, each its whole DUT --
+the gated capture's front (its ring windows, header window and register bank behind one adaptor), the
+controller's device, the search units (`search_device(R, A, ("no_store",), n_banks, 12)`, v4's
+`fed:no_store`) and the check units on one crossbar, a writer for the thresholds and a reader for the
+counters -- csynth'd by Vitis HLS 2025.1 (`xczu48dr` at 4 ns), elaborated and run by xsim 2025.1, a build
+root a design (`rtl_v4_d<k>/`) so the five ran side by side.  The workload `dse.oracle`'s `siteg`, seed 1,
+500 blocks at 2,083 cycles and 20 of tail (1,083,560 cycles).  The pysim held to is the study's
+(`AoaSystem`, `oracle.system_kw(d, "pysim")`); beside it the device-level pysim (`dut_system` in pysim, what
+`compare` holds the RTL to).  A late read leaves no message, so the RTL's late reads are the device pysim's
+where its results and counters are the RTL's (1, 2, 3, 5).  `python -m examples.aoa_detect.dut_v4 run` /
+`report` (`dut_v4.json`).  The first runs hit the system flow's default hour on the xsim run (each takes 70
+to 99 minutes): `dut_v4.XSIM_TIMEOUT` is 8 hours, the builds reused.
+
+| # | p99 of a search's decision, RTL / study | loss, RTL / study (missed of 222) | stream loss, RTL / study | late reads, RTL / study | drops, RTL / study | notified, RTL / study | results: the same set? (RTL - study per result: median, max) | xsim (s; cycles a second) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 13,126 / 13,125 | 1.80 % (4) / 1.80 % (4) | 1.59 % / 1.59 % | 0 / 0 | 0 / 0 | 498 / 498 | yes (3, 49) | 5,921; 183 |
+| 2 | 6,838 / 6,848 | 3.60 % (8) / 3.60 % (8) | 3.19 % / 3.19 % | 0 / 0 | 3 / 3 | 490 / 490 | yes (9, 60) | 5,918; 183 |
+| 3 | 9,508 / 9,521 | 8.56 % (19) / 8.56 % (19) | 7.97 % / 7.97 % | 1 / 1 | 0 / 0 | 468 / 468 | yes (11, 82) | 5,544; 195 |
+| 4 | 9,710 / 10,058 | 13.06 % (29) / 13.96 % (31) | 11.95 % / 12.75 % | - / 0 | 0 / 0 | 444 / 440 | no: 439 / 435 (6, 4,357) | 4,211; 257 |
+| 5 | 4,254 / 4,237 | 21.17 % (47) / 38.74 % (86) | 23.11 % / 41.04 % | 87 / 139 | 3 / 16 | 474 / 433 | no: 383 / 293 (3, 1,848) | 4,636; 234 |
+
+**The ranking holds**: by p99 5, 2, 3, 4, 1 and by loss and by stream loss 1, 2, 3, 4, 5, in both backends
+(Spearman 1.0 on each).  **Designs 1 to 3 are exact in their outcome**: the RTL's result messages, losses,
+late reads, drops and counters, and each decision within 82 cycles (the median 3 to 11); p99 within
+13 cycles.  Two departures, each one hypothesis:
+
+- **Design 5: the study charges a `LATE` search the whole search (confirmed).** `units._Unit.run_iter` waits
+  out the computation whatever the header says; the unit skips the scan on a `LATE` header (RTL, and
+  `search_unit`'s pysim, which `late12` held within 2 cycles of it in Part C): a `LATE` job takes 670 cycles
+  (2 x 512, 16 x 16), 1,686 (2 x 512, 8 x 8; RTL about 1,669), 974 (4 x 256, 16 x 16) and 1,758
+  (4 x 256, 8 x 8) from its acceptance to its result, against 2,036, 4,557, 2,340 and 4,646 for a search.
+  At `R = 2` with one search unit the late reads feed each other: each costs a whole search, the queue
+  grows, more reads go late (139 against 87; 16 drops against 3; the loss 38.7 % against 21.2 %).  The models
+  part at the first late read (block 14).  **Tested outside the repository**: with a `LATE` search's result
+  sent that many cycles after its acceptance, the study's model of design 5 gives the RTL's result messages
+  exactly (383; notified 474, dropped 3, late 87), its loss and stream loss exactly, p99 4,253.56 against
+  the RTL's 4,253.56, each decision within 206 cycles (median 2); designs 1 to 4 unchanged; Spearman still 1.
+  **Not applied: for the user.**  The same holds at C = 8 (its `LATE` jobs skip the scan too: 670 and about
+  1,668 cycles at RTL, `search_unit.SEQ_FIXED_CYCLES`' notes), so the study's results move wherever late
+  reads are common -- the small `R` and the few search units, which the model as it stands overcharges.
+  The change: `SearchUnit` given the measured `LATE` cost (by `A` at C = 8, by `(n_banks, A)` at C = 12) and
+  `run_iter` sending a `LATE` search's result at it.  Pinned by a strict xfail
+  (`test_a_late_search_costs_the_units_time`).
+- **Design 4: RTL and the device's pysim part under three concurrent readers (supported, not fixed).**
+  Every result within 6 cycles until 60,329, where two check units (bank 1) and a search unit (bank 0) take
+  jobs within 8 cycles: pysim's reads take 886, 902 and 1,176 cycles (316, 316 and 574 alone) and the RTL
+  finishes the search 194 sooner.  After that, 292 of 428 results within 10 cycles and the rest up to
+  -691 / +307; the result sets hold until block 477, where the RTL declares a departure two blocks earlier
+  (its channel's search answered 563 cycles sooner), and the counters part: 444 notifications at RTL, 440
+  in pysim, so `compare` fails on the counters (`out`).  The study's model gives the device pysim's counts
+  (440 notified, 435 results).  The cause is the framework's pysim front and crossbar with three or more
+  readers at once (Part C's gate measured two on one window) -- framework code and a separate task, as Part
+  B's pool hand-off.  The loss 31 missed against 29, p99 +3.6 %; the ranking unchanged.
+
+**xsim** (2025.1, the whole DUT at C = 12, five runs side by side on the 8-core machine): 183 to 257 cycles a
+second, 4,211 to 5,921 s for the 1,083,560 cycles.
+
+**Gates** (`tests/examples/test_aoa_dut_v4.py`, no toolchain): the designs are the table's, each system
+assembles, the study's model gives the recorded counts per design; one strict xfail (design 5's late
+reads, above).  The RTL runs (about an hour and a half of xsim a design) stay by hand, not an XSI gate; their
+record is `dut_v4.json`.

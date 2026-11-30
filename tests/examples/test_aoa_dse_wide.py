@@ -26,4 +26,4 @@ def test_the_costs():
 def test_truth_and_the_proxy():
     t = system_kw(WideDesign(A=16), "truth")
     assert t["lanes"] == 8 and "xbar" in t["perturb"]
-    assert 256 not in RECORDED_BITS and 1024 not in RECORDED_BITS   # timed from 512 until measured
+    assert 256 in RECORDED_BITS and 1024 not in RECORDED_BITS   # 256 measured (Part C); 1,024 from 512
