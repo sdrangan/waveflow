@@ -90,3 +90,37 @@ ones; `cache/v4` keeps the ring's records the v4 rule chose its load on.
   had 3 late reads, the pool none; at `R = 4` neither. The golden's per-block answers had no miss and no
   false alarm against the truth on that trace; both stores had 0.7% false alarms per empty block, a
   stream left active after its emitter left during a pending job -- the case step 2 is for.
+
+## Step 1: the ring and the pool at equal memory (2026-11-30)
+
+Every v4 ring design (432) and pool design (108) on `siteg_load0.25`, 2,000 blocks, seeds 1 to 3, pysim
+(`cache/v5/pysim.siteg_load0.25.b2000.jsonl`); 336 ring and 84 pool designs fit. Values are means over
+the seeds; "vs golden" is the per-block metric against the golden's own answers. Paired below: the
+pool against the ring with the same banks, array side, units and memory (`R`), no catch-up, 16 credits.
+
+| | ring | pool |
+|---|---|---|
+| median event loss | 3.0% | 2.9% |
+| median late reads / drops a run | 1.0 / 0.5 | 0 / 0 |
+| designs with event loss ≤ 5% at util ≤ 0.5 / 0.65 / 0.8 | 24 / 144 / 216 (of 336) | 30 / 60 / 78 (of 84) |
+| best event p99 at util ≤ 0.5 / 0.65 | 6,392 / 4,543 | 6,397 / 4,566 |
+| best block delay p99 (block miss ≤ 1% vs golden) at util ≤ 0.5 / 0.65 | 5,023 / 2,611 | 5,026 / 2,715 |
+
+- **Where the ring is not late, the pool changes nothing**: paired, the median difference is −0.2
+  points of event loss, 0.0% of event p99, −0.16 points of block miss, +0.03 points of block false
+  alarms, +0.3% of block delay p99. The best designs at each level are the same designs, within 1%.
+- **Where the ring is late, the pool removes the loss and pays in delay and false alarms**: the one
+  slow search unit (8 x 8) at `R = 2` loses 33 to 34% of emitters in the ring (191 late reads a run) and
+  3.8% in the pool. Its block miss vs golden goes from 28.7% to 0.07%; its block false alarms rise from
+  2.1% to 5.3% of empty blocks, and its block delay p99 from 10.8k to 14.8k cycles (about 7 blocks). This
+  is the user's trade, as predicted: a long wait outlives short emitters, and the stream stays active
+  after its emitter has left.
+- **Both stores carry 2 to 3% block false alarms vs golden at the median** (the golden's own answers have
+  none against the truth on these traces): a stream whose emitter ends while a job is out stays active
+  until a departure check can run. This is what step 2's re-checks are for, and it is invisible to the
+  event metric.
+- **Two caveats.** The ring's late searches are charged a full search (the open late-read decision; the
+  RTL skips the scan): its late-heavy designs look worse than RTL would make them, so the pool's gain on
+  them is overstated, while the qualifying designs (few late reads) are unaffected. And the pool's end of
+  block is the ring's model until its RTL (the lab's task). The loss at 2,000 blocks is the unsettled
+  number of the trace-length finding (`plans/aoa_sionna_workload.md`).
