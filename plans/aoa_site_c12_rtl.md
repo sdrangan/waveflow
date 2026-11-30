@@ -87,6 +87,21 @@ cycles against pysim's `msg_cycles`). Refit only if they differ, and say so.
 
 ### Part D: the whole DUT at C = 12 at RTL against pysim
 
+**As revised 2026-11-30** (the supervising session, for the user): the workload is the gated site,
+`dse.oracle`'s `siteg` (seed 1, 500 blocks); the search unit `fed:no_store` (`oracle.system_kw` picks it
+for v4); the ring stays block RAM (the exact-depth `bram_t2p` is a separate Waveflow task: do not build
+it here; R = 8 implementations may use the cascade cap of 4). The five designs (`space.Design`, all
+`wpc=2`; util under the block-RAM model):
+
+| # | n_banks | A | n_search | n_check | R | n_cred | catch_up | util |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 2 | 16 | 2 | 1 | 8 | 16 | True | 0.77 |
+| 2 | 2 | 16 | 2 | 2 | 4 | 4 | True | 0.56 |
+| 3 | 4 | 8 | 4 | 1 | 4 | 16 | True | 0.86 |
+| 4 | 2 | 8 | 2 | 2 | 8 | 16 | False | 0.76 |
+| 5 | 4 | 16 | 1 | 1 | 2 | 4 | False | 0.28 |
+
+
 As Part E of `plans/aoa_devices_rtl.md` with the real units: **five v4 designs** spanning the space
 (both bank counts, `R` = 2 / 4 / 8, one to four search units, both array sides), on 500 blocks of
 `timing_workload(mode="rt", C=12, n_sect=3, seed=1)` (`dse.oracle`'s `site` workload): RTL against pysim

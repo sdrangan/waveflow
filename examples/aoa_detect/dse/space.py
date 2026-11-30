@@ -111,6 +111,23 @@ SEARCH_UNIT_V4 = {
 RESOURCE_MODEL = {"version": "v3"}
 
 
+#: RAMB36 a ring bank takes beyond its bits' share (``ceil(words * bits / 36,864)``), by bank width:
+#: fitted to the lab's implementation of the C = 12 capture (lab/aoa-site-c12, Part A, Vivado 2025.1,
+#: ``capture_impl.json``: 2 x 512 at R = 2 / 4 / 8 128.5 / 242.5 / 470.5 RAMB36, 4 x 256 121.5 / 235.5 /
+#: 463.5, the header memory one RAMB18), within 2%.  128 bits (v3's four banks) is an extrapolation.
+RING_BANK_EXTRA = {512: 7, 256: 2, 128: 1}
+
+
+def ring_ramb36(d: Design, C: int, B: int = 256, n_rx: int = 16) -> float:
+    """The ring's block RAM, RAMB36 (a RAMB18 a half): ``bram_t2p`` is block RAM (``ram_style =
+    "block"``, read-first, which UltraRAM cannot be), each bank a power of two deep (``ring.mem_words``),
+    plus the header memory (one RAMB18).  The model counted URAM until 2026-11-30; the lab found 0 URAM."""
+    words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
+    words = 1 << (words - 1).bit_length()
+    per_bank = math.ceil(words * d.bank_bits / 36_864) + RING_BANK_EXTRA[d.bank_bits]
+    return d.n_banks * per_bank + 0.5
+
+
 def resources(d: Design, C: int | None = None, B: int = 256, n_rx: int = 16,
               version: str | None = None) -> dict:
     """The design's DSPs, URAM, LUTs, FFs and BRAM, and ``util``: the largest fraction of the part's.
@@ -121,19 +138,16 @@ def resources(d: Design, C: int | None = None, B: int = 256, n_rx: int = 16,
         return _resources_v2(d, C, B, n_rx)
     cmac = form4_dsps_per_element(16, 16)
     u = (SEARCH_UNIT_V4 if d.wpc == V4["wpc"] else SEARCH_UNIT)[d.A]
-    words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
-    words = 1 << (words - 1).bit_length()        # a bank memory is a power of two deep (ring.mem_words)
-    uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)
     masters = d.n_search + d.n_check
     w = (d.bank_bits - 128) / (512 - 128)
     reader = 600 + w * (1800 - 600)
     check_lut = d.n_check * (1500 + reader)
     used = {
         "dsp": d.n_search * u["dsp"] + d.n_check * (n_rx * cmac + 2),
-        "uram": uram,
+        "uram": 0,
         "lut": round((1368 + w * (4524 - 1368)) * masters / 4 + d.n_search * u["lut"] + check_lut),
         "ff": round((935 + w * (2895 - 935)) * masters / 4 + d.n_search * u["ff"] + check_lut),
-        "bram": d.n_search * u["bram"],
+        "bram": d.n_search * u["bram"] + ring_ramb36(d, C, B, n_rx),
     }
     util = max(used[k] / PART[k] for k in PART)
     return {**used, "util": util}
@@ -144,7 +158,7 @@ def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     cmac = form4_dsps_per_element(16, 16)
     dsp = d.n_search * d.A * d.A * cmac + d.n_check * (n_rx * cmac + 2)
     words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
-    uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)
+    uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)   # v2 as run (URAM)
     masters = d.n_search + d.n_check
     w = (d.bank_bits - 128) / (512 - 128)
     xbar = (1368 + w * (4524 - 1368)) * masters / 4
@@ -158,5 +172,5 @@ def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     return {**used, "util": util}
 
 
-__all__ = ["PART", "RESOURCE_MODEL", "SEARCH_UNIT", "SEARCH_UNIT_V4", "SPACE", "SPACE_V4", "V4", "Design", "designs",
+__all__ = ["PART", "RESOURCE_MODEL", "RING_BANK_EXTRA", "SEARCH_UNIT", "SEARCH_UNIT_V4", "SPACE", "ring_ramb36", "SPACE_V4", "V4", "Design", "designs",
            "resources"]

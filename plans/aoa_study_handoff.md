@@ -166,3 +166,18 @@ NVIDIA), on the rural Denver site the group has measured.
 - **Tests.** `pytest -m "not vitis and not xsi and not gem5 and not sionna"`. 17 XSI gates are
   environmental here (no build roots), and so is `tests/build/test_xsi_workspace_copies.py`.
 - **Commits** end with the session's trailers. The user's email is private, never sent outside.
+
+## 2026-11-30: the ring is block RAM -- v3 re-scored
+
+The lab's implementation of the C = 12 capture (lab/aoa-site-c12 Part A, Vivado 2025.1) found the ring in
+block RAM, 0 URAM: `bram_t2p` is `ram_style = "block"`, read-first, which UltraRAM cannot be. Every
+earlier resource model counted the ring in URAM. `space.resources` now counts it in RAMB36
+(`ring_ramb36`, fitted to the lab's six points within 2%; `0752c7e`); v2's model is left as run.
+
+**v3 (C = 8), from the cached evaluations, no new simulation:** 336 designs fit (360 before); 72 change
+level band (24 from 50% to 80%, 24 from 80% to 100%, 24 no longer fit). **At the replay's levels (40%,
+50%, 100%) no optimum moves**: the best design and its p99 are unchanged for p99 on 5,000 blocks and p90
+on 500, hard (1% and 5%) and soft objectives. So the published regrets' reference points stand; the
+arms' trajectories may shift where a design's feasibility changed, which a re-run of the replays will
+show (queued after the v4 seed sweeps).
+
