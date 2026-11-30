@@ -83,7 +83,10 @@ for _s in LOAD_SCAN:
 #: ``C = 12`` (three sectors of four frequency channels), scored per emitter when correct in any sector
 #: (``score.score_sectors``), its designs v4's (``space.designs("v4")``, two words a cycle).  ``site`` is
 #: the timing workload's process on it; ``site_load<s>`` its arrivals scaled by ``s``, as the load scan.
-SITE = {"mode": "rt", "C": 12, "n_sect": 3}
+#: A burst and a pulsing episode take **half** the frequency channels, as at ``C = 8`` (``workload.md``:
+#: 4 of 8): 2 of the site's 4 (the user's decision, 2026-11-30, after the first scan with 4 of 4 -- every
+#: stream on the site at once -- passed at no load: ``cache/v4/scan1_fed_kpulse4/``).
+SITE = {"mode": "rt", "C": 12, "n_sect": 3, "k_burst": 2, "k_pulse": 2}
 WORKLOADS["site"] = dict(SITE)
 for _s in LOAD_SCAN:
     WORKLOADS[f"site_load{_s:g}"] = {**SITE, **WORKLOADS[f"load{_s:g}"]}
