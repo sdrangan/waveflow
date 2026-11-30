@@ -83,15 +83,32 @@ for _s in LOAD_SCAN:
 #: ``C = 12`` (three sectors of four frequency channels), scored per emitter when correct in any sector
 #: (``score.score_sectors``), its designs v4's (``space.designs("v4")``, two words a cycle).  ``site`` is
 #: the timing workload's process on it; ``site_load<s>`` its arrivals scaled by ``s``, as the load scan.
-SITE = {"mode": "rt", "C": 12, "n_sect": 3}
+#: A burst and a pulsing episode take **half** the frequency channels, as at ``C = 8`` (``workload.md``:
+#: 4 of 8): 2 of the site's 4 (the user's decision, 2026-11-30, after the first scan with 4 of 4 -- every
+#: stream on the site at once -- passed at no load: ``cache/v4/scan1_fed_kpulse4/``).
+SITE = {"mode": "rt", "C": 12, "n_sect": 3, "k_burst": 2, "k_pulse": 2}
 WORKLOADS["site"] = dict(SITE)
 for _s in LOAD_SCAN:
     WORKLOADS[f"site_load{_s:g}"] = {**SITE, **WORKLOADS[f"load{_s:g}"]}
 
 
+#: **Sector gating** (``golden.sector_gate``): ``siteg`` and ``siteg_load<s>`` are the site's workloads
+#: with the golden's and the capture's arrivals gated to the sectors within 3 dB of a frequency's
+#: strongest (``gate_shift`` 1): half the searches, the same detections (1,000 blocks of ``site``).
+SITE_GATE = {"n_sect": 3, "gate_shift": 1}
+WORKLOADS["siteg"] = dict(SITE)
+for _s in LOAD_SCAN:
+    WORKLOADS[f"siteg_load{_s:g}"] = dict(WORKLOADS[f"site_load{_s:g}"])
+
+
 def is_site(wl: str) -> bool:
     """A v4 workload: the three-sector site."""
     return wl.startswith("site")
+
+
+def golden_kw(wl: str) -> dict:
+    """The golden's configuration beyond ``C`` for workload *wl*: the gated site's sector gating."""
+    return dict(SITE_GATE) if wl.startswith("siteg") else {}
 
 
 _wl_cache: dict = {}
@@ -128,7 +145,7 @@ def workload(seed: int = WORKLOAD["seed"], n_blocks: int = WORKLOAD["blocks"], w
         w = Workload(wcfg)
         blocks = Blocks(w.blocks(n_blocks))
         truth = w.finish()
-        gx = AoaGolden(GoldenConfig(C=wcfg.C))
+        gx = AoaGolden(GoldenConfig(C=wcfg.C, **golden_kw(wl)))
         gx.run(blocks)
         if is_site(wl):
             ref = score_sectors(gx.decisions, truth, n_blocks, wcfg, gx.cfg)
@@ -148,11 +165,12 @@ _ref_scores: dict = {}
 #: lab/engine-fed-dut a202f117 and lab/engine-fed-8 222e86b9, xsim 2025.1).
 
 
-def search_engine_kw(A: int) -> dict:
-    """How v3's search unit is timed at side *A*: as measured."""
+def search_engine_kw(A: int, v4: bool = False) -> dict:
+    """How the search unit is timed at side *A*: as measured -- v3's as built (``fed``), v4's with the
+    engine's store compiled out (``fed:no_store``, which closes 4 ns at 16 x 16; ``space.SEARCH_UNIT_V4``)."""
     if A not in ENGINE_FED_CYCLES:
         raise ValueError(f"the fed search unit is measured at A in {sorted(ENGINE_FED_CYCLES)}, not {A}")
-    return {"engine": "fed"}
+    return {"engine": "fed:no_store" if v4 else "fed"}
 
 
 def system_kw(d: Design, model: str) -> dict:
@@ -162,7 +180,7 @@ def system_kw(d: Design, model: str) -> dict:
         if model != "pysim":
             raise ValueError("v3 has one model, pysim: the RTL of the whole DUT on the real search unit "
                              "matched it to 0.04% of p99 (examples/aoa_detect/dut_real.json)")
-        kw.update(search_engine_kw(d.A))
+        kw.update(search_engine_kw(d.A, v4=d.wpc == 2))
         return kw
     if model == "pysim0":                        # the designer's pysim before the RTL found the shared front
         kw["front"] = "per_bank"
@@ -196,7 +214,8 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
     blocks, truth, ref = workload(seed, n_blocks, wl)
     wcfg = timing_workload(seed=seed, **WORKLOADS[wl])
     t0 = time.time()
-    s = AoaSystem(golden=AoaGolden(GoldenConfig(C=wcfg.C)), **system_kw(d, model)).run(blocks, tail_blocks=20)
+    s = AoaSystem(golden=AoaGolden(GoldenConfig(C=wcfg.C, **golden_kw(wl))),
+                  **system_kw(d, model)).run(blocks, tail_blocks=20)
     wall = time.time() - t0
     if site:
         sc = score_sectors(system_decisions(s), truth, n_blocks, wcfg, s.golden.cfg)

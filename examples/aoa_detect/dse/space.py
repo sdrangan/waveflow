@@ -96,6 +96,16 @@ SEARCH_UNIT = {
     16: {"dsp": 1066, "lut": 106_780, "ff": 190_938, "bram": 183, "measured": True},
     8: {"dsp": 291, "lut": 37_289, "ff": 52_960, "bram": 182, "measured": True},
 }
+#: **v4's systolic unit: the same, with the engine's partial-sum store compiled out** (``no_store``,
+#: lab/engine-scale c07d8fb1, ``examples/systolic/engine_scale.json``; Vivado 2025.1, out of context at
+#: 4 ns): 16 x 16 **closes** (WNS +0.089 ns), 88,150 LUT, 128,415 FF, 1,066 DSP, 366 BRAM_18K; 8 x 8 +0.256
+#: ns, 27,888 / 43,326 / 291 / 345.  One cycle a command more (``units.ENGINE_FED_OPT_CYCLES``).  The
+#: user's decision (2026-11-30): the study's v4 uses it; whether it becomes SystolicEngine's default
+#: everywhere is a separate task.
+SEARCH_UNIT_V4 = {
+    16: {"dsp": 1066, "lut": 88_150, "ff": 128_415, "bram": 183, "measured": True},
+    8: {"dsp": 291, "lut": 27_888, "ff": 43_326, "bram": 173, "measured": True},
+}
 #: The resource model in use: ``"v3"`` (the search unit as built, above) or ``"v2"`` (the analytic
 #: unit: the array's DSPs and an estimate of its control).
 RESOURCE_MODEL = {"version": "v3"}
@@ -110,7 +120,7 @@ def resources(d: Design, C: int | None = None, B: int = 256, n_rx: int = 16,
     if (version or RESOURCE_MODEL["version"]) == "v2":
         return _resources_v2(d, C, B, n_rx)
     cmac = form4_dsps_per_element(16, 16)
-    u = SEARCH_UNIT[d.A]
+    u = (SEARCH_UNIT_V4 if d.wpc == V4["wpc"] else SEARCH_UNIT)[d.A]
     words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
     words = 1 << (words - 1).bit_length()        # a bank memory is a power of two deep (ring.mem_words)
     uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)
@@ -148,5 +158,5 @@ def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     return {**used, "util": util}
 
 
-__all__ = ["PART", "RESOURCE_MODEL", "SEARCH_UNIT", "SPACE", "SPACE_V4", "V4", "Design", "designs",
+__all__ = ["PART", "RESOURCE_MODEL", "SEARCH_UNIT", "SEARCH_UNIT_V4", "SPACE", "SPACE_V4", "V4", "Design", "designs",
            "resources"]

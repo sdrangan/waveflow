@@ -42,13 +42,13 @@ def front_steps(rows: list[dict]) -> int:
     return n
 
 
-def summarize(blocks: int, site: bool = False) -> dict:
+def summarize(blocks: int, site: bool = False, prefix: str = "site") -> dict:
     """The rule's numbers at each load, from the cache; ``site``: the v4 three-sector site's workloads
     (``site``, ``site_load<s>``) instead of v3's (``timing``, ``load<s>``)."""
     out = {}
     for s in (1.0, *LOAD_SCAN):
         if site:
-            wl = "site" if s == 1.0 else f"site_load{s:g}"
+            wl = prefix if s == 1.0 else f"{prefix}_load{s:g}"
         else:
             wl = "timing" if s == 1.0 else f"load{s:g}"
         rows = []
@@ -78,9 +78,10 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--blocks", type=int, default=1000)
     ap.add_argument("--site", action="store_true", help="the v4 three-sector site's workloads")
+    ap.add_argument("--prefix", default="site", help="the site's workloads: site, or siteg (gated)")
     a = ap.parse_args(argv)
-    res = summarize(a.blocks, a.site)
-    (OUT.with_name("scan_site.json") if a.site else OUT).write_text(json.dumps(res, indent=1))
+    res = summarize(a.blocks, a.site, a.prefix)
+    (OUT.with_name(f"scan_{a.prefix}.b{a.blocks}.json") if a.site else OUT).write_text(json.dumps(res, indent=1))
     print(json.dumps(res, indent=1))
 
 

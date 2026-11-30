@@ -50,7 +50,13 @@ save; **propose** a Waveflow change if so, do not make it.
    II = 1; the generated lane routines, never a word packed by hand. Bodies for 2 x 512 and 4 x 256,
    templated on `C`, `R` and the bank width; the header word first, as now. The `C = 8` bodies stay as
    they are (their gates must still pass).
-2. **The decide stage at C = 12**: the same body, `C = 12` (catch-up on and off, `n_cred` 4 and 16).
+2. **The decide stage at C = 12, with sector gating** (the user's decision, 2026-11-30): the same body
+   at `C = 12` (catch-up on and off, `n_cred` 4 and 16), and an arrival's bit gated as
+   `golden.sector_gate` does it: with 3 sectors of 4 frequency channels, a stream's arrival crossing
+   counts only if its block energy shifted left `gate_shift` = 1 bit is at least the largest of its
+   frequency's three sectors (a shift and a compare per stream, beside the threshold compare; the gated
+   bit is the one catch-up keeps). pysim: `CaptureKernel(n_sect=3, gate_shift=1)`; the gates' workload
+   is then `dse.oracle`'s `siteg` (`golden_kw`).
 3. **Gates** (the C = 8 gates' forms, `plans/aoa_capture_rtl.md`):
    - csim: the body on a block of the site workload equals pysim's `CaptureKernel(C=12, wpc=2)`: the
      energies and every ring word, at both bank counts;

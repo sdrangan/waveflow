@@ -110,7 +110,7 @@ NVIDIA), on the rural Denver site the group has measured.
 
 ## Next, in order
 
-1. **Merge `lab/engine-scale`** after the merged-tree tests. In v3, put the 16 × 16 unit's measured cycles
+1. **DONE 2026-11-30: `lab/engine-scale` merged** (`ffbc35d`, the merged tree's fast tests as `main`'s). `no_store` closes the 16 x 16 unit at 4 ns (+0.089 ns, Vivado 2025.1); the user chose it **for the study's v4** (`space.SEARCH_UNIT_V4`, `oracle.search_engine_kw`: `fed:no_store`); v3's records stay as run. Making it `SystolicEngine`'s default everywhere is a separate task (the lab's list in `plans/aoa_devices_rtl.md`). Originally: merge `lab/engine-scale` In v3, put the 16 × 16 unit's measured cycles
    and resources with the store compiled out into `units.ENGINE_FED_CYCLES` and `space.SEARCH_UNIT`, and
    drop the "misses 4 ns" caveat.
 2. **The Sionna workload** (`aoa_sionna_workload.md`): **BUILT in pysim 2026-11-29** on

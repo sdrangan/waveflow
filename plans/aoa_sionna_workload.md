@@ -127,6 +127,32 @@ error 1.08° (90th percentile 1.84°); 1.12 searches a block against v3's 0.81 a
 search units the DUT misses 14% of them on 500 blocks: the channel blind time of `results.md`, on 12
 streams and one-block pulses. The load is chosen by `scan.py`'s rule (below), not by these runs.
 
+## What pysim found that the golden does not show (2026-11-30)
+
+The golden finds the site easy: it detects 98% of the emitters, first in their home sector, at a median
+angular error near 1°. The hardware does not, and only the timed model shows why (all pysim, 1,000 to
+2,000 blocks; `cache/v4/`):
+
+1. **The first scan passed at no load** (`scan1_fed_kpulse4/`): the pulsing regime's `k_pulse = 4`
+   pulsed every frequency at `C = 12`. Set to half the frequencies (2 of 4, as at `C = 8`).
+2. **Still no load passed.** Every miss was a one-block pulse arriving while its home stream still had a
+   search in flight for a block 4 to 6 blocks earlier; without pulsing the best designs lose nothing.
+   A search takes about 1.25 blocks, and **each emitter starts about 2.1 searches**, one per sector that
+   hears it, of which only the home sector's can give a correct angle.
+3. **Sector gating** (the user's decision): an arrival counts only in the sectors within 3 dB of a
+   frequency's strongest (`golden.sector_gate`, `gate_shift` 1). The golden's searches halve (1.03 to
+   0.50 a block) with the same detections; on 48 sampled designs the median loss falls from 53% to 11%
+   at full load (`gate_sample48.json`).
+4. **What remains is a floor that the load scan cannot lower.** The best designs miss one-block pulses
+   that come while their stream is busy (no late reads, no drops), and the scan scales how often pulsing
+   episodes come, not how intense one is, so the fraction lost barely moves with the load.
+
+So the benchmark's difficulty is a hardware one -- search latency against the pulse spacing, and the
+search load the sectors multiply -- invisible in the untimed golden, and found by pysim. The user's
+choice: keep the pulses, and restate the rule for `C = 12` (a loss target the pulse floor allows, and
+resource levels for its ring sizes) from the full gated scan at 2,000 blocks (`scan --site --prefix
+siteg --blocks 2000`), before any arm runs.
+
 ## Gates
 
 `tests/examples/test_aoa_rt_workload.py`: 19 fast, 2 `sionna` (`WANT_SIONNA_GATES` 22 → 24). All pass.
