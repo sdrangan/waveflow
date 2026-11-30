@@ -19,7 +19,8 @@
 //      first blocking read comes first;
 //   2. the block's `BlockEnergy` (its index, each channel's sum) to the decide task.
 //
-// The decide task (`aoa_capture_decide_task`, CaptureDecide.run_iter), on each `BlockEnergy`:
+// The decide task (`aoa_capture_decide_task`, CaptureDecide.run_iter; `aoa_capture_decide_g_task` with the
+// sector gate of arrivals, golden.sector_gate, at C = 12), on each `BlockEnergy`:
 //   1. never blocking: the controller's answers (`StateMsg`: a channel's state, and a credit back),
 //      then the thresholds (`Thresholds`, from the register bank), then this block's energies and two
 //      bits a channel (below the departure threshold, at or above the arrival one) kept R blocks deep;
@@ -40,10 +41,26 @@
 //     into each bank, which writes it as four 128-bit words, one a cycle: every bank writes lane
 //     (t - b) mod 4 of the last word it received, so all four write every cycle and the loop runs
 //     three cycles longer to finish the last words.
+//
+// At C = 12 (the three-sector site, plans/aoa_site_c12_rtl.md) the samples come two words a cycle:
+// a beat of 1,024 bits is channels 2k and 2k+1 of one sample (capture.sample_burst's order), C / 2
+// beats a sample, and the ring is 1,024 bits a cycle wide -- two more bodies, `_w2`, their banks padded
+// to a power of two (RingLayout.mem_words; the addresses never pass bank_words):
+//   * two banks of 512 bits: channel 2k's word to bank 0 and 2k+1's to bank 1, both at the beat's one
+//     address, the cycle it arrives;
+//   * four banks of 256 bits: a channel's word is two bank words, and a beat's two channels go to one
+//     bank pair -- banks 0 and 1 on even beats, 2 and 3 on odd (C / 2 is even) -- so each bank writes
+//     the first half of its word the beat it arrives and the second the next, when the other pair
+//     takes the beat: all four write every cycle, the loop one beat longer.
+// Both sum both channels' |x|^2 a beat.
 #include "hls_stream.h"
 #include <ap_int.h>
 
 #include "block_energy.h"
+#if __has_include("block_energy12.h")
+#include "block_energy12.h"  // generated where a C = 12 body is built
+#define AOA_CAPTURE_C12 1
+#endif
 #include "ch_state.h"
 #include "complex__int16_array_utils.h"
 #include "counters.h"
@@ -66,6 +83,26 @@ static const int NRX = 16;
 static const int MSG = 128;
 /// The detector's view of a channel: the controller's two states, and pending.
 static const int ABSENT = 0, ACTIVE = 1, PENDING = 2;
+
+/// A block's message by its channel count: BlockEnergy at the design's 8, BlockEnergy12 at 12.
+template <int C>
+struct blk_msg;
+// ... and the stages' link width (capture.blk_bits): the message one word at 12.
+template <>
+struct blk_msg<8> {
+    typedef BlockEnergy type;
+    static const int W = 512;
+};
+#ifdef AOA_CAPTURE_C12
+template <>
+struct blk_msg<12> {
+    typedef BlockEnergy12 type;
+    static const int W = 1024;
+};
+#endif
+
+/// The next power of two at or above n: a bram_t2p window's depth.
+constexpr int pow2ceil(int n) { return n <= 1 ? 1 : 2 * pow2ceil((n + 1) / 2); }
 
 /// |x|^2 of one sample word: the 16 antennas' re^2 + im^2, exact (36 bits).
 inline ap_uint<36> word_energy(const cu::value_type x[NRX]) {
@@ -175,9 +212,137 @@ samples:
     }
 }
 
+/// A bank of the two-words-a-cycle ring: R slots of its C / NB channels, each B * 512 / BW words,
+/// padded to a power of two.
+template <int C, int B, int R, int NB, int BW>
+struct ring2 {
+    static const int CHW = B * WORD / BW;         // a channel's block in its bank
+    static const int SLOTW = (C / NB) * CHW;      // a slot in a bank
+    static const int MEMW = pow2ceil(R * SLOTW);  // the window's depth
+};
+
+/// The samples of block n, two words a cycle, into two 512-bit banks, and each channel's energy.
+template <int C, int B, int R, typename TSamp>
+void samples_2x512(hls::stream<TSamp>& s_samp, ap_uint<WORD> ring_hdr[R],
+                   ap_uint<WORD> ring_b0[ring2<C, B, R, 2, WORD>::MEMW],
+                   ap_uint<WORD> ring_b1[ring2<C, B, R, 2, WORD>::MEMW], ap_uint<32> n, energy_t acc[C]) {
+    typedef ring2<C, B, R, 2, WORD> RL;
+    static_assert(C % 2 == 0, "two channels a beat");
+    const int NBEAT = C * B / 2, HALF = C / 2;    // beats a block; beats a sample
+    const ap_uint<16> base = (n % R) * RL::SLOTW;
+    const ap_uint<WORD> hw = header_word<WORD>(n);
+samples:
+    for (int i = 0; i < NBEAT; i++) {
+#pragma HLS PIPELINE II=1
+        cu::value_type x[2 * NRX];
+#pragma HLS ARRAY_PARTITION variable=x complete dim=1
+        streamutils::tlast_status tl;
+        cu::read_boundary_lane<2 * WORD>(s_samp, x, 2 * NRX, tl);
+        // the header with the block's first word, its enable from that word's read (as samples_1b)
+        if (i == 0 && tl == streamutils::tlast_status::no_tlast) ring_hdr[n % R] = hw;
+        const int k = i % HALF, sm = i / HALF;    // channels 2k (bank 0) and 2k+1 (bank 1); the sample
+        ap_uint<WORD> w0, w1;
+        cu::write_array_lane<WORD>(&x[0], &w0, NRX);
+        cu::write_array_lane<WORD>(&x[NRX], &w1, NRX);
+        const ap_uint<16> a = base + k * RL::CHW + sm;   // the beat's one address in both banks
+        ring_b0[a] = w0;
+        ring_b1[a] = w1;
+        acc[2 * k] += word_energy(&x[0]);
+        acc[2 * k + 1] += word_energy(&x[NRX]);
+    }
+}
+
+/// Bank BB of four 256-bit banks at beat t: half (t - BB / 2) mod 2 of the last word it received.
+template <int BB, int NBEAT>
+void bank_write2(ap_uint<256> ring[], int t, const ap_uint<16> base[4], const ap_uint<256> pk[4][2]) {
+#pragma HLS INLINE
+    const int h = (t - BB / 2) & 1;
+    const int t0 = t - h;
+    if (t0 >= 0 && t0 < NBEAT) ring[base[BB] + h] = pk[BB][h];
+}
+
+/// The samples of block n, two words a cycle, into four 256-bit banks, and each channel's energy.
+template <int C, int B, int R, typename TSamp>
+void samples_4x256(hls::stream<TSamp>& s_samp, ap_uint<256> ring_hdr[R],
+                   ap_uint<256> ring_b0[ring2<C, B, R, 4, 256>::MEMW],
+                   ap_uint<256> ring_b1[ring2<C, B, R, 4, 256>::MEMW],
+                   ap_uint<256> ring_b2[ring2<C, B, R, 4, 256>::MEMW],
+                   ap_uint<256> ring_b3[ring2<C, B, R, 4, 256>::MEMW], ap_uint<32> n, energy_t acc[C]) {
+    typedef ring2<C, B, R, 4, 256> RL;
+    static_assert(C % 4 == 0 && (C / 2) % 2 == 0, "a beat's channels to one bank pair, alternating");
+    const int NBEAT = C * B / 2, HALF = C / 2;
+    const int PB = cu::lane_capacity<256>();      // samples a bank word
+    static_assert(cu::lane_capacity<256>() * 2 == NRX, "a sample word is two bank words");
+    const ap_uint<16> slot_base = (n % R) * RL::SLOTW;
+    const ap_uint<256> hw = header_word<256>(n);
+    ap_uint<256> pk[4][2];                        // per bank, its last word as two bank words
+#pragma HLS ARRAY_PARTITION variable=pk complete dim=0
+    ap_uint<16> base[4];                          // per bank, that word's first address
+#pragma HLS ARRAY_PARTITION variable=base complete dim=1
+samples:
+    for (int t = 0; t < NBEAT + 1; t++) {
+#pragma HLS PIPELINE II=1
+        if (t < NBEAT) {
+            cu::value_type x[2 * NRX];
+#pragma HLS ARRAY_PARTITION variable=x complete dim=1
+            streamutils::tlast_status tl;
+            cu::read_boundary_lane<2 * WORD>(s_samp, x, 2 * NRX, tl);
+            // the header with the block's first word, its enable from that word's read (as samples_1b)
+            if (t == 0 && tl == streamutils::tlast_status::no_tlast) ring_hdr[n % R] = hw;
+            const int k = t % HALF, sm = t / HALF;
+            const int pr = t & 1;                 // the beat's bank pair: banks 2 pr and 2 pr + 1
+            for (int c = 0; c < 2; c++) {         // channel 2k + c, to bank 2 pr + c
+#pragma HLS UNROLL
+                for (int b = 0; b < 4; b++) {
+#pragma HLS UNROLL
+                    if (b == 2 * pr + c) {
+                        for (int h = 0; h < 2; h++) {
+#pragma HLS UNROLL
+                            cu::write_array_lane<256>(&x[c * NRX + h * PB], &pk[b][h], PB);
+                        }
+                        base[b] = slot_base + ((2 * k + c) / 4) * RL::CHW + 2 * sm;
+                    }
+                }
+            }
+            acc[2 * k] += word_energy(&x[0]);
+            acc[2 * k + 1] += word_energy(&x[NRX]);
+        }
+        bank_write2<0, NBEAT>(ring_b0, t, base, pk);
+        bank_write2<1, NBEAT>(ring_b1, t, base, pk);
+        bank_write2<2, NBEAT>(ring_b2, t, base, pk);
+        bank_write2<3, NBEAT>(ring_b3, t, base, pk);
+    }
+}
+
+/// The sector gate (golden.sector_gate): with NSECT sectors of C / NSECT frequency channels (stream
+/// j = s * NF + f), stream j may start an arrival only if its energy shifted left GSHIFT bits is at least
+/// the largest of its frequency's sectors.  GSHIFT < 0: no gate (every stream may).  Constant indices
+/// only -- a max of NSECT and a compare a stream, once a block.
+template <int C, int NSECT, int GSHIFT>
+void sector_gate(const energy_t acc[C], bool gate[C]) {
+#pragma HLS INLINE
+    static_assert(GSHIFT < 0 || C % NSECT == 0, "sectors of equal frequency channels");
+    const int NF = C / NSECT;
+    const int SH = GSHIFT < 0 ? 0 : GSHIFT;
+frequencies:
+    for (int f = 0; f < NF; f++) {
+#pragma HLS UNROLL
+        energy_t m = acc[f];
+        for (int s = 1; s < NSECT; s++) {
+#pragma HLS UNROLL
+            if (acc[s * NF + f] > m) m = acc[s * NF + f];
+        }
+        for (int s = 0; s < NSECT; s++) {
+#pragma HLS UNROLL
+            gate[s * NF + f] = GSHIFT < 0 || (((ap_uint<64>)acc[s * NF + f]) << SH) >= (ap_uint<64>)m;
+        }
+    }
+}
+
 /// The end of block n: answers, thresholds, this block's bits, the notifications, the counters.
-template <int C, int R, int NCRED, int CU, int BW, typename TCfg, typename TState, typename TNotif,
-          typename TCount>
+/// NSECT / GSHIFT: the sector gate of arrivals (sector_gate; GSHIFT < 0, the default, none).
+template <int C, int R, int NCRED, int CU, int BW, int NSECT = 1, int GSHIFT = -1, typename TCfg,
+          typename TState, typename TNotif, typename TCount>
 void end_of_block(hls::stream<TCfg>& s_cfg, hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
                   hls::stream<TCount>& m_count, const energy_t acc[C], ap_uint<32> n,
                   ap_uint<2> state[C], ap_uint<32> blk_of[C], ap_uint<32> since[C],
@@ -209,11 +374,15 @@ thresholds:
     }
     // ... and this block's energies and bits, against them
     const ap_uint<8> slot = n % R;
+    // the arrival bit gated by sector (all true without a gate): the bit catch-up keeps
+    bool gate[C];
+#pragma HLS ARRAY_PARTITION variable=gate complete dim=1
+    sector_gate<C, NSECT, GSHIFT>(acc, gate);
 bits:
     for (int j = 0; j < C; j++) {
         ehist[slot][j] = acc[j];
         below[slot][j] = acc[j] < departure;
-        above[slot][j] = acc[j] >= arrival;
+        above[slot][j] = acc[j] >= arrival && gate[j];
     }
     // 3. which channels, and for which block -- decided before any is sent
     bool hit[C];
@@ -289,9 +458,9 @@ notify:
 
 /// A block's energies, as the sample task sends them.
 template <int C>
-BlockEnergy block_message(ap_uint<32> n, const energy_t acc[C]) {
+typename blk_msg<C>::type block_message(ap_uint<32> n, const energy_t acc[C]) {
 #pragma HLS INLINE
-    BlockEnergy m;
+    typename blk_msg<C>::type m;
     m.block = n;
     for (int j = 0; j < C; j++) {
 #pragma HLS UNROLL
@@ -332,13 +501,49 @@ void aoa_capture_samples_4b_task(hls::stream<TSamp>& s_samp, ap_uint<128> ring_h
     block++;
 }
 
-/// The decide task: the end of each block, its BlockEnergy read first (the firing's blocking read).
-/// BW: the register bank's word (the bus width).
-template <int C, int R, int NCRED, int CU, int BW, typename TBlk, typename TCfg, typename TState,
-          typename TNotif, typename TCount>
-void aoa_capture_decide_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+/// The sample task at two words a cycle, two banks of 512 bits (C = 12).
+template <int C, int B, int R, typename TSamp, typename TBlk>
+void aoa_capture_samples_2b_w2_task(hls::stream<TSamp>& s_samp, ap_uint<512> ring_hdr[R],
+                                    ap_uint<512> ring_b0[aoa_capture::ring2<C, B, R, 2, 512>::MEMW],
+                                    ap_uint<512> ring_b1[aoa_capture::ring2<C, B, R, 2, 512>::MEMW],
+                                    hls::stream<TBlk>& m_blk) {
+    static ap_uint<32> block = 0;
+#pragma HLS reset variable=block
+    aoa_capture::energy_t acc[C];
+#pragma HLS ARRAY_PARTITION variable=acc complete dim=1
+    for (int j = 0; j < C; j++) acc[j] = 0;
+    aoa_capture::samples_2x512<C, B, R>(s_samp, ring_hdr, ring_b0, ring_b1, block, acc);
+    streamutils::write_msg<aoa_capture::blk_msg<C>::W>(aoa_capture::block_message<C>(block, acc), m_blk);
+    block++;
+}
+
+/// The sample task at two words a cycle, four banks of 256 bits (C = 12).
+template <int C, int B, int R, typename TSamp, typename TBlk>
+void aoa_capture_samples_4b_w2_task(hls::stream<TSamp>& s_samp, ap_uint<256> ring_hdr[R],
+                                    ap_uint<256> ring_b0[aoa_capture::ring2<C, B, R, 4, 256>::MEMW],
+                                    ap_uint<256> ring_b1[aoa_capture::ring2<C, B, R, 4, 256>::MEMW],
+                                    ap_uint<256> ring_b2[aoa_capture::ring2<C, B, R, 4, 256>::MEMW],
+                                    ap_uint<256> ring_b3[aoa_capture::ring2<C, B, R, 4, 256>::MEMW],
+                                    hls::stream<TBlk>& m_blk) {
+    static ap_uint<32> block = 0;
+#pragma HLS reset variable=block
+    aoa_capture::energy_t acc[C];
+#pragma HLS ARRAY_PARTITION variable=acc complete dim=1
+    for (int j = 0; j < C; j++) acc[j] = 0;
+    aoa_capture::samples_4x256<C, B, R>(s_samp, ring_hdr, ring_b0, ring_b1, ring_b2, ring_b3, block, acc);
+    streamutils::write_msg<aoa_capture::blk_msg<C>::W>(aoa_capture::block_message<C>(block, acc), m_blk);
+    block++;
+}
+
+/// The decide stage's firing, inlined into its task: the end of each block, its BlockEnergy read first
+/// (the firing's blocking read).  BW: the register bank's word.  NSECT / GSHIFT: the sector gate of
+/// arrivals (sector_gate; GSHIFT < 0, none).
+template <int C, int R, int NCRED, int CU, int BW, int NSECT, int GSHIFT, typename TBlk, typename TCfg,
+          typename TState, typename TNotif, typename TCount>
+void aoa_capture_decide_body(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
                              hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
                              hls::stream<TCount>& m_count) {
+#pragma HLS INLINE
     static ap_uint<2> state[C];
 #pragma HLS ARRAY_PARTITION variable=state complete dim=1
 #pragma HLS reset variable=state
@@ -367,17 +572,35 @@ void aoa_capture_decide_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
 #pragma HLS reset variable=c_blocks
 #pragma HLS reset variable=c_notified
 #pragma HLS reset variable=c_dropped
-    BlockEnergy blk;
-    streamutils::read_msg<512>(blk, s_blk);
+    typename aoa_capture::blk_msg<C>::type blk;
+    streamutils::read_msg<aoa_capture::blk_msg<C>::W>(blk, s_blk);
     aoa_capture::energy_t acc[C];
 #pragma HLS ARRAY_PARTITION variable=acc complete dim=1
     for (int j = 0; j < C; j++) {
 #pragma HLS UNROLL
         acc[j] = blk.energy.data[j];
     }
-    aoa_capture::end_of_block<C, R, NCRED, CU, BW>(
+    aoa_capture::end_of_block<C, R, NCRED, CU, BW, NSECT, GSHIFT>(
         s_cfg, s_state, m_notif, m_count, acc, blk.block, state, blk_of, since, ehist, below, above,
         arrival, departure, outstanding, next_tx, rr, c_blocks, c_notified, c_dropped);
+}
+
+/// The decide task, no gate: every stream may start an arrival (the C = 8 design's).
+template <int C, int R, int NCRED, int CU, int BW, typename TBlk, typename TCfg, typename TState,
+          typename TNotif, typename TCount>
+void aoa_capture_decide_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+                             hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                             hls::stream<TCount>& m_count) {
+    aoa_capture_decide_body<C, R, NCRED, CU, BW, 1, -1>(s_blk, s_cfg, s_state, m_notif, m_count);
+}
+
+/// The decide task with the sector gate of arrivals (C = 12, the three-sector site: NSECT = 3, GSHIFT = 1).
+template <int C, int R, int NCRED, int CU, int BW, int NSECT, int GSHIFT, typename TBlk, typename TCfg,
+          typename TState, typename TNotif, typename TCount>
+void aoa_capture_decide_g_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+                               hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                               hls::stream<TCount>& m_count) {
+    aoa_capture_decide_body<C, R, NCRED, CU, BW, NSECT, GSHIFT>(s_blk, s_cfg, s_state, m_notif, m_count);
 }
 
 #endif  // AOA_CAPTURE_TASK_H

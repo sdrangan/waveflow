@@ -9,6 +9,10 @@ top, the reader's and the writer's), the Verilog top with AMD's crossbar, the sc
 2025.1 and ``compare``.
 
     python -m examples.aoa_detect.capture_system_build --banks 1 --scenario golden
+    python -m examples.aoa_detect.capture_system_build --banks 2 --C 12 --scenario siteg
+
+At ``C = 12`` (``plans/aoa_site_c12_rtl.md``) the runs are :data:`RUNS_C12`, under ``rtl512_c12/`` and
+``rtl256_c12/``; their gate is ``tests/examples/test_aoa_capture_c12.py``.
 
 The gate is ``tests/examples/test_aoa_capture_xsi.py``.
 """
@@ -32,6 +36,14 @@ RUNS = (((1, True, 16), "golden"), ((4, True, 16), "golden"), ((1, True, 16), "c
         ((1, False, 16), "catchup"), ((1, True, 1), "nocredit"), ((1, True, 16), "endcost"))
 
 
+#: At C = 12, two words a cycle (``plans/aoa_site_c12_rtl.md``, Part A): both bank counts on the gated site
+#: (``siteg``: the decide stage's sector gate, ``capture_build.gating``), catch-up on and off, one credit
+#: never answered, and the sector gate under catch-up (``gate12``, crafted blocks) with catch-up on and off.  A variant is ``(n_banks, catch_up, n_cred, R, C)``.
+RUNS_C12 = tuple(((nb, cu, nc, 8, 12), sc) for nb in (2, 4)
+                 for cu, nc, sc in ((True, 16, "siteg"), (False, 16, "siteg"), (True, 1, "siteg_nocredit"),
+                                    (True, 16, "gate12"), (False, 16, "gate12")))
+
+
 #: The readers gate's systems (``capture_system.PAIRS``): two readers of two banks of four, of one
 #: bank of four, and the same pair on one 512-bit bank.
 READER_RUNS = ("diff4", "same4", "pair1")
@@ -42,8 +54,11 @@ def reader_top(pair: str) -> str:
 
 
 def top(variant, scenario: str) -> str:
-    nb, cu, nc = variant
-    return f"cap{nb}b" + ("cu" if cu else "") + ("" if nc == 16 else f"c{nc}") + f"_{scenario}"
+    from examples.aoa_detect.capture_system import unpack
+
+    nb, cu, nc, R, C = unpack(variant)
+    return (("" if C == 8 else f"cap_c{C}_") + (f"cap{nb}b" if C == 8 else f"{nb}b") + ("cu" if cu else "")
+            + ("" if nc == 16 else f"c{nc}") + ("" if R == 8 else f"r{R}") + f"_{scenario}")
 
 
 @dataclass(kw_only=True)
@@ -56,28 +71,33 @@ class CaptureCodegenStep(BuildStep):
                                 "src": Path(SRC_DIR)}
     n_banks: int = 1
     variants: tuple = field(default_factory=tuple)
+    C: int = 8
 
     def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
         return False
 
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
-        root = cb.generate(self.n_banks, list(self.variants), Path(config.root_dir))
+        root = cb.generate(self.n_banks, list(self.variants), Path(config.root_dir), C=self.C)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR, "src": root / SRC_DIR}
 
 
-def build_dag(n_banks: int, runs=None, work_dir=WORK_DIR, readers=None) -> tuple[BuildDag, dict]:
+def build_dag(n_banks: int, runs=None, work_dir=WORK_DIR, readers=None, C: int = 8) -> tuple[BuildDag, dict]:
     """``codegen`` and the system steps of each ``(variant, scenario)`` of *runs* (default: those of
     :data:`RUNS` at *n_banks*) and of each readers pair of *readers* (default: those of
     :data:`READER_RUNS` at *n_banks*), each prefixed by its top: ``(dag, {run or pair: prefix})``.
     Run it with ``root_dir=capture_build.root_of(n_banks)``."""
     from waveflow.build.system_dag import add_system_steps
 
-    runs = [r for r in (RUNS if runs is None else runs) if r[0][0] == n_banks]
-    pairs = [q for q in (READER_RUNS if readers is None else readers) if PAIRS[q][0] == n_banks]
-    variants = [v for v, _ in runs] + [(n_banks, True, 16)] * bool(pairs)
+    from examples.aoa_detect.capture_system import unpack
+
+    every = RUNS if int(C) == 8 else RUNS_C12
+    runs = [r for r in (every if runs is None else runs) if r[0][0] == n_banks and unpack(r[0])[4] == int(C)]
+    pairs = [q for q in (READER_RUNS if readers is None else readers) if PAIRS[q][0] == n_banks] \
+        if int(C) == 8 else []
+    variants = [unpack(v)[:4] if int(C) != 8 else v for v, _ in runs] + [(n_banks, True, 16)] * bool(pairs)
     dag = BuildDag()
     dag.add(CaptureCodegenStep(name="codegen", n_banks=int(n_banks),
-                               variants=tuple(dict.fromkeys(variants))))
+                               variants=tuple(dict.fromkeys(variants)), C=int(C)))
     prefixes = {}
     for variant, scenario in runs:
         t = top(variant, scenario)
@@ -98,15 +118,18 @@ def reader_work_of(pair: str, work_dir=WORK_DIR) -> Path:
 
 
 def work_of(variant, scenario: str, work_dir=WORK_DIR) -> Path:
+    from examples.aoa_detect.capture_system import unpack
+
     t = top(variant, scenario)
-    return cb.root_of(variant[0]) / work_dir / f"{t}_{t}"
+    return cb.root_of(variant[0], unpack(variant)[4]) / work_dir / f"{t}_{t}"
 
 
 def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by hand
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--banks", type=int, choices=(1, 4), default=1)
+    ap.add_argument("--banks", type=int, choices=(1, 2, 4), default=1)
     ap.add_argument("--no-catch-up", action="store_true")
     ap.add_argument("--cred", type=int, default=16)
+    ap.add_argument("--C", type=int, choices=(8, 12), default=8)
     ap.add_argument("--scenario", default="golden")
     ap.add_argument("--through", default="compare")
     ap.add_argument("--readers", default=None, help="a readers pair instead (diff4, same4, pair1)")
@@ -116,10 +139,11 @@ def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by 
         dag, prefixes = build_dag(PAIRS[run][0], [], readers=[run])
         a.banks = PAIRS[run][0]
     else:
-        run = ((a.banks, not a.no_catch_up, a.cred), a.scenario)
-        dag, prefixes = build_dag(a.banks, [run], readers=[])
+        variant = (a.banks, not a.no_catch_up, a.cred) + ((8, a.C) if a.C != 8 else ())
+        run = (variant, a.scenario)
+        dag, prefixes = build_dag(a.banks, [run], readers=[], C=a.C)
     p = prefixes[run]
-    res = dag.run(BuildConfig(root_dir=cb.root_of(a.banks), params={}), through=f"{p}{a.through}")
+    res = dag.run(BuildConfig(root_dir=cb.root_of(a.banks, a.C), params={}), through=f"{p}{a.through}")
     bad = {k: r.message for k, r in res.items() if not r.success}
     if bad:
         raise SystemExit(f"{p}: {bad}")
