@@ -153,6 +153,30 @@ choice: keep the pulses, and restate the rule for `C = 12` (a loss target the pu
 resource levels for its ring sizes) from the full gated scan at 2,000 blocks (`scan --site --prefix
 siteg --blocks 2000`), before any arm runs.
 
+## The rule restated, and the load it chose (2026-11-30)
+
+`scan.py`'s `RULE_V4`, fixed before the seeds 2 and 3 ran and before any arm: resource levels 0.5 /
+0.65 / 0.8 (the block-RAM ring's sizes; the 30% level holds no design that meets the loss target),
+loss at most **5%** (the user's target) averaged over trace seeds 1, 2, 3, at least 20 designs
+qualifying at the lowest level and a front of at least 3 steps, on 2,000 blocks of the gated site
+(`siteg`), the heaviest load that passes. `python -m examples.aoa_detect.dse.scan --v4` →
+`cache/scan_v4.json` (pysim at the model of `claude/tender-dijkstra-vg12rz` before the lab's C = 12
+refits; utilization by the block-RAM model; all 336 fitting designs at every load and seed):
+
+| load | qualifying at 0.5 / 0.65 / 0.8 | best p99 at 0.5 / 0.65 (cycles) | front | lowest mean loss | designs ≤ 5% | passes |
+|---|---|---|---|---|---|---|
+| 1 | 0 / 23 / 35 | -- / 6,714 | 2 | 1.7% | 35 | no |
+| 0.75 | 0 / 12 / 24 | -- / 6,763 | 2 | 3.0% | 24 | no |
+| 0.5 | 0 / 14 / 26 | -- / 6,649 | 2 | 3.3% | 26 | no |
+| 0.35 | 0 / 18 / 30 | -- / 6,617 | 2 | 2.7% | 30 | no |
+| **0.25** | **24 / 144 / 216** | **6,374 / 4,526** | **3** | **0.6%** | **240** | **yes** |
+
+**The chosen load is 0.25** (`siteg_load0.25`). Between 0.35 and 0.25 the benchmark changes regime: the
+median design's loss falls from 10% to 3%, and the designs under 5% from 30 to 240. Above it the pulse
+floor of the section above holds whatever the load. The pick is pysim's before the lab's C = 12 refits
+(the capture's end of block, the controller's messages, the search unit by 1 to 42 cycles); after merging
+them, one load is rerun at seed 1 to see whether anything moves (recorded below, the rule not changed).
+
 ## Gates
 
 `tests/examples/test_aoa_rt_workload.py`: 19 fast, 2 `sionna` (`WANT_SIONNA_GATES` 22 → 24). All pass.
@@ -171,13 +195,11 @@ siteg --blocks 2000`), before any arm runs.
 
 ## Then, in order
 
-1. **The accuracy phase on the site** (the handoff's step 3): `param.md`'s formats and thresholds checked
-   against float on `accuracy_workload(mode="rt", C=12, n_sect=3)`, by the same procedure. Record any
-   change.
-2. **The benchmark's workload** (step 4): `scan.py`'s rule on the site (`python -m
-   examples.aoa_detect.dse.scan --site`, from `sweep --workload site...` at 1,000 blocks), then the
-   trace length and tail statistic from the bootstrap interval, written into the pre-registration before
-   any scored run.
+1. **The accuracy phase on the site** (the handoff's step 3): done, `site_accuracy.py` /
+   `site_accuracy.json` (`param.md`).
+2. **The benchmark's workload** (step 4): the load is chosen, 0.25 (above). Next: the trace length and
+   tail statistic from the bootstrap interval on `siteg_load0.25`, written into the pre-registration
+   before any scored run.
 3. **The hardware at C = 12** (`plans/aoa_site_c12_rtl.md`), then the v4 sweeps and the replay
    calibrated on it.
 

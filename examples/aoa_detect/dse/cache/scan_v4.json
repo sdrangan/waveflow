@@ -1,0 +1,107 @@
+{
+ "rule": {
+  "levels": [
+   0.5,
+   0.65,
+   0.8
+  ],
+  "max_loss": 0.05,
+  "min_qualifying": 20,
+  "min_front": 3,
+  "seeds": [
+   1,
+   2,
+   3
+  ],
+  "blocks": 2000,
+  "prefix": "siteg"
+ },
+ "loads": {
+  "1": {
+   "workload": "siteg",
+   "designs": 336,
+   "missing_seeds": 0,
+   "qualifying": {
+    "0.5": 0,
+    "0.65": 23,
+    "0.8": 35
+   },
+   "best_p99": {
+    "0.5": null,
+    "0.65": 6714,
+    "0.8": 6714
+   },
+   "front": 2,
+   "passes": false
+  },
+  "0.75": {
+   "workload": "siteg_load0.75",
+   "designs": 336,
+   "missing_seeds": 0,
+   "qualifying": {
+    "0.5": 0,
+    "0.65": 12,
+    "0.8": 24
+   },
+   "best_p99": {
+    "0.5": null,
+    "0.65": 6763,
+    "0.8": 6763
+   },
+   "front": 2,
+   "passes": false
+  },
+  "0.5": {
+   "workload": "siteg_load0.5",
+   "designs": 336,
+   "missing_seeds": 0,
+   "qualifying": {
+    "0.5": 0,
+    "0.65": 14,
+    "0.8": 26
+   },
+   "best_p99": {
+    "0.5": null,
+    "0.65": 6649,
+    "0.8": 6649
+   },
+   "front": 2,
+   "passes": false
+  },
+  "0.35": {
+   "workload": "siteg_load0.35",
+   "designs": 336,
+   "missing_seeds": 0,
+   "qualifying": {
+    "0.5": 0,
+    "0.65": 18,
+    "0.8": 30
+   },
+   "best_p99": {
+    "0.5": null,
+    "0.65": 6617,
+    "0.8": 6617
+   },
+   "front": 2,
+   "passes": false
+  },
+  "0.25": {
+   "workload": "siteg_load0.25",
+   "designs": 336,
+   "missing_seeds": 0,
+   "qualifying": {
+    "0.5": 24,
+    "0.65": 144,
+    "0.8": 216
+   },
+   "best_p99": {
+    "0.5": 6374,
+    "0.65": 4526,
+    "0.8": 4526
+   },
+   "front": 3,
+   "passes": true
+  }
+ },
+ "chosen_load": 0.25
+}
