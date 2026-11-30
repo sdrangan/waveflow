@@ -7,6 +7,7 @@
                                                       [--post-route-opt] [--cascade N]
                                                       # -> examples/aoa_detect/capture_impl.json
     python -m examples.aoa_detect.capture_impl run --pool --R 4     # the buffer pool's device (key _pool)
+    python -m examples.aoa_detect.capture_impl run --pool --catch-up --R 1 2      # with catch-up (_cu_pool)
 
 The device is the capture's sub-top in the system of ``capture_system.py`` (the capture kernel, csynth'd by
 Vitis HLS 2025.1, with its ring windows -- each bank a ``bram_t2p`` padded to a power of two -- the
@@ -34,11 +35,11 @@ OUT = HERE / "capture_impl.json"
 C = 12
 
 
-def variant(nb: int, R: int, store: str = "ring") -> tuple:
+def variant(nb: int, R: int, store: str = "ring", catch_up: bool = False) -> tuple:
     """The ring's point (catch-up on, 16 credits), or the buffer pool's (``plans/aoa_buffer_pool.md``: no
-    catch-up, no credits)."""
+    credits; catch-up as *catch_up*)."""
     if store == "pool":
-        return (int(nb), False, 16, int(R), C, "pool")
+        return (int(nb), bool(catch_up), 16, int(R), C, "pool")
     return (int(nb), True, 16, int(R), C)
 
 
@@ -48,10 +49,10 @@ def root_of(base: Path, nb: int) -> Path:
     return Path(base) / f"rtl{cb.bus_bits(nb, C)}"
 
 
-def _dag(nb: int, R: int, store: str = "ring"):
+def _dag(nb: int, R: int, store: str = "ring", catch_up: bool = False):
     from examples.aoa_detect.capture_system_build import build_dag
 
-    run = (variant(nb, R, store), "siteg")
+    run = (variant(nb, R, store, catch_up), "siteg")
     dag, prefixes = build_dag(nb, [run], readers=[], C=C)
     return dag, prefixes[run]
 
@@ -96,7 +97,7 @@ def pr_tcl(dcp: str, post_route_opt: bool = False) -> str:
 
 
 def run(nb: int, R: int, base: Path, post_route_opt: bool = False, cascade: int | None = None,
-        store: str = "ring") -> dict:
+        store: str = "ring", catch_up: bool = False) -> dict:
     """csynth and the system's Verilog (the DAG through ``system_rtl``), the sub-top's synthesis, then
     place and route: the point's record (also ``<work>/result.json``).  *post_route_opt*: a
     ``phys_opt_design -directive AggressiveExplore`` after routing (``<work>_ppo``).  *cascade*: the
@@ -111,7 +112,7 @@ def run(nb: int, R: int, base: Path, post_route_opt: bool = False, cascade: int 
     from waveflow.utils.vivado_report import parse_markers, parse_utilization
 
     root = root_of(base, nb)
-    dag, p = _dag(nb, R, store)
+    dag, p = _dag(nb, R, store, catch_up)
     cfg = BuildConfig(root_dir=root, params={})
     res = dag.run(cfg, through=f"{p}system_rtl")
     bad = {k: r.message for k, r in res.items() if not r.success}
@@ -166,7 +167,8 @@ def run(nb: int, R: int, base: Path, post_route_opt: bool = False, cascade: int 
     mk = parse_markers(out)
     if r.returncode != 0 or "DONE" not in mk:
         raise RuntimeError(f"place and route of {sub} ({p}) failed:\n{out[-3000:]}")
-    rec = {"n_banks": nb, "R": R, "C": C, "store": store, "sub": sub, "part": part, "period_ns": period,
+    rec = {"n_banks": nb, "R": R, "C": C, "store": store, "catch_up": bool(catch_up) if store == "pool" else True,
+           "sub": sub, "part": part, "period_ns": period,
            "synth_key": syn.key, "synth": synth_counters, "wns_synth_ns": wns_synth,
            "max_bram_cascade_height": cascade,
            "impl": parse_utilization((work / "util_impl.rpt").read_text(encoding="utf-8")),
@@ -211,8 +213,10 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap.add_argument("--cascade", type=int, default=None,
                     help="synth_design -max_bram_cascade_height N (key suffix _casN)")
     ap.add_argument("--pool", action="store_true", help="the buffer pool's device (key c12_<n>b_pool_r<R>)")
+    ap.add_argument("--catch-up", action="store_true", help="the pool with catch-up (key c12_<n>b_cu_pool_r<R>)")
     a = ap.parse_args(argv)
     store = "pool" if a.pool else "ring"
+    cu = bool(a.pool and a.catch_up)
     base = Path(a.root).resolve()
     pts = [(nb, R) for nb in a.banks for R in a.R]
     if a.what == "run":
@@ -221,7 +225,7 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
             out = []
             for R in a.R:
                 try:
-                    rec = run(nb, R, base, a.post_route_opt, a.cascade, store)
+                    rec = run(nb, R, base, a.post_route_opt, a.cascade, store, cu)
                     out.append(rec)
                     print(f"{nb}b R={R}: WNS {rec['wns_ns']} ns, {rec['impl']}", flush=True)
                 except Exception as e:     # noqa: BLE001 - report and go on with the next point
@@ -234,13 +238,13 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     data = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     for nb, R in pts:
         sfx = (f"_cas{a.cascade}" if a.cascade else "") + ("_ppo" if a.post_route_opt else "")
-        stamp = root_of(base, nb) / "impl" / (_dag(nb, R, store)[1].rstrip("_") + sfx) / "result.json"
+        stamp = root_of(base, nb) / "impl" / (_dag(nb, R, store, cu)[1].rstrip("_") + sfx) / "result.json"
         if not stamp.is_file():
             print(f"{nb}b R={R}: no result")
             continue
         rec = json.loads(stamp.read_text(encoding="utf-8"))
         rec["model"] = model(nb, R)
-        key = f"c12_{nb}b" + ("_pool" if a.pool else "") + f"_r{R}{sfx}"
+        key = f"c12_{nb}b" + ("_cu" if cu else "") + ("_pool" if a.pool else "") + f"_r{R}{sfx}"
         data[key] = rec
         print(key, rec["wns_ns"], rec["impl"], rec["model"], flush=True)
     OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")

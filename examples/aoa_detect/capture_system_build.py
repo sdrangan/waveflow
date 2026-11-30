@@ -51,6 +51,12 @@ RUNS_C12 = tuple(((nb, cu, nc, 8, 12), sc) for nb in (2, 4)
 #: every block's buffers -- each BufAlloc as the sample stage took it -- are read off the waveform.
 RUNS_POOL_C12 = tuple(((nb, False, 16, R, 12, "pool"), sc) for nb in (2, 4)
                       for R, sc in ((4, "siteg"), (4, "churn12"), (4, "tight12"), (1, "full12")))
+#: The pool with catch-up: R = 4 on the gated site (answered as the golden decides, at once: no channel is
+#: pending at a block's end, so nothing is held -- the site as without catch-up) and on ``hold12`` (holds
+#: made, then notified or freed); R = 1 on ``nohold12`` (holds refused for want of a buffer); R = 2 and 8 on
+#: ``hold12`` (the end of block at the design space's other depths).  Traced.
+RUNS_POOL_CU_C12 = tuple(((nb, True, 16, R, 12, "pool"), sc) for nb in (2, 4)
+                         for R, sc in ((4, "siteg"), (4, "hold12"), (1, "nohold12"), (2, "hold12"), (8, "hold12")))
 
 
 #: The readers gate's systems (``capture_system.PAIRS``): two readers of two banks of four, of one
@@ -67,7 +73,7 @@ def top(variant, scenario: str) -> str:
 
     nb, cu, nc, R, C = unpack(variant)
     if store_of(variant) == "pool":
-        return f"cap_c{C}_{nb}b_pool_r{R}_{scenario}"
+        return f"cap_c{C}_{nb}b{'cu' if cu else ''}_pool_r{R}_{scenario}"
     return (("" if C == 8 else f"cap_c{C}_") + (f"cap{nb}b" if C == 8 else f"{nb}b") + ("cu" if cu else "")
             + ("" if nc == 16 else f"c{nc}") + ("" if R == 8 else f"r{R}") + f"_{scenario}")
 

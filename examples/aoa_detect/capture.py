@@ -135,6 +135,15 @@ CREDIT_C12_CYCLES = {16: 0, 1: -1}
 #: first send slot -- at RTL the next block's samples could take it 45 cycles after the last word with no
 #: answer drained, 56 with twelve (one more at 4 x 256), against this model's 43 and 55.
 END_CYCLES_POOL_C12 = 44
+#: The pool with catch-up (``plans/aoa_buffer_pool.md``, *At RTL*, *The pool's catch-up*; Vitis HLS / xsim 2025.1):
+#: :data:`END_CYCLES_POOL_C12`'s model and these cycles more, by ``(n_banks, R)`` -- the holds' pass (12 cycles,
+#: 13 at 4 x 256 from R = 4) before the BufAlloc, and the allocation loop as deep as the free lists make it
+#: (csynth: its depth 2 to 4).  Measured on the ten catch-up runs (``capture_system``'s ``siteg``, ``hold12``
+#: at R = 2, 4, 8 and ``nohold12`` at R = 1, both bank counts): every one of the 58 notifications within a
+#: cycle, 42 exact (the first of each run a cycle later, as without catch-up; ``hold12``'s departure caught up
+#: at block 2 a cycle earlier).
+POOL_CU_C12_CYCLES = {(2, 1): 15, (2, 2): 15, (2, 4): 16, (2, 8): 16,
+                      (4, 1): 14, (4, 2): 16, (4, 4): 17, (4, 8): 17}
 #: The link between the capture's two stages: one :class:`BlockEnergy` a block, two words.
 BLK_BW = 512
 
@@ -147,12 +156,14 @@ def blk_bits(C: int) -> int:
     return BLK_BW if int(C) == 8 else 1024
 
 
-def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int, C: int = 8, store: str = "ring") -> int:
+def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int, C: int = 8, store: str = "ring", R: int = 8) -> int:
     """The measured model of a block's end: from its last word to the first send slot (:data:`END_CYCLES`
-    by variant at ``C = 8``, :data:`END_CYCLES_C12` at 12, :data:`END_CYCLES_POOL_C12` for the pool; xsim 2025.1).  Another ``C`` has no
+    by variant at ``C = 8``, :data:`END_CYCLES_C12` at 12, :data:`END_CYCLES_POOL_C12` for the pool and
+    :data:`POOL_CU_C12_CYCLES` more by ``(n_banks, R)`` with its catch-up; xsim 2025.1).  Another ``C`` has no
     measurement and takes 8's."""
-    if int(C) == 12 and store == "pool":     # the buffer pool's (no catch-up, no credits)
-        return END_CYCLES_POOL_C12 + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
+    if int(C) == 12 and store == "pool":     # the buffer pool's (no credits); with catch-up by (banks, R)
+        return (END_CYCLES_POOL_C12 + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
+                + (POOL_CU_C12_CYCLES[(int(n_banks), int(R))] if catch_up else 0))
     if int(C) == 12:
         return (END_CYCLES_C12[bool(catch_up)] + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
                 + CREDIT_C12_CYCLES.get(int(n_cred), 0))
@@ -199,8 +210,8 @@ class _CaptureStage(FreeRunMod):
     #: ``"ring"``: the ring of ``R`` slots (``arch.md``); ``"pool"``: the same memories as a pool of
     #: single-channel buffers, a notified block's buffer held until its answer (``ring.PoolLayout``,
     #: ``plans/aoa_buffer_pool.md``).  No header; its credits are its free buffers, ``n_cred`` unused.
-    #: Its HLS bodies are built at ``C = 12``, two words a cycle, without catch-up.  Its catch-up
-    #: (pysim only so far) holds, while a channel is pending, the buffer of the first block that crossed
+    #: Its HLS bodies are built at ``C = 12``, two words a cycle, with catch-up and without.  Its catch-up
+    #: holds, while a channel is pending, the buffer of the first block that crossed
     #: the threshold its job's likely outcome would watch (below the departure one for a search, at or
     #: above the arrival one for a check), and notifies it when the answer makes it count.
     store: str = "ring"
@@ -222,8 +233,6 @@ class _CaptureStage(FreeRunMod):
     HLS_BODIES: ClassVar[dict] = {(8, 1): (1, 4), (12, 2): (2, 4)}
 
     def _check_hls(self) -> None:
-        if self.store == "pool" and self.catch_up:
-            raise ValueError(f"{self.name}: the pool's catch-up is pysim only; its HLS bodies have none")
         if self.store == "pool" and (int(self.C), int(self.wpc)) != (12, 2):
             raise ValueError(f"{self.name}: the pool's HLS bodies are built at C = 12, two words a cycle "
                              f"(plans/aoa_buffer_pool.md), got C = {self.C}, wpc = {self.wpc}")
@@ -334,7 +343,7 @@ class CaptureDecide(_CaptureStage):
         super().__post_init__()
         self._sizes()
         if self.end_cycles is None:
-            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C, self.store)
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C, self.store, self.R)
         self.s_blk = FramedStreamIFSlave(name=f"{self.name}_s_blk", sim=self.sim, bitwidth=self.blk_bw)
         self.s_cfg = FramedStreamIFSlave(name=f"{self.name}_s_cfg", sim=self.sim,
                                          bitwidth=self.bank_bits)
@@ -387,7 +396,8 @@ class CaptureDecide(_CaptureStage):
         ``golden.sector_gate``) ``aoa_capture_decide_g_task``, templated on ``n_sect`` and ``gate_shift``
         besides.  The pool's, ``aoa_capture_decide_pool_task``: templated on the banks and the buffers
         (``PoolLayout.n_bufs``) instead of the credits, catch-up and ``R``, the gate always in its arguments
-        (``NSECT`` 1, ``GSHIFT`` -1: none), and its :class:`BufAlloc` out on ``m_alloc``."""
+        (``NSECT`` 1, ``GSHIFT`` -1: none), and its :class:`BufAlloc` out on ``m_alloc``; with catch-up
+        ``aoa_capture_decide_pool_cu_task``, the same arguments (the holds' state its own)."""
         self._check_hls()
         args = (self.C, self.R, self.n_cred, int(bool(self.catch_up)), self.bank_bits)
         gated = self.gate_shift is not None and self.n_sect > 1
@@ -395,7 +405,8 @@ class CaptureDecide(_CaptureStage):
             raise ValueError(f"{self.n_sect} sectors do not divide C = {self.C}")
         if self.store == "pool":
             ports = ("s_blk", "s_cfg", "s_state", "m_notif", "m_count", "m_alloc")
-            return KernelTask(task_fn="aoa_capture_decide_pool_task", header="aoa_capture_task.h",
+            return KernelTask(task_fn="aoa_capture_decide_pool_cu_task" if self.catch_up
+                              else "aoa_capture_decide_pool_task", header="aoa_capture_task.h",
                               signature=ports,
                               template_args=(self.C, self.n_banks, self.layout.n_bufs, self.bank_bits)
                               + ((self.n_sect, int(self.gate_shift)) if gated else (1, -1)),
@@ -564,7 +575,7 @@ class CaptureKernel(_CaptureStage):
         super().__post_init__()
         self._sizes()
         if self.end_cycles is None:
-            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C, self.store)
+            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C, self.store, self.R)
         kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
                   n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, catch_up=self.catch_up,
                   n_sect=self.n_sect, gate_shift=self.gate_shift, end_cycles=self.end_cycles,

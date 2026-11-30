@@ -67,6 +67,11 @@
 //     order, then the freed ones in the order they were freed) or dropped; the next block's `BufAlloc`;
 //     then the notifications, each carrying the buffer it filled; the counters.  No credits: the free
 //     buffers are the credits.
+//   * with catch-up (`aoa_capture_decide_pool_cu_task`, a firing of its own so the body without it is
+//     untouched): while a channel is pending, the first block that crosses the threshold its job's likely
+//     outcome watches (below the departure one for a search, at or above the arrival one for a check) is
+//     held -- its buffer kept, the channel moved to a free one -- and when the answer makes it count it
+//     is notified from that buffer, otherwise the buffer is freed; with no buffer free it is not held.
 #include "hls_stream.h"
 #include <ap_int.h>
 
@@ -754,6 +759,194 @@ notify:
     ct.dropped = c_dropped;
     streamutils::write_msg<BW>(ct, m_count);
 }
+/// The head of bank b's free list into g: a never-used buffer while there is one, else the oldest freed;
+/// false when the bank has none.
+template <int C, int NB, int NBUF>
+bool pool_pop(int b, ap_uint<8> fq[NB][pool_lists<C, NB, NBUF>::QN], ap_uint<8> nfresh[NB], ap_uint<8> qh[NB],
+              ap_uint<8> qc[NB], ap_uint<8>& g) {
+#pragma HLS INLINE
+    typedef pool_lists<C, NB, NBUF> FL;
+    if (nfresh[b] < FL::FRESH) {
+        g = (ap_uint<8>)(C + b + NB * (int)nfresh[b]);
+        nfresh[b]++;
+        return true;
+    }
+    if (qc[b] > 0) {
+        g = fq[b][qh[b]];
+        qh[b] = (qh[b] + 1) & (FL::QN - 1);
+        qc[b]--;
+        return true;
+    }
+    return false;
+}
+
+/// The pool's end of block n with catch-up (end_of_block_pool's, and the holds).  Per channel besides:
+/// hv (a block held), hbuf / hblk / he (its buffer, its index, its energy), karr (the pending job is a
+/// search).  A pending channel is always one notified at an earlier block's end, so the hold's block is
+/// always later than the job's.
+template <int C, int NB, int NBUF, int BW, int NSECT, int GSHIFT, typename TCfg, typename TState,
+          typename TNotif, typename TCount, typename TAlloc>
+void end_of_block_pool_cu(hls::stream<TCfg>& s_cfg, hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                          hls::stream<TCount>& m_count, hls::stream<TAlloc>& m_alloc, const energy_t acc[C],
+                          ap_uint<32> n, ap_uint<2> state[C], ap_uint<8> cur[C], ap_uint<8> held[C],
+                          bool hv[C], ap_uint<8> hbuf[C], ap_uint<32> hblk[C], energy_t he[C], bool karr[C],
+                          ap_uint<8> fq[NB][pool_lists<C, NB, NBUF>::QN], ap_uint<8> nfresh[NB],
+                          ap_uint<8> qh[NB], ap_uint<8> qc[NB], energy_t& arrival, energy_t& departure,
+                          ap_uint<16>& next_tx, ap_uint<8>& rr, ap_uint<32>& c_blocks, ap_uint<32>& c_notified,
+                          ap_uint<32>& c_dropped) {
+    typedef pool_lists<C, NB, NBUF> FL;
+    bool ready[C];                                // a held block the answer made count: notified now
+#pragma HLS ARRAY_PARTITION variable=ready complete dim=1
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        ready[j] = false;
+    }
+    // 1. the controller's answers: each frees the buffer its job held, then decides the held block --
+    //    counting (its state the one the held block's bit watches for: notified below) or freed after it
+answers:
+    for (int q = 0; q < C; q++) {
+        if (s_state.empty()) break;
+        StateMsg m;
+        streamutils::read_msg<MSG>(m, s_state);
+        const ap_uint<8> j = m.channel;
+        if (j < C) {
+            const bool active = m.state == ChState::ACTIVE;
+            state[j] = active ? ACTIVE : ABSENT;
+            const int b = (int)j & (NB - 1);
+            const ap_uint<8> t0 = (qh[b] + qc[b]) & (FL::QN - 1);
+            fq[b][t0] = held[j];
+            const bool counts = hv[j] && (active == karr[j]);
+            const bool drop_hold = hv[j] && !counts;
+            if (drop_hold) {
+                fq[b][(t0 + 1) & (FL::QN - 1)] = hbuf[j];
+                hv[j] = false;
+            }
+            ready[j] = counts;
+            qc[b] += drop_hold ? 2 : 1;
+        }
+    }
+    // 2. the thresholds, if the host committed new ones (the register bank holds one at a time)
+thresholds:
+    for (int q = 0; q < 2; q++) {
+        if (s_cfg.empty()) break;
+        Thresholds th;
+        streamutils::read_msg<BW>(th, s_cfg);
+        arrival = th.arrival;
+        departure = th.departure;
+    }
+    // ... and this block's crossings, by each channel's state; a held block that counts is a crossing
+    bool gate[C];
+#pragma HLS ARRAY_PARTITION variable=gate complete dim=1
+    sector_gate<C, NSECT, GSHIFT>(acc, gate);
+    bool hit[C];
+    bool below[C], above[C];                      // this block's two bits
+#pragma HLS ARRAY_PARTITION variable=hit complete dim=1
+#pragma HLS ARRAY_PARTITION variable=below complete dim=1
+#pragma HLS ARRAY_PARTITION variable=above complete dim=1
+bits:
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        below[j] = acc[j] < departure;
+        above[j] = acc[j] >= arrival && gate[j];
+        hit[j] = ready[j] || ((state[j] == ACTIVE) ? below[j] : (state[j] == ABSENT && above[j]));
+    }
+    // 3. the allocation, decided before anything is sent: a held block that counts is notified from its
+    //    own buffer; any other takes the head of its bank's list, or is dropped
+    bool send[C];
+    ap_uint<8> fill[C];                           // the buffer the notified block is in
+    ap_uint<32> nblk[C];                          // ... its index
+    energy_t neng[C];                             // ... its energy
+#pragma HLS ARRAY_PARTITION variable=send complete dim=1
+#pragma HLS ARRAY_PARTITION variable=fill complete dim=1
+#pragma HLS ARRAY_PARTITION variable=nblk complete dim=1
+#pragma HLS ARRAY_PARTITION variable=neng complete dim=1
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        send[j] = false;
+        fill[j] = cur[j];
+        nblk[j] = n;
+        neng[j] = acc[j];
+    }
+alloc:
+    for (int i = 0; i < 2 * C; i++) {
+#pragma HLS PIPELINE II=1
+        const bool departures = i < C;
+        const int j = pool_order<C>(i, rr);
+        const bool want = hit[j] && (departures ? state[j] == ACTIVE : state[j] == ABSENT);
+        if (want) {
+            if (ready[j]) {                       // caught up: the held block, from its buffer
+                fill[j] = hbuf[j];
+                nblk[j] = hblk[j];
+                neng[j] = he[j];
+                hv[j] = false;
+                send[j] = true;
+            } else {
+                ap_uint<8> g;
+                if (pool_pop<C, NB, NBUF>(j & (NB - 1), fq, nfresh, qh, qc, g)) {
+                    cur[j] = g;
+                    send[j] = true;
+                } else {
+                    c_dropped++;                  // its state unchanged; its buffer written again
+                }
+            }
+        }
+    }
+    // 4. the holds: a channel pending since an earlier block, holding nothing, whose block crosses the
+    //    threshold its job's likely outcome watches keeps that block's buffer and moves to a free one --
+    //    after the notifications, so they come first; with none free the block is not held
+holds:
+    for (int j = 0; j < C; j++) {
+#pragma HLS PIPELINE II=1
+        if (state[j] == PENDING && !hv[j] && (karr[j] ? below[j] : above[j])) {
+            ap_uint<8> g;
+            if (pool_pop<C, NB, NBUF>(j & (NB - 1), fq, nfresh, qh, qc, g)) {
+                hbuf[j] = cur[j];
+                hblk[j] = n;
+                he[j] = acc[j];
+                hv[j] = true;
+                cur[j] = g;
+            }
+        }
+    }
+    // 5. the next block's buffers, before its first word
+    typename alloc_msg<C>::type al;
+    al.block = n;
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        al.buf.data[j] = cur[j];
+    }
+    streamutils::write_msg<MSG>(al, m_alloc);
+    // 6. the notifications, in the same order
+notify:
+    for (int i = 0; i < 2 * C; i++) {
+#pragma HLS PIPELINE II=1
+        const bool departures = i < C;
+        const int j = pool_order<C>(i, rr);
+        if (send[j] && (departures ? state[j] == ACTIVE : state[j] == ABSENT)) {
+            Notification m;
+            m.tx_id = next_tx;
+            m.block = nblk[j];
+            m.channel = j;
+            m.kind = departures ? Kind::DEPARTURE : Kind::ARRIVAL;
+            m.slot = fill[j];
+            m.energy = neng[j];
+            streamutils::write_msg<MSG>(m, m_notif);
+            next_tx++;
+            state[j] = PENDING;
+            held[j] = fill[j];
+            karr[j] = !departures;
+            c_notified++;
+        }
+    }
+    rr = (rr == C - 1) ? (ap_uint<8>)0 : (ap_uint<8>)(rr + 1);
+    // 7. the counters
+    c_blocks++;
+    Counters ct;
+    ct.blocks = c_blocks;
+    ct.notified = c_notified;
+    ct.dropped = c_dropped;
+    streamutils::write_msg<BW>(ct, m_count);
+}
 #endif  // AOA_CAPTURE_POOL
 
 }  // namespace aoa_capture
@@ -990,6 +1183,77 @@ void aoa_capture_decide_pool_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s
     aoa_capture::end_of_block_pool<C, NB, NBUF, BW, NSECT, GSHIFT>(
         s_cfg, s_state, m_notif, m_count, m_alloc, acc, blk.block, state, cur, held, fq, nfresh, qh, qc,
         arrival, departure, next_tx, rr, c_blocks, c_notified, c_dropped);
+}
+
+/// The pool's decide task with catch-up (end_of_block_pool_cu): the task without it, and the holds' state.
+/// Its free lists are registers (two pushes an answer: the job's buffer, then a held one freed).
+template <int C, int NB, int NBUF, int BW, int NSECT, int GSHIFT, typename TBlk, typename TCfg,
+          typename TState, typename TNotif, typename TCount, typename TAlloc>
+void aoa_capture_decide_pool_cu_task(hls::stream<TBlk>& s_blk, hls::stream<TCfg>& s_cfg,
+                                     hls::stream<TState>& s_state, hls::stream<TNotif>& m_notif,
+                                     hls::stream<TCount>& m_count, hls::stream<TAlloc>& m_alloc) {
+    typedef aoa_capture::pool_lists<C, NB, NBUF> FL;
+    static ap_uint<2> state[C];
+#pragma HLS ARRAY_PARTITION variable=state complete dim=1
+#pragma HLS reset variable=state
+    static ap_uint<8> cur[C];                     // each channel's buffer being written
+#pragma HLS ARRAY_PARTITION variable=cur complete dim=1
+    static ap_uint<8> held[C];                    // the buffer a pending channel's job holds
+#pragma HLS ARRAY_PARTITION variable=held complete dim=1
+    static bool hv[C];                            // a block held while pending (catch-up)
+#pragma HLS ARRAY_PARTITION variable=hv complete dim=1
+#pragma HLS reset variable=hv
+    static ap_uint<8> hbuf[C];                    // ... its buffer, index and energy (read only while held)
+#pragma HLS ARRAY_PARTITION variable=hbuf complete dim=1
+    static ap_uint<32> hblk[C];
+#pragma HLS ARRAY_PARTITION variable=hblk complete dim=1
+    static aoa_capture::energy_t he[C];
+#pragma HLS ARRAY_PARTITION variable=he complete dim=1
+    static bool karr[C];                          // the pending job is a search (read only while pending)
+#pragma HLS ARRAY_PARTITION variable=karr complete dim=1
+    static bool started = false;                  // cur set to each channel's own buffer
+#pragma HLS reset variable=started
+    static ap_uint<8> fq[NB][FL::QN];             // a bank's freed buffers, oldest at qh
+#pragma HLS ARRAY_PARTITION variable=fq complete dim=0
+    static ap_uint<8> nfresh[NB];                 // a bank's never-used buffers handed out
+#pragma HLS ARRAY_PARTITION variable=nfresh complete dim=1
+#pragma HLS reset variable=nfresh
+    static ap_uint<8> qh[NB];
+#pragma HLS ARRAY_PARTITION variable=qh complete dim=1
+#pragma HLS reset variable=qh
+    static ap_uint<8> qc[NB];
+#pragma HLS ARRAY_PARTITION variable=qc complete dim=1
+#pragma HLS reset variable=qc
+    static aoa_capture::energy_t arrival = ~aoa_capture::energy_t(0);
+#pragma HLS reset variable=arrival
+    static aoa_capture::energy_t departure = 0;
+#pragma HLS reset variable=departure
+    static ap_uint<16> next_tx = 0;
+#pragma HLS reset variable=next_tx
+    static ap_uint<8> rr = 0;
+#pragma HLS reset variable=rr
+    static ap_uint<32> c_blocks = 0, c_notified = 0, c_dropped = 0;
+#pragma HLS reset variable=c_blocks
+#pragma HLS reset variable=c_notified
+#pragma HLS reset variable=c_dropped
+    typename aoa_capture::blk_msg<C>::type blk;
+    streamutils::read_msg<aoa_capture::blk_msg<C>::W>(blk, s_blk);
+    if (!started) {
+        for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+            cur[j] = j;
+        }
+        started = true;
+    }
+    aoa_capture::energy_t acc[C];
+#pragma HLS ARRAY_PARTITION variable=acc complete dim=1
+    for (int j = 0; j < C; j++) {
+#pragma HLS UNROLL
+        acc[j] = blk.energy.data[j];
+    }
+    aoa_capture::end_of_block_pool_cu<C, NB, NBUF, BW, NSECT, GSHIFT>(
+        s_cfg, s_state, m_notif, m_count, m_alloc, acc, blk.block, state, cur, held, hv, hbuf, hblk, he, karr,
+        fq, nfresh, qh, qc, arrival, departure, next_tx, rr, c_blocks, c_notified, c_dropped);
 }
 #endif  // AOA_CAPTURE_POOL
 

@@ -120,6 +120,12 @@ def scenario(name: str) -> Scenario:
             return Scenario(name, churn_blocks(), Thresholds(arrival=0, departure=0), full12_answer)
         return Scenario(name, churn_blocks(8 if name == "tight12" else 12), Thresholds(arrival=0, departure=0),
                         lambda m: ChState.ABSENT, block_cycles=0 if name == "tight12" else 2083)
+    if name in ("hold12", "nohold12"):
+        # the pool's catch-up: holds made and then notified or freed (hold12), or refused (nohold12, R = 1)
+        tones, table, nb = ((HOLD12_TONES, HOLD12_ANSWERS, 12) if name == "hold12"
+                            else (NOHOLD12_TONES, NOHOLD12_ANSWERS, 8))
+        return Scenario(name, tone_blocks(tones, nb), Thresholds(arrival=GATE12_ARRIVAL, departure=HOLD_DEPARTURE),
+                        table_answer(table), answer_cycles=3200)
     if name in ("siteg", "siteg_nocredit"):
         # C = 12 (plans/aoa_site_c12_rtl.md): 24 blocks of dse.oracle's gated three-sector site, seed 5,
         # the golden's thresholds -- answered at once as the golden decides, or never (the one credit's
@@ -185,6 +191,54 @@ FULL12_HELD = (0, 3)
 def full12_answer(m):
     """``full12``'s controller: channels :data:`FULL12_HELD` never answered, every other absent at once."""
     return None if int(m.channel) in FULL12_HELD else ChState.ABSENT
+
+
+#: The pool's catch-up (``plans/aoa_buffer_pool.md``, *Decisions after step 1*): tones of amplitude 100 over
+#: noise of +-3, every answer 3,200 cycles late (1.5 blocks: drained at the end of block n + 2), one
+#: notification outstanding at a time -- so csim (``delay`` 1), pysim and RTL see each answer in the same
+#: block.  The departure threshold :data:`HOLD_DEPARTURE` is between the noise's energy (32,768) and a tone's.
+#: ``hold12`` (stream 1, then stream 6), every hold made and then notified or freed:
+#: block 0 stream 1 arrives (answered active); block 1, pending, it falls below departure: **held**; block 2
+#: the answer makes it count: a departure **notified from the held buffer** (answered absent); block 3,
+#: pending, above arrival: **held**; block 4 counts: an arrival notified from it (answered absent); block 5,
+#: pending, below departure: **held**; block 6 the absent answer **frees** it.  Stream 6: arrives at block 7
+#: (active), departs at block 9 (answered still active); block 10, pending, above arrival: **held**; block
+#: 11 the active answer **frees** it.  Five notifications, two of them caught up; four holds.
+HOLD12_TONES = {1: (0, 2, 3, 4), 6: (7, 8, 10, 11)}
+#: ``hold12``'s answers by ``(channel, block)``.
+HOLD12_ANSWERS = {(1, 0): ChState.ACTIVE, (1, 1): ChState.ABSENT, (1, 3): ChState.ABSENT,
+                  (6, 7): ChState.ACTIVE, (6, 9): ChState.ACTIVE}
+#: ``nohold12`` (R = 1: a bank's free buffers two at 2 x 512, one at 4 x 256), every hold refused: stream 2 on
+#: throughout, notified at block 0 and never answered (at 2 x 512 its bank is stream 4's, at 4 x 256 not);
+#: stream 4 arrives at block 2 (answered active), so its bank has no buffer free; block 3, pending, below
+#: departure: the hold **refused**; block 4 departs (from the buffer its answer freed; answered absent);
+#: block 5, pending, above arrival: **refused** again.
+NOHOLD12_TONES = {2: tuple(range(8)), 4: (2, 5)}
+NOHOLD12_ANSWERS = {(4, 2): ChState.ACTIVE, (4, 4): ChState.ABSENT}
+HOLD_DEPARTURE = 1_000_000
+
+
+def tone_blocks(tones: dict, n_blocks: int, seed: int = 13):
+    """``(n, re, im)`` blocks (C = 12): noise of +-3, and a tone of amplitude 100 on each stream of *tones*
+    (``{stream: blocks}``) in its blocks."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for n in range(n_blocks):
+        re = rng.integers(-3, 4, size=(12, 256, 16))
+        im = rng.integers(-3, 4, size=(12, 256, 16))
+        for j, on in tones.items():
+            if n in on:
+                re[j] += 100
+                im[j] += 100
+        out.append((n, re, im))
+    return out
+
+
+def table_answer(table: dict):
+    """A controller answering from ``{(channel, block): ChState}``; any other notification never."""
+    def answer(m):
+        return table.get((int(m.channel), int(m.block)))
+    return answer
 
 
 def unpack(variant):
@@ -265,6 +319,8 @@ def plan(variant, sc: Scenario) -> Plan:
         # channel's), which must hold its notified block still -- a held buffer is never written
         d = k.decide
         held = [(j, int(d.buf_of[j]), int(d.blk_of[j])) for j in range(k.C) if d.buf_of[j] >= 0]
+        if k.catch_up:                    # and each block catch-up still holds
+            held += [(j, int(d.cu_buf[j]), int(d.cu_blk[j])) for j in range(k.C) if d.cu_buf[j] >= 0]
         last = [(j, int(k.samples.cur[j]), nblk - 1) for j in range(k.C)]
         for j, buf, n in last + held:
             _n, re, im = sc.blocks[n]
@@ -361,7 +417,7 @@ def capture_system(variant=(1, True, 16), scenario_name: str = "golden", n_cycle
     link("wdat_if", wdat.stream_ep, wr.s_in, bw)
     link("rcmd_if", rcmd.stream_ep, rd.s_cmd, bw)
     link("out_if", rd.m_out, out_snk.stream_ep, bw)
-    pool = "" if store_of(variant) == "ring" else f"_pool_r{R}"      # the pool's device, a module of its own
+    pool = "" if store_of(variant) == "ring" else ("_cu" if cu else "") + f"_pool_r{R}"   # a module of its own
     dut = DutTop.of(("" if C == 8 else f"cap_c{C}_") + (f"cap{nb}b" if C == 8 else f"{nb}b") + pool, sim,
                     comps=[dev, wr, rd], ifs=[xbar])
 
