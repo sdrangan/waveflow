@@ -25,8 +25,8 @@ def test_the_pool_fills_the_rings_memories(n_banks):
 
 def test_the_pool_space_and_keys():
     ring, pool = designs("v4"), designs("v4_pool")
-    assert len(ring) == 432 and len(pool) == 108
-    assert all(d.store == "pool" and not d.catch_up for d in pool)
+    assert len(ring) == 432 and len(pool) == 216
+    assert all(d.store == "pool" and d.n_cred == 16 for d in pool)
     assert "store" not in ring[0].key and pool[0].key.endswith("store=pool")
     # equal memory at equal R: the same resources
     for d in pool[:12]:
@@ -96,7 +96,47 @@ def test_the_pool_runs_and_conserves_its_buffers():
         if store == "pool":
             d = s.cap.decide
             assert s.cap.samples.alloc_late == 0
-            free = sum(len(f) for f in d.free)
-            assert free + d.outstanding + 12 == d.layout.n_bufs and d.outstanding == 0
-            assert sorted([*d.cur, *(g for f in d.free for g in f)]) == list(range(d.layout.n_bufs))
+            _conserved(d)
     assert out["pool"] == out["ring"]
+
+
+def _conserved(d):
+    held = [int(g) for g in d.cu_buf if g >= 0]
+    free = sum(len(f) for f in d.free)
+    assert free + d.outstanding + len(held) + d.C == d.layout.n_bufs
+    assert d.outstanding == 0
+    assert sorted([*map(int, d.cur), *held, *(g for f in d.free for g in f)]) == list(range(d.layout.n_bufs))
+
+
+def test_the_pools_catch_up_cuts_the_stale_blocks():
+    """Pool catch-up (a pending channel's first crossing block held, checked when the answer makes it
+    count): on a short trace of the site, a slow search unit at the smallest memory, it holds and
+    notifies blocks, conserves its buffers, and leaves fewer empty blocks reported occupied (against the
+    golden's per-block answers) than the pool without it."""
+    from examples.aoa_detect.dse.oracle import WORKLOADS, golden_kw, system_kw, workload
+    from examples.aoa_detect.golden import AoaGolden, GoldenConfig
+    from examples.aoa_detect.score import block_answers
+    from examples.aoa_detect.study import system_decisions
+    from examples.aoa_detect.system import AoaSystem
+    from examples.aoa_detect.workload import timing_workload
+
+    wl, nb = "siteg_load0.25", 200
+    blocks, _truth, _ref = workload(1, nb, wl)
+    wcfg = timing_workload(seed=1, **WORKLOADS[wl])
+    g = AoaGolden(GoldenConfig(C=12, **golden_kw(wl)))
+    g.run(blocks)
+    gp = block_answers(g.decisions, nb, wcfg).present
+    fa = {}
+    for cu in (False, True):
+        kw = system_kw(Design(n_banks=2, A=8, n_search=1, n_check=1, R=2, n_cred=16, catch_up=cu,
+                              wpc=2, store="pool"), "pysim")
+        s = AoaSystem(golden=AoaGolden(GoldenConfig(C=12, **golden_kw(wl))), **kw).run(blocks, tail_blocks=30)
+        d = s.cap.decide
+        assert s.ctl.counts["late"] == 0 and s.cap.samples.alloc_late == 0
+        assert s.ctl.counts["answered"] == s.cap.counts["notified"]
+        if cu:
+            assert d.pool_counts["caught_up"] > 0 and d.pool_counts["held"] >= d.pool_counts["caught_up"]
+        _conserved(d)
+        ans = block_answers(system_decisions(s), nb, wcfg)
+        fa[cu] = int((ans.present & ~gp).sum())
+    assert fa[True] < fa[False]

@@ -84,10 +84,11 @@ SPACE_V4 = {**SPACE, "n_banks": (2, 4), "R": (2, 4, 8)}
 
 
 #: **The buffer pool** at ``C = 12`` (``plans/aoa_buffer_pool.md``): v4's space with the pool in place of
-#: the ring, in the same memories (``R`` 2 / 4 / 8: 20 / 52 / 116 buffers to hold).  No catch-up (the pool
-#: keeps no unnotified block) and no credits beyond its free buffers (``n_cred`` unused, fixed at 16):
-#: 2 x 2 x 3 x 3 x 3 = 108 designs.
-SPACE_V4_POOL = {**SPACE_V4, "n_cred": (16,), "catch_up": (False,)}
+#: the ring, in the same memories (``R`` 2 / 4 / 8: 20 / 52 / 116 buffers to hold), with or without its
+#: catch-up (a pending channel's first crossing block held, ``capture._CaptureStage.store``; the user's
+#: decision, 2026-11-30), and no credits beyond its free buffers (``n_cred`` unused, fixed at 16):
+#: 2 x 2 x 3 x 3 x 3 x 2 = 216 designs.
+SPACE_V4_POOL = {**SPACE_V4, "n_cred": (16,)}
 
 
 def designs(version: str = "v3") -> list[Design]:

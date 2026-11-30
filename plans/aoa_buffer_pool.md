@@ -124,3 +124,25 @@ pool against the ring with the same banks, array side, units and memory (`R`), n
   them is overstated, while the qualifying designs (few late reads) are unaffected. And the pool's end of
   block is the ring's model until its RTL (the lab's task). The loss at 2,000 blocks is the unsettled
   number of the trace-length finding (`plans/aoa_sionna_workload.md`).
+
+## Decisions after step 1 (the user's, 2026-11-30)
+
+- **No steps 2 and 3.** The goal is a reasonable method to show the flow on, not the best detector: the
+  re-searches while pending (with their risk of runaway search load and buffer overflow) and the exact
+  shortcuts are dropped. Step 4 (the thresholds searched in pysim) stays an optional last chapter.
+- **The method**: the ring and the pool with the three states, each **with or without catch-up**. The
+  pool's catch-up (as the ring's, one extra job at most): while a channel is pending, hold the buffer of
+  the first block that crosses the threshold its job's likely outcome would watch -- below the departure
+  threshold for a search, at or above the arrival threshold for a check -- and, when the answer makes
+  that block count, notify it from the held buffer; otherwise free it. With no buffer free the block is
+  not held. Its end of block is the ring's no-catch-up model, an estimate. At load 0.25 (step 1's
+  sweep) catch-up was what separated the false alarms: the ring's 0.25% of empty blocks with it, 2.5%
+  without, the pool's 3.0%.
+- **The metric**: **block error** = miss rate (over occupied blocks) + false-alarm rate (over empty
+  blocks), against the golden's own per-block answers; **block delay p99**; utilization. The event
+  metrics stay in the records as diagnostics. (First proposed as (missed + false alarms) / occupied,
+  which weighed a false alarm four times a miss at load 0.25 -- 20% of blocks occupied, not the 5% first
+  stated -- and more at lighter loads.)
+- **The rule** (`scan.RULE_V5`): v4's, on this metric -- block error ≤ 5%, at least 20 qualifying
+  designs at each of 50 / 65 / 80% utilization, a front of at least 3 steps, means over seeds 1 to 3 at
+  2,000 blocks, the heaviest load that passes; the ring's and the pool's designs together.

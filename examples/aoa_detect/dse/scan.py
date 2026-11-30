@@ -87,16 +87,18 @@ def summarize_v4(rule: dict = RULE_V4) -> dict:
 #: **The rule restated for v5, the per-block metric** (the user's decisions, 2026-11-30, written here before
 #: the load scan's sweeps finished and before any arm runs; ``plans/aoa_buffer_pool.md``): the space is the
 #: ring's and the pool's designs together (``space.designs("v4")`` + ``designs("v4_pool")``); a design's
-#: **block error** -- (missed + false-alarm blocks) / occupied blocks, against the golden's own per-block
-#: answers -- must be at most 5%; its time objective the **block delay p99** (a block's last sample to its
+#: **block error** -- its miss rate (over the occupied blocks) plus its false-alarm rate (over the empty
+#: ones), against the golden's own per-block answers -- must be at most 5% (the user's decision,
+#: 2026-11-30, after (missed + false alarms) / occupied weighed a false alarm four times a miss at load
+#: 0.25, 20% of blocks occupied, and more at lighter loads); its time objective the **block delay p99** (a block's last sample to its
 #: committed answer); the levels, counts and seeds as v4's.  Each a mean over the three seeds.
 RULE_V5 = {**RULE_V4, "max_error": 0.05, "version": "v5"}
 
 
 def block_error(r: dict) -> float:
-    """A record's block error against the golden: (missed + false alarms) / occupied blocks."""
+    """A record's block error against the golden: its miss rate plus its false-alarm rate."""
     g = r["blk"]["golden"]
-    return (g["miss_rate"] * g["occupied"] + g["fa_rate"] * g["empty"]) / max(1, g["occupied"])
+    return g["miss_rate"] + g["fa_rate"]
 
 
 def summarize_v5(rule: dict = RULE_V5) -> dict:

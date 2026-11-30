@@ -179,15 +179,16 @@ class _CaptureStage(FreeRunMod):
     end_cycles: float | None = None
     #: ``"ring"``: the ring of ``R`` slots (``arch.md``); ``"pool"``: the same memories as a pool of
     #: single-channel buffers, a notified block's buffer held until its answer (``ring.PoolLayout``,
-    #: ``plans/aoa_buffer_pool.md``).  The pool is pysim only (no HLS body yet) and has no catch-up;
-    #: its credits are its free buffers, ``n_cred`` unused.
+    #: ``plans/aoa_buffer_pool.md``).  The pool is pysim only (no HLS body yet); its credits are its free
+    #: buffers, ``n_cred`` unused.  Its catch-up holds, while a channel is pending, the buffer of the first
+    #: block that crossed the threshold its job's likely outcome would watch (below the departure one
+    #: for a search, at or above the arrival one for a check), and notifies it when the answer makes it
+    #: count.
     store: str = "ring"
 
     def _sizes(self) -> None:
         if self.store not in ("ring", "pool"):
             raise ValueError(f"{self.name}: store must be 'ring' or 'pool', got {self.store!r}")
-        if self.store == "pool" and self.catch_up:
-            raise ValueError(f"{self.name}: the pool keeps no unnotified block, so it has no catch-up")
         Lay = PoolLayout if self.store == "pool" else RingLayout
         self.layout = Lay(C=self.C, n_rx=self.n_rx, B=self.B, R=self.R, n_banks=self.n_banks,
                           wpc=self.wpc)
@@ -302,7 +303,8 @@ class CaptureDecide(_CaptureStage):
         super().__post_init__()
         self._sizes()
         if self.end_cycles is None:
-            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C)
+            self.end_cycles = end_cycles_of(self.catch_up and self.store == "ring", self.n_banks,
+                                            self.n_cred, self.C)
         self.s_blk = FramedStreamIFSlave(name=f"{self.name}_s_blk", sim=self.sim, bitwidth=self.blk_bw)
         self.s_cfg = FramedStreamIFSlave(name=f"{self.name}_s_cfg", sim=self.sim,
                                          bitwidth=self.bank_bits)
@@ -320,6 +322,14 @@ class CaptureDecide(_CaptureStage):
             self.free = [deque(g for g in range(self.C, lay.n_bufs) if g % self.n_banks == b)
                          for b in range(self.n_banks)]
             self.buf_of = np.full(self.C, -1, dtype=np.int64)     # the buffer a pending channel holds
+            # catch-up: the block held while pending, its buffer, its job's kind, and whether the
+            # answer made it count (notified at this block's end)
+            self.cu_buf = np.full(self.C, -1, dtype=np.int64)
+            self.cu_blk = np.full(self.C, -1, dtype=np.int64)
+            self.cu_ready = np.zeros(self.C, dtype=bool)
+            self.kind_of = np.full(self.C, -1, dtype=np.int64)
+            #: catch-up holds wanted with no buffer free (the block is then not held)
+            self.pool_counts = {"held": 0, "caught_up": 0, "no_hold": 0}
         self.state = np.full(self.C, ChanState.ABSENT, dtype=np.int64)
         self.tx_of = np.full(self.C, -1, dtype=np.int64)       # the pending notification's tx_id
         self.blk_of = np.full(self.C, -1, dtype=np.int64)      # ... and its block
@@ -378,6 +388,13 @@ class CaptureDecide(_CaptureStage):
             if self.store == "pool":                              # the answer frees the buffer
                 self.free[self.layout.bank_of(j)].append(int(self.buf_of[j]))
                 self.buf_of[j] = -1
+                if self.cu_buf[j] >= 0:                           # catch-up: does the held block count?
+                    new = self.state[j]
+                    if (new == ChanState.ACTIVE) == (self.kind_of[j] == Kind.ARRIVAL):
+                        self.cu_ready[j] = True
+                    else:
+                        self.free[self.layout.bank_of(j)].append(int(self.cu_buf[j]))
+                        self.cu_buf[j] = self.cu_blk[j] = -1
         # 2. the thresholds, if the host committed new ones
         while True:
             cfg = yield from self.s_cfg.get_schema_nb(Thresholds)
@@ -410,7 +427,13 @@ class CaptureDecide(_CaptureStage):
         for kind, chans in ((Kind.DEPARTURE, departs), (Kind.ARRIVAL, arrivals)):
             for j in chans:
                 b = hit[j]
-                if pool:                                          # a free buffer in the channel's bank
+                if pool and self.cu_ready[j] and b == self.cu_blk[j]:   # the held block: its own buffer
+                    slot = int(self.cu_buf[j])
+                    self.buf_of[j] = slot
+                    self.cu_buf[j] = self.cu_blk[j] = -1
+                    self.cu_ready[j] = False
+                    self.pool_counts["caught_up"] += 1
+                elif pool:                                        # a free buffer in the channel's bank
                     fl = self.free[self.layout.bank_of(j)]
                     if not fl:
                         self.counts["dropped"] += 1               # state unchanged; the buffer reused
@@ -423,6 +446,18 @@ class CaptureDecide(_CaptureStage):
                 else:
                     slot = b % self.R
                 plan.append((kind, j, b, slot))
+        if pool and self.catch_up:      # hold the first block a pending channel's answer may need
+            for j in range(self.C):
+                if self.state[j] != ChanState.PENDING or self.cu_buf[j] >= 0 or n <= self.blk_of[j]:
+                    continue
+                if not self.bits[n][0 if self.kind_of[j] == Kind.ARRIVAL else 1][j]:
+                    continue
+                fl = self.free[self.layout.bank_of(j)]
+                if not fl:
+                    self.pool_counts["no_hold"] += 1
+                    continue
+                self.cu_buf[j], self.cu_blk[j], self.cur[j] = int(self.cur[j]), n, fl.popleft()
+                self.pool_counts["held"] += 1
         if pool:                        # the next block's buffers, before its first word
             if t0 > self.env.now:
                 yield self.env.timeout(t0 - self.env.now)
@@ -438,6 +473,8 @@ class CaptureDecide(_CaptureStage):
                 tx_id=tx, block=b, channel=j, kind=kind, slot=slot,
                 energy=int(self.energies[b][j])))
             self.state[j], self.tx_of[j], self.blk_of[j] = ChanState.PENDING, tx, b
+            if pool:
+                self.kind_of[j] = int(kind)
             self.outstanding += 1
             self.counts["notified"] += 1
         self.counts["blocks"] += 1
@@ -446,7 +483,12 @@ class CaptureDecide(_CaptureStage):
     def _crossing(self, j: int, n: int) -> int | None:
         """The block to notify channel *j* for at the end of block *n*, or ``None``.  In hardware a bit
         per block and channel (did it cross each threshold), ``R`` deep."""
-        first = max(int(self.since[j]), n - (self.R - 2)) if self.catch_up else n
+        if self.store == "pool":        # the held block if its answer made it count, else this block
+            if self.catch_up and self.cu_ready[j]:
+                return int(self.cu_blk[j])
+            first = n
+        else:
+            first = max(int(self.since[j]), n - (self.R - 2)) if self.catch_up else n
         below = self.state[j] == ChanState.ACTIVE
         for b in range(first, n + 1):
             if self.bits[b][0 if below else 1][j]:
@@ -475,7 +517,8 @@ class CaptureKernel(_CaptureStage):
         super().__post_init__()
         self._sizes()
         if self.end_cycles is None:
-            self.end_cycles = end_cycles_of(self.catch_up, self.n_banks, self.n_cred, self.C)
+            self.end_cycles = end_cycles_of(self.catch_up and self.store == "ring", self.n_banks,
+                                            self.n_cred, self.C)
         kw = dict(sim=self.sim, clk=self.clk, C=self.C, n_rx=self.n_rx, B=self.B, R=self.R,
                   n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, catch_up=self.catch_up,
                   n_sect=self.n_sect, gate_shift=self.gate_shift, end_cycles=self.end_cycles,
