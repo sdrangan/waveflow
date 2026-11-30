@@ -114,7 +114,8 @@ CREDIT_CYCLES = {16: 0, 1: -2}
 #: loops a cycle a channel (+4 each) and the notify loop's pipeline 8 stages deeper (its slots modulo
 #: 12, not a mask) -- and with catch-up 67 against 41, the window scan at II = 2 (a carried dependence on
 #: its ``hit`` flags; II = 1 at ``C = 8``).  Four banks of 256 bits add one cycle (the sample loop's one
-#: extra beat), one credit takes one off.
+#: extra beat), one credit takes one off.  Fitted on the ungated decide stage; the sector-gated one the C = 12
+#: tops build (``_g1``) keeps them: every notification of its ten gated runs within a cycle.
 END_CYCLES_C12 = {True: 67, False: 53}
 FOUR_BANK_C12_CYCLES = 1
 CREDIT_C12_CYCLES = {16: 0, 1: -1}
