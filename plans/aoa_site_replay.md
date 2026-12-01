@@ -59,3 +59,20 @@ workloads (`siteg` at the table's lengths) and the C = 12 block configurations.
 - The objective and levels (1 above).
 - The short-prefix lengths (2).
 - Whether the agentic study's v3 decisions carry over, in particular the budgets.
+
+## Decided (the user, 2026-12-01)
+
+- **The replay**: the proposals above -- the hard objective (block error at most 5%, then the block delay
+  p99), the levels 50%, 65% and 80%, the full trace 2,000 blocks and the short prefixes 500 and 200
+  (`dse/replay_site.py`).
+- **The agentic study**:
+  - one budget, **48 tool-hours** on 4 worker slots (about 12 hours of wall time);
+  - **one design per level** submitted;
+  - submissions need synthesis only: the **scorer confirms** each at RTL, charged to both arms alike;
+  - **3 runs per arm** to start (6 sessions); more only if the arms are close;
+  - the **same model** for both arms, named in the paper;
+  - **a pilot** run per arm on a small budget, read by hand, before the scored runs.
+
+What one RTL run of 2,000 blocks costs in the price list (xsim 2025.1, C = 12, the model calibrated on the
+pool's whole-DUT run alone, 1,162 cycles a second): 4.17 million cycles, about **1.0 hour** with one 16 x 16
+search unit, 1.9 with two, 3.75 with four (0.35 hour with one 8 x 8), plus about two minutes of build.
