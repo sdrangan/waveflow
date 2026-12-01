@@ -32,9 +32,8 @@ simulated clock with 4 worker slots, so a run that spends 48 tool-hours takes 1 
 
 ## Setup (once)
 
-1. **Access.** The repository is `sdrangan/waveflow`; ask its owner for access and for the branch to use
-   (`lab/aoa-site-c12` today). It is under the Waveflow Research License (non-commercial): confirm the
-   collaboration's terms with the owner before running.
+1. **The repository** is public: `git clone https://github.com/sdrangan/waveflow` and work from `main`. It is
+   under the Waveflow Research License (`LICENSE`).
 2. **Python:** `python3.12 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev,dse]"`. The `dse`
    extra pins `claude-agent-sdk==0.2.179` (it bundles Claude Code 2.1.319, the agent every run uses) and
    `optuna==5.1.0`.
