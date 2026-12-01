@@ -44,6 +44,9 @@ are one result (none qualifies), and the pool's hold depth a note.
   emitter's block it could not hold), the ring false-alarms (a stream it kept active). The pool does it with
   less memory (29% against 39% of the part, block RAM bound) and the same delay.
 - **The direction** is equally good in all three: a median error of 1 degree, the grid's resolution.
+- **At equal memory the pool wins outright**: the ring at the pool's $R = 2$ (the same 29% of the part) has a
+  block error of **10.1%** (p99 4,186): its slots are overwritten while their jobs wait, and those reads come
+  back late. The ring needs twice the memory ($R = 4$) to qualify.
 
 ## The data: three sectors of a ray-traced site
 
