@@ -11,6 +11,27 @@ from examples.aoa_detect.dse.agent.policy import G1, service, tpe_through_servic
 from examples.dse_cg.service import Refused
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _replay_restored():
+    """These tests point ``replay``'s globals at the site (``replay_site._site_init``: its space, tables, costs,
+    objective and traces).  Put every one back after the module, its dicts and lists by content, so the C = 8
+    replay's tests (``test_aoa_replay.py``, which run next) see their own problem."""
+    saved = dict(vars(replay))
+    contents = {k: (dict(v) if isinstance(v, dict) else list(v)) for k, v in saved.items()
+                if isinstance(v, (dict, list)) and not k.startswith("__")}
+    yield
+    for k in [k for k in vars(replay) if k not in saved]:
+        delattr(replay, k)
+    for k, v in saved.items():
+        if k in contents:
+            if isinstance(v, dict):
+                v.clear()
+                v.update(contents[k])
+            else:
+                v[:] = contents[k]
+        setattr(replay, k, v)
+
+
 def test_the_space_is_the_replays():
     a = AoaSiteAdaptor()
     legal = [p for p in __import__("itertools").product(*[x["values"] for x in a.space()["parameters"]
