@@ -16,6 +16,35 @@ Vivado and xsim **2025.1** on the `xczu48dr` at 4 ns.
 This page gathers what the study reports, in four parts: the data, the two memory designs, the metric, and
 the front.
 
+## The paper's two designs
+
+The paper compares **one ring and one pool**, both with catch-up, both on the front's slow, small end where
+they are alike in everything but the memory: two 512-bit banks, 16 lanes, one search unit and one check unit;
+the ring at $R = 4$, the pool at $R = 2$. Beside them, the front's fast end (the pool with two search units).
+The rest of the space is the exploration that finds them (the front, below); the variants without catch-up
+are one result (none qualifies), and the pool's hold depth a note.
+
+| | pool, $R = 2$ | ring, $R = 4$ | pool, $R = 2$, 2 search units (fast end) |
+|---|---|---|---|
+| resource level | 29% | 39% | 51% |
+| **block error against the golden** (miss + false alarm) | **1.53%** (1.49 + 0.04) | **1.88%** (0.47 + 1.41) | 1.09% (1.08 + 0.02) |
+| its range over the three seeds | 1.43 to 1.71% | 1.32 to 2.50% | 0.93 to 1.30% |
+| block error against the truth | 2.07% | 2.44% | 1.63% |
+| azimuth error, median / p90 (degrees) | 1.00 / 1.73 | 1.01 / 1.73 | 1.00 / 1.73 |
+| reported in a sector other than the home one | 0.28% | 0.37% | 0.23% |
+| block delay median / p90 / p99 (cycles at 250 MHz) | 59 / 3,625 / **6,549** | 67 / 4,151 / **6,615** | 59 / 2,423 / 4,656 |
+| p99's range over the seeds | 6,484 to 6,584 | 6,591 to 6,659 | 4,520 to 4,728 |
+
+*pysim, model v7, full load, seeds 1 to 3, 2,000 blocks each.*
+
+- **What the detector loses by itself**: the golden, with no hardware delay, against the truth -- 0.52% of the
+  occupied blocks missed, 0.04% of the empty ones reported present (means of seeds 1 to 3). The rest of the
+  error against the truth is what the hardware adds, which is what the error against the golden measures.
+- **The two stores err in opposite directions** at almost the same total: the pool misses (a pulsing
+  emitter's block it could not hold), the ring false-alarms (a stream it kept active). The pool does it with
+  less memory (29% against 39% of the part, block RAM bound) and the same delay.
+- **The direction** is equally good in all three: a median error of 1 degree, the grid's resolution.
+
 ## The data: three sectors of a ray-traced site
 
 The workload is the [ray-traced site](workload.md#the-ray-traced-site): the Denver scene traced with Sionna
@@ -282,10 +311,9 @@ one to one and a half hours a design for 500 blocks, where pysim takes seconds t
 
 ## What is next
 
-- **Six designs at RTL against pysim** on the per-block metric at full load, all with one search and one
-  check unit (the RTL harness pairs jobs for one unit of each kind): the pool at $R = 2$ with catch-up, two
-  and four banks (on the front); the ring at $R$ = 4 and 8 with catch-up; the pool and the ring without.
-  Then the fast end's two search units, once the harness traces the dispatch.
+- **The paper's two designs at RTL against pysim** at full load (1,000 blocks), each also implemented out
+  of context to check the resource model (the lab, `plans/prompts/aoa_lab_rtl2.txt`); then the fast end's two
+  search units, once the RTL harness traces jobs across several units.
 - **The DSE-cost replay and the agentic study on the site** (`plans/aoa_site_replay.md`, a proposal).
 - **Records made before the corrections**: the C = 8 study (v3) and the site's v4 to v6 records. v7 has the
   late-read time, the pool's catch-up fix and the pool's units' measured tails (24 cycles a check, 1 a search
