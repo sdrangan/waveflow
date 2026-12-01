@@ -65,6 +65,9 @@ FORWARD_ENV = ("CLAUDE_CODE_ENTRYPOINT", "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_COD
 #: Tools removed from the agent: the web (the plan's "no network but the API and the service").
 DISALLOWED_TOOLS = ["WebFetch", "WebSearch"]
 
+#: The credentials among :data:`FORWARD_ENV`: their values never stay in a run's record (:func:`redact_secrets`).
+SECRET_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+
 #: Messages the agent may still send after ``submit`` before the harness stops it.
 AFTER_SUBMIT = 6
 
@@ -121,6 +124,28 @@ def network_flags(transcript: list[dict]) -> list[str]:
             hosts = [h for h in _URL.findall(cmd) if h not in ("127.0.0.1", "localhost")]
             if hosts or re.search(r"\bpip3? install\b|\bapt(-get)? install\b", cmd):
                 out.append(cmd[:300])
+    return out
+
+
+def redact_secrets(rec: Path, env: dict | None = None) -> list[str]:
+    """Replace each credential's value (:data:`SECRET_ENV`, from *env*, default the process's) with
+    ``[REDACTED:<name>]`` in every file under *rec* -- the transcript, Claude Code's stderr, the record, the
+    sandbox as the agent left it -- and return the files changed, relative to *rec*.  The agent's shell has the
+    credential in its environment, so a command such as ``env`` would copy it into the transcript.  A file
+    the agent compressed (a commit in the sandbox's git repository, an archive) is not searched."""
+    env = os.environ if env is None else env
+    vals = [(n, env[n].encode()) for n in SECRET_ENV if len(env.get(n) or "") >= 16]
+    out = []
+    for p in sorted(Path(rec).rglob("*")):
+        if not vals or not p.is_file() or p.is_symlink():
+            continue
+        data = p.read_bytes()
+        new = data
+        for n, v in vals:
+            new = new.replace(v, f"[REDACTED:{n}]".encode())
+        if new != data:
+            p.write_bytes(new)
+            out.append(str(p.relative_to(rec)))
     return out
 
 
@@ -285,6 +310,11 @@ def run_one(arm: str, objective_id: str, seed: int, root: Path, pilot: bool = Fa
         "network_flags": network_flags(transcript), "void": void,
     }
     (rec / "record.json").write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+    redacted = redact_secrets(rec)              # the record itself included; then say where it was
+    if redacted:
+        record = json.loads((rec / "record.json").read_text(encoding="utf-8"))
+        record["secrets_redacted"] = redacted
+        (rec / "record.json").write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
     return rec
 
 

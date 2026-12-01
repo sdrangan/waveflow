@@ -23,6 +23,24 @@ def test_the_wrapper_forwards_only_the_allowlist(tmp_path):
     assert "SSE_PORT" not in text and "--network host" in text and '-w "$PWD"' in text
 
 
+def test_a_credential_printed_into_the_record_is_redacted(tmp_path):
+    """An agent that runs ``env`` copies its credential into the transcript: every file of the record loses
+    it, the files are named, and a run without one is left untouched."""
+    key = "sk-ant-test-" + "x" * 40
+    (tmp_path / "sandbox").mkdir()
+    (tmp_path / "transcript.jsonl").write_text(json.dumps({"stdout": f"ANTHROPIC_API_KEY={key}\nHOME=/h"}) + "\n")
+    (tmp_path / "sandbox" / "notes.txt").write_text(f"key {key} twice {key}\n")
+    (tmp_path / "ledger.jsonl").write_text('{"call": "pysim"}\n')
+    got = ra.redact_secrets(tmp_path, {"ANTHROPIC_API_KEY": key})
+    assert got == ["sandbox/notes.txt", "transcript.jsonl"]
+    for p in tmp_path.rglob("*"):
+        if p.is_file():
+            assert key not in p.read_text()
+    assert "[REDACTED:ANTHROPIC_API_KEY]" in (tmp_path / "transcript.jsonl").read_text()
+    assert (tmp_path / "ledger.jsonl").read_text() == '{"call": "pysim"}\n'
+    assert ra.redact_secrets(tmp_path, {}) == []                   # no credential set: nothing to look for
+
+
 def test_shell_commands_naming_the_outside_are_flagged():
     def bash(cmd):
         return {"type": "AssistantMessage", "content": [{"id": "t", "name": "Bash", "input": {"command": cmd}}]}
