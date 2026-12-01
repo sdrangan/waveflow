@@ -25,7 +25,7 @@ the front.
 | **pysim against RTL** (whole DUT, 7 designs, xsim 2025.1) | 5 exact in every count and per-block rate, p99 within 13 cycles; 1 was a model error, since fixed; 1 is a framework limit (three readers at once); the ranking identical |
 | **One design, 2,000 blocks** | pysim **about 12 s**; RTL **about 1 hour** (one search unit; 1.9 h with two) |
 | **Calibration**, the whole design | **43 min** measured at C = 8; at C = 12 not yet timed (the replay charges 27 to 38 min, C = 8's per-block times) |
-| **Synthesis and implementation** | about **9 hours** for a search, the same with or without pysim (a 16 × 16 search unit 2.3 h; a capture variant 8.5 to 14 min) |
+| **Synthesis and implementation** | about **9 hours** of every design search, with or without pysim (a 16 × 16 search unit 2.3 h; a capture variant 8.5 to 14 min) |
 | **The optimization replayed** (TPE, 30 runs) | the best design in **15 to 19 tool-hours** with pysim against **54 to 110** at RTL on the full trace (**3.6 to 5.7 times** less); RTL on 200-block traces misses it at 65% and 80% |
 | **Thresholds searched in pysim** | 243 evaluations in about 15 minutes, no synthesis; the derived defaults are at the optimum |
 
