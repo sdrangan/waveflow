@@ -91,7 +91,7 @@ about 2.1 million cycles each) run at RTL against pysim on 1,000 blocks at full 
 | pool, $R = 2$, 4 banks | **939 / 937** | 2 more at RTL | -- | -- |
 | ring, $R = 4$, no catch-up | **900 / 901** | 5 only at RTL, 7 only in pysim | -- | -- |
 
-*Vitis HLS, Vivado and xsim 2025.1, `xczu48dr` at 4 ns; pysim model v7 at the RTL's pacing; 1,000 blocks of
+*Vitis HLS, Vivado and xsim 2025.1, `xczu48dr` at 4 ns; pysim model v7 at the RTL's pacing (model v8 has since taken the ring's catch-up end of block by R, the cause of the ring at R = 4's -12 cycles a notification); 1,000 blocks of
 the site at full load, seed 1. Block delay from each block's last sample to its answer's commit.*
 
 - **Where they agree, they agree on everything the metric reads:** the same notifications, the same
@@ -123,7 +123,7 @@ level, once measuring designs at RTL and once in pysim. Every step is charged it
 (`examples/aoa_detect/dse/replay_site.py`;
 [the full study](../../examples/aoa_detect/site_study.md#the-optimization-replayed-rtl-against-pysim)).
 
-![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](../../examples/aoa_detect/images/replay_site_v7.png)
+![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](../../examples/aoa_detect/images/replay_site_v8.png)
 
 | arm | at ≤ 50%: tool hours, runs finding the best | at ≤ 65% | at ≤ 80% |
 |---|---|---|---|

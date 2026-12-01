@@ -9,7 +9,7 @@ summary: "The study the paper reports, in progress. 648 designs (516 that fit) o
 
 **Status: in progress.** The design space is scanned and the selection rule applied, the ten best designs
 checked at 10,000 blocks, and two pool designs run as RTL against pysim (below); six more are next at RTL
-(`plans/aoa_buffer_pool.md`). Every number on this page is pysim, model v7 (cache `v7`), seeds 1 to 3, 2,000
+(`plans/aoa_buffer_pool.md`). Every number on this page is pysim, model v8 (cache `v8`), seeds 1 to 3, 2,000
 blocks a seed, unless a row says otherwise. The cycle models it rests on were measured with Vitis HLS,
 Vivado and xsim **2025.1** on the `xczu48dr` at 4 ns.
 
@@ -20,8 +20,8 @@ the front.
 
 | | |
 |---|---|
-| **The two designs** (pysim, full load) | pool, $R = 2$: block error **1.53%**, p99 **6,549** cycles, **29%** of the part; ring, $R = 4$: **1.88%**, **6,615**, **39%** |
-| **At equal memory** ($R = 2$, 29%) | the pool **1.53%**, the ring **10.1%** (its reads come back late): the ring needs twice the memory to qualify |
+| **The two designs** (pysim, full load) | pool, $R = 2$: block error **1.53%**, p99 **6,549** cycles, **29%** of the part; ring, $R = 4$: **1.89%**, **6,603**, **39%** |
+| **At equal memory** ($R = 2$, 29%) | the pool **1.53%**, the ring **9.9%** (its reads come back late): the ring needs twice the memory to qualify |
 | **pysim against RTL** (whole DUT, 7 designs, xsim 2025.1) | 5 exact in every count and per-block rate, p99 within 13 cycles; 1 was a model error, since fixed; 1 is a framework limit (three readers at once); the ranking identical |
 | **One design, 2,000 blocks** | pysim **about 12 s**; RTL **about 1 hour** (one search unit; 1.9 h with two) |
 | **Calibration**, the whole design | **43 min** measured at C = 8; at C = 12 not yet timed (the replay charges 27 to 38 min, C = 8's per-block times) |
@@ -40,15 +40,15 @@ are one result (none qualifies), and the pool's hold depth a note.
 | | pool, $R = 2$ | ring, $R = 4$ | pool, $R = 2$, 2 search units (fast end) |
 |---|---|---|---|
 | resource level | 29% | 39% | 51% |
-| **block error against the golden** (miss + false alarm) | **1.53%** (1.49 + 0.04) | **1.88%** (0.47 + 1.41) | 1.09% (1.08 + 0.02) |
-| its range over the three seeds | 1.43 to 1.71% | 1.32 to 2.50% | 0.93 to 1.30% |
-| block error against the truth | 2.07% | 2.44% | 1.63% |
+| **block error against the golden** (miss + false alarm) | **1.53%** (1.49 + 0.04) | **1.89%** (0.49 + 1.39) | 1.09% (1.08 + 0.02) |
+| its range over the three seeds | 1.43 to 1.71% | 1.40 to 2.50% | 0.93 to 1.30% |
+| block error against the truth | 2.07% | 2.45% | 1.63% |
 | azimuth error, median / p90 (degrees) | 1.00 / 1.73 | 1.01 / 1.73 | 1.00 / 1.73 |
 | reported in a sector other than the home one | 0.28% | 0.37% | 0.23% |
-| block delay median / p90 / p99 (cycles at 250 MHz) | 59 / 3,625 / **6,549** | 67 / 4,151 / **6,615** | 59 / 2,423 / 4,656 |
-| p99's range over the seeds | 6,484 to 6,584 | 6,591 to 6,659 | 4,520 to 4,728 |
+| block delay median / p90 / p99 (cycles at 250 MHz) | 59 / 3,625 / **6,549** | 55 / 4,139 / **6,603** | 59 / 2,423 / 4,656 |
+| p99's range over the seeds | 6,484 to 6,584 | 6,580 to 6,647 | 4,520 to 4,728 |
 
-*pysim, model v7, full load, seeds 1 to 3, 2,000 blocks each.*
+*pysim, model v8, full load, seeds 1 to 3, 2,000 blocks each.*
 
 - **What the detector loses by itself**: the golden, with no hardware delay, against the truth -- 0.52% of the
   occupied blocks missed, 0.04% of the empty ones reported present (means of seeds 1 to 3). The rest of the
@@ -58,8 +58,8 @@ are one result (none qualifies), and the pool's hold depth a note.
   less memory (29% against 39% of the part, block RAM bound) and the same delay.
 - **The direction** is equally good in all three: a median error of 1 degree, the grid's resolution.
 - **At equal memory the pool wins outright**: the ring at the pool's $R = 2$ (the same 29% of the part) has a
-  block error of **10.1%** (4.6% missed + 5.5% false alarms; p99 4,186): its slots are overwritten while
-  their jobs wait, 161 to 184 reads a run come back late, and each late read leaves its stream's answer
+  block error of **9.9%** (4.5% missed + 5.4% false alarms; p99 4,175): its slots are overwritten while
+  their jobs wait, 159 to 184 reads a run come back late, and each late read leaves its stream's answer
   stale. The ring needs twice the memory ($R = 4$) to qualify.
 
 ## The data: three sectors of a ray-traced site
@@ -178,7 +178,7 @@ step line is the front of the qualifying designs.*
 |---|---|---|---|---|---|---|
 | ring | no | 5.76% (0.01 + 5.75) | 56% | 3,586 | 0 | -- |
 | pool | no | 5.75% (0.01 + 5.74) | 53% | 3,676 | 0 | -- |
-| ring | yes | **0.52%** (0.00 + 0.52) | 77% | 12,214 | 71 | 6,307 |
+| ring | yes | **0.52%** (0.00 + 0.52) | 77% | 12,214 | 71 | 6,295 |
 | pool | yes | 1.09% (1.08 + 0.02) | 51% | 4,656 | 45 | **4,376** |
 
 ![Block error against resource level at full load, by store and catch-up](images/site_error.png)
@@ -189,7 +189,7 @@ What the scan shows:
    that left while its stream's search was out stays reported), the same in ring and pool.
 2. **The ring with catch-up reaches the lowest error,** 0.52% at $R = 8$, but only with the memory that
    costs: with 2 search units it is block-RAM-bound at $R$ = 4 (56%) and 8 (77%), and slower -- its fastest
-   qualifying design has a p99 of 6,307 cycles, its lowest-error design 12,214.
+   qualifying design has a p99 of 6,295 cycles, its lowest-error design 12,214.
 3. **The pool with catch-up holds the fast end of the front.** It qualifies at $R$ = 1 or 2, so with two
    search units it stays at 51% (DSP-bound): 1.09% error at a p99 of 4,656 cycles at $R = 2$. Its errors
    are the other kind: misses, not false alarms (below).
@@ -214,9 +214,9 @@ Five times longer, the same seeds (`dse/top10.py`; block error against the golde
 | pool, 2 search units, $R = 1$ | 51% | 4.71%, 4,376 | **5.04%** (1.47 + 3.57), 4,457 |
 | pool, 1 search unit, $R = 2$ | 29% | 1.53%, 6,549 | 1.72% (1.67 + 0.05), 6,583 |
 | pool, 4 banks, 1 search unit, $R = 2$ | 28% | 1.65%, 8,312 | 1.99% (1.93 + 0.06), 8,424 |
-| ring, 2 search units, $R = 4$ | 56% | 1.07%, 6,309 | 1.20% (0.03 + 1.17), 6,405 |
+| ring, 2 search units, $R = 4$ | 56% | 1.07%, 6,297 | 1.20% (0.03 + 1.17), 6,393 |
 | ring, 2 search units, $R = 8$ | 77% | 0.52%, 12,214 | 0.67% (0.01 + 0.66), 12,911 |
-| ring, 4 banks, 1 search unit, $R = 4$ | 39% | 2.63%, 7,764 | 3.28% (1.70 + 1.58), 7,824 |
+| ring, 4 banks, 1 search unit, $R = 4$ | 39% | 2.55%, 7,752 | 3.25% (1.69 + 1.56), 7,817 |
 
 (The other three of the ten are near-copies: an extra check unit, or 4 credits instead of 16.) Every error
 rises a little with the length -- the first 2,000 blocks of each seed are slightly easier -- and the order
@@ -331,14 +331,14 @@ arms that explore on something other than the full RTL trace end by confirming t
 RTL on 2,000 blocks, charged to them. 30 runs of 150 trials per arm and level. pysim stands in for RTL's
 numbers ([below](#how-far-pysim-can-be-trusted-here)), at RTL's cost; seed 1 throughout.
 
-![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](images/replay_site_v7.png)
+![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](images/replay_site_v8.png)
 
 | arm | at ≤ 50%: tool hours, runs finding the best | at ≤ 65% | at ≤ 80% |
 |---|---|---|---|
 | **pysim, TPE**, then 5 confirmed at RTL | **15.0 h**, 93% | **19.1 h**, 100% | **19.2 h**, 100% |
-| pysim of the whole space, then 5 confirmed | 17.5 h, yes | 22.8 h, yes | 23.2 h, yes |
+| pysim of the whole space, then 5 confirmed | 17.5 h, yes | 22.7 h, yes | 23.1 h, yes |
 | RTL, 2,000 blocks | 45.1 h, 93% | 75.0 h, 100% | 82.6 h, 100% |
-| RTL, 500 blocks, then 5 confirmed | 24.4 h, 93% | 36.8 h, 100% | 38.6 h, 100% |
+| RTL, 500 blocks, then 5 confirmed | 24.5 h, 93% | 36.7 h, 100% | 38.5 h, 100% |
 | RTL, 200 blocks, then 5 confirmed | 19.4 h, 97% | 29.1 h, **7%** | 31.0 h, **3%** |
 | RTL, 2,000 blocks, random search | 35.6 h, 43% | 68.0 h, 53% | 83.2 h, 53% |
 

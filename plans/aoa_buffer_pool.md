@@ -880,3 +880,17 @@ passes, is full load as before.
 (every load, the short traces, the 10,000-block runs), then the agents' tables and the replay. Nothing the
 study reports moved but the front's 4-bank design (p99 8,311 -> 8,312; at 10,000 blocks 8,425 -> 8,424) and
 the replay's RTL-on-500-blocks arm at 65% (36.9 -> 36.8 h).
+
+## Model v8: the ring's catch-up end of block by R (2026-12-01)
+
+The user's decision (the lab's open decision 1 of *At RTL: the paper's two designs*): `capture.RING_CU_SCAN_C12`,
+the ring's catch-up window scan by R from csynth 2025.1 -- 28 cycles at R = 8 (where `END_CYCLES_C12` was
+measured), 16 at R = 4 -- so the ring's catch-up end of block is 67 at R = 8 and 55 at R = 4, the 12 cycles the
+whole DUT at R = 4 showed. R = 2 is not measured: 3 a slot would give a scan of 10, below the 14 without catch-up,
+so it is taken as 14 (an end of block of 53) until its csynth report is read; the ring at R = 2 does not qualify.
+Cache v8: v7 with the ring's catch-up records at R = 2 and 4 re-run (every load, the short traces, the 10,000-block
+runs, the thresholds study's ring design), the agents' tables and the replay rebuilt.
+
+What moved: the rule, the front and every pool number, nothing. The paper's ring (R = 4, one search unit) 1.88% ->
+1.89% block error, p99 6,615 -> 6,603 (median 67 -> 55: the end of block itself); the ring at the pool's memory
+(R = 2) 10.1% -> 9.9%; the ring's fastest qualifying design 6,307 -> 6,295; the replay's arms by at most 0.15 h.
