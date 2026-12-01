@@ -216,8 +216,9 @@ golden moves with the thresholds, so it cannot be the reference): a grid of five
 *Block error against the truth on the tuning seeds, at the default arrival target (1e-3).*
 
 - **The departure threshold must not go below the arrival one.** The arrival threshold is only 3.7% to 5.9%
-  above the noise's mean energy, so a ratio of 0.96 lets a stream leave on a dip of its emitter's energy, and
-  the error comes back as false alarms. Above 1 the surface is flat.
+  above the noise's mean energy, so at a ratio of 0.96 the departure threshold is within 1% of it: a block of
+  noise alone often fails to fall below it, and a stream stays active for blocks after its emitter has gone
+  -- false alarms. Above 1 the surface is flat.
 - **The arrival target matters little** from 1e-4 to 3e-3, and costs at 1e-2 (more searches).
 - **On the held-out seeds the tuned pairs equal the defaults**, which were derived from the false-alarm
   targets: 1.64% against 1.63% (pool, 2 search units), 2.10% against 2.07% (pool, 1 search unit), 1.62%

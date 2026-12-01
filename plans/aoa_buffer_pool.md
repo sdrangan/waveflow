@@ -673,8 +673,9 @@ of the tuning.
 | pool, 1 search, R = 2, `pfa_gate` 1e-3 | 11.55% | 2.83% | 2.09% | 2.09% | 2.11% |
 | ring, 2 search, R = 4, `pfa_gate` 1e-3 | 11.48% | 2.44% | 1.67% | 1.65% | 1.65% |
 
-A ratio below 1 lets a stream leave on a dip of the emitter's energy and comes back as false alarms on the
-next arrival's lag; above 1 the surface is flat. The arrival threshold matters little from 1e-4 to 3e-3 and
+A ratio below 1 puts the departure threshold near the noise's mean (0.7% above it at 0.96), so a block of
+noise alone often fails to fall below it: a stream stays active blocks after its emitter has gone, and those
+blocks are false alarms. Above 1 the surface is flat. The arrival threshold matters little from 1e-4 to 3e-3 and
 costs at 1e-2 (more searches, more false alarms).
 
 **Held out** (seeds 1 to 3, against the truth):
