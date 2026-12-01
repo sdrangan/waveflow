@@ -1,7 +1,7 @@
 ---
-title: The site study, ring and pool
+title: "Results: ring and pool"
 parent: Emitter detection and AoA
-nav_order: 11
+nav_order: 5
 summary: "The study the paper reports, in progress. 648 designs (516 that fit) of the three-sector ray-traced site at C = 12, in pysim: the ring of slots and a pool of buffers, each with and without catch-up, scored per block -- whether each frequency is occupied in each block, against the golden, and when that answer can no longer change. At full load 116 designs keep the block error within 5% at 80% of the part; the pool with catch-up holds the front's fast end (1.09% at a p99 of 4,656 cycles at 51%), the ring with catch-up the lowest error (0.52% at 77%), and no design without catch-up qualifies. The ten best hold at 10,000 blocks but one; the pool's hold depth trades error for delay as the ring's depth does; two pool designs at RTL match pysim exactly in every count and rate."
 ---
 
