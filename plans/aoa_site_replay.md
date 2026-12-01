@@ -123,3 +123,29 @@ takes a study's pre-registration module. Tests: `tests/examples/test_aoa_agent.p
   here holds the results; the design's description, architecture and costs are in `DSE.md` itself.
 - **Open**: the agent's container image (Docker Hub refused the base image here, 429; the lab machine has run
   the CG pilots); an API credential for the sessions (the user's, through the secure form); then a pilot per arm.
+
+## The first pilot (2026-12-01, the lab machine, branch `lab/aoa-site-c12`)
+
+**The credential.** A standard API key (the user's, in the Console's Default workspace with a $200 spend limit),
+in `~/.secrets/anthropic_api_key` (mode 600), set for the one command that runs an agent and forwarded into the
+container by name (`run_agent.FORWARD_ENV`). The `ant` OAuth login cannot serve here: Claude Code in the container
+neither sees its files nor can renew its token. A check through the harness's own wrapper and image: Claude Code
+2.1.319 (`claude-agent-sdk` 0.2.179, the CG study's pin) reports `apiKeySource: ANTHROPIC_API_KEY`, $0.07.
+`run_agent.redact_secrets` now removes a forwarded credential's value from every file of a run's record (an
+agent's `env` would copy it into the transcript) and names the files in `record.json`.
+
+**The entry point**: `python -m examples.aoa_detect.dse.agent.run` (`run_one` with the site's adaptor, `g1/`, its
+objective and `prereg.py`; `--root` required, so no run lands in another user's directory).
+
+**The pilot**: the Waveflow arm, seed 0, `claude-opus-5-5` at effort `high` (the CG study's), at most 50 turns and
+20 minutes. Valid (the `dse` skill loaded), ended by itself after submitting: **16 turns, 116 s, $0.58** (552,001
+cache-read, 55,625 cache-write, 32 input and 9,421 output tokens); no network flag, no credential in the record.
+Tool time 45,056 s of the 172,800 (34,400 s on the service's clock with 4 workers), the scorer's confirmations
+17,616 s. **Every level at regret 1.0**: 50% the pool, 1 search unit, R = 2 (p99 6,484, error 1.43%); 65% and 80%
+the pool, 2 search units, R = 1 (p99 4,459, error 4.35%) -- the same design twice. The agent ran pysim on all 648
+legal designs at 2,000 blocks (about 9,300 s), synthesized and ran at RTL the four best, and trusted the sweep's
+ranking where RTL agreed with it. Records: `~/sundeep/dse_runs/aoa_site/pilot/waveflow/site_levels/seed00`.
+
+- The session's skills are the sandbox's `dse` and Claude Code's bundled ones (the same in both arms).
+- Next: the traditional arm's pilot, then the guards (`MAX_TURNS`, `MAX_WALL_S`: about 3 times the most a pilot
+  used) and the model and effort in `prereg.py`.
