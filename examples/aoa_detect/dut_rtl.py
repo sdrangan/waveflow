@@ -102,6 +102,10 @@ def _six(store: str, catch_up: bool, R: int, n_banks: int = 2) -> DutRun:
 #: catch-up at R = 4 and (4) at R = 8 (16 credits), (5) the pool and (6) the ring at R = 4 without catch-up.
 SIX_RUNS = (_six("pool", True, 2), _six("pool", True, 2, n_banks=4), _six("ring", True, 4), _six("ring", True, 8),
             _six("pool", False, 2), _six("ring", False, 4))
+#: (7) the front's fast end: the pool with catch-up at R = 2 with two search units (a pool of several: its
+#: dispatch traced, :func:`unit_jobs`).
+SEVEN_RUNS = (DutRun(Design(n_banks=2, A=16, n_search=2, n_check=1, R=2, n_cred=16, catch_up=True, wpc=2,
+                            store="pool"), workload="siteg", n_blocks=1000),)
 
 
 @cache
@@ -391,26 +395,57 @@ def as_decisions(run: DutRun, msgs):
     return out
 
 
+def unit_jobs(b: dict, tag: str, n: int) -> list[tuple[int, int, int | None]]:
+    """A pool's jobs at RTL in the order the controller sent them: ``(unit, cycle the unit took the job,
+    cycle its result left the unit)``.  The probes sit on the nets between the controller's device and each
+    unit (a pool of one: the controller's own ports; a pool of several: its dispatch's outputs and its
+    arbiter's inputs).  The dispatch is first in, first out over the controller's jobs (in notification
+    order), so the k-th job sent across the pool is the k-th notification of its kind; a unit holds one job
+    at a time (one credit), so its i-th job is answered by its i-th result."""
+    sends = sorted((int(t), u) for u in range(n) for t in b.get(f"{tag}job{u}", ()))
+    res = {u: [int(t) for t in b.get(f"{tag}res{u}", ())] for u in range(n)}
+    return [(u, t, res[u].pop(0) if res[u] else None) for t, u in sends]
+
+
 def rtl_job_log(run: DutRun, work: Path, s) -> list:
     """The RTL's job log in the controller's form (``[kind, stream, block, cycle notified, cycle answered,
-    late]``): each RTL notification and its unit's result, from the probes, paired in order with pysim's
-    job (*s*, the model, run) for its kind, stream and block -- a unit answers its jobs in order.  Raises if
-    the counts differ (no pairing then)."""
+    late]``): each RTL notification and its unit's result (:func:`unit_jobs`), from the probes, paired in
+    order with pysim's job (*s*, the model, run) for its kind, stream and block.  ``cycle answered`` is the
+    controller's take of the result for a pool of one, the result leaving its unit for a pool of several (the
+    arbiter is inside the controller's device).  Raises if the counts differ (no pairing then)."""
     b = probe_beats(work)
     d = run.design
     jobs = s.ctl.job_log
     if len(b.get("notif", ())) != len(jobs):
         raise AssertionError(f"RTL {len(b.get('notif', ()))} notifications, pysim {len(jobs)}")
-    if d.n_search != 1 or d.n_check != 1:
-        raise NotImplementedError("pairing a job to its unit's result needs the pool's dispatch at RTL: "
-                                  "pools of one only for now")
-    res = {Kind.ARRIVAL: list(b.get("ares0", ())), Kind.DEPARTURE: list(b.get("dres0", ()))}
+    units = {int(Kind.ARRIVAL): unit_jobs(b, "a", d.n_search), int(Kind.DEPARTURE): unit_jobs(b, "d", d.n_check)}
     out = []
     for rec, t_n in zip(jobs, b["notif"]):
         kind = int(rec[0])
-        t_a = res[kind].pop(0) if res[kind] else None
-        out.append([kind, int(rec[1]), int(rec[2]), int(t_n), None if t_a is None else int(t_a), bool(rec[5])])
+        _u, _t_j, t_a = units[kind].pop(0) if units[kind] else (None, None, None)
+        out.append([kind, int(rec[1]), int(rec[2]), int(t_n), t_a, bool(rec[5])])
     return out
+
+
+def rtl_commits(work: Path, job_log: list) -> list:
+    """*job_log* (the RTL's) with each answer at the cycle the controller **sent its state message** -- the
+    commit, where pysim's controller stamps its job log (after its message cycles) -- rather than at its take
+    of the result: the controller answers its results in the order it takes them, one state message each,
+    so the state messages pair with the answered jobs by their takes' order."""
+    beats = [int(t) for t in probe_beats(work).get("state", ())]
+    order = sorted((i for i, r in enumerate(job_log) if r[4] is not None), key=lambda i: job_log[i][4])
+    out = [list(r) for r in job_log]
+    for i, t in zip(order, beats):
+        out[i][4] = t
+    return out
+
+
+def pysim_units(s, kind: str) -> dict[int, tuple[int, float, float]]:
+    """pysim's units' own logs (``units._Unit.log``) by the job's ``tx_id``: ``(unit, cycle taken, cycle
+    its result was sent)``."""
+    f = float(s.clk.freq) if hasattr(s, "clk") else FREQ
+    return {int(tx): (u, t0 * f, t1 * f) for u, unit in enumerate(s.units[kind])
+            for tx, t0, _tr, t1 in unit.log}
 
 
 def block_metric(run: DutRun, decisions, job_log, block_in: dict, end_cycles: float) -> dict:
@@ -430,11 +465,12 @@ def block_metric(run: DutRun, decisions, job_log, block_in: dict, end_cycles: fl
             "truth": score_blocks(ans, tp, th, ta, commit=cm).summary()}
 
 
-def job_classes(job_log, msg_cycles: float, result_extra: float) -> list[str]:
-    """Each pysim job's situation, for reading its residual: ``"queued"`` when a job of its kind was taken
-    before it and answered after it was taken (it waited for its unit), ``"overlap"`` when a job of the other
-    kind was in flight beside it (its read could meet another reader's on the front), both, or ``"alone"``;
-    ``"late"`` for a late read.  At the controller's takes (its stamps less its own cycles)."""
+def job_classes(job_log, msg_cycles: float, result_extra: float, n_units: dict | None = None) -> list[str]:
+    """Each pysim job's situation, for reading its residual: ``"queued"`` when as many jobs of its kind as
+    its pool has units (*n_units* by kind, 1 by default) were taken before it and answered after it was
+    taken (it waited for a unit), ``"overlap"`` when another job was in flight beside it on another unit
+    (its read could meet another reader's on the front), both, or ``"alone"``; ``"late"`` for a late read.
+    At the controller's takes (its stamps less its own cycles)."""
     inf = float("inf")
     span = [(int(r[0]), float(r[3]) - msg_cycles,
              inf if r[4] is None else float(r[4]) - msg_cycles - result_extra) for r in job_log]
@@ -443,8 +479,10 @@ def job_classes(job_log, msg_cycles: float, result_extra: float) -> list[str]:
         if rec[5]:
             out.append("late")
             continue
-        queued = any(kk == k and a1 > t0 for kk, _a0, a1 in span[:i])
-        overlap = any(kk != k and a0 < t1 and a1 > t0 for kk, a0, a1 in span)
+        n = (n_units or {}).get(k, 1)
+        ahead = sum(1 for kk, _a0, a1 in span[:i] if kk == k and a1 > t0)
+        queued = ahead >= n
+        overlap = (n > 1 and ahead > 0) or any(kk != k and a0 < t1 and a1 > t0 for kk, a0, a1 in span)
         out.append("queued+overlap" if queued and overlap else "queued" if queued else
                    "overlap" if overlap else "alone")
     return out
@@ -474,6 +512,23 @@ def measure(run: DutRun) -> dict:
     d_ans = [None if a[4] is None or p[4] is None
              else round(rel(a[4], a[2], rtl_in) - (rel(p[4], p[2], s.block_in) - mc - rx), 3)
              for a, p in zip(jl_rtl, jl_pys)]
+    # A pool of several: each answer where its result leaves its unit, in both backends (pysim's units' own
+    # logs, by the job's tx_id -- the notification's index), and which unit took each job in each.
+    b = probe_beats(work)
+    pools = {int(Kind.ARRIVAL): ("a", "search", d.n_search), int(Kind.DEPARTURE): ("d", "check", d.n_check)}
+    rtl_u = {k: unit_jobs(b, tag, n) for k, (tag, _nm, n) in pools.items()}
+    pys_u = {k: pysim_units(s, nm) for k, (_tag, nm, n) in pools.items() if n > 1}
+    units_of = []                                      # each job: (RTL's unit, pysim's unit)
+    for i, a in enumerate(jl_rtl):
+        k = int(a[0])
+        u_r, _t_j, t_r = rtl_u[k].pop(0) if rtl_u[k] else (None, None, None)
+        if k not in pys_u:
+            units_of.append((u_r, 0))
+            continue
+        u_p, _t0, t1 = pys_u[k].get(i, (None, None, None))
+        units_of.append((u_r, u_p))
+        d_ans[i] = (None if t_r is None or t1 is None
+                    else round((float(t_r) - rtl_in[a[2]]) - (float(t1) - s.block_in[a[2]]), 3))
     msgs = results_of(_bursts(work, "res"))
     cyc = _cycles(work, "res")
     key = lambda m: (int(m.block), int(m.channel), int(m.kind))
@@ -481,13 +536,13 @@ def measure(run: DutRun) -> dict:
     pys_res = {key(m): float(t) - s.block_in[int(m.block)] for m, t in s.results}
     d_res = [rtl_res[k] - pys_res[k] for k in pys_res if k in rtl_res]
     cnt = counters_of(_bursts(work, "out"), s.cap.bank_bits)
-    b = probe_beats(work)
     end = float(s.cap.decide.end_cycles)
-    blk_rtl = block_metric(run, as_decisions(run, msgs), jl_rtl, rtl_in, end)
+    # the block delay from each answer's commit in both: the RTL's state message, pysim's stamp
+    blk_rtl = block_metric(run, as_decisions(run, msgs), rtl_commits(work, jl_rtl), rtl_in, end)
     blk_pys = block_metric(run, system_decisions(s), jl_pys, s.block_in, end)
     q = lambda x: {"min": float(min(x)), "max": float(max(x)), "mean": round(float(np.mean(x)), 3),
                    "exact": int(sum(1 for v in x if abs(v) < 0.5)), "n": len(x)} if x else None
-    cls = job_classes(jl_pys, mc, rx)
+    cls = job_classes(jl_pys, mc, rx, {int(Kind.ARRIVAL): d.n_search, int(Kind.DEPARTURE): d.n_check})
     by_class: dict[str, dict[int, int]] = {}
     for a, c, da in zip(jl_rtl, cls, d_ans):
         if da is None:
@@ -503,8 +558,8 @@ def measure(run: DutRun) -> dict:
         "run": {**asdict(run), "design": asdict(d), "name": run.name},
         "counts": {
             "rtl": {"notifications": len(b.get("notif", ())), "state": len(b.get("state", ())),
-                    "search_jobs": len(b.get("ajob0", ())), "check_jobs": len(b.get("djob0", ())),
-                    "search_results": len(b.get("ares0", ())), "check_results": len(b.get("dres0", ())),
+                    **{f"{nm}_{w}": sum(len(b.get(f"{tag}{w[:3]}{u}", ())) for u in range(n))
+                       for tag, nm, n in pools.values() for w in ("jobs", "results")},
                     "decisions": len(msgs), **cnt},
             "pysim": {"notifications": len(jl_pys), "answered": sum(1 for r in jl_pys if r[4] is not None),
                       "search_jobs": int(s.ctl.counts["searches"]), "check_jobs": int(s.ctl.counts["checks"]),
@@ -519,6 +574,9 @@ def measure(run: DutRun) -> dict:
         #: each job's class (:func:`job_classes`), in the job log's order, and the answers' residuals by class
         "classes": cls,
         "by_class": {k: dict(sorted(v.items())) for k, v in sorted(by_class.items())},
+        #: each job's unit, RTL and pysim (a pool of one: 0 and 0), and how many differ
+        "units": [list(u) for u in units_of],
+        "units_differ": sum(1 for u_r, u_p in units_of if u_r != u_p),
         "block": {"rtl": blk_rtl, "pysim": blk_pys},
         #: the xsim run's wall time (s), from the run's log, and its cycles
         "xsim": {"seconds": xsim_s, "cycles": run.n_cycles},
@@ -539,7 +597,7 @@ def report(runs) -> list:
     return out
 
 
-RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS}
+RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS}
 
 
 def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
