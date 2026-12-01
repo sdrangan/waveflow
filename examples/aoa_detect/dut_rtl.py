@@ -23,7 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from functools import cache
 from pathlib import Path
 from typing import Any, ClassVar
@@ -257,7 +257,13 @@ def probes(sysm) -> dict:
 def generate(out: Path, run: DutRun) -> Path:
     """Everything before csynth under *out* for *run*'s design: every device's headers, bodies and tops."""
     from examples.aoa_detect import capture_build, check_build, ctl_build, search_build
-    from examples.aoa_detect.schemas import ArrivalJob, ArrivalResult, KindField, ReadStatusField, SlotHeader
+    from examples.aoa_detect.schemas import (
+        ArrivalJob,
+        ArrivalResult,
+        KindField,
+        ReadStatusField,
+        SlotHeader,
+    )
     from waveflow.build.streamutils import StreamUtilsStep
     from waveflow.hw.dataschema import DataList, DataSchemaStep
 
@@ -396,7 +402,11 @@ def block_metric(run: DutRun, decisions, job_log, block_in: dict, end_cycles: fl
     """The per-block metric (``plans/aoa_buffer_pool.md``; ``dse.oracle._run``'s): against the golden's own
     per-block answers -- the miss and false-alarm rates and the block delay (from the job log's commits) --
     and against the truth."""
-    from examples.aoa_detect.score import block_answers, score_blocks, stream_commit_cycles
+    from examples.aoa_detect.score import (
+        block_answers,
+        score_blocks,
+        stream_commit_cycles,
+    )
 
     _blocks, _truth, _ref, ((tp, th, ta), gp), wcfg = workload(run)
     ans = block_answers(decisions, run.n_blocks, wcfg)
@@ -440,9 +450,9 @@ def measure(run: DutRun) -> dict:
     return {
         "run": {**asdict(run), "design": asdict(d), "name": run.name},
         "counts": {
-            "rtl": {"notifications": int(len(b.get("notif", ()))), "state": int(len(b.get("state", ()))),
-                    "search_jobs": int(len(b.get("ajob0", ()))), "check_jobs": int(len(b.get("djob0", ()))),
-                    "search_results": int(len(b.get("ares0", ()))), "check_results": int(len(b.get("dres0", ()))),
+            "rtl": {"notifications": len(b.get("notif", ())), "state": len(b.get("state", ())),
+                    "search_jobs": len(b.get("ajob0", ())), "check_jobs": len(b.get("djob0", ())),
+                    "search_results": len(b.get("ares0", ())), "check_results": len(b.get("dres0", ())),
                     "decisions": len(msgs), **cnt},
             "pysim": {"notifications": len(jl_pys), "answered": sum(1 for r in jl_pys if r[4] is not None),
                       "search_jobs": int(s.ctl.counts["searches"]), "check_jobs": int(s.ctl.counts["checks"]),
