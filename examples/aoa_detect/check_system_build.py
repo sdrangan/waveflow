@@ -30,6 +30,8 @@ SRC_DIR = "src"
 RUNS = ((1, "values0"), (1, "values1"), (1, "values2"), (1, "late"))
 #: At C = 12 (two words a cycle), both bank counts' systems.
 RUNS_C12 = tuple((nb, sc) for nb in (2, 4) for sc in ("late12", "values12"))
+#: The buffer pool's unit (``check_system.POOL_SCENARIOS``, R = ``POOL_R``), both bank counts.
+RUNS_POOL_C12 = tuple((nb, sc) for nb in (2, 4) for sc in ("alone12p", "values12p"))
 
 
 def top(n_banks: int, scenario: str, C: int = 8) -> str:
@@ -46,12 +48,14 @@ class CheckCodegenStep(BuildStep):
                                 "src": Path(SRC_DIR)}
     n_banks: int = 1
     C: int = 8
+    R: int = 8
+    store: str = "ring"
 
     def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
         return False
 
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
-        root = kb.generate(self.n_banks, Path(config.root_dir), C=self.C)
+        root = kb.generate(self.n_banks, Path(config.root_dir), R=self.R, C=self.C, store=self.store)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR, "src": root / SRC_DIR}
 
 
@@ -61,9 +65,16 @@ def build_dag(n_banks: int, runs=None, work_dir=WORK_DIR, C: int = 8) -> tuple[B
     ``root_dir=check_build.root_of(n_banks)``."""
     from waveflow.build.system_dag import add_system_steps
 
+    from examples.aoa_detect.check_system import POOL_R, POOL_SCENARIOS
+
     runs = [r for r in ((RUNS if int(C) == 8 else RUNS_C12) if runs is None else runs) if r[0] == n_banks]
+    pool = {sc in POOL_SCENARIOS for _nb, sc in runs}
+    if len(pool) > 1:
+        raise ValueError("a DAG builds the ring's unit or the pool's, not both: pass their runs apart")
+    pool = pool == {True}
     dag = BuildDag()
-    dag.add(CheckCodegenStep(name="codegen", n_banks=int(n_banks), C=int(C)))
+    dag.add(CheckCodegenStep(name="codegen", n_banks=int(n_banks), C=int(C), **(
+        {"R": POOL_R, "store": "pool"} if pool else {})))
     prefixes = {}
     for nb, scenario in runs:
         t = top(nb, scenario, C)

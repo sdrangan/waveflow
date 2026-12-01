@@ -74,10 +74,12 @@ ap_int<BITS> saturate(ap_int<W> v) {
 // NRX antennas, B samples a block, L directions, C channels; the ring in NBK banks of RBW bits, bank b's
 // base bus word BASE + b * STRIDE, the header memory's HDR; QB the Gram matrix's width, PS / PB p's shift
 // and width; IOID the engine's message traits (a_mem, b_mem: 16-bit lanes; c_mem: 32-bit lanes); WBW the
-// engine's word.  The firing, inlined into its task.
+// engine's word.  POOL: the buffer pool's (plans/aoa_buffer_pool.md) -- the job's slot is a buffer, its
+// block at (slot / NBK) * NW in its bank, and no header is read (a held buffer is never overwritten, so
+// the result is never LATE).  The firing, inlined into its task.
 template <int NRX, int B, int L, int C, int NBK, int RBW, unsigned long long BASE, unsigned long long STRIDE,
-          unsigned long long HDR, int QB, int PS, int PB, int IOID, int WBW, typename TJob, typename TRes,
-          typename TEng, typename TEngIn, typename TEst>
+          unsigned long long HDR, int QB, int PS, int PB, int IOID, int WBW, int POOL, typename TJob,
+          typename TRes, typename TEng, typename TEngIn, typename TEst>
 void aoa_search_seq_body(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
                          hls::stream<ap_uint<RBW> >& m_rcmd, hls::stream<ap_uint<RBW> >& s_data,
                          hls::stream<TEng>& m_eng, hls::stream<TEngIn>& s_eng,
@@ -106,8 +108,12 @@ void aoa_search_seq_body(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
     streamutils::read_msg<128>(job, s_job);
     const int ch = (int)job.channel;
     MRCmd rd;
-    rd.addr = BASE + (unsigned long long)(ch % NBK) * STRIDE + (unsigned long long)(int)job.slot * SLOT_W +
-              (unsigned long long)(ch / NBK) * NW;
+    if (POOL) {     // the buffer's block: buffer slot / NBK of the channel's bank
+        rd.addr = BASE + (unsigned long long)(ch % NBK) * STRIDE + (unsigned long long)((int)job.slot / NBK) * NW;
+    } else {
+        rd.addr = BASE + (unsigned long long)(ch % NBK) * STRIDE + (unsigned long long)(int)job.slot * SLOT_W +
+                  (unsigned long long)(ch / NBK) * NW;
+    }
     rd.len = NW;
     rd.write_stream<RBW>(m_rcmd);
     EngineCmd g;
@@ -167,15 +173,18 @@ WAIT_BLOCK: while (s_data.empty()) {
             IO::a_mem::template write_framed_stream_lane<WBW>(y, m_eng, i == NWE - 1, AW);
         }
     }
-    MRCmd hr;
-    hr.addr = HDR + job.slot;
-    hr.len = 1;
-    hr.write_stream<RBW>(m_rcmd);
-WAIT_HEADER: while (s_data.empty()) {
+    bool ok = true;     // the pool's: no header to read
+    if (!POOL) {
+        MRCmd hr;
+        hr.addr = HDR + job.slot;
+        hr.len = 1;
+        hr.write_stream<RBW>(m_rcmd);
+    WAIT_HEADER: while (s_data.empty()) {
+        }
+        SlotHeader h;
+        h.read_stream<RBW>(s_data);
+        ok = h.block == job.block;
     }
-    SlotHeader h;
-    h.read_stream<RBW>(s_data);
-    const bool ok = h.block == job.block;
     if (ok) {  // the scan's command now; its operands once Q is back
         EngineCmd s;
         s.tx_id = job.tx_id;
@@ -314,7 +323,7 @@ void aoa_search_seq_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
                          hls::stream<ap_uint<NRX * 32> >& m_rcmd, hls::stream<ap_uint<NRX * 32> >& s_data,
                          hls::stream<TEng>& m_eng, hls::stream<TEngIn>& s_eng,
                          hls::stream<TEst>& s_est) {
-    aoa_search_seq_body<NRX, B, L, C, 1, NRX * 32, BASE, 0, HDR, QB, PS, PB, IOID, WBW>(
+    aoa_search_seq_body<NRX, B, L, C, 1, NRX * 32, BASE, 0, HDR, QB, PS, PB, IOID, WBW, 0>(
         s_job, m_res, m_rcmd, s_data, m_eng, s_eng, s_est);
 }
 
@@ -326,7 +335,20 @@ void aoa_search_seq_nb_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
                             hls::stream<ap_uint<RBW> >& m_rcmd, hls::stream<ap_uint<RBW> >& s_data,
                             hls::stream<TEng>& m_eng, hls::stream<TEngIn>& s_eng,
                             hls::stream<TEst>& s_est) {
-    aoa_search_seq_body<NRX, B, L, C, NBK, RBW, BASE, STRIDE, HDR, QB, PS, PB, IOID, WBW>(
+    aoa_search_seq_body<NRX, B, L, C, NBK, RBW, BASE, STRIDE, HDR, QB, PS, PB, IOID, WBW, 0>(
+        s_job, m_res, m_rcmd, s_data, m_eng, s_eng, s_est);
+}
+
+// The sequencer on the buffer pool (plans/aoa_buffer_pool.md): the same banks, each job's slot a buffer, no
+// header read.
+template <int NRX, int B, int L, int C, int NBK, int RBW, unsigned long long BASE, unsigned long long STRIDE,
+          int QB, int PS, int PB, int IOID, int WBW, typename TJob, typename TRes, typename TEng,
+          typename TEngIn, typename TEst>
+void aoa_search_seq_nb_pool_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
+                                 hls::stream<ap_uint<RBW> >& m_rcmd, hls::stream<ap_uint<RBW> >& s_data,
+                                 hls::stream<TEng>& m_eng, hls::stream<TEngIn>& s_eng,
+                                 hls::stream<TEst>& s_est) {
+    aoa_search_seq_body<NRX, B, L, C, NBK, RBW, BASE, STRIDE, 0, QB, PS, PB, IOID, WBW, 1>(
         s_job, m_res, m_rcmd, s_data, m_eng, s_eng, s_est);
 }
 

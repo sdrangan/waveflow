@@ -49,11 +49,13 @@ ap_int<BITS> requant(ap_int<W> v) {
 
 // NRX antennas, B samples a block, C channels, NB banks of BW bits; bank b's base at bus word
 // BASE + b * STRIDE, the header memory's at HDR (bus words); YS / PBS the golden's shifts, YB / PBB its
-// widths.
+// widths.  POOL: the buffer pool's (plans/aoa_buffer_pool.md) -- the job's slot is a buffer, its block at
+// (slot / NB) * NW in its bank, and no header is read (never LATE).  The firing, inlined into its task.
 template <int NRX, int B, int C, int NB, int BW, unsigned long long BASE, unsigned long long STRIDE,
-          unsigned long long HDR, int YS, int PBS, int YB, int PBB, typename TJob, typename TRes>
-void aoa_check_unit_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
+          unsigned long long HDR, int YS, int PBS, int YB, int PBB, int POOL, typename TJob, typename TRes>
+void aoa_check_unit_body(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
                          hls::stream<ap_uint<BW> >& m_rcmd, hls::stream<ap_uint<BW> >& s_data) {
+#pragma HLS INLINE
     namespace xu = complex__int16_array_utils;
     const int PF = xu::lane_capacity<BW>();
     const int WPS = NRX / PF;                       // words a sample
@@ -77,7 +79,11 @@ ROW: for (int k = 0; k < NRX; ++k) {
 
     const int ch = (int)job.channel;
     MRCmd rd;
-    rd.addr = BASE + (unsigned long long)(ch % NB) * STRIDE + (int)job.slot * SLOT_W + (ch / NB) * NW;
+    if (POOL) {     // the buffer's block: buffer slot / NB of the channel's bank
+        rd.addr = BASE + (unsigned long long)(ch % NB) * STRIDE + ((int)job.slot / NB) * NW;
+    } else {
+        rd.addr = BASE + (unsigned long long)(ch % NB) * STRIDE + (int)job.slot * SLOT_W + (ch / NB) * NW;
+    }
     rd.len = NW;
     rd.write_stream<BW>(m_rcmd);
 WAIT_BLOCK: while (s_data.empty()) {
@@ -109,19 +115,23 @@ DATA: for (int i = 0; i < NW; ++i) {
         }
     }
 
-    MRCmd hr;
-    hr.addr = HDR + job.slot;
-    hr.len = 1;
-    hr.write_stream<BW>(m_rcmd);
-WAIT_HEADER: while (s_data.empty()) {
+    bool ok = true;     // the pool's: no header to read
+    if (!POOL) {
+        MRCmd hr;
+        hr.addr = HDR + job.slot;
+        hr.len = 1;
+        hr.write_stream<BW>(m_rcmd);
+    WAIT_HEADER: while (s_data.empty()) {
+        }
+        SlotHeader h;
+        h.read_stream<BW>(s_data);
+        ok = h.block == job.block;
     }
-    SlotHeader h;
-    h.read_stream<BW>(s_data);
 
     DepartureResult r;
     r.kind = Kind::DEPARTURE;
     r.tx_id = job.tx_id;
-    if (h.block == job.block) {
+    if (ok) {
         r.status = ReadStatus::OK;
         r.pb = aoa_check::requant<PBB, PBS>(pb);
     } else {
@@ -129,6 +139,22 @@ WAIT_HEADER: while (s_data.empty()) {
         r.pb = 0;
     }
     streamutils::write_msg<128>(r, m_res);
+}
+
+// The unit on the ring: the header read after the block (LATE when another block's).
+template <int NRX, int B, int C, int NB, int BW, unsigned long long BASE, unsigned long long STRIDE,
+          unsigned long long HDR, int YS, int PBS, int YB, int PBB, typename TJob, typename TRes>
+void aoa_check_unit_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
+                         hls::stream<ap_uint<BW> >& m_rcmd, hls::stream<ap_uint<BW> >& s_data) {
+    aoa_check_unit_body<NRX, B, C, NB, BW, BASE, STRIDE, HDR, YS, PBS, YB, PBB, 0>(s_job, m_res, m_rcmd, s_data);
+}
+
+// The unit on the buffer pool (plans/aoa_buffer_pool.md): each job's slot a buffer, no header read.
+template <int NRX, int B, int C, int NB, int BW, unsigned long long BASE, unsigned long long STRIDE,
+          int YS, int PBS, int YB, int PBB, typename TJob, typename TRes>
+void aoa_check_unit_pool_task(hls::stream<TJob>& s_job, hls::stream<TRes>& m_res,
+                              hls::stream<ap_uint<BW> >& m_rcmd, hls::stream<ap_uint<BW> >& s_data) {
+    aoa_check_unit_body<NRX, B, C, NB, BW, BASE, STRIDE, 0, YS, PBS, YB, PBB, 1>(s_job, m_res, m_rcmd, s_data);
 }
 
 #endif  // AOA_CHECK_UNIT_TASK_H

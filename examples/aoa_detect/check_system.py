@@ -129,6 +129,72 @@ def _scenario_c12(name: str, lay: RingLayout) -> Scenario:
                     start)
 
 
+#: The buffer pool's scenarios (``plans/aoa_buffer_pool.md``, *At RTL: the pool's whole DUT*): the units on
+#: ``PoolLayout(C=12, R=POOL_R)``, reading each job's block by buffer and no header.  ``alone12p``: a job on
+#: each of :data:`C12_CHANNELS`, each alone (its time to the ring's ``late12`` first job's); ``values12p``: a
+#: job on each of the 12 channels in both its buffers, back to back.
+POOL_SCENARIOS = ("alone12p", "values12p")
+POOL_R = 2
+#: ``alone12p``'s gap between jobs, cycles: longer than any job, so each runs alone.
+POOL_ALONE_GAP = 10_000
+
+
+def pool_blocks(lay):
+    """Two blocks of ``dse.oracle``'s gated site (seed 11, as ``late12``): ``((n0, re0, im0), (n1, re1, im1),
+    bufs)``, channel ``j``'s first block in its own buffer ``j`` and its second in ``C + j`` (the same bank:
+    ``C`` is a multiple of the banks) -- ``bufs`` ``{buffer: (channel, re, im)}``."""
+    from examples.aoa_detect.dse.oracle import WORKLOADS
+    from examples.aoa_detect.workload import Workload, timing_workload
+
+    (n0, re0, im0), (n1, re1, im1) = list(Workload(timing_workload(seed=11, **WORKLOADS["siteg"])).blocks(2))
+    bufs = {}
+    for j in range(lay.C):
+        bufs[j] = (j, re0[j], im0[j])
+        bufs[lay.C + j] = (j, re1[j], im1[j])
+    return (n0, re0, im0), (n1, re1, im1), bufs
+
+
+def pool_image(lay, bufs: dict) -> list[tuple[int, np.ndarray]]:
+    """The fill of the pool's buffers *bufs* (``{buffer: (channel, re, im)}``, ``re`` / ``im`` of ``(B, n_rx)``):
+    each bank's run from its first buffer to its last used, as ``(bus word, words)``.  No header."""
+    kc = lay.bank_bits // 64
+    bases, _hdr = lay.bus_map()
+    wb = lay.word_bytes
+    runs = []
+    for b in range(lay.n_banks):
+        mine = {g: v for g, v in bufs.items() if g % lay.n_banks == b}
+        if not mine:
+            continue
+        img = np.zeros(((max(mine) // lay.n_banks + 1) * lay.chan_words, kc), dtype=np.uint64)
+        for g, (ch, re, im) in mine.items():
+            a = lay.chan_addr(g, ch)
+            img[a:a + lay.chan_words] = np.asarray(lay.block_words(re, im), dtype=np.uint64).reshape(-1, kc)
+        runs.append((bases[b] // wb, img))
+    return runs
+
+
+def _scenario_pool(name: str, lay) -> Scenario:
+    """The check unit's pool scenarios (:data:`POOL_SCENARIOS`), against ``AoaGolden.depart_stat``."""
+    from examples.aoa_detect.golden import AoaGolden, GoldenConfig
+    from examples.aoa_detect.schemas import DepartureJob, ReadStatus
+
+    g = AoaGolden(GoldenConfig())
+    blocks = pool_blocks(lay)
+    fill = pool_image(lay, blocks[2])
+    if name == "values12p":
+        pairs = [(k, ch) for k in (0, 1) for ch in range(lay.C)]
+    else:
+        pairs = [(i % 2, ch) for i, ch in enumerate(C12_CHANNELS)]
+    jobs, want = [], []
+    for k, ch in pairs:
+        n, re, im = blocks[k]
+        tx, ell = len(jobs) + 1, (37 * len(jobs) + 5) % g.cfg.L
+        jobs.append(DepartureJob(tx_id=tx, channel=ch, slot=ch + k * lay.C, block=n, ell=ell))
+        want.append((ReadStatus.OK, int(g.depart_stat(re[ch], im[ch], ell))))
+    gap = 0 if name == "values12p" else POOL_ALONE_GAP
+    return Scenario(name, fill, jobs, want, [], [gap] * (len(jobs) - 1), _start(fill))
+
+
 def scenario(name: str, n_banks: int = 1, C: int = 8) -> Scenario:
     from examples.aoa_detect.check_csim import case
     from examples.aoa_detect.golden import AoaGolden, GoldenConfig
@@ -207,12 +273,22 @@ def check_system(name: str = "values0", n_banks: int = 1, C: int = 8):
 
     from examples.aoa_detect.units import PLATFORM, check_device
 
-    sc = scenario(name, n_banks, C)
-    lay = RingLayout(n_banks=n_banks) if int(C) == 8 else RingLayout(C=int(C), n_banks=n_banks, R=8, wpc=2)
+    pool = name in POOL_SCENARIOS                 # the buffer pool's unit (C = 12)
+    if pool:
+        from examples.aoa_detect.ring import PoolLayout
+
+        lay = PoolLayout(C=12, n_banks=n_banks, R=POOL_R, wpc=2)
+        sc = _scenario_pool(name, lay)
+    else:
+        sc = scenario(name, n_banks, C)
+        lay = RingLayout(n_banks=n_banks) if int(C) == 8 else RingLayout(C=int(C), n_banks=n_banks, R=8, wpc=2)
     bw, kc, wb = lay.bank_bits, lay.bank_bits // 64, lay.word_bytes
     sim = Simulation()
     clk = Clock(freq=FREQ)
-    dev = check_device(n_banks, C=C)(name="chk", sim=sim, clk=clk)
+    if pool:
+        dev = check_device(n_banks, POOL_R, 12, "pool")(name="chk", sim=sim, clk=clk)
+    else:
+        dev = check_device(n_banks, C=C)(name="chk", sim=sim, clk=clk)
     _b, hdr = lay.bus_map()
     span = 1 << (hdr + lay.header_bytes - 1).bit_length()          # the front end's span
     ring = FullRateMemoryMod(name="ring", sim=sim, word_size=bw, inline=False, nwords_tot=span // wb,
@@ -258,7 +334,7 @@ def check_system(name: str = "values0", n_banks: int = 1, C: int = 8):
                     queue_size=64)
     link("job_if", job.stream_ep, dev.s_job, MSG_BW)
     link("res_if", dev.m_res, res.stream_ep, MSG_BW)
-    dut = DutTop.of(("chk" if int(C) == 8 else f"chk_c{int(C)}_") + f"{n_banks}b", sim,
+    dut = DutTop.of(("chk" if int(C) == 8 else f"chk_c{int(C)}_") + f"{n_banks}b" + ("_pool" if pool else ""), sim,
                     comps=[dev, *writers, ring], ifs=[xbar])
 
     def inputs(root) -> None:
@@ -315,4 +391,5 @@ def rtl_job_cycles(work, sysm) -> list[tuple[int, int]]:
     return list(zip(acc.tolist(), res.tolist()))
 
 
-__all__ = ["FREQ", "Scenario", "check", "check_system", "pysim_job_cycles", "rtl_job_cycles", "scenario"]
+__all__ = ["FREQ", "POOL_R", "POOL_SCENARIOS", "Scenario", "check", "check_system", "pool_blocks", "pool_image",
+           "pysim_job_cycles", "rtl_job_cycles", "scenario"]

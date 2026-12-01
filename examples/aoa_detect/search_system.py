@@ -24,7 +24,8 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.aoa_detect.check_system import FILL_CYCLES_PER_WORD, FILL_MARGIN, FREQ, MSG_BW, XBAR, _image
+from examples.aoa_detect.check_system import (FILL_CYCLES_PER_WORD, FILL_MARGIN, FREQ, MSG_BW, POOL_ALONE_GAP,
+                                              POOL_R, POOL_SCENARIOS, XBAR, _image, pool_blocks, pool_image)
 from examples.aoa_detect.ring import RingLayout
 
 #: Per job, a bound on its cycles for the run's length, by the engine's side (a search is about 2,000 at
@@ -99,6 +100,31 @@ def _scenario_c12(name: str, lay: RingLayout) -> Scenario:
     when = start + LATE_GAP + OVERWRITE_AFTER * max(1, lay.chan_words // 256)
     return Scenario(name, fill, jobs, want, [(when, hdr // lay.word_bytes, new)], [LATE_GAP - 1, 200, 200],
                     start)
+
+
+def _scenario_pool(name: str, lay) -> Scenario:
+    """The search unit's pool scenarios (``check_system.POOL_SCENARIOS``): the same jobs as the check
+    unit's, against ``AoaGolden.search``; never LATE."""
+    from examples.aoa_detect.golden import AoaGolden
+    from examples.aoa_detect.schemas import ArrivalJob, ArrivalResult, Kind, ReadStatus
+
+    gold = AoaGolden()
+    blocks = pool_blocks(lay)
+    fill = pool_image(lay, blocks[2])
+    if name == "values12p":
+        pairs = [(k, ch) for k in (0, 1) for ch in range(lay.C)]
+    else:
+        pairs = [(i % 2, ch) for i, ch in enumerate(C12_CHANNELS)]
+    jobs, want = [], []
+    for k, ch in pairs:
+        n, re, im = blocks[k]
+        tx = len(jobs) + 1
+        jobs.append(ArrivalJob(tx_id=tx, channel=ch, slot=ch + k * lay.C, block=n))
+        p = gold.search(re[ch], im[ch])
+        ell = int(np.argmax(p / gold.p_scale))
+        want.append(ArrivalResult(kind=Kind.ARRIVAL, tx_id=tx, status=ReadStatus.OK, ell=ell, p=int(p[ell])))
+    gap = 0 if name == "values12p" else POOL_ALONE_GAP
+    return Scenario(name, fill, jobs, want, [], [gap] * (len(jobs) - 1), _start(fill))
 
 
 def scenario(name: str, lay: RingLayout | None = None) -> Scenario:
@@ -203,13 +229,20 @@ def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16, 
     from examples.aoa_detect.search_unit import search_device
     from examples.aoa_detect.units import PLATFORM
 
-    lay = RingLayout(n_banks=1) if int(C) == 8 else RingLayout(C=int(C), n_banks=int(n_banks), R=8, wpc=2)
-    sc = scenario(name, lay)
+    pool = name in POOL_SCENARIOS                 # the buffer pool's unit (C = 12)
+    if pool:
+        from examples.aoa_detect.ring import PoolLayout
+
+        lay = PoolLayout(C=12, n_banks=int(n_banks), R=POOL_R, wpc=2)
+        sc = _scenario_pool(name, lay)
+    else:
+        lay = RingLayout(n_banks=1) if int(C) == 8 else RingLayout(C=int(C), n_banks=int(n_banks), R=8, wpc=2)
+        sc = scenario(name, lay)
     bw, kc, wb = lay.bank_bits, lay.bank_bits // 64, lay.word_bytes
     sim = Simulation()
     clk = Clock(freq=FREQ)
-    dev = search_device(8, A, opts, n_banks, C)(name="srch", sim=sim, clk=clk, layout=lay,
-                                                engine_pysim=engine_pysim)
+    dev = search_device(POOL_R if pool else 8, A, opts, n_banks, C, "pool" if pool else "ring")(
+        name="srch", sim=sim, clk=clk, layout=lay, engine_pysim=engine_pysim)
     _b, hdr = lay.bus_map()
     span = 1 << (hdr + lay.header_bytes - 1).bit_length()
     ring = FullRateMemoryMod(name="ring", sim=sim, word_size=bw, inline=False, nwords_tot=span // wb,
@@ -251,7 +284,7 @@ def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16, 
                     queue_size=64)
     link("job_if", job.stream_ep, dev.s_job, MSG_BW)
     link("res_if", dev.m_res, res.stream_ep, MSG_BW)
-    dut = DutTop.of("srch1b" + ("" if A == 16 else f"_a{A}") + _opt_suffix(opts), sim,
+    dut = DutTop.of("srch1b" + ("" if A == 16 else f"_a{A}") + _opt_suffix(opts) + ("_pool" if pool else ""), sim,
                     comps=[dev, *writers, ring], ifs=[xbar])
 
     def inputs(root) -> None:
@@ -279,7 +312,7 @@ def search_system(name: str = "late", engine_pysim: str = "tasks", A: int = 16, 
 
     n_cycles = sc.start + len(sc.jobs) * JOB_BOUND[A] + sum(sc.job_gaps) + 3000
     sysm = HwSystem(sim, dut, n_cycles=int(n_cycles), inputs=inputs, check=check_run,
-                    fresh=lambda: search_system(name, engine_pysim, A, opts))
+                    fresh=lambda: search_system(name, engine_pysim, A, opts, n_banks, C))
     sysm.clk, sysm.data_width, sysm.sc, sysm.layout = clk, bw, sc, lay
     sysm.device, sysm.ring, sysm.writers, sysm.job, sysm.res = dev, ring, writers, job, res
     return sysm

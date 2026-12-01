@@ -37,7 +37,7 @@ from typing import ClassVar
 import numpy as np
 
 from examples.aoa_detect.golden import AoaGolden, requant
-from examples.aoa_detect.ring import CInt16, RingLayout
+from examples.aoa_detect.ring import CInt16, PoolLayout, RingLayout
 from examples.aoa_detect.schemas import ArrivalJob, ArrivalResult, Kind, ReadStatus, SlotHeader
 from examples.aoa_detect.units import MSG_BW
 from waveflow.hw.clock import Clock
@@ -215,9 +215,12 @@ class SearchSeq(FreeRunMod):
         else:
             yield from self.m_eng.write_pipelined(ew_words, first + period)
         t_read = self.env.now
-        yield from self.m_rcmd.write(MRCmd(addr=(self.hdr_base + lay.header_addr(slot) * wb) // wb, len=1))
-        hdr = yield from self.s_data.get_schema(SlotHeader)
-        ok = int(hdr.block) == int(job.block)
+        if isinstance(lay, PoolLayout):        # the pool's: a held buffer is never overwritten, no header
+            ok = True
+        else:
+            yield from self.m_rcmd.write(MRCmd(addr=(self.hdr_base + lay.header_addr(slot) * wb) // wb, len=1))
+            hdr = yield from self.s_data.get_schema(SlotHeader)
+            ok = int(hdr.block) == int(job.block)
         if ok:
             yield from self.m_eng.write(np.asarray(self.scan_cmd(tx).serialize(word_bw=w), np.uint64))
         yield from self.s_eng.get_schema(EngineResp)
@@ -264,6 +267,12 @@ class SearchSeq(FreeRunMod):
                               template_args=(lay.n_rx, lay.B, g.cfg.L, lay.C, base, hdr) + tail,
                               framed=framed)
         stride = (int(self.bank_bases[1]) - int(self.bank_bases[0])) // wb if lay.n_banks > 1 else 0
+        if isinstance(lay, PoolLayout):        # the buffer pool: the job's slot a buffer, no header read
+            return KernelTask(task_fn="aoa_search_seq_nb_pool_task", header="aoa_search_seq_task.h",
+                              signature=sig,
+                              template_args=(lay.n_rx, lay.B, g.cfg.L, lay.C, lay.n_banks, lay.bank_bits, base,
+                                             stride) + tail,
+                              framed=framed)
         return KernelTask(task_fn="aoa_search_seq_nb_task", header="aoa_search_seq_task.h", signature=sig,
                           template_args=(lay.n_rx, lay.B, g.cfg.L, lay.C, lay.n_banks, lay.bank_bits, base,
                                          stride, hdr) + tail,
@@ -361,7 +370,7 @@ class SearchDevice(FreeRunMod):
 _SEARCH_DEVICES: dict = {}
 
 
-def unit_top(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8) -> str:
+def unit_top(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8, store: str = "ring") -> str:
     """The device's top: ``aoa_srch``, ``_a<A>`` for other than 16, ``_r<R>`` for other than 8 slots, and
     ``_o<OPT>`` with the engine's scaling options (``OPT`` the core's option bits); at ``C = 12`` (the ring
     in ``n_banks`` banks, two words a cycle) ``aoa_srch_c12_<n>b...``."""
@@ -370,22 +379,30 @@ def unit_top(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8) -> 
     bits = sum(CORE_OPTIONS[o] for o in set(opts))
     head = "aoa_srch" if int(C) == 8 else f"aoa_srch_c{int(C)}_{int(n_banks)}b"
     return (head + ("" if int(A) == 16 else f"_a{int(A)}") + ("" if int(R) == 8 else f"_r{int(R)}")
-            + (f"_o{bits}" if bits else ""))
+            + (f"_o{bits}" if bits else "") + ("_pool" if store == "pool" else ""))
 
 
-def search_device(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8) -> type[SearchDevice]:
+def search_device(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8,
+                  store: str = "ring") -> type[SearchDevice]:
     """The device type for a ring of *R* slots at one 512-bit bank (``C = 8``) or, at ``C = 12``, in
     *n_banks* banks two words a cycle (``RingLayout(C=12, n_banks=..., wpc=2)``), and an *A* x *A* engine
     with the scaling options *opts* (its top :func:`unit_top`): its addresses the layout's ``bus_map()``,
-    as the front end places its views."""
+    as the front end places its views.  On the buffer pool (*store* ``"pool"``, ``PoolLayout``, C = 12):
+    the top ends ``_pool``, the sequencer reads by buffer and no header."""
     R, A, opts, nb, C = int(R), int(A), tuple(sorted(set(opts))), int(n_banks), int(C)
+    pool = store == "pool"
     if C == 8 and nb != 1:
         raise ValueError("at C = 8 the unit reads the ring at one bank")
-    if (R, A, opts, nb, C) == (8, 16, (), 1, 8):
+    if pool and C != 12:
+        raise ValueError("the pool's units are built at C = 12")
+    if (R, A, opts, nb, C) == (8, 16, (), 1, 8) and not pool:
         return SearchDevice
-    if (R, A, opts, nb, C) not in _SEARCH_DEVICES:
-        lay = RingLayout(n_banks=1, R=R) if C == 8 else RingLayout(C=C, n_banks=nb, R=R, wpc=2)
-        top = unit_top(R, A, opts, nb, C)
+    if (R, A, opts, nb, C, store) not in _SEARCH_DEVICES:
+        if pool:
+            lay = PoolLayout(C=C, n_banks=nb, R=R, wpc=2)
+        else:
+            lay = RingLayout(n_banks=1, R=R) if C == 8 else RingLayout(C=C, n_banks=nb, R=R, wpc=2)
+        top = unit_top(R, A, opts, nb, C, store)
         side = A
 
         @dataclass
@@ -401,5 +418,5 @@ def search_device(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8
                 super().__post_init__()
 
         _Dev.__name__ = _Dev.__qualname__ = f"SearchDevice{top[8:].replace('_', '').upper() or ''}"
-        _SEARCH_DEVICES[R, A, opts, nb, C] = _Dev
-    return _SEARCH_DEVICES[R, A, opts, nb, C]
+        _SEARCH_DEVICES[R, A, opts, nb, C, store] = _Dev
+    return _SEARCH_DEVICES[R, A, opts, nb, C, store]
