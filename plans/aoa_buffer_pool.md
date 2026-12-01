@@ -894,3 +894,24 @@ runs, the thresholds study's ring design), the agents' tables and the replay reb
 What moved: the rule, the front and every pool number, nothing. The paper's ring (R = 4, one search unit) 1.88% ->
 1.89% block error, p99 6,615 -> 6,603 (median 67 -> 55: the end of block itself); the ring at the pool's memory
 (R = 2) 10.1% -> 9.9%; the ring's fastest qualifying design 6,307 -> 6,295; the replay's arms by at most 0.15 h.
+
+## Model v8 at RTL, the C = 12 costs and the resource model (2026-12-01, the lab, branch `lab/aoa-site-v8`)
+
+The user's five steps after model v8. Vitis HLS, Vivado and xsim **2025.1**, `xczu48dr-ffvg1517-2-e`, 4 ns.
+
+### 1. The ring's catch-up scan at R = 2: 15 cycles, not 14
+
+Read from the csynth reports already built (the ring's capture with catch-up, out-of-context roots
+`examples/aoa_detect/impl_c12/rtl512/` and `rtl256/`, Vitis HLS 2025.1), both bank shapes alike:
+
+| R | scan loop: pipeline depth, II, trip count, latency | scan module, worst case | end of block (`end_of_block`), worst case |
+|---|---|---|---|
+| 2 | 2, 1, 12, 13 | **15** | 98 |
+| 4 | 3, 1, 12, 14 | 16 | 99 |
+| 8 | 4, **2**, 12, 26 | 28 | 111 |
+| no catch-up (any R) | | 14 | 97 |
+
+The scan is not 3 cycles a slot: its depth grows with R and at R = 8 its II goes to 2. At R = 2 it is **15**, one
+cycle above the floor of 14 v8 assumed. So `RING_CU_SCAN_C12[2]` should be **15**, and the ring's catch-up end of
+block at R = 2 **54 cycles** (2 x 512, 16 credits), not 53 -- from csynth, not yet seen at RTL. The model is not
+changed (the user's decision; the ring at R = 2 does not qualify).
