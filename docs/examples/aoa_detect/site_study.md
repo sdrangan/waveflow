@@ -2,15 +2,15 @@
 title: The site study, ring and pool
 parent: Emitter detection and AoA
 nav_order: 11
-summary: "The study the paper reports, in progress. 648 designs (516 that fit) of the three-sector ray-traced site at C = 12, in pysim: the ring of slots and a pool of buffers, each with and without catch-up, scored per block -- whether each frequency is occupied in each block, against the golden, and when that answer can no longer change. At full load 116 designs keep the block error within 5% at 80% of the part, and the front of resource level against block delay p99 has three steps: the pool with catch-up holds its fast end (2,728 cycles at 51%), the ring with catch-up the lowest error (0.5% at 77%). Without catch-up no design qualifies at full load. The 10,000-block check and the RTL check are running."
+summary: "The study the paper reports, in progress. 648 designs (516 that fit) of the three-sector ray-traced site at C = 12, in pysim: the ring of slots and a pool of buffers, each with and without catch-up, scored per block -- whether each frequency is occupied in each block, against the golden, and when that answer can no longer change. At full load 116 designs keep the block error within 5% at 80% of the part; the pool with catch-up holds the front's fast end (1.09% at a p99 of 4,656 cycles at 51%), the ring with catch-up the lowest error (0.52% at 77%), and no design without catch-up qualifies. The ten best hold at 10,000 blocks but one; the pool's hold depth trades error for delay as the ring's depth does; two pool designs at RTL match pysim exactly in every count and rate."
 ---
 
 # The site study: ring and pool on the per-block metric
 
-**Status: in progress.** The design space is scanned and the selection rule applied (below); the ten best
-designs are being re-run at 10,000 blocks, and six of them will be run as RTL against pysim
-(`plans/aoa_buffer_pool.md`). Every number on this page is pysim, model v6 (cache `v6`), seeds 1 to 3,
-2,000 blocks a seed, unless a row says otherwise. The cycle models it rests on were measured with Vitis HLS,
+**Status: in progress.** The design space is scanned and the selection rule applied, the ten best designs
+checked at 10,000 blocks, and two pool designs run as RTL against pysim (below); six more are next at RTL
+(`plans/aoa_buffer_pool.md`). Every number on this page is pysim, model v7 (cache `v7`), seeds 1 to 3, 2,000
+blocks a seed, unless a row says otherwise. The cycle models it rests on were measured with Vitis HLS,
 Vivado and xsim **2025.1** on the `xczu48dr` at 4 ns.
 
 This page gathers what the study reports, in four parts: the data, the two memory designs, the metric, and
@@ -57,7 +57,9 @@ which the stream crossed the threshold the answer is watching, and notifies from
 
 - **the ring** looks through its last $R$ slots;
 - **the pool** holds that one block's buffer while the stream is pending, and frees it if the answer makes
-  it irrelevant.
+  it irrelevant. A stream caught up at a block's end may hold that block too: it comes after the new job's
+  block and is still in its buffer. (Without that, a pulsing emitter lost a block at each catch-up: the
+  model v6 had this gap; it is traced in `plans/aoa_buffer_pool.md`.)
 
 **The design space** is 432 ring designs and 216 pool designs, of which 336 and 180 fit the part (516 in
 all):
@@ -112,14 +114,12 @@ the hardware is ranked against the golden.
 
 | load | designs | qualifying at ≤ 50% / 65% / 80% | of those at 80%: ring / pool | front steps | best p99 at ≤ 65% (cycles) | passes |
 |---|---|---|---|---|---|---|
-| **1.0** | 516 | 30 / 86 / 116 | 71 / 45 | **3** | 2,728 | **yes** |
-| 0.75 | 516 | 33 / 112 / 152 | 92 / 60 | 2 | 2,725 | no |
-| 0.5 | 516 | 59 / 184 / 226 | 142 / 84 | 2 | 2,692 | no |
+| **1.0** | 516 | 30 / 86 / 116 | 71 / 45 | **3** | 4,376 | **yes** |
 
-**Full load passes**, so it is the study's load. Lighter loads have more qualifying designs but fewer front
-steps: the designs without catch-up qualify there and crowd the fast end.
+**Full load passes**, so it is the study's load: the rule takes the heaviest load that passes. (In the v6
+scan loads 0.75 and 0.5 had more qualifying designs but two front steps each, and failed.)
 
-![Resource level against block delay p99 at three loads, the qualifying designs coloured by store and catch-up](images/site_front.png)
+![Resource level against block delay p99 at full load, the qualifying designs coloured by store and catch-up](images/site_front.png)
 
 *Each point is one design (the mean of three seeds; x jittered by ±0.5 points to separate designs of one
 cost). Coloured: block error within 5%; grey: above. Circles are ring designs, triangles pool designs. The
@@ -127,39 +127,75 @@ step line is the front of the qualifying designs.*
 
 **By store and catch-up, at full load:**
 
-| store | catch-up | lowest block error (miss + false alarm) | at resource level | qualifying at ≤ 80% | best p99 among them (cycles) |
-|---|---|---|---|---|---|
-| ring | no | 5.8% (0 + 5.8) | 56% | 0 | -- |
-| pool | no | 5.8% (0 + 5.7) | 53% | 0 | -- |
-| ring | yes | **0.5%** (0 + 0.5) | 77% | 71 | 6,307 |
-| pool | yes | 1.9% (1.9 + 0) | 51% | 45 | **2,728** |
+| store | catch-up | lowest block error (miss + false alarm) | at resource level | p99 there (cycles) | qualifying at ≤ 80% | fastest qualifying p99 |
+|---|---|---|---|---|---|---|
+| ring | no | 5.76% (0.01 + 5.75) | 56% | 3,586 | 0 | -- |
+| pool | no | 5.75% (0.01 + 5.74) | 53% | 3,676 | 0 | -- |
+| ring | yes | **0.52%** (0.00 + 0.52) | 77% | 12,214 | 71 | 6,307 |
+| pool | yes | 1.09% (1.08 + 0.02) | 51% | 4,656 | 45 | **4,376** |
 
 ![Block error against resource level at full load, by store and catch-up](images/site_error.png)
 
 What the scan shows:
 
 1. **Catch-up is what makes a design qualify.** Without it the error floor is stale false alarms (an emitter
-   that left while its stream's search was out stays reported), the same in ring and pool, and it falls with
-   load: 5.8%, 4.7% and 3.6% at 1.0, 0.75 and 0.5.
-2. **The ring with catch-up reaches the lowest error,** 0.5% at $R = 8$, but only with the memory that costs.
-   With 2 search units it is block-RAM-bound at $R$ = 4 (56%) and 8 (77%), and it is slower: the best ring
-   p99 among the qualifying designs is 6,307 cycles at 56%, and 12,214 at the lowest-error design.
-3. **The pool with catch-up holds the fast end of the front.** It qualifies at $R$ = 1 or 2, so a design with
-   two search units stays at 51% (DSP-bound) with a p99 of 2,728 cycles, 2.3 times faster than the best ring.
-   Its errors are the other kind:
-   - at $R = 2$ almost no false alarms: the held buffer catches the stale case;
-   - about 2% misses, at every $R$. Not yet traced: blocks dropped for want of a buffer are one
-     candidate, but at $R = 2$ the pool rarely runs out, so the cause may lie elsewhere.
-4. **The front's three steps at full load** are all pool designs with catch-up:
+   that left while its stream's search was out stays reported), the same in ring and pool.
+2. **The ring with catch-up reaches the lowest error,** 0.52% at $R = 8$, but only with the memory that
+   costs: with 2 search units it is block-RAM-bound at $R$ = 4 (56%) and 8 (77%), and slower -- its fastest
+   qualifying design has a p99 of 6,307 cycles, its lowest-error design 12,214.
+3. **The pool with catch-up holds the fast end of the front.** It qualifies at $R$ = 1 or 2, so with two
+   search units it stays at 51% (DSP-bound): 1.09% error at a p99 of 4,656 cycles at $R = 2$. Its errors
+   are the other kind: misses, not false alarms (below).
+4. **The front's three steps** are all pool designs with catch-up:
 
    | resource level | p99 (cycles) | block error | design |
    |---|---|---|---|
-   | 28% | 7,759 | 2.6% | 4 banks, 1 search unit, $R = 2$ |
-   | 29% | 6,473 | 2.4% | 2 banks, 1 search unit, $R = 2$ |
-   | 51% | 2,728 | **4.9%** | 2 banks, 2 search units, $R = 1$ |
+   | 28% | 8,311 | 1.65% | 4 banks, 1 search unit, $R = 2$ |
+   | 29% | 6,549 | 1.53% | 2 banks, 1 search unit, $R = 2$ |
+   | 51% | 4,376 | **4.71%** | 2 banks, 2 search units, $R = 1$ |
 
-   The fastest is just under the bar (1.9% misses, 2.9% false alarms): at $R = 1$ the pool can run out. The
-   same design at $R = 2$ has 1.95% error and a p99 of 3,546.
+   The fastest is under the bar at 2,000 blocks but not at 10,000 (below); without it the fast step is the
+   same design at $R = 2$ (51%, 4,656, 1.09%), and the front keeps three steps.
+
+## The ten best at 10,000 blocks
+
+Five times longer, the same seeds (`dse/top10.py`; block error against the golden, p99 in cycles):
+
+| design | resource level | 2,000 blocks | 10,000 blocks (miss + false alarm) |
+|---|---|---|---|
+| pool, 2 search units, $R = 2$ | 51% | 1.09%, 4,656 | 1.19% (1.16 + 0.03), 4,733 |
+| pool, 2 search units, $R = 1$ | 51% | 4.71%, 4,376 | **5.04%** (1.47 + 3.57), 4,457 |
+| pool, 1 search unit, $R = 2$ | 29% | 1.53%, 6,549 | 1.72% (1.67 + 0.05), 6,583 |
+| pool, 4 banks, 1 search unit, $R = 2$ | 28% | 1.65%, 8,311 | 1.99% (1.93 + 0.06), 8,425 |
+| ring, 2 search units, $R = 4$ | 56% | 1.07%, 6,309 | 1.20% (0.03 + 1.17), 6,405 |
+| ring, 2 search units, $R = 8$ | 77% | 0.52%, 12,214 | 0.67% (0.01 + 0.66), 12,911 |
+| ring, 4 banks, 1 search unit, $R = 4$ | 39% | 2.63%, 7,764 | 3.28% (1.70 + 1.58), 7,824 |
+
+(The other three of the ten are near-copies: an extra check unit, or 4 credits instead of 16.) Every error
+rises a little with the length -- the first 2,000 blocks of each seed are slightly easier -- and the order
+is unchanged; every p99 moves by 2% or less but the ring's at $R = 8$ (6%). The pool at $R = 1$ crosses the 5% bar on all three seeds (4.99%
+to 5.12%): with one spare buffer a bank it can seldom hold the block that catch-up needs.
+
+## The pool's hold depth: error against delay
+
+Why do the pool's designs miss about 1%, while the ring's report about 1% false alarms? Both come from
+**pulsing emitters**, whose energy switches on and off every block. Each switch needs a job (a search, then a
+check, ...), and a stream's jobs cannot keep up with that, so the chain of jobs falls behind and eventually
+skips a block; which block it skips decides the kind of error. The pool can hold more than one block per
+stream while it waits (a chain of up to K, `capture._CaptureStage.pool_holds`; a pysim study, the design is
+K = 1). The pool at $R = 2$ with two search units:
+
+| K held blocks | block error | miss | false alarm | delay p90 | delay p99 (cycles) |
+|---|---|---|---|---|---|
+| **1 (the design)** | 1.09% | 1.08% | 0.02% | 2,423 | 4,656 |
+| 2 | 0.91% | 0.01% | 0.90% | 2,432 | 7,780 |
+| 4 | 0.54% | 0.02% | 0.52% | 2,434 | 12,143 |
+| 8 | 0.32% | 0.07% | 0.25% | 2,470 | 18,216 |
+
+More holds let the chain fall further behind before it skips anything: the error falls and the p99 grows,
+while the p90 does not move (only the pulsing emitters' blocks wait). The hold depth plays the role of the
+ring's $R$: at about 0.5% error the pool at K = 4 has the ring's delay (12,143 against the ring at $R = 8$,
+12,214) at 51% of the part against 77% -- in the model; a K above 1 is not built in HLS.
 
 ## At RTL: the pool's whole design against pysim
 
@@ -189,20 +225,18 @@ catch-up; 200 blocks of load 0.25, seed 1.
 - **4 of the 77 notifications arrive 1 or 2 cycles early** and are not explained; two are a cycle outside the
   gate's bar. They are recorded as residuals.
 
-## What is still running
+## What is next
 
-- **The ten best designs at 10,000 blocks** (`dse/top10.py`; cache `v6/pysim.siteg.b10000.jsonl`): whether
-  the block error and p99 settle. In particular, whether the $R = 1$ pool design stays within 5%: if not,
-  full load's front drops to two steps.
-- **Six of them as RTL against pysim** on the per-block metric. For the pool, the search and check units
-  need a pool mode in their HLS bodies: buffer addressing and no header read (the lab, in progress).
-- **A known bias in the pool's records.** pysim charges a pool job the ring's measured end-of-job tail,
-  which includes the header read the pool does not make. That is a few cycles a job against the pool; the
-  lab measures it.
-- **The thresholds study**: the capture's arrival threshold and departure ratio are registers, so they can
-  be searched in pysim with no synthesis. They will be tuned on seeds 4 to 6 and scored on seeds 1 to 3.
-- **Records made before the late-read fix**: the C = 8 study (v3) and the site's v4 and v5 records charge a
-  late search less than the RTL does. v6 charges the measured time (`units.SearchUnit.LATE_CYCLES`).
+- **Six designs at RTL against pysim** on the per-block metric at full load, all with one search and one
+  check unit (the RTL harness pairs jobs for one unit of each kind): the pool at $R = 2$ with catch-up, two
+  and four banks (on the front); the ring at $R$ = 4 and 8 with catch-up; the pool and the ring without.
+  Then the fast end's two search units, once the harness traces the dispatch.
+- **The thresholds study** (`dse/thresholds.py`): the capture's arrival threshold and departure ratio are
+  registers, so they are searched in pysim with no synthesis: tuned on seeds 4 to 6, scored on seeds 1 to 3,
+  against the truth.
+- **Records made before the corrections**: the C = 8 study (v3) and the site's v4 to v6 records. v7 has the
+  late-read time, the pool's catch-up fix and the pool's units' measured tails (24 cycles a check, 1 a search
+  less than the ring's, from the RTL above).
 
 The figures are made by `python -m examples.aoa_detect.dse.plots_site`; the rule by
 `python -m examples.aoa_detect.dse.scan --v5`.
