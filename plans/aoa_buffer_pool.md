@@ -412,7 +412,9 @@ top, tcl and generated header is byte for byte as before -- only the copied body
 unit's firing is now an inlined body behind the ring's task, its signature unchanged. New tasks `aoa_check_unit_pool_task` and `aoa_search_seq_nb_pool_task`, tops
 `aoa_check_c12_<n>b_r<R>_pool` and `aoa_srch_c12_<n>b[_a8]_r<R>_o1_pool` (`check_device` / `search_device(...,
 store="pool")`), and the pool branch in `search_unit.SearchSeq` (no header read). csynth of every pool top
-2.920 ns, as the ring's, 126 to 672 LUT fewer (no header logic), the same DSP and block RAM.
+2.920 ns, as the ring's, 126 to 672 LUT fewer (no header logic), the same DSP and block RAM. **The ring's unit gates
+pass on the flagged bodies**: 39 (`-m "vitis or xsi"` of `test_aoa_check_hls.py`, `test_aoa_check_xsi.py`,
+`test_aoa_readers_c12.py` and `test_aoa_search_unit.py`; Vitis HLS / xsim 2025.1, 92 minutes).
 
 **Each unit's tail at RTL, against the ring's** (`check_system` / `search_system`'s pool scenarios at R = 2:
 `alone12p`, four jobs each alone; `values12p`, 24 back to back; every result the golden's, `compare` clean):
