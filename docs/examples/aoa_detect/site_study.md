@@ -116,8 +116,9 @@ the hardware is ranked against the golden.
 |---|---|---|---|---|---|---|
 | **1.0** | 516 | 30 / 86 / 116 | 71 / 45 | **3** | 4,376 | **yes** |
 
-**Full load passes**, so it is the study's load: the rule takes the heaviest load that passes. (In the v6
-scan loads 0.75 and 0.5 had more qualifying designs but two front steps each, and failed.)
+**Full load passes**, so it is the study's load: the rule takes the heaviest load that passes. Load 0.75
+passes too (152 qualifying at 80%, 92 ring and 60 pool, a front of three steps, the best p99 at 65% 2,808
+cycles); load 0.5 does not (238 qualifying but a front of two steps).
 
 ![Resource level against block delay p99 at full load, the qualifying designs coloured by store and catch-up](images/site_front.png)
 

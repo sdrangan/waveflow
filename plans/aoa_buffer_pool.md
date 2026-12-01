@@ -690,3 +690,8 @@ costs at 1e-2 (more searches, more false alarms).
 on the flat part of the surface, and the tuned pairs match them on the held-out seeds to 0.03 points. What the
 study shows is the method -- 243 evaluations of a register setting in a quarter of an hour, none needing a tool
 -- and the surface's one cliff: the departure ratio must not go below 1.
+
+**The lighter loads in v7** (the pool re-run there too; `summarize_v5`): load 0.75 passes as well -- 33 / 112 /
+152 qualifying at 50% / 65% / 80% (92 ring, 60 pool at 80%), a front of three steps, best p99 2,808 at 65% -- and
+load 0.5 fails on its front of two steps (71 / 196 / 238 qualifying). The rule's choice, the heaviest load that
+passes, is full load as before.
