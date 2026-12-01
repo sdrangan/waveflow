@@ -33,7 +33,11 @@ DESIGNS = {
     "ring, 2 search, R = 4": Design(n_banks=2, n_search=2, R=4, store="ring", **_P),
 }
 PFA_GATE = (1e-4, 3e-4, 1e-3, 3e-3, 1e-2)          # 1e-3 the default
-DEPART_RATIO = (0.5, 0.7, 1.0)                      # 1.0 the default
+#: The departure threshold relative to the arrival one (1.0 the default). The arrival threshold is only 3.7%
+#: to 5.9% above the noise's mean energy (pfa_gate 1e-2 to 1e-4, 8,192 degrees of freedom: the noise's
+#: spread is 1.6% of its mean), so the ratio matters only near 1: at 0.7 no block of noise falls below the
+#: departure threshold and a stream never leaves (block error 99%, a first grid's lesson).
+DEPART_RATIO = (0.96, 0.98, 1.0, 1.02, 1.04)
 DEFAULT = {"pfa_gate": 1e-3, "depart_gate_ratio": 1.0}
 TUNE, TEST, B, WL = (4, 5, 6), (1, 2, 3), 2000, "siteg"
 OUT = CACHE.parent / SITE_VERSION / "thresholds.jsonl"
@@ -81,8 +85,9 @@ def results() -> dict:
         by.setdefault((r["label"], _key(r["golden_over"])), {})[r["seed"]] = r
     out = {}
     for name in DESIGNS:
+        grid = set(itertools.product(map(float, PFA_GATE), map(float, DEPART_RATIO)))
         tune = {k: _score(list(v[s] for s in TUNE)) for (n, k), v in by.items()
-                if n == name and all(s in v for s in TUNE)}
+                if n == name and k in grid and all(s in v for s in TUNE)}
         if len(tune) < len(PFA_GATE) * len(DEPART_RATIO):
             continue
         best = min(tune, key=lambda k: tune[k]["error"])
