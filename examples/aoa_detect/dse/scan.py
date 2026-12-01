@@ -92,7 +92,7 @@ def summarize_v4(rule: dict = RULE_V4) -> dict:
 #: 2026-11-30, after (missed + false alarms) / occupied weighed a false alarm four times a miss at load
 #: 0.25, 20% of blocks occupied, and more at lighter loads); its time objective the **block delay p99** (a block's last sample to its
 #: committed answer); the levels, counts and seeds as v4's.  Each a mean over the three seeds.
-RULE_V5 = {**RULE_V4, "max_error": 0.05, "version": "v7"}
+RULE_V5 = {**RULE_V4, "max_error": 0.05, "version": "v8"}
 
 
 def block_error(r: dict) -> float:

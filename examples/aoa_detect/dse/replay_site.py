@@ -43,7 +43,7 @@ SPACE_SITE = {"store": ("ring", "pool"), "n_banks": (2, 4), "A": (8, 16), "n_sea
               "n_check": (1, 2, 4), "R": (1, 2, 4, 8), "n_cred": (4, 16), "catch_up": (False, True),
               "wpc": (2,)}
 LEVELS_SITE = (0.5, 0.65, 0.8)
-FULL, SHORT, SEED, VERSION = 2000, (500, 200), 1, "v7"
+FULL, SHORT, SEED, VERSION = 2000, (500, 200), 1, "v8"
 BLOCK_CYCLES = 2083
 
 
