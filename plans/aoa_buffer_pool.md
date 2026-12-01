@@ -726,8 +726,10 @@ collected with the quarantine off). The fast tests: `hold12`'s notifications pin
 idle at the end -- and the end-of-block model's values.
 
 **Implementation** (`capture_impl.py run --pool --catch-up --R 1 2`, the decide loop's depth changed at R = 2;
-Vivado 2025.1, out of context at 4 ns, the device's sub-top; `capture_impl.json`, keys `c12_<n>b_cu_pool_r<R>`,
-before -> after):
+Vivado 2025.1, out of context at 4 ns, the device's sub-top, before -> after; the after records are in
+`capture_impl_cufix.json` -- `capture_impl.json` keeps the study's measurements, whose synthesis and place-and-route
+seconds `dse/replay_site.py` charges, since these ran beside four xsim jobs and their seconds are not comparable
+(the user's decision, 2026-12-01)):
 
 | with catch-up | WNS (ns) | WHS (ns), after | LUT | FF | RAMB36 + RAMB18 | worst path (levels), after |
 |---|---|---|---|---|---|---|
