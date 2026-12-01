@@ -45,8 +45,9 @@ are one result (none qualifies), and the pool's hold depth a note.
   less memory (29% against 39% of the part, block RAM bound) and the same delay.
 - **The direction** is equally good in all three: a median error of 1 degree, the grid's resolution.
 - **At equal memory the pool wins outright**: the ring at the pool's $R = 2$ (the same 29% of the part) has a
-  block error of **10.1%** (p99 4,186): its slots are overwritten while their jobs wait, and those reads come
-  back late. The ring needs twice the memory ($R = 4$) to qualify.
+  block error of **10.1%** (4.6% missed + 5.5% false alarms; p99 4,186): its slots are overwritten while
+  their jobs wait, 161 to 184 reads a run come back late, and each late read leaves its stream's answer
+  stale. The ring needs twice the memory ($R = 4$) to qualify.
 
 ## The data: three sectors of a ray-traced site
 
