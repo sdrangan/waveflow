@@ -915,3 +915,47 @@ The scan is not 3 cycles a slot: its depth grows with R and at R = 8 its II goes
 cycle above the floor of 14 v8 assumed. So `RING_CU_SCAN_C12[2]` should be **15**, and the ring's catch-up end of
 block at R = 2 **54 cycles** (2 x 512, 16 credits), not 53 -- from csynth, not yet seen at RTL. The model is not
 changed (the user's decision; the ring at R = 2 does not qualify).
+
+### 2. The ring with catch-up at R = 4 against v8: the -12 gone, a knife edge exposed
+
+The paper's ring (2 x 512, 16 x 16, one search and one check unit, 16 credits) again, `dut_rtl.V8_RUNS[0]`, the
+build reused: 1,000 blocks of `siteg`, seed 1, xsim 2025.1 (2,487 s, beside the run below), `compare` clean against
+the device pysim. Against the study's model v8 (record `examples/aoa_detect/dut_rtl_v8.json`):
+
+- **The -12 is gone**: of the 289 notifications before block 328, 261 exact, 27 one to five cycles sooner at RTL
+  (the controller over a burst of messages, as in the pool's runs), one a cycle later. v7 had 838 of 949 at -12.
+- **But the counts part, on a knife edge**: RTL 949 notifications, v8 948; 932 decisions each, two only at each
+  side -- RTL (block 331, stream 2, arrival) and (337, 9, departure), v8 (328, 2, arrival) and (338, 9, departure).
+  The block error 1.249% at RTL (0.159 miss + 1.090 false alarm) against 1.296% in v8 (0.159 + 1.137: one more
+  empty block reported present).
+- **The knife edge**, traced: at block 328's end four searches queue (streams 4, 8, 10, 2). In v8 the fourth
+  reads its block by 6,790 cycles after block 328's last word; block 332 overwrites that slot from its first word,
+  6,797 -- 7 cycles to spare. At RTL each search ends a few cycles later (the third 3 cycles later, its result at
+  6,477 against 6,474) and the fourth's read crosses 6,797: the header names block 332, the read is late (its
+  result at 7,146), and the stream is notified again at block 331. **v7 matched only by coincidence**: its
+  notifications 12 cycles late made its own read late too. The same knife edge as v7's ring without catch-up at
+  R = 4 (*At RTL: the paper's two designs*).
+- **Not gated** (the user's condition: exact). The bar's other conditions hold: the parting is a knife edge,
+  explained to the cycle, and the device-level pysim gives the RTL's counts.
+
+### 3. The replay's optimum at 65% and 80%: the pool with catch-up at R = 1, two search units -- exact
+
+Never built before: `dut_rtl.V8_RUNS[1]` (2 x 512, 16 x 16, two search units and one check unit, R = 1), 1,000
+blocks of `siteg`, seed 1; csynth, the system top and xsim 2025.1 (4,151 s in all, xsim 3,476 s, beside the run
+above), `compare` clean. Against v8:
+
+| | RTL | pysim v8 |
+|---|---|---|
+| notifications, state messages | 919 | 919 |
+| search / check jobs and results | 464 / 455 (each job on the same unit in both) | 464 / 455 |
+| decisions | 908, the same set | 908 |
+| counters (blocks, notified, dropped) | 1,000, 919, **54** | 1,000, 919, 54 |
+| block error (miss + false alarm), against the golden | **4.564%** (1.958 + 2.607) | 4.564% (1.958 + 2.607) |
+| block delay median / p90 / p99 | 59 / 2,420.0 / 4,482.92 | 59 / 2,417.8 / 4,495.96 |
+
+**Every count, the decisions, the 54 drops and both rates exact**; the p99 13 cycles (0.3%) under. Per job, as
+the pool with two search units at R = 2 (*At RTL: the paper's two designs*): notifications 729 of 919 exact, the
+rest 1 to 9 cycles sooner but one; checks alone or queued -1 to +3; overlapping reads -16 to -20 (and -35 to -38,
+thirteen checks); searches +1 to +5 at the unit's port, with the same unexplained cluster at -14 to -17 (43 searches
+with nothing beside them). At 2,000 blocks this design's block error is 4.71% in pysim; here, on 1,000, it is under
+the bar at RTL too.
