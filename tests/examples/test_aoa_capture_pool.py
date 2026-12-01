@@ -134,7 +134,9 @@ def test_holds_are_notified_freed_or_refused(nb):
     b, _sc = _cu_bench(nb, 4, "hold12")
     assert b.k.counts == {"blocks": 12, "notified": 5, "dropped": 0}
     assert b.k.decide.pool_counts == {"held": 4, "caught_up": 2, "no_hold": 0}
-    assert [(n, j, k) for n, j, k, _s in b.sent] == [(0, 1, 0), (1, 1, 1), (3, 1, 0), (7, 6, 0), (9, 6, 1)]
+    # the arrival at block 2, not 3: channel 1, caught up (its departure) at block 2's end, holds block 2
+    # itself (the catch-up fix, plans/aoa_buffer_pool.md, 2026-12-01)
+    assert [(n, j, k) for n, j, k, _s in b.sent] == [(0, 1, 0), (1, 1, 1), (2, 1, 0), (7, 6, 0), (9, 6, 1)]
     b, _sc = _cu_bench(nb, 1, "nohold12")
     assert b.k.decide.pool_counts == {"held": 0, "caught_up": 0, "no_hold": 2}
     plain, _sc = _cu_bench(nb, 1, "nohold12", catch_up=False)
