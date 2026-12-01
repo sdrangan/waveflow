@@ -256,6 +256,30 @@ catch-up; 200 blocks of load 0.25, seed 1.
 - **4 of the 77 notifications arrive 1 or 2 cycles early** and are not explained; two are a cycle outside the
   gate's bar. They are recorded as residuals.
 
+## How far pysim can be trusted here
+
+Seven designs of the site have been run as the whole DUT at RTL against pysim (Vitis HLS, Vivado and xsim
+2025.1): five ring designs on 500 blocks ([the timing](timing.md#the-three-sector-site-c--12-two-words-a-cycle),
+`plans/aoa_site_c12_rtl.md` Part D) and the two pool designs above.
+
+| | designs | outcome (results, losses or block rates, counters) | p99, RTL against pysim |
+|---|---|---|---|
+| exact | 5 of 7 (ring 1 to 3, both pool) | identical | within 13 cycles (about 0.1%) |
+| a late search charged a whole search (ring, $R = 2$) | 1 | 86 missed in pysim against 47 | -- |
+| three units reading at once (ring, two banks) | 1 | 31 missed against 29; 440 notifications against 444 | +3.6% |
+
+- **The late search** was a modelling error: the unit skips the scan on a late read. With its measured time
+  (from v6), pysim gives that design's RTL results exactly.
+- **Three readers at once** is the framework's model of the shared memory front: with two readers it is
+  within a few cycles, with three it finishes the last read about 200 cycles late. Framework code, not fixed;
+  it matters most for designs with many units.
+- **pysim ranks the designs as the RTL does** (Spearman 1.0 on p99 and on loss over the five ring designs).
+- **Not yet checked at RTL:** full load, and designs with two search units in the pool (the six designs next
+  at RTL cover full load).
+
+xsim runs the whole design at 183 to 257 cycles a second with five runs side by side and about 1,170 alone:
+one to one and a half hours a design for 500 blocks, where pysim takes seconds to minutes.
+
 ## What is next
 
 - **Six designs at RTL against pysim** on the per-block metric at full load, all with one search and one

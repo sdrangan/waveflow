@@ -211,8 +211,9 @@ losses, late reads, drops and counters, each decision within 82 cycles, the p99 
 - **A late search** (design 5: $R = 2$, one search unit). A unit whose read comes late skips the scan
   (670 to 1,758 cycles instead of a search's 2,036 to 4,646), while the study's model charges it a full
   search, so late reads feed each other: 139 against the RTL's 87, the loss 38.7% against 21.2%.
-  Charging the RTL's cost makes design 5 exact, but it moves the $C = 8$ results too: whether to apply
-  it is **open** (`plans/aoa_sionna_workload.md`, *The late reads*).
+  Charging the RTL's cost makes design 5 exact (its result messages, loss and late reads; the p99 4,253.56
+  in both). **Applied** from the site's cache v6 (`units.SearchUnit.LATE_CYCLES`, the user's decision); the
+  $C = 8$ records (v3) and the site's v4 and v5 were made before it.
 - **Three reads at once** (design 4). pysim's front finishes the last of three concurrent reads (two
   banks) about 200 cycles after the RTL; from then on single decisions are up to hundreds of cycles apart,
   and near the end one notification differs (444 at RTL, 440 in pysim). The loss 29 against 31 missed of
