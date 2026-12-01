@@ -3,7 +3,7 @@
     python -m examples.aoa_detect.dse.plots_site
 
 Writes ``docs/examples/aoa_detect/images/site_front.png``: every design that fits, at each load the scan
-finished (1.0, 0.75, 0.5), its resource level against its block delay p99 (seeds 1 to 3, 2,000 blocks,
+chosen (full load), its resource level against its block delay p99 (seeds 1 to 3, 2,000 blocks,
 pysim). A design whose block error (miss rate plus false-alarm rate, against the golden's per-block answers)
 is within ``RULE_V5``'s 5% is coloured by its group (store x catch-up); the rest are grey. The step line is
 the front of the qualifying designs. And ``site_error.png``: at full load, every design's block error
@@ -36,7 +36,7 @@ GROUPS = [  # (store, catch_up, label, colour)
 ]
 MARK = {"ring": "o", "pool": "^"}
 FAIL = "#c8c8c8"
-LOADS = (("siteg", "full load (1.0)"), ("siteg_load0.75", "load 0.75"), ("siteg_load0.5", "load 0.5"))
+LOADS = (("siteg", "Full load"),)
 JITTER = 0.5
 
 
@@ -69,8 +69,11 @@ def _jit(n: int) -> np.ndarray:
 
 
 def front_plot(path=OUT / "site_front.png") -> None:
-    fig, axes = plt.subplots(1, 3, figsize=(12.6, 4.6), dpi=160, sharey=True)
+    fig, axes = plt.subplots(1, len(LOADS), figsize=(4.2 * len(LOADS) + 3.0, 5.2), dpi=160, sharey=True,
+                             squeeze=False)
+    axes = list(axes[0])
     fig.patch.set_facecolor(SURFACE)
+    used: set = set()
     for ax, (wl, title) in zip(axes, LOADS):
         rs = rows(wl)
         x = np.array([100 * r["util"] for r in rs]) + _jit(len(rs))
@@ -79,8 +82,10 @@ def front_plot(path=OUT / "site_front.png") -> None:
         for st in ("ring", "pool"):
             sel = [i for i, r in enumerate(rs) if not ok[i] and r["store"] == st]
             ax.scatter(x[sel], y[sel], s=14, c=FAIL, marker=MARK[st], linewidths=0, zorder=1)
-        for st, cu, _lab, col in GROUPS:
+        for st, cu, lab_, col in GROUPS:
             sel = [i for i, r in enumerate(rs) if ok[i] and r["store"] == st and r["cu"] == cu]
+            if sel:
+                used.add(lab_)
             ax.scatter(x[sel], y[sel], s=30, c=col, marker=MARK[st], edgecolors=SURFACE, linewidths=0.8,
                        alpha=0.9, zorder=2)
         q = np.flatnonzero(ok)
@@ -97,13 +102,14 @@ def front_plot(path=OUT / "site_front.png") -> None:
         ax.yaxis.set_minor_formatter(NullFormatter())
         ax.set_xlim(20, 100)
         _style(ax, "resource level (%)", "block delay p99 (cycles at 250 MHz, log)" if ax is axes[0] else "")
-    h = [Line2D([], [], marker=MARK[st], linestyle="", color=col, markersize=7) for st, _c, _l, col in GROUPS]
-    lab = [f"{l} (error within 5%)" for _s, _c, l, _col in GROUPS]
+    shown = [g for g in GROUPS if g[2] in used]            # the groups with a qualifying design
+    h = [Line2D([], [], marker=MARK[st], linestyle="", color=col, markersize=7) for st, _c, _l, col in shown]
+    lab = [f"{l} (error within 5%)" for _s, _c, l, _col in shown]
     h += [Line2D([], [], marker="o", linestyle="", color=FAIL, markersize=6),
           Line2D([], [], color=TEXT, linewidth=1.2, marker="o", markerfacecolor="none")]
     lab += ["block error above 5%", "front of the qualifying designs"]
-    fig.legend(h, lab, loc="lower center", ncol=3, frameon=False, fontsize=9, labelcolor=TEXT)
-    fig.tight_layout(rect=(0, 0.11, 1, 1))
+    fig.legend(h, lab, loc="lower center", ncol=2, frameon=False, fontsize=9, labelcolor=TEXT)
+    fig.tight_layout(rect=(0, 0.17, 1, 1))
     fig.savefig(path, facecolor=SURFACE)
     plt.close(fig)
     print(f"wrote {path.relative_to(ROOT)}")

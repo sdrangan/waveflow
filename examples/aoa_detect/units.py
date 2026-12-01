@@ -85,6 +85,12 @@ CHECK_TAIL_CYCLES = 39
 #: job alone 357 cycles at 2 x 512 (661 at 4 x 256) against pysim's 356 (660) on 39, and every result of 24
 #: back to back a cycle later a job; the banked address before the block's read.
 CHECK_TAIL_CYCLES_C12 = 40
+#: **On the buffer pool** the units read no header (``plans/aoa_buffer_pool.md``, *At RTL: the pool's whole
+#: DUT*; xsim 2025.1): a check job alone ends 24 cycles sooner than the ring's (333 against 357 at 2 x 512,
+#: 637 against 661 at 4 x 256, the header's round trip over the crossbar), a search job 1 cycle sooner.
+#: Charged from cache v7 (the user's decision, 2026-12-01); v6 charged the pool the ring's.
+POOL_CHECK_SAVED_CYCLES = 24
+POOL_SEARCH_SAVED_CYCLES = 1
 
 
 #: A search on ``SystolicEngine`` **as built**, measured back to back at RTL (xsim 2025.1,
@@ -294,7 +300,8 @@ class SearchUnit(_Unit):
     def done_at(self, t0: float, t_read: float) -> float:
         """When the result is ready: the block's last word in the engine (:meth:`intake_cycles` after the
         read), then the compute."""
-        return (t_read + self.intake_cycles() * self.clk.period
+        saved = POOL_SEARCH_SAVED_CYCLES if isinstance(self.layout, PoolLayout) else 0
+        return (t_read + (self.intake_cycles() - saved) * self.clk.period
                 + self.compute_scale * self.compute_cycles() * self.clk.period)
 
     #: **A late search skips the scan** (``plans/aoa_site_c12_rtl.md``, Part D; xsim 2025.1): the unit reads
@@ -339,7 +346,9 @@ class CheckUnit(_Unit):
     lanes: int = 16
 
     def compute_cycles(self) -> int:
-        return CHECK_TAIL_CYCLES_C12 if self.layout.wpc == 2 else CHECK_TAIL_CYCLES
+        if self.layout.wpc != 2:
+            return CHECK_TAIL_CYCLES
+        return CHECK_TAIL_CYCLES_C12 - (POOL_CHECK_SAVED_CYCLES if isinstance(self.layout, PoolLayout) else 0)
 
     def done_at(self, t0: float, t_read: float) -> float:
         """The computation follows the words as they arrive, a sample every ``n_rx / lanes`` cycles, so
@@ -607,5 +616,5 @@ class UnitBench:
         return got
 
 
-__all__ = ["CHECK_TAIL_CYCLES", "CHECK_TAIL_CYCLES_C12", "FED_C12_EXTRA_CYCLES", "DATA_DEPTH", "TAIL_CYCLES", "CheckDevice", "CheckUnit", "SearchUnit", "UnitBench",
+__all__ = ["CHECK_TAIL_CYCLES", "CHECK_TAIL_CYCLES_C12", "POOL_CHECK_SAVED_CYCLES", "POOL_SEARCH_SAVED_CYCLES", "FED_C12_EXTRA_CYCLES", "DATA_DEPTH", "TAIL_CYCLES", "CheckDevice", "CheckUnit", "SearchUnit", "UnitBench",
            "check_device", "check_top_spec", "systolic_cycles"]
