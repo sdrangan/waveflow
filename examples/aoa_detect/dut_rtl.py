@@ -76,7 +76,8 @@ class DutRun:
 
     @property
     def work(self) -> Path:
-        return self.root / WORK_DIR / f"{self.top}_{self.top}"
+        """The system flow's workspace (with probes, its name ends ``_probes``)."""
+        return self.root / WORK_DIR / f"{self.top}_{self.top}_probes"
 
     @property
     def n_cycles(self) -> int:
@@ -431,8 +432,13 @@ def measure(run: DutRun) -> dict:
     jl_rtl = rtl_job_log(run, work, s)
     jl_pys = s.ctl.job_log
     rel = lambda t, n, bi: None if t is None else float(t) - bi[n]
-    d_notif = [rel(a[3], a[2], rtl_in) - rel(p[3], p[2], s.block_in) for a, p in zip(jl_rtl, jl_pys)]
-    d_ans = [None if a[4] is None or p[4] is None else rel(a[4], a[2], rtl_in) - rel(p[4], p[2], s.block_in)
+    # pysim's controller stamps a notification msg_cycles after it takes it, a result msg_cycles +
+    # result_extra after; the probes give the take: compared at the take
+    mc, rx = float(s.ctl.msg_cycles), float(s.ctl.result_extra)
+    d_notif = [round(rel(a[3], a[2], rtl_in) - (rel(p[3], p[2], s.block_in) - mc), 3)
+               for a, p in zip(jl_rtl, jl_pys)]
+    d_ans = [None if a[4] is None or p[4] is None
+             else round(rel(a[4], a[2], rtl_in) - (rel(p[4], p[2], s.block_in) - mc - rx), 3)
              for a, p in zip(jl_rtl, jl_pys)]
     msgs = results_of(_bursts(work, "res"))
     cyc = _cycles(work, "res")
@@ -462,6 +468,8 @@ def measure(run: DutRun) -> dict:
         "notif_rtl_minus_pysim": q(d_notif),
         "answer_rtl_minus_pysim": q([v for v in d_ans if v is not None]),
         "decision_rtl_minus_pysim": q(d_res),
+        #: each job: (kind, stream, block, notification RTL - pysim, answer RTL - pysim), at the controller's take
+        "jobs": [[int(a[0]), int(a[1]), int(a[2]), dn, da] for a, dn, da in zip(jl_rtl, d_notif, d_ans)],
         "block": {"rtl": blk_rtl, "pysim": blk_pys},
         "last": {"notif": int(b["notif"][-1]) if len(b.get("notif", ())) else None,
                  "out": int(_cycles(work, "out")[-1])},
