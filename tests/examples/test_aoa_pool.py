@@ -101,7 +101,7 @@ def test_the_pool_runs_and_conserves_its_buffers():
 
 
 def _conserved(d):
-    held = [int(g) for g in d.cu_buf if g >= 0]
+    held = [int(g) for h in d.holds for _b, g in h]
     free = sum(len(f) for f in d.free)
     assert free + d.outstanding + len(held) + d.C == d.layout.n_bufs
     assert d.outstanding == 0
@@ -140,3 +140,35 @@ def test_the_pools_catch_up_cuts_the_stale_blocks():
         ans = block_answers(system_decisions(s), nb, wcfg)
         fa[cu] = int((ans.present & ~gp).sum())
     assert fa[True] < fa[False]
+
+
+def test_a_caught_up_channel_holds_the_block_it_is_caught_up_at():
+    """The pool's catch-up on a pulsing emitter (160 blocks of the site, seed 1, R = 2, 2 search units):
+    a channel caught up at a block's end holds that block, which is after the new job's (traced in
+    ``plans/aoa_buffer_pool.md``, *Why the pool with catch-up misses about 2%*). The golden's present blocks
+    missed: 10 before the fix, 6 with it (no false alarm); a chain of two holds (``pool_holds = 2``, a pysim
+    study) misses none and reports 3 empty blocks present -- the chain falls behind the toggling either way."""
+    from examples.aoa_detect.dse.oracle import WORKLOADS, golden_kw, system_kw, workload
+    from examples.aoa_detect.golden import AoaGolden, GoldenConfig
+    from examples.aoa_detect.score import block_answers
+    from examples.aoa_detect.study import system_decisions
+    from examples.aoa_detect.system import AoaSystem
+    from examples.aoa_detect.workload import timing_workload
+
+    wl, nb = "siteg", 160
+    blocks, _truth, _ref = workload(1, nb, wl)
+    wcfg = timing_workload(seed=1, **WORKLOADS[wl])
+    g = AoaGolden(GoldenConfig(C=12, **golden_kw(wl)))
+    g.run(blocks)
+    gp = block_answers(g.decisions, nb, wcfg).present
+    kw = system_kw(Design(n_banks=2, A=16, n_search=2, n_check=1, R=2, n_cred=16, catch_up=True, wpc=2,
+                          store="pool"), "pysim")
+    for k, (miss, fa) in ((1, (6, 0)), (2, (0, 3))):
+        s = AoaSystem(golden=AoaGolden(GoldenConfig(C=12, **golden_kw(wl))), pool_holds=k, **kw).run(
+            blocks, tail_blocks=30)
+        a = block_answers(system_decisions(s), nb, wcfg).present
+        assert (int((gp & ~a).sum()), int((a & ~gp).sum())) == (miss, fa)
+        d = s.cap.decide                  # every buffer accounted for (jobs may still be out at the end)
+        held = sum(len(h) for h in d.holds)
+        assert sum(len(f) for f in d.free) + d.outstanding + held + d.C == d.layout.n_bufs
+        assert s.cap.counts["dropped"] == 0

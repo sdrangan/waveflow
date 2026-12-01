@@ -24,7 +24,7 @@ def one(a):
     oracle._wl_cache.clear()
     return _run(Design(**d), "pysim", s, B, WL)
 if __name__ == "__main__":
-    have = _load("pysim", WL, B, version="v6")
+    have = _load("pysim", WL, B)
     todo = [(asdict(d), s) for s in (1, 2, 3) for d in TEN if (d.key, s, B) not in have]
     print(f"{len(todo)} runs", flush=True)
     with ProcessPoolExecutor(int(sys.argv[1]) if len(sys.argv) > 1 else 3, max_tasks_per_child=1) as ex, \

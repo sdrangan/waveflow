@@ -56,6 +56,8 @@ class AoaSystem:
     #: ``"ring"`` or ``"pool"`` (``capture._CaptureStage.store``): the pool holds a notified block's
     #: buffer until its answer, and its credits are its free buffers (``ring.PoolLayout.held``).
     store: str = "ring"
+    #: The pool's catch-up: blocks a pending channel may hold (``capture._CaptureStage.pool_holds``).
+    pool_holds: int = 1
     #: The ring on the bus: ``"shared"``, every window a view of one slave adaptor (the device the
     #: RTL builds: one front, readers of different banks take turns); ``"per_bank"``, each window its
     #: own crossbar port (a device shape the generator does not build yet).
@@ -82,7 +84,7 @@ class AoaSystem:
         self.cap = cap = CaptureKernel(name="cap", sim=sim, C=c.C, n_rx=c.n_rx, B=c.B, R=self.R,
                                        n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, clk=clk,
                                        n_sect=c.n_sect, gate_shift=c.gate_shift,
-                                       catch_up=self.catch_up, store=self.store,
+                                       catch_up=self.catch_up, store=self.store, pool_holds=self.pool_holds,
                                        **({"end_cycles": self.perturb["end_cycles"]}
                                           if "end_cycles" in self.perturb else {}))
         lay = cap.layout
