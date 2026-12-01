@@ -17,9 +17,11 @@ credits but the free buffers.
 
 **With catch-up** (``store="pool", catch_up=True``; the plan's *Decisions after step 1*, *At RTL*, *The pool's
 catch-up*): the same gates on ``capture_system_build.RUNS_POOL_CU_C12`` -- the site (nothing held: answered at
-once), ``hold12`` (holds made, then notified from the held buffer or freed; R = 2, 4, 8) and ``nohold12``
-(R = 1: holds refused) -- csim on every notification, BufAlloc and counter, csynth at R = 1, 2, 4, 8, and each
-notification's cycle on the catch-up's end-of-block model (``capture.POOL_CU_C12_CYCLES``).
+once), ``hold12`` (holds made, then notified from the held buffer or freed; R = 2, 4, 8), ``nohold12``
+(R = 1: holds refused) and ``pulse12`` (R = 2: the catch-up fix, a channel caught up and holding in the same
+block, both kinds; *Why the pool with catch-up misses about 2%*) -- csim on every notification, BufAlloc and
+counter, csynth at R = 1, 2, 4, 8, and each notification's cycle on the catch-up's end-of-block model
+(``capture.POOL_CU_C12_CYCLES``).
 """
 from __future__ import annotations
 
@@ -104,12 +106,13 @@ def test_at_r_2_and_4_the_pool_cannot_run_out(nb, R):
 
 def test_the_end_of_block_model_is_the_pools():
     """Measured at RTL (xsim 2025.1): the ring's model without catch-up less 9 cycles, +1 at 4 x 256, no
-    credit term; with catch-up, 14 to 17 cycles more by the bank count and R."""
+    credit term; with catch-up, 14 to 17 cycles more by the bank count and R (re-measured after the catch-up
+    fix: 17 at 2 x 512 from R = 4 and at 4 x 256 from R = 2)."""
     assert end_cycles_of(False, 2, 16, C, "pool") == 44
     assert end_cycles_of(False, 4, 1, C, "pool") == 45
     assert end_cycles_of(False, 2, 16, C) == 53                      # the ring's, as it was
     assert [end_cycles_of(True, nb, 16, C, "pool", R) for nb in (2, 4) for R in (1, 2, 4, 8)] == \
-        [59, 59, 60, 60, 59, 61, 62, 62]
+        [59, 59, 61, 61, 59, 62, 62, 62]
 
 
 @pytest.mark.parametrize("nb", [2, 4])
@@ -129,16 +132,35 @@ def test_the_pools_catch_up_device_and_task(nb):
 def test_holds_are_notified_freed_or_refused(nb):
     """``hold12`` (R = 4): four holds -- a search's (below departure) and a check's (above arrival) each
     notified from its held buffer when the answer makes it count, each freed when not -- five notifications,
-    two of them caught up, each from the buffer held.  ``nohold12`` (R = 1): both holds refused, the
+    two of them caught up, each from the buffer held; stream 1's check holds block 2, the block it is caught
+    up at (the catch-up fix: before it, block 3).  ``nohold12`` (R = 1): both holds refused, the
     notifications those without catch-up."""
     b, _sc = _cu_bench(nb, 4, "hold12")
     assert b.k.counts == {"blocks": 12, "notified": 5, "dropped": 0}
     assert b.k.decide.pool_counts == {"held": 4, "caught_up": 2, "no_hold": 0}
-    assert [(n, j, k) for n, j, k, _s in b.sent] == [(0, 1, 0), (1, 1, 1), (3, 1, 0), (7, 6, 0), (9, 6, 1)]
+    assert [(n, j, k) for n, j, k, _s in b.sent] == [(0, 1, 0), (1, 1, 1), (2, 1, 0), (7, 6, 0), (9, 6, 1)]
     b, _sc = _cu_bench(nb, 1, "nohold12")
     assert b.k.decide.pool_counts == {"held": 0, "caught_up": 0, "no_hold": 2}
     plain, _sc = _cu_bench(nb, 1, "nohold12", catch_up=False)
     assert b.sent == plain.sent and b.k.counts == plain.k.counts
+
+
+@pytest.mark.parametrize("nb", [2, 4])
+def test_a_caught_up_channel_holds_the_block_it_is_caught_up_at(nb):
+    """``pulse12`` (R = 2): stream 1 on at blocks 0, 2, 6 and 7, then stream 2 the same from block 13, answered
+    as their truth, one notification outstanding at a time.  Each stream is caught up at its blocks 2, 4, 6
+    and 8 and each time holds that block for the new job -- the on block for a check after a departure, the
+    off block for a search after an arrival -- so each next notification is of the block it was caught up
+    at: stream 1's 1, 2, 4, 6, 8 after its arrival at 0.  At block 10 (23) it is caught up with nothing to
+    hold (the block is off; the check watches above arrival).  Each caught-up notification from the buffer
+    held."""
+    b, _sc = _cu_bench(nb, 2, "pulse12")
+    assert b.k.counts == {"blocks": 26, "notified": 12, "dropped": 0}
+    assert b.k.decide.pool_counts == {"held": 10, "caught_up": 10, "no_hold": 0}
+    assert [(n, j, k) for n, j, k, _s in b.sent] == [
+        (0, 1, 0), (1, 1, 1), (2, 1, 0), (4, 1, 1), (6, 1, 0), (8, 1, 1),
+        (13, 2, 0), (14, 2, 1), (15, 2, 0), (17, 2, 1), (19, 2, 0), (21, 2, 1)]
+    assert all(not h for h in b.k.decide.holds)          # idle at the end: nothing held
 
 
 def _cu_bench(nb, R, scenario, catch_up=True):
@@ -183,7 +205,7 @@ def test_the_pools_bodies_under_csim_equal_pysim(nbR, case, notified, dropped):
 
 
 CU_CSIM = [((2, 4), "siteg", 11), ((4, 4), "siteg", 11), ((2, 4), "hold12", 5), ((4, 4), "hold12", 5),
-           ((2, 1), "nohold12", 3), ((4, 1), "nohold12", 3)]
+           ((2, 1), "nohold12", 3), ((4, 1), "nohold12", 3), ((2, 2), "pulse12", 12), ((4, 2), "pulse12", 12)]
 
 
 @pytest.mark.vitis
@@ -319,7 +341,7 @@ def _acc(work, k) -> np.ndarray:
 
 #: Each run's notifications and drops (the counters, read back over the bus).
 COUNTS = {"siteg": (11, 0), "churn12": (144, 0), "tight12": (96, 0), "full12": (26, 96), "hold12": (5, 0),
-          "nohold12": (3, 0)}
+          "nohold12": (3, 0), "pulse12": (12, 0)}
 
 
 @pytest.mark.xsi
@@ -417,8 +439,8 @@ def test_back_to_back_each_block_waits_for_its_bufalloc(runs, ran, run):
 def test_each_notification_is_at_the_pools_end_of_block(runs, ran, run):
     """Each notification's cycle after its block's last word (each backend's own), RTL against pysim on
     the pool's measured model (``capture.END_CYCLES_POOL_C12``): within a cycle, every one, at RTL never
-    before pysim -- with catch-up (``POOL_CU_C12_CYCLES``) within a cycle either way (``hold12``'s departure
-    caught up at block 2 a cycle before)."""
+    before pysim -- with catch-up (``POOL_CU_C12_CYCLES``) within a cycle either way (stream 1's departures
+    caught up, ``hold12``'s at block 2 and ``pulse12``'s at 2, 6 and 10, a cycle before)."""
     work, s = runs[run], ran[run]
     last_r = _acc(work, s.kernel)[:, -1]
     last_p = np.asarray(s.kernel.decide.last_at)
@@ -432,18 +454,20 @@ def test_each_notification_is_at_the_pools_end_of_block(runs, ran, run):
 
 
 #: Each run's last notification and its reader's last word, xsim 2025.1 (Vitis HLS 2025.1, ``xczu48dr`` at
-#: 4 ns), recorded 2026-11-30.  Exact: a cycle that moves is a behaviour change.
+#: 4 ns), recorded 2026-11-30; the catch-up runs re-recorded 2026-12-01 after the catch-up fix (a cycle later
+#: where its holds loop is a stage deeper: 2 x 512 at R = 4 and 8, 4 x 256 at R = 2; ``pulse12`` new).
+#: Exact: a cycle that moves is a behaviour change.
 WANT_LAST: dict[str, tuple[int, int]] = {
     "cap_c12_2b_pool_r4_siteg": (32835, 55852), "cap_c12_2b_pool_r4_churn12": (24531, 34696),
     "cap_c12_2b_pool_r4_tight12": (12730, 22500), "cap_c12_2b_pool_r1_full12": (24513, 32136),
     "cap_c12_4b_pool_r4_siteg": (32836, 59500), "cap_c12_4b_pool_r4_churn12": (24532, 41992),
     "cap_c12_4b_pool_r4_tight12": (12738, 29796), "cap_c12_4b_pool_r1_full12": (24514, 37000),
-    "cap_c12_2bcu_pool_r4_siteg": (32851, 55852), "cap_c12_2bcu_pool_r4_hold12": (20353, 34056),
+    "cap_c12_2bcu_pool_r4_siteg": (32852, 55852), "cap_c12_2bcu_pool_r4_hold12": (20354, 34056),
     "cap_c12_2bcu_pool_r1_nohold12": (9935, 26044), "cap_c12_2bcu_pool_r2_hold12": (20352, 34056),
-    "cap_c12_2bcu_pool_r8_hold12": (20353, 34056),
+    "cap_c12_2bcu_pool_r8_hold12": (20354, 34056), "cap_c12_2bcu_pool_r2_pulse12": (49510, 63218),
     "cap_c12_4bcu_pool_r4_siteg": (32853, 59500), "cap_c12_4bcu_pool_r4_hold12": (20355, 37704),
-    "cap_c12_4bcu_pool_r1_nohold12": (9935, 29996), "cap_c12_4bcu_pool_r2_hold12": (20354, 37704),
-    "cap_c12_4bcu_pool_r8_hold12": (20355, 37704),
+    "cap_c12_4bcu_pool_r1_nohold12": (9935, 29996), "cap_c12_4bcu_pool_r2_hold12": (20355, 37704),
+    "cap_c12_4bcu_pool_r8_hold12": (20355, 37704), "cap_c12_4bcu_pool_r2_pulse12": (49513, 66866),
 }
 
 

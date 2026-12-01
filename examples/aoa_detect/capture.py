@@ -137,13 +137,15 @@ CREDIT_C12_CYCLES = {16: 0, 1: -1}
 END_CYCLES_POOL_C12 = 44
 #: The pool with catch-up (``plans/aoa_buffer_pool.md``, *At RTL*, *The pool's catch-up*; Vitis HLS / xsim 2025.1):
 #: :data:`END_CYCLES_POOL_C12`'s model and these cycles more, by ``(n_banks, R)`` -- the holds' pass (12 cycles,
-#: 13 at 4 x 256 from R = 4) before the BufAlloc, and the allocation loop as deep as the free lists make it
-#: (csynth: its depth 2 to 4).  Measured on the ten catch-up runs (``capture_system``'s ``siteg``, ``hold12``
-#: at R = 2, 4, 8 and ``nohold12`` at R = 1, both bank counts): every one of the 58 notifications within a
-#: cycle, 42 exact (the first of each run a cycle later, as without catch-up; ``hold12``'s departure caught up
-#: at block 2 a cycle earlier).
-POOL_CU_C12_CYCLES = {(2, 1): 15, (2, 2): 15, (2, 4): 16, (2, 8): 16,
-                      (4, 1): 14, (4, 2): 16, (4, 4): 17, (4, 8): 17}
+#: 13 at 2 x 512 from R = 4 and at 4 x 256 from R = 2) before the BufAlloc, and the allocation loop as deep as
+#: the free lists make it (csynth: its depth 2 to 4).  Re-measured 2026-12-01 after the catch-up fix (a channel
+#: caught up at a block's end may hold that block): its holds loop a stage deeper at (2, 4), (2, 8) and
+#: (4, 2), 16 -> 17 there, the rest as before.  On the twelve catch-up runs (``capture_system``'s ``siteg``,
+#: ``hold12`` at R = 2, 4, 8, ``nohold12`` at R = 1 and ``pulse12`` at R = 2, both bank counts): every one of
+#: the 82 notifications within a cycle, 58 exact (the first of each run a cycle later, as without catch-up; a
+#: caught-up departure of stream 1, ``hold12``'s at block 2 and ``pulse12``'s at 2, 6 and 10, a cycle earlier).
+POOL_CU_C12_CYCLES = {(2, 1): 15, (2, 2): 15, (2, 4): 17, (2, 8): 17,
+                      (4, 1): 14, (4, 2): 17, (4, 4): 17, (4, 8): 17}
 #: The link between the capture's two stages: one :class:`BlockEnergy` a block, two words.
 BLK_BW = 512
 

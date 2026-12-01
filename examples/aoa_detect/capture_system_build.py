@@ -54,9 +54,11 @@ RUNS_POOL_C12 = tuple(((nb, False, 16, R, 12, "pool"), sc) for nb in (2, 4)
 #: The pool with catch-up: R = 4 on the gated site (answered as the golden decides, at once: no channel is
 #: pending at a block's end, so nothing is held -- the site as without catch-up) and on ``hold12`` (holds
 #: made, then notified or freed); R = 1 on ``nohold12`` (holds refused for want of a buffer); R = 2 and 8 on
-#: ``hold12`` (the end of block at the design space's other depths).  Traced.
+#: ``hold12`` (the end of block at the design space's other depths); R = 2 on ``pulse12`` (the catch-up fix: a
+#: channel caught up and holding in the same block, both kinds).  Traced.
 RUNS_POOL_CU_C12 = tuple(((nb, True, 16, R, 12, "pool"), sc) for nb in (2, 4)
-                         for R, sc in ((4, "siteg"), (4, "hold12"), (1, "nohold12"), (2, "hold12"), (8, "hold12")))
+                         for R, sc in ((4, "siteg"), (4, "hold12"), (1, "nohold12"), (2, "hold12"), (8, "hold12"),
+                                       (2, "pulse12")))
 
 
 #: The readers gate's systems (``capture_system.PAIRS``): two readers of two banks of four, of one

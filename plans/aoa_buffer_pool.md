@@ -595,3 +595,96 @@ The p90 does not move (about 2,430 cycles at 2 search units): only the blocks of
 The blocks the fix now answers were misses before and enter the delay statistics late, which raises the
 p99 even at K = 1. So K is the pool's equivalent of the ring's depth: error traded for delay, the same
 curve (the ring at R = 4: 1.07%, 6,309; at R = 8: 0.52%, 12,214, means of seeds 1 to 3).
+
+## The catch-up fix at RTL (2026-12-01, branch `lab/aoa-site-c12`)
+
+The user's decision (2026-12-01): the fix of *Why the pool with catch-up misses about 2%*, which pysim has since
+629fc161 (`capture.CaptureDecide`), in the pool's catch-up decide body too. All numbers Vitis HLS / Vivado /
+xsim 2025.1, `xczu48dr-ffvg1517-2-e`, 4 ns.
+
+**The body** (`src/aoa_capture_task.h`, `end_of_block_pool_cu`, its holds pass): a channel caught up at this
+block's end (`ready`: the answer made its held block count, so it is notified from that buffer now) counts as
+pending with the new job's kind -- a search when it is notified as an arrival, its state still `ABSENT` in the
+pass -- so block `n`, after that job's block and still in `cur`, is held if it crosses the threshold the new job
+watches (below departure for a search, at or above arrival for a check). Everything else unchanged; one held
+block a channel (`pool_holds > 1` is pysim's study only, refused by `_check_hls`). Only the catch-up task
+instantiates the changed template (`end_of_block_pool_cu`); the ring's builds do not compile it (it is under
+`AOA_CAPTURE_POOL`), so the ring's capture gates were not rerun -- the header's two added comment lines shift its
+line numbers only. The pool without catch-up is rerun below, unchanged.
+
+**The scenarios.** `hold12` exercises the fix as it stood: at block 2 stream 1 is caught up (its held block 1
+notified as a departure) and now holds block 2 itself for the check, which is then notified as the arrival --
+`(2, 1, ARRIVAL)` where it was `(3, 1, ARRIVAL)`. Its answer table answered `(1, 3)`, so the arrival would never
+have been answered and its later hold never resolved: the answer is now `(1, 2)` (`capture_system.HOLD12_ANSWERS`),
+and the story is the same a block earlier (five notifications, two caught up, four holds, each notified or
+freed). **`pulse12`** is new (`capture_system.PULSE12_TONES`): one stream on at blocks 0, 2, 6 and 7, then
+another stream (the other bank) the same from block 13, 26 blocks, each answer its block's truth, 1.5 blocks
+late. Each stream is caught up and holds the block it is caught up at four times, alternating -- a departure
+and the on block held for the new check (its blocks 2 and 6), an arrival and the off block held for the new
+search (4 and 8) -- then is caught up once with nothing to hold (the block is off; the check watches above),
+and goes idle: twelve notifications, ten caught up, ten holds. It keeps one notification outstanding at a
+time, as `hold12`: a first version with two streams pulsing at once failed csim for that reason alone -- csim's
+controller answers each notification a firing later (`delay` 1) and cannot follow the stand-in's queue, which
+answers one at a time -- so it was redesigned, the body not changed.
+
+**csim** (`capture_csim`, against `CaptureBench(store="pool", catch_up=True)`, every notification, counter,
+bank word and `BufAlloc`, word for word): `siteg`, `hold12` (R = 4), `nohold12` (R = 1) and `pulse12` (R = 2),
+both bank shapes: **8 pass**.
+
+**csynth**: the holds loop takes the new condition a stage deeper at three points -- 2 x 512 at R = 4 and 8,
+4 x 256 at R = 2 (depth 2 -> 3, 12 -> 13 cycles; 4 x 256 at R = 4 and 8 were 3 already) -- and the end of block
+is a cycle longer there (its worst case 101 -> 102); elsewhere every loop as before. Every loop II = 1. The
+tops, est. clock and LUT / FF, before -> after (64 DSP, 0 BRAM_18K each, as before):
+
+| with catch-up | R = 1 | R = 2 | R = 4 | R = 8 |
+|---|---|---|---|---|
+| 2 x 512 | 2.842 -> 2.887 ns; 12,127 -> 12,197 / 8,969 -> 8,961 | 2.888 -> 2.888; 12,811 -> 12,889 / 9,208 -> 9,201 | 2.901 -> 2.799; 13,656 -> 13,734 / 9,605 -> 9,625 | 2.863 -> 2.796; 15,068 -> 15,146 / 10,151 -> 10,171 |
+| 4 x 256 | 2.795 -> 2.795; 15,085 -> 15,155 / 11,036 -> 11,036 | 2.896 -> 2.844; 16,127 -> 16,205 / 11,315 -> 11,359 | 2.861 -> 2.861; 16,835 -> 16,913 / 11,695 -> 11,695 | 2.780 -> 2.780; 18,401 -> 18,479 / 12,273 -> 12,273 |
+
+The fix costs 70 to 78 LUT.
+
+**The end of the block, re-measured** (the decide loop deeper at three points, so the user's item 3):
+`capture.POOL_CU_C12_CYCLES` **16 -> 17 at (2 x 512, R = 4), (2 x 512, R = 8) and (4 x 256, R = 2)**, the rest as
+before; `end_cycles_of(True, ...)`:
+
+| | R = 1 | R = 2 | R = 4 | R = 8 |
+|---|---|---|---|---|
+| 2 x 512 | +15 (59) | +15 (59) | **+17 (61)** | **+17 (61)** |
+| 4 x 256 | +14 (59) | **+17 (62)** | +17 (62) | +17 (62) |
+
+On the twelve catch-up runs (82 notifications) **every one within a cycle, 58 exact**; under the old constant 5
+were 2 cycles late at RTL, all at the three points. The rest is as recorded before: each run's first notification
+a cycle later at RTL (as without catch-up), and stream 1's caught-up departures -- `hold12`'s at block 2,
+`pulse12`'s at 2, 6 and 10 -- a cycle earlier (not traced; `pulse12`'s other stream's are exact). **This changes
+the study's model**: the pool with catch-up ends a block a cycle later at those three points, one of them a
+design of the ten best (4 banks, R = 2); the cloud side's v7 re-run of the pool's catch-up records should be made
+with it (the constant is read by `end_cycles_of`, through `AoaSystem`). pysim's logic is unchanged.
+
+**XSI** (`tests/examples/test_aoa_capture_pool.py`, every pool run rebuilt on the new header): **100 gates pass**
+-- the pool without catch-up exactly as before (every notification, buffer, counter and pinned cycle), the
+catch-up runs word for word against pysim with the fix, each notification within a cycle on the re-measured
+model, the last cycles a cycle later at the three points (`siteg` 2 x 512 R = 4 32,851 -> 32,852; `hold12` 2 x 512
+R = 4 and 8 20,353 -> 20,354; `hold12` 4 x 256 R = 2 20,354 -> 20,355), the rest unchanged; `pulse12`'s pinned
+(49,510 / 63,218 at 2 x 512, 49,513 / 66,866 at 4 x 256). `WANT_XSI_GATES` **614 -> 624** (`pulse12`'s ten; 624
+collected with the quarantine off). The fast tests: `hold12`'s notifications pinned anew, `pulse12`'s
+(`test_a_caught_up_channel_holds_the_block_it_is_caught_up_at`) -- its sequence, every hold and the channel
+idle at the end -- and the end-of-block model's values.
+
+**Implementation** (`capture_impl.py run --pool --catch-up --R 1 2`, the decide loop's depth changed at R = 2;
+Vivado 2025.1, out of context at 4 ns, the device's sub-top; `capture_impl.json`, keys `c12_<n>b_cu_pool_r<R>`,
+before -> after):
+
+| with catch-up | WNS (ns) | WHS (ns), after | LUT | FF | RAMB36 + RAMB18 | worst path (levels), after |
+|---|---|---|---|---|---|---|
+| 2 x 512, R = 1 | +0.299 -> **+0.236** | +0.020 | 12,221 -> 12,208 | 15,056 | 56 + 2 | the front's address into a bank's block RAM (0) |
+| 4 x 256, R = 1 | +0.256 -> **+0.295** | +0.003 | 11,668 -> 11,658 | 16,066 | 56 + 4 | the front's address into a bank's block RAM (0) |
+| 2 x 512, R = 2 | +0.211 -> **+0.290** | +0.024 | 12,709 -> 12,799 | 15,439 -> 15,386 | 114 + 0 | the sample stage's energy sum (10) |
+| 4 x 256, R = 2 | +0.190 -> **+0.245** | +0.024 | 12,157 -> 12,096 | 16,550 -> 16,578 | 112 + 4 | the front's address into a bank's block RAM (0) |
+
+**Every point still closes 4 ns**; the worst paths are the front's and the sample stage's, none in the decide
+stage. After implementation the LUT moves by -61 to +90 (the csynth's +70 to +78, optimised differently).
+
+**The whole DUT** (*At RTL: the pool's whole DUT*): both designs rebuilt and rerun on the new body and pysim's fix
+-- `compare` clean, and every count, decision, per-block rate, job residual, p99 and last cycle exactly as
+pinned: on those 200 blocks of `siteg_load0.25` no outcome depends on a caught-up block's hold. Its 8 gates pass.
+The fast aoa set: 195 passed, 2 skipped.

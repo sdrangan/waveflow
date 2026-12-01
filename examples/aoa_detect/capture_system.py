@@ -120,6 +120,13 @@ def scenario(name: str) -> Scenario:
             return Scenario(name, churn_blocks(), Thresholds(arrival=0, departure=0), full12_answer)
         return Scenario(name, churn_blocks(8 if name == "tight12" else 12), Thresholds(arrival=0, departure=0),
                         lambda m: ChState.ABSENT, block_cycles=0 if name == "tight12" else 2083)
+    if name == "pulse12":
+        # the pool's catch-up fix: a channel caught up and holding in the same block, both kinds
+        table = {(j, n): ChState.ACTIVE if n in on else ChState.ABSENT
+                 for j, on in PULSE12_TONES.items() for n in range(PULSE12_BLOCKS)}
+        return Scenario(name, tone_blocks(PULSE12_TONES, PULSE12_BLOCKS),
+                        Thresholds(arrival=GATE12_ARRIVAL, departure=HOLD_DEPARTURE), table_answer(table),
+                        answer_cycles=3200)
     if name in ("hold12", "nohold12"):
         # the pool's catch-up: holds made and then notified or freed (hold12), or refused (nohold12, R = 1)
         tones, table, nb = ((HOLD12_TONES, HOLD12_ANSWERS, 12) if name == "hold12"
@@ -199,15 +206,29 @@ def full12_answer(m):
 #: block.  The departure threshold :data:`HOLD_DEPARTURE` is between the noise's energy (32,768) and a tone's.
 #: ``hold12`` (stream 1, then stream 6), every hold made and then notified or freed:
 #: block 0 stream 1 arrives (answered active); block 1, pending, it falls below departure: **held**; block 2
-#: the answer makes it count: a departure **notified from the held buffer** (answered absent); block 3,
-#: pending, above arrival: **held**; block 4 counts: an arrival notified from it (answered absent); block 5,
-#: pending, below departure: **held**; block 6 the absent answer **frees** it.  Stream 6: arrives at block 7
-#: (active), departs at block 9 (answered still active); block 10, pending, above arrival: **held**; block
-#: 11 the active answer **frees** it.  Five notifications, two of them caught up; four holds.
+#: the answer makes it count: a departure **notified from the held buffer** (answered absent) -- and, caught
+#: up at that block's end, block 2 itself, above arrival, is **held** for the new check (the catch-up fix,
+#: *Why the pool with catch-up misses about 2%*; before it block 3 was held); block 4 counts: an arrival
+#: notified from it (answered absent); block 5, pending, below departure: **held**; block 6 the absent answer
+#: **frees** it.  Stream 6: arrives at block 7 (active), departs at block 9 (answered still active); block 10,
+#: pending, above arrival: **held**; block 11 the active answer **frees** it.  Five notifications, two of them
+#: caught up; four holds, one in the block its channel is caught up at.
 HOLD12_TONES = {1: (0, 2, 3, 4), 6: (7, 8, 10, 11)}
-#: ``hold12``'s answers by ``(channel, block)``.
-HOLD12_ANSWERS = {(1, 0): ChState.ACTIVE, (1, 1): ChState.ABSENT, (1, 3): ChState.ABSENT,
+#: ``hold12``'s answers by ``(channel, block)`` (stream 1's arrival is block 2's since the fix: it was 3's).
+HOLD12_ANSWERS = {(1, 0): ChState.ACTIVE, (1, 1): ChState.ABSENT, (1, 2): ChState.ABSENT,
                   (6, 7): ChState.ACTIVE, (6, 9): ChState.ACTIVE}
+#: ``pulse12`` (the catch-up fix on a pulsing emitter, the pattern behind the pool's misses): stream 1 on at
+#: blocks 0, 2, 6 and 7, then stream 2 the same from block 13 (banks 1 and 0 at 2 x 512, 1 and 2 at 4 x 256),
+#: 26 blocks, each answer its block's truth (a search active when its block is on, a check absent when it is
+#: off), 1.5 blocks late -- one notification outstanding at a time, as ``hold12``, so csim (``delay`` 1),
+#: pysim and RTL see each answer in the same block.  Each stream is caught up and holds the block it is
+#: caught up at four times, alternating: at block 2 a departure (its held block 1) and block 2, on, held for
+#: the new check; at block 4 an arrival (block 2) and block 4, off, held for the new search; at 6 and 8 the
+#: same (stream 2 at 15, 17, 19 and 21); at block 10 (23) caught up as a departure with nothing to hold (the
+#: block is off; the check watches above arrival), its check answered absent: idle.  Twelve notifications, ten
+#: of them caught up; ten holds, eight in the block their channel is caught up at.
+PULSE12_TONES = {1: (0, 2, 6, 7), 2: (13, 15, 19, 20)}
+PULSE12_BLOCKS = 26
 #: ``nohold12`` (R = 1: a bank's free buffers two at 2 x 512, one at 4 x 256), every hold refused: stream 2 on
 #: throughout, notified at block 0 and never answered (at 2 x 512 its bank is stream 4's, at 4 x 256 not);
 #: stream 4 arrives at block 2 (answered active), so its bank has no buffer free; block 3, pending, below

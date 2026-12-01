@@ -72,6 +72,8 @@
 //     outcome watches (below the departure one for a search, at or above the arrival one for a check) is
 //     held -- its buffer kept, the channel moved to a free one -- and when the answer makes it count it
 //     is notified from that buffer, otherwise the buffer is freed; with no buffer free it is not held.
+//     A channel caught up at a block's end counts as pending with the new job's kind for that block's
+//     holds, so the block itself may be held (one held block a channel).
 #include "hls_stream.h"
 #include <ap_int.h>
 
@@ -893,11 +895,16 @@ alloc:
     }
     // 4. the holds: a channel pending since an earlier block, holding nothing, whose block crosses the
     //    threshold its job's likely outcome watches keeps that block's buffer and moves to a free one --
-    //    after the notifications, so they come first; with none free the block is not held
+    //    after the notifications, so they come first; with none free the block is not held.  A channel
+    //    caught up at this block's end (ready: notified for its held block, below, from that block's
+    //    buffer) counts as pending with the new job's kind -- a search when it is notified as an arrival
+    //    (its state still ABSENT here) -- so this block, after that job's and still in cur, may be held
+    //    (plans/aoa_buffer_pool.md, *Why the pool with catch-up misses about 2%*)
 holds:
     for (int j = 0; j < C; j++) {
 #pragma HLS PIPELINE II=1
-        if (state[j] == PENDING && !hv[j] && (karr[j] ? below[j] : above[j])) {
+        const bool kind_arr = ready[j] ? state[j] == ABSENT : karr[j];
+        if ((state[j] == PENDING || ready[j]) && !hv[j] && (kind_arr ? below[j] : above[j])) {
             ap_uint<8> g;
             if (pool_pop<C, NB, NBUF>(j & (NB - 1), fq, nfresh, qh, qc, g)) {
                 hbuf[j] = cur[j];

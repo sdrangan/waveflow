@@ -347,7 +347,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 582 + 24 -> 606 on 2026-11-30 (plans/aoa_buffer_pool.md, *At RTL: the pool's whole DUT*): the search and
 #: check units on the pool, twelve systems (tests/examples/test_aoa_units_pool.py).
 #: 606 + 8 -> 614 on 2026-11-30 (the same section): the pool's whole DUT, two designs (tests/examples/test_aoa_dut_pool.py).
-WANT_XSI_GATES = 614
+#: 614 + 10 -> 624 on 2026-12-01 (plans/aoa_buffer_pool.md, *The catch-up fix at RTL*): the pool's catch-up on
+#: ``pulse12``, a channel caught up and holding in the same block, both bank shapes at R = 2
+#: (tests/examples/test_aoa_capture_pool.py).
+WANT_XSI_GATES = 624
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
