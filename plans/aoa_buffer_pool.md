@@ -491,3 +491,106 @@ The p90 does not move (about 2,430 cycles at 2 search units): only the blocks of
 The blocks the fix now answers were misses before and enter the delay statistics late, which raises the
 p99 even at K = 1. So K is the pool's equivalent of the ring's depth: error traded for delay, the same
 curve (the ring at R = 4: 1.07%, 6,309; at R = 8: 0.52%, 12,214, means of seeds 1 to 3).
+## At RTL: the pool's whole DUT (2026-11-30, branch `lab/aoa-site-c12`)
+
+Part D of `plans/aoa_site_c12_rtl.md` ran five ring designs through the whole DUT at RTL against pysim; this is the
+same path for `store="pool"`. All numbers Vitis HLS / Vivado / xsim 2025.1, `xczu48dr-ffvg1517-2-e`, 4 ns.
+
+**The units on the pool** (the user's go-ahead, 2026-11-30). Neither unit could read the pool: both addressed
+a block as `slot * SLOT_W + (ch / NB) * NW` and read the slot's header after it. Now a `POOL` template flag in
+`src/aoa_search_seq_task.h` and `src/aoa_check_unit_task.h`: the job's slot a buffer, its block at
+`(buffer / NB) * NW` in its bank, and **no header read** (never LATE). The ring's instantiations pass `POOL = 0`:
+of the 1,282 files the units' 22 ring builds render (the check at C = 8 with 1 and 4 banks, at C = 12 with 2 and
+4 and R = 2, 4, 8; the search at C = 8 and at C = 12 with 2 and 4 banks, R = 2, 4, 8, 16 x 16 and 8 x 8) every
+top, tcl and generated header is byte for byte as before -- only the copied body header differs. The check
+unit's firing is now an inlined body behind the ring's task, its signature unchanged. New tasks `aoa_check_unit_pool_task` and `aoa_search_seq_nb_pool_task`, tops
+`aoa_check_c12_<n>b_r<R>_pool` and `aoa_srch_c12_<n>b[_a8]_r<R>_o1_pool` (`check_device` / `search_device(...,
+store="pool")`), and the pool branch in `search_unit.SearchSeq` (no header read). csynth of every pool top
+2.920 ns, as the ring's, 126 to 672 LUT fewer (no header logic), the same DSP and block RAM.
+
+**Each unit's tail at RTL, against the ring's** (`check_system` / `search_system`'s pool scenarios at R = 2:
+`alone12p`, four jobs each alone; `values12p`, 24 back to back; every result the golden's, `compare` clean):
+
+| unit | bank shape, side | a job alone, the ring (Part C) | a job alone, the pool | per job |
+|---|---|---|---|---|
+| check | 2 x 512 | 357 | **333** | **-24** |
+| check | 4 x 256 | 661 | **637** | **-24** |
+| search | 2 x 512, 16 x 16 | 2,036 | 2,035 | -1 |
+| search | 2 x 512, 8 x 8 | 4,557 | 4,556 | -1 |
+| search | 4 x 256, 16 x 16 | 2,340 | 2,339 | -1 |
+| search | 4 x 256, 8 x 8 | 4,646 | 4,645 | -1 |
+
+Back to back the i-th result is exactly `(i + 1)` times that ahead of pysim: the whole difference is per job,
+the header read the pool no longer makes -- after the check unit's block (its 24 cycles a round trip over the
+crossbar) and after the search unit's (hidden behind the engine but a cycle). **pysim's tails are the ring's**:
+the device pysim and the study's model (`units.CHECK_TAIL_CYCLES_C12`, the search's fixed cycles) charge a pool
+job what a ring job costs, so every pool check is charged 24 cycles too many and every pool search 1. Measured
+and reported, not changed (the study's model is frozen): the user's decision whether the pool's records are
+re-run.
+
+**The harness, by design** (`examples/aoa_detect/dut_rtl.py`): a `DutRun` is a `dse.space.Design` on a workload
+(`dse.oracle`'s, a seed, a length, the RTL's 2,083 cycles a block, 20 of tail), built in a root of its own
+(`rtl_dut/<name>/`, so designs build side by side). Its DUT is Part D's with the store a parameter -- the
+capture's top (ring or pool, catch-up or not), the units, the controller with `n_cred` the capture's credits or
+the pool's `layout.held` (as `system.AoaSystem`) -- and its pysim the study's (`AoaSystem`,
+`oracle.system_kw(d, "pysim")`) at the RTL's pacing. Timing probes on the nets between the devices give the RTL's
+job log (each notification and each unit result as the controller takes it, each state message it sends); each
+RTL job is paired in order with pysim's (pools of one; a pool of several needs its dispatch traced -- refused for
+now). The per-block metric is `dse.oracle`'s: `block_answers` and `score_blocks` against the golden's per-block
+answers, the delay from `stream_commit_cycles` on each backend's job log and block arrivals. The six front
+designs go in as `DutRun`s.
+
+**The two designs** (R = 2, 2 x 512, 16 x 16, one search and one check unit, without and with catch-up; 200 blocks
+of `siteg_load0.25`, seed 1):
+
+| | without catch-up | with catch-up |
+|---|---|---|
+| notifications / answers (RTL = pysim) | 77 / 77 | 77 / 77 |
+| search jobs and results / check jobs and results | 40 / 37 | 40 / 37 |
+| decisions (the same set) | 75 | 75 |
+| counters read back (blocks, notified, dropped) | 200, 77, 0 | 200, 77, 0 |
+| per block, against the golden: miss rate, false-alarm rate (RTL = pysim) | 0, 0.65% | 0, 0 |
+| block delay: median (RTL = pysim) | 44 | 59 |
+| block delay: p99, RTL / pysim | 4,180.69 / 4,189.92 | 4,196.69 / 4,204.92 |
+| xsim (the whole run: 458,660 cycles) | 395 s, 1,162 cycles a second | 392 s, 1,171 |
+
+**Exact in every count, the decisions and the metric's rates.** The cycles, each job RTL - pysim at the controller's
+take (pysim's controller stamps a notification its 3 message cycles after taking it, a result 3 + 4 after:
+compared at the take). Each job is classed by what the device-level pysim (`dut_rtl.dut_system`, what `compare`
+ran, its units at their RTL timing) shows beside it: jobs of its kind queued ahead in its unit, and whether its
+read overlapped the other unit's. The same at both designs to a cycle (without / with catch-up):
+
+| jobs | RTL - pysim (the study's model), cycles | the cause |
+|---|---|---|
+| a check, its unit free, no search reading (27) | -20 to -24 / -20 to -25 | **the check's 24** (the header read the pool unit does not make), less the front's 0 to 4 |
+| a check behind one check (3) | -45, -46, -46 / -44, -45, -49 | **two checks' 24**, less the front's |
+| a check whose read overlapped a search's, the search 8 to 17 cycles after it (6) | 2 at -21 to -23; **4 at -39 to -42** | the 24; and in the 4, pysim's front gives the check 622 cycles (340 alone) and the RTL's 15 to 18 fewer: two readers at once |
+| a check behind a check and overlapping a search (1) | -54 / -57 | both |
+| a search, its unit free (32) | +1 to +4 | **pysim's front a few cycles a read ahead of the RTL's** (`timing.md`: 4 to 5 a read; the units' own harness, a plain memory, is exact), less the search's 1 |
+| a search overlapping a check (4), or behind a search (3) | 0 to +3 | the same |
+| a search behind a search, its read overlapping a check's (1) | -16 / -15 | two readers at once |
+| notifications | 69 of 77 exact; 2 at -1, 5 at -2, 1 at -5 | below |
+
+**Explained, two hypotheses** (an analysis, nothing changed): (1) the study's model with the check's tail 24
+cycles shorter and the search's 1 (`AoaSystem`'s perturb knobs) leaves 71 of 77 answers -1 to +6 at RTL; (2) the
+device-level pysim with its units at their RTL timing leaves 71 of 77 answers -1 to +4 (the front's lead), and the
+other 6 of each design are exactly the jobs whose read overlapped the other unit's, 6 to 18 cycles sooner at RTL:
+the framework's pysim front and crossbar with two readers at once, which Part D's design 4 found parting under
+three (not fixed: framework code). **Notifications, partly explained**: 4 of the 8 early ones are taken 1 to 4
+cycles after the controller's previous input (the -5 one cycle after), where pysim's controller is still in its
+message cycles (`MSG_CYCLES_C12` / `RESULT_EXTRA_CYCLES_C12`; Part B: within 2 to 3 a message); **the other 4
+(-1, -1, -2, -2) come 1,474 to 10,070 cycles after the controller's previous input and are not explained** --
+the two at -2 are a cycle outside the bar. The capture's own gates hold each notification within a cycle of
+pysim (RTL later when not exact), so the difference is between the capture and the controller (the bus write
+over the crossbar, or the controller's take); not traced, a third hypothesis: the user's decision. The block
+delay's p99 is 8 to 9 cycles under pysim's. Not changed: the units' tails (frozen), the front's model and the
+controller's (Part B's proposals stand).
+
+**Gates**: `tests/examples/test_aoa_units_pool.py` -- fast 2, `-m vitis` 6 (csynth), `-m xsi` 24 (each unit run:
+the golden's results and `compare`; each job alone the ring's time less its saving, exactly; back to back each
+result `(i + 1)` savings ahead of pysim, exactly); `tests/examples/test_aoa_dut_pool.py` -- `-m xsi` 8 (each
+design: the counts and decisions; the metric's rates exactly pysim's, its p99 pinned and within 10 cycles under;
+each job's residual within bounds and the residuals pinned, the open notifications included; the last cycles).
+The runs: `python -m examples.aoa_detect.dut_rtl run --design pool` (each about 25 minutes the first time with
+csynth, 6.5 with it cached; xsim 2025.1) and `report --design pool`.
+`WANT_XSI_GATES` 582 -> 606 -> 614. The record: `examples/aoa_detect/dut_rtl_pool.json`.

@@ -77,7 +77,7 @@ def steer_table(golden=None) -> str:
             f"#endif  // AOA_STEER_H\n")
 
 
-def generate(n_banks: int, root: Path | None = None, R: int = 8, C: int = 8) -> Path:
+def generate(n_banks: int, root: Path | None = None, R: int = 8, C: int = 8, store: str = "ring") -> Path:
     """Everything before csynth under *root* for the device of *n_banks* banks (and *R* slots; at ``C = 12``
     the capture's two-words-a-cycle roots, ``rtl512_c12/`` and ``rtl256_c12/``)."""
     from examples.aoa_detect.units import check_top_spec
@@ -107,7 +107,7 @@ def generate(n_banks: int, root: Path | None = None, R: int = 8, C: int = 8) -> 
     src, dst = HERE / SRC_DIR / BODY, root / SRC_DIR / BODY
     if not dst.exists() or dst.read_bytes() != src.read_bytes():
         shutil.copyfile(src, dst)
-    spec = check_top_spec(n_banks, R, C)
+    spec = check_top_spec(n_banks, R, C, store)
     files[root / GEN_DIR / f"{spec.top_name}.cpp"] = render_top(spec)
     files[tcl_path(root, spec.top_name)] = render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS)
     for path, text in files.items():
@@ -117,23 +117,24 @@ def generate(n_banks: int, root: Path | None = None, R: int = 8, C: int = 8) -> 
     return root
 
 
-def top_of(n_banks: int, C: int = 8) -> str:
+def top_of(n_banks: int, C: int = 8, R: int = 8, store: str = "ring") -> str:
     from examples.aoa_detect.units import check_device
 
-    return check_device(n_banks, C=C).cpp_kernel_name
+    return check_device(n_banks, R, C, store).cpp_kernel_name
 
 
-def csynth(n_banks: int, root: Path | None = None, C: int = 8):
+def csynth(n_banks: int, root: Path | None = None, C: int = 8, R: int = 8, store: str = "ring"):
     """Vitis HLS csynth of the device's top under *root* (generated first): the completed process."""
     from waveflow.toolchain import toolchain
 
     root = Path(root or root_of(n_banks, C))
-    generate(n_banks, root, C=C)
-    return toolchain.run_vitis_hls(tcl_path(root, top_of(n_banks, C)), work_dir=root, capture_output=True)
+    generate(n_banks, root, R=R, C=C, store=store)
+    return toolchain.run_vitis_hls(tcl_path(root, top_of(n_banks, C, R, store)), work_dir=root,
+                                   capture_output=True)
 
 
-def report_dir(n_banks: int, C: int = 8) -> Path:
-    return root_of(n_banks, C) / f"{top_of(n_banks, C)}_proj" / "solution1" / "syn" / "report"
+def report_dir(n_banks: int, C: int = 8, R: int = 8, store: str = "ring") -> Path:
+    return root_of(n_banks, C) / f"{top_of(n_banks, C, R, store)}_proj" / "solution1" / "syn" / "report"
 
 
 def main(argv=None) -> None:     # pragma: no cover - driven by the gates and by hand

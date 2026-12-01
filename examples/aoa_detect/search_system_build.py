@@ -29,6 +29,8 @@ RUNS = ("late", "values0", "values1", "values2", "edges")
 
 #: At C = 12, each bank shape's and side's systems.
 RUNS_C12 = ("late12", "values12")
+#: The buffer pool's unit (``check_system.POOL_SCENARIOS``, R = ``POOL_R``).
+RUNS_POOL_C12 = ("alone12p", "values12p")
 
 
 def top(scenario: str, A: int = 16, opts=(), n_banks: int = 1, C: int = 8) -> str:
@@ -51,13 +53,15 @@ class SearchCodegenStep(BuildStep):
     opts: tuple = ()
     n_banks: int = 1
     C: int = 8
+    R: int = 8
+    store: str = "ring"
 
     def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
         return False
 
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
-        root = sb.generate(Path(config.root_dir), A=self.A, opts=tuple(self.opts), n_banks=self.n_banks,
-                           C=self.C)
+        root = sb.generate(Path(config.root_dir), R=self.R, A=self.A, opts=tuple(self.opts), n_banks=self.n_banks,
+                           C=self.C, store=self.store)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR, "src": root / SRC_DIR}
 
 
@@ -67,9 +71,15 @@ def build_dag(runs=RUNS, work_dir=WORK_DIR, A: int = 16, opts=(), n_banks: int =
     ``(dag, {scenario: prefix})``.  Run it with ``root_dir=search_build.ROOT`` (or a root of one's own)."""
     from waveflow.build.system_dag import add_system_steps
 
+    from examples.aoa_detect.check_system import POOL_R, POOL_SCENARIOS
+
+    pool = {sc in POOL_SCENARIOS for sc in runs}
+    if len(pool) > 1:
+        raise ValueError("a DAG builds the ring's unit or the pool's, not both: pass their runs apart")
+    pool = pool == {True}
     dag = BuildDag()
     dag.add(SearchCodegenStep(name="codegen", A=int(A), opts=tuple(sorted(set(opts))), n_banks=int(n_banks),
-                              C=int(C)))
+                              C=int(C), **({"R": POOL_R, "store": "pool"} if pool else {})))
     prefixes = {}
     for scenario in runs:
         t = top(scenario, A, opts, n_banks, C)

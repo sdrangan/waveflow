@@ -384,10 +384,19 @@ class CheckUnit(_Unit):
 
     def kernel_task(self) -> KernelTask:
         """``aoa_check_unit_task`` (``src/aoa_check_unit_task.h``): templated on the sizes, the bus
-        width, the address map (bus words) and the golden's shifts and widths."""
+        width, the address map (bus words) and the golden's shifts and widths.  On the buffer pool
+        (a :class:`PoolLayout`) ``aoa_check_unit_pool_task``: the job's slot a buffer, no header read, so
+        no header address."""
         self._check_hls()
         lay, g, c = self.layout, self.golden, self.golden.cfg
         base, stride, hdr = self.address_map()
+        if isinstance(lay, PoolLayout):
+            return KernelTask(task_fn="aoa_check_unit_pool_task", header="aoa_check_unit_task.h",
+                              signature=("s_job", "m_res", "m_rcmd", "s_data"),
+                              template_args=(lay.n_rx, lay.B, lay.C, lay.n_banks, lay.bank_bits, base,
+                                             stride, int(g.y_shift), int(g.pb_shift), int(c.y_bits),
+                                             int(c.pb_bits)),
+                              framed=("s_job", "m_res"))
         return KernelTask(task_fn="aoa_check_unit_task", header="aoa_check_unit_task.h",
                           signature=("s_job", "m_res", "m_rcmd", "s_data"),
                           template_args=(lay.n_rx, lay.B, lay.C, lay.n_banks, lay.bank_bits, base,
@@ -448,15 +457,24 @@ class CheckDevice(FreeRunMod):
 _CHECK_DEVICES: dict = {}
 
 
-def check_device(n_banks: int = 1, R: int = 8, C: int = 8) -> type[CheckDevice]:
+def check_device(n_banks: int = 1, R: int = 8, C: int = 8, store: str = "ring") -> type[CheckDevice]:
     """The device type of *n_banks* banks and *R* slots (its top ``aoa_check_<n>b``, ``_r<R>`` for other
     than 8; at ``C = 12``, two words a cycle, ``aoa_check_c12_<n>b``): its layout the design's ring
     (``RingLayout(n_banks=..., R=...)``), its address map that layout's ``bus_map()`` -- the front end's
-    views at base 0 (``layout_of`` of the capture kernel gives the same bases)."""
+    views at base 0 (``layout_of`` of the capture kernel gives the same bases).  On the buffer pool
+    (*store* ``"pool"``, ``PoolLayout``, C = 12): the top ends ``_pool``, the unit reads by buffer and no
+    header."""
     nb, R, C = int(n_banks), int(R), int(C)
-    if (nb, R, C) not in _CHECK_DEVICES:
-        lay = RingLayout(n_banks=nb, R=R) if C == 8 else RingLayout(C=C, n_banks=nb, R=R, wpc=2)
-        top = ("aoa_check_" if C == 8 else f"aoa_check_c{C}_") + f"{nb}b" + ("" if R == 8 else f"_r{R}")
+    pool = store == "pool"
+    if pool and C != 12:
+        raise ValueError("the pool's units are built at C = 12")
+    if (nb, R, C, store) not in _CHECK_DEVICES:
+        if pool:
+            lay = PoolLayout(C=C, n_banks=nb, R=R, wpc=2)
+        else:
+            lay = RingLayout(n_banks=nb, R=R) if C == 8 else RingLayout(C=C, n_banks=nb, R=R, wpc=2)
+        top = (("aoa_check_" if C == 8 else f"aoa_check_c{C}_") + f"{nb}b" + ("" if R == 8 else f"_r{R}")
+               + ("_pool" if pool else ""))
 
         @dataclass
         class _Dev(CheckDevice):
@@ -469,18 +487,18 @@ def check_device(n_banks: int = 1, R: int = 8, C: int = 8) -> type[CheckDevice]:
                 super().__post_init__()
 
         _Dev.__name__ = _Dev.__qualname__ = (f"CheckDevice{'' if C == 8 else f'C{C}'}{nb}b"
-                                             + ("" if R == 8 else f"R{R}"))
-        _CHECK_DEVICES[nb, R, C] = _Dev
-    return _CHECK_DEVICES[nb, R, C]
+                                             + ("" if R == 8 else f"R{R}") + ("Pool" if pool else ""))
+        _CHECK_DEVICES[nb, R, C, store] = _Dev
+    return _CHECK_DEVICES[nb, R, C, store]
 
 
-def check_top_spec(n_banks: int = 1, R: int = 8, C: int = 8):
+def check_top_spec(n_banks: int = 1, R: int = 8, C: int = 8, store: str = "ring"):
     """The device's csynth top (``composite_top_spec``) on a fresh instance: the unit's task and the
     reader's, the two links between them, the ``m_axi`` the reader's."""
     from waveflow.build.composite_gen import composite_top_spec
     from waveflow.simulation.simulation import Simulation
 
-    cls = check_device(n_banks, R, C)
+    cls = check_device(n_banks, R, C, store)
     dev = cls(name=cls.cpp_kernel_name, sim=Simulation())
     return composite_top_spec(dev, width=dev.layout.bank_bits)
 
