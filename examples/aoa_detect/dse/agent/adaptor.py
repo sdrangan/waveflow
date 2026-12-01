@@ -135,10 +135,9 @@ class AoaSiteAdaptor(DseAdaptor):
                                   "or 2,000 blocks (`blocks`)",
                           "accuracy": "the golden on the same trace, against the truth: what the detector "
                                       "loses with no hardware"},
-            "docs": [("the problem", "docs/examples/aoa_detect/problem.md"),
-                     ("the algorithm", "docs/examples/aoa_detect/algo.md"),
-                     ("the architecture", "docs/examples/aoa_detect/arch.md"),
-                     ("the workload", "docs/examples/aoa_detect/workload.md")],
+            # no documentation page: the sandbox builder copies a linked page's whole section, which
+            # here holds the study's results (plans/aoa_site_replay.md, the harness)
+            "docs": [],
         }
 
     def costs(self) -> dict:

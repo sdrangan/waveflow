@@ -186,7 +186,7 @@ def build_blocks(design, link_root: Path, k_workers: int | None = None) -> dict[
     return {
         "design_title": ctx["title"], "design_name": design.name, "platform": design.platform,
         "system_description": ctx["description"],
-        "data_flow": ctx["data_flow"] + "\n\nMore: " + docs + ".",
+        "data_flow": ctx["data_flow"] + ("\n\nMore: " + docs + "." if docs else ""),
         "subtop_tree": "\n".join(tree),
         "interconnects_table": _table(["node", "kind", "what"], inter),
         "modelled_table": _table(["part", "in pysim", "at RTL", "resources"], modelled),

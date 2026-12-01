@@ -83,3 +83,18 @@ def test_a_scripted_run_is_submitted_and_scored(tmp_path):
     assert s["levels"]["0.5"]["regret"] == 1.0                 # the best at 50% (seed 1, 2,000 blocks)
     assert s["levels"]["0.8"]["regret"] > 1.0                  # a slower design than the best at 80%
     assert s["confirm_s"] == 3 * rs.rtl_cost(rs.canon(svc.design.design_of(p)), 2000)
+
+
+def test_the_sandbox_holds_the_brief_and_the_skill_only(tmp_path):
+    """No documentation page (its section would carry the study's results), no cache, no plan; pysim only in
+    the Waveflow arm's brief."""
+    import os
+
+    from examples.dse_cg import brief
+
+    for arm in ("traditional", "waveflow"):
+        d = tmp_path / arm
+        brief.build_sandbox(AoaSiteAdaptor(), arm, d)
+        files = sorted(os.path.relpath(os.path.join(r, f), d) for r, _, fs in os.walk(d) for f in fs)
+        assert files == [".claude/skills/dse/SKILL.md", ".claude/skills/dse/dselib/__init__.py", "DSE.md"]
+        assert ("pysim(" in (d / "DSE.md").read_text()) == (arm == "waveflow")
