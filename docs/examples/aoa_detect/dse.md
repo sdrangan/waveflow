@@ -1,11 +1,13 @@
 ---
-title: The design-space benchmark
+title: "Earlier study (C = 8): the design-space benchmark"
 parent: Emitter detection and AoA
-nav_order: 8
+nav_order: 22
 summary: "A test of design methods: find the Pareto front of detection loss, decision latency and cost (the tightest resource on the xczu48dr) over 432 designs of seven parameters, with a budget of RTL-equivalent evaluations. RTL is stood in for by a truth oracle: pysim with the errors pysim is expected to make, including one it cannot see. Three methods are scored by the fraction of the true front's hypervolume they find for what they spend: a per-block analyst, a pysim-guided designer, and random RTL-only search. pysim finds two-thirds of the strict front and the constrained optimum in 4 truth evaluations (44 minutes with its sweep); random search needs 64 (3.7 hours) for three-quarters; the per-block proxy stalls at a third."
 ---
 
 # The design-space benchmark
+
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
 
 **Status: first results.** One workload; the truth oracle's errors and the RTL speed are assumptions,
 to be replaced by the lab's measurements (`examples/aoa_detect/dse/`).

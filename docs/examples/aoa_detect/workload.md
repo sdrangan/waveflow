@@ -7,6 +7,8 @@ summary: "How the receiver is driven in a test. Emitters are placed on the groun
 
 # The workload
 
+> **The study's workload** is [the ray-traced site](#the-ray-traced-site) (three sectors, $C = 12$). The geometric model in the sections before it is the earlier study's ($C = 8$).
+
 **Status: under construction.** The model is fixed; the values are proposals (also listed on
 [The parameters](param.md)).
 

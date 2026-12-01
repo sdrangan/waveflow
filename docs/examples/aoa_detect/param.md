@@ -1,11 +1,13 @@
 ---
-title: The parameters
+title: "Earlier study (C = 8): the parameters"
 parent: Emitter detection and AoA
-nav_order: 5
+nav_order: 20
 summary: "Every parameter of the design in one place, with a proposed value, whether the exploration varies it, and what scores it: the bit-exact golden (accuracy), the cost model (resources) or the timed simulation (timing). The stored values (Q̂, the scan's powers, uᴴX, the departure statistic) are narrower than exact, each with a width and an overflow mode. Several parameters are scored by more than one model: the input format sets both accuracy and the read time, every format sets resources and so how many units fit a budget, and the block length, the thresholds and the credits trade accuracy, load and delay. Then the quantities they imply: a job is read-bound at the shared port, the average load is small, and bursts set the design."
 ---
 
 # The parameters
+
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
 
 **Status: under construction.** Every value is a **proposal**. The formats are first guesses, to be
 settled by the bit-exact model against floating point.

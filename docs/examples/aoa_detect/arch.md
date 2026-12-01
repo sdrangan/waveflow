@@ -7,6 +7,8 @@ summary: "The architecture. A capture and power detector takes every channel's s
 
 # The architecture
 
+> **In the study** the ring below is compared with a **pool of buffers** in the same memories; the pool, and the study's three-sector configuration ($C = 12$, two words a cycle), are on [Results: ring and pool](site_study.md#the-two-designs-a-ring-of-slots-and-a-pool-of-buffers). The sizes on this page are mostly the earlier study's ($C = 8$).
+
 **Status: under construction.** The architecture is described; its sizes, formats and several
 policies are open (listed at the end), and nothing is built.
 

@@ -59,3 +59,67 @@ workloads (`siteg` at the table's lengths) and the C = 12 block configurations.
 - The objective and levels (1 above).
 - The short-prefix lengths (2).
 - Whether the agentic study's v3 decisions carry over, in particular the budgets.
+
+## Decided (the user, 2026-12-01)
+
+- **The replay**: the proposals above -- the hard objective (block error at most 5%, then the block delay
+  p99), the levels 50%, 65% and 80%, the full trace 2,000 blocks and the short prefixes 500 and 200
+  (`dse/replay_site.py`).
+- **The agentic study**:
+  - one budget, **48 tool-hours** on 4 worker slots (about 12 hours of wall time);
+  - **one design per level** submitted;
+  - submissions need synthesis only: the **scorer confirms** each at RTL, charged to both arms alike;
+  - **3 runs per arm** to start (6 sessions); more only if the arms are close;
+  - the **same model** for both arms, named in the paper;
+  - **a pilot** run per arm on a small budget, read by hand, before the scored runs.
+
+What one RTL run of 2,000 blocks costs in the price list (xsim 2025.1, C = 12, the model calibrated on the
+pool's whole-DUT run alone, 1,162 cycles a second): 4.17 million cycles, about **1.0 hour** with one 16 x 16
+search unit, 1.9 with two, 3.75 with four (0.35 hour with one 8 x 8), plus about two minutes of build.
+
+## The replay, run (2026-12-01)
+
+`python -m examples.aoa_detect.dse.replay_site --seeds 30 --trials 150 --jobs 4` (cache
+`dse/cache/replay/site_v7/`, figure `docs/examples/aoa_detect/images/replay_site_v7.png`; the write-up in
+`site_study.md`, *The optimization, replayed*). Median tool hours per run and the share of runs picking the
+best at RTL, at 50% / 65% / 80%:
+
+- pysim (TPE, 5 confirmed): 15.0 h, 93% / 19.2 h, 100% / 19.2 h, 100%;
+- RTL on 2,000 blocks: 53.7 h, 93% / 104.3 h, 100% / 110.4 h, 100%;
+- RTL on 500 blocks, 5 confirmed: 26.9 / 41.9 / 43.6 h, 93% / 100% / 100%;
+- RTL on 200 blocks, 5 confirmed: 20.7 / 30.0 / 32.0 h, 97% / 7% / 3% -- the 200-block trace ranks designs
+  without catch-up within 5% (4.91%), which exceed it at 2,000 blocks (5.46% to 5.64%);
+- random at RTL on 2,000 blocks: 36.7 / 70.8 / 86.5 h, 43% / 53% / 53%;
+- the pysim sweep of the whole space: 17.5 / 22.8 / 23.2 h, found at every level.
+
+pysim's whole cost is synthesis (about 9 h, as every arm), confirmation (5 to 10 h) and 0.2 to 0.3 h of
+simulation. The optimum at 65% and 80% on seed 1 at 2,000 blocks is the pool at R = 1 with two search units,
+the design that exceeds 5% at 10,000 blocks: the replay scores on its own table, as the C = 8 replay did.
+
+**Re-run (2026-12-01, the same day)**: the replay had charged a pool design suggested with `n_cred` 4 (which the
+pool ignores) as a second design, a second RTL run of the same one. Fixed (`replay_site._site_init`:
+`replay.Design` canonical), re-run: the RTL arms' hours fall (RTL on 2,000 blocks 45.1 / 75.0 / 82.6 h; on 500
+24.4 / 36.9 / 38.6; on 200 19.4 / 29.1 / 31.0; random 35.6 / 68.0 / 83.2), pysim's do not (15.0 / 19.1 /
+19.2), every arm's share finding the best is unchanged: pysim's advantage over RTL on the full trace is 3.0 to
+4.3 times. The agents' service charges what this replay charges, to the second (`tests/examples/test_aoa_agent.py`).
+
+## The agentic study's harness (built 2026-12-01)
+
+`examples/aoa_detect/dse/agent/`: `adaptor.py` (`AoaSiteAdaptor`, the site's space and parts, the C = 12 costs,
+the brief's text), `table.py` (the replay tables, `g1/`, from cache v7 seed 1 at 200, 500 and 2,000 blocks),
+`policy.py` (the replay's TPE through the service), `prereg.py` (the decisions above; the model, effort and
+guards TBD at the pilot), `score.py` (each level's submission confirmed at RTL, regret, tool time plus the
+confirmations). In `examples/dse_cg/`: the service charges a design's calibration once per part before its
+first pysim (`design.calibration`), and takes one submission per level with synthesis only (`objective`'s
+`levels`, `submit_rule: "synth"`); the brief takes a design's own costs and modules table; `run_agent.run_one`
+takes a study's pre-registration module. Tests: `tests/examples/test_aoa_agent.py`, the CG study's unchanged.
+
+- **The gate**: the replay's TPE through the service gives the same designs, the same tool time to the second
+  and the same pick as the replay, in both arms.
+- **One difference from the replay**: through the service pysim returns a design's resources from the
+  calibrated model (as in the CG study), so the Waveflow arm need not synthesize to learn them; the replay
+  charged synthesis before every measurement in every arm (conservative to pysim).
+- **The brief links no documentation page**: the sandbox builder copies a linked page's whole section, which
+  here holds the results; the design's description, architecture and costs are in `DSE.md` itself.
+- **Open**: the agent's container image (Docker Hub refused the base image here, 429; the lab machine has run
+  the CG pilots); an API credential for the sessions (the user's, through the secure form); then a pilot per arm.

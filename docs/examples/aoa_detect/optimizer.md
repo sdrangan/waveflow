@@ -1,11 +1,13 @@
 ---
-title: One optimizer, two arms
+title: "Earlier study (C = 8): one optimizer, two arms"
 parent: Emitter detection and AoA
-nav_order: 10
+nav_order: 24
 summary: "The same black-box optimizer (Optuna's TPE) searches the 432 designs once at RTL and once in pysim, on a clock of measured tool time. With the search units as built and measured (v3), RTL of a design on a 5,000-block trace takes up to 5.4 hours, so RTL with TPE needs 47 to 275 hours a resource level; pysim with TPE needs 8 to 12, and pysim of the whole space then one design confirmed at RTL finds the optimum at every level in 14 hours, all levels from one sweep. Synthesis and implementation, 5.2 hours, are the same in both. On a 500-block trace scored by p90, the gap is 1.6 to 5.7 times. The earlier v2 replays (analytic search units, RTL stood in for by biased pysim) follow."
 ---
 
 # One optimizer, two arms
+
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
 
 **Status: v3 results, replayed.** The metrics are pysim's with the search units as built and measured at
 RTL (cache v3); the clock is each tool step's measured time (Vitis HLS / Vivado / xsim 2025.1).

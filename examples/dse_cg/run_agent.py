@@ -140,10 +140,11 @@ def _usage(transcript: list[dict], result: dict | None) -> dict:
     return {k: sum(int(u.get(k) or 0) for u in seen.values()) for k in keys} | {"from": "assistant messages"}
 
 
-def settings(pilot: bool, overrides: dict) -> dict:
-    """The run's settings: ``prereg.py``'s, every one set for a scored run; a pilot takes an unset
-    one (or any one) from *overrides*."""
-    from examples.dse_cg import prereg
+def settings(pilot: bool, overrides: dict, prereg: Any = None) -> dict:
+    """The run's settings: ``prereg.py``'s (or another study's pre-registration module), every one set
+    for a scored run; a pilot takes an unset one (or any one) from *overrides*."""
+    if prereg is None:
+        from examples.dse_cg import prereg
 
     s = {"model": prereg.MODEL, "effort": prereg.EFFORT, "budget_s": prereg.BUDGET_S,
          "max_turns": prereg.MAX_TURNS, "max_wall_s": prereg.MAX_WALL_S, "k_workers": prereg.K_WORKERS,
@@ -161,13 +162,15 @@ def settings(pilot: bool, overrides: dict) -> dict:
     return s
 
 
-def find_objective(objective_id: str, pilot: bool) -> dict:
+def find_objective(objective_id: str, pilot: bool, prereg: Any = None) -> dict:
     """The objective *objective_id*: a pre-registered one (``prereg.OBJECTIVES``), or, for a pilot
     only, an exploratory one (``deadline.OBJECTIVES``, chosen after G1 and never scored)."""
-    from examples.dse_cg import deadline, prereg
+    from examples.dse_cg import deadline
 
+    if prereg is None:
+        from examples.dse_cg import prereg
     found = [o for o in prereg.OBJECTIVES if o["id"] == objective_id]
-    extra = [o for o in deadline.OBJECTIVES if o["id"] == objective_id]
+    extra = [o for o in deadline.OBJECTIVES if o["id"] == objective_id] if prereg.__name__.endswith("dse_cg.prereg") else []
     if found:
         return found[0]
     if extra and pilot:
@@ -212,9 +215,11 @@ async def _drive(options: Any, prompt: str, service: Any, transcript_path: Path,
 
 
 def run_one(arm: str, objective_id: str, seed: int, root: Path, pilot: bool = False,
-            overrides: dict | None = None, table: Path | None = None, design: Any = None) -> Path:
+            overrides: dict | None = None, table: Path | None = None, design: Any = None,
+            prereg: Any = None) -> Path:
     """Run one agent and return its record directory (``<root>/<scored|pilot>/<arm>/<objective>/
-    seed<NN>``).  *design* defaults to the LTBF adaptor (a test passes a stand-in)."""
+    seed<NN>``).  *design* defaults to the LTBF adaptor (a test passes a stand-in); *prereg* to
+    ``prereg.py`` (another study passes its own pre-registration module)."""
     from claude_agent_sdk import ClaudeAgentOptions
     from claude_agent_sdk import __version__ as sdk_version
 
@@ -223,8 +228,8 @@ def run_one(arm: str, objective_id: str, seed: int, root: Path, pilot: bool = Fa
     from examples.dse_cg.grid import TABLE
     from examples.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
 
-    s = settings(pilot, overrides or {})
-    objective = find_objective(objective_id, pilot)
+    s = settings(pilot, overrides or {}, prereg)
+    objective = find_objective(objective_id, pilot, prereg)
     if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")):
         raise SystemExit("no API credential: set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN")
     table = Path(table or TABLE)

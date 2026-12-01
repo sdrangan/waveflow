@@ -1,7 +1,7 @@
 ---
-title: The site study, ring and pool
+title: "Results: ring and pool"
 parent: Emitter detection and AoA
-nav_order: 11
+nav_order: 5
 summary: "The study the paper reports, in progress. 648 designs (516 that fit) of the three-sector ray-traced site at C = 12, in pysim: the ring of slots and a pool of buffers, each with and without catch-up, scored per block -- whether each frequency is occupied in each block, against the golden, and when that answer can no longer change. At full load 116 designs keep the block error within 5% at 80% of the part; the pool with catch-up holds the front's fast end (1.09% at a p99 of 4,656 cycles at 51%), the ring with catch-up the lowest error (0.52% at 77%), and no design without catch-up qualifies. The ten best hold at 10,000 blocks but one; the pool's hold depth trades error for delay as the ring's depth does; two pool designs at RTL match pysim exactly in every count and rate."
 ---
 
@@ -15,6 +15,52 @@ Vivado and xsim **2025.1** on the `xczu48dr` at 4 ns.
 
 This page gathers what the study reports, in four parts: the data, the two memory designs, the metric, and
 the front.
+
+## Key numbers
+
+| | |
+|---|---|
+| **The two designs** (pysim, full load) | pool, $R = 2$: block error **1.53%**, p99 **6,549** cycles, **29%** of the part; ring, $R = 4$: **1.88%**, **6,615**, **39%** |
+| **At equal memory** ($R = 2$, 29%) | the pool **1.53%**, the ring **10.1%** (its reads come back late): the ring needs twice the memory to qualify |
+| **pysim against RTL** (whole DUT, 7 designs, xsim 2025.1) | 5 exact in every count and per-block rate, p99 within 13 cycles; 1 was a model error, since fixed; 1 is a framework limit (three readers at once); the ranking identical |
+| **One design, 2,000 blocks** | pysim **about 12 s**; RTL **about 1 hour** (one search unit; 1.9 h with two) |
+| **Calibration**, the whole design | **43 min** measured at C = 8; at C = 12 not yet timed (the replay charges 27 to 38 min, C = 8's per-block times) |
+| **Synthesis and implementation** | about **9 hours** of every design search, with or without pysim (a 16 × 16 search unit 2.3 h; a capture variant 8.5 to 14 min) |
+| **The optimization replayed** (TPE, 30 runs) | the best design in **15 to 19 tool-hours** with pysim against **45 to 83** at RTL on the full trace (**3.0 to 4.3 times** less); RTL on 200-block traces misses it at 65% and 80% |
+| **Thresholds searched in pysim** | 243 evaluations in about 15 minutes, no synthesis; the derived defaults are at the optimum |
+
+## The paper's two designs
+
+The paper compares **one ring and one pool**, both with catch-up and alike in everything but the memory
+(the pool is on the front's small end; the ring is the same build with a ring, the smallest that qualifies): two 512-bit banks, 16 lanes, one search unit and one check unit;
+the ring at $R = 4$, the pool at $R = 2$. Beside them, the front's fast end (the pool with two search units).
+The rest of the space is the exploration that finds them (the front, below); the variants without catch-up
+are one result (none qualifies), and the pool's hold depth a note.
+
+| | pool, $R = 2$ | ring, $R = 4$ | pool, $R = 2$, 2 search units (fast end) |
+|---|---|---|---|
+| resource level | 29% | 39% | 51% |
+| **block error against the golden** (miss + false alarm) | **1.53%** (1.49 + 0.04) | **1.88%** (0.47 + 1.41) | 1.09% (1.08 + 0.02) |
+| its range over the three seeds | 1.43 to 1.71% | 1.32 to 2.50% | 0.93 to 1.30% |
+| block error against the truth | 2.07% | 2.44% | 1.63% |
+| azimuth error, median / p90 (degrees) | 1.00 / 1.73 | 1.01 / 1.73 | 1.00 / 1.73 |
+| reported in a sector other than the home one | 0.28% | 0.37% | 0.23% |
+| block delay median / p90 / p99 (cycles at 250 MHz) | 59 / 3,625 / **6,549** | 67 / 4,151 / **6,615** | 59 / 2,423 / 4,656 |
+| p99's range over the seeds | 6,484 to 6,584 | 6,591 to 6,659 | 4,520 to 4,728 |
+
+*pysim, model v7, full load, seeds 1 to 3, 2,000 blocks each.*
+
+- **What the detector loses by itself**: the golden, with no hardware delay, against the truth -- 0.52% of the
+  occupied blocks missed, 0.04% of the empty ones reported present (means of seeds 1 to 3). The rest of the
+  error against the truth is what the hardware adds, which is what the error against the golden measures.
+- **The two stores err in opposite directions** at almost the same total: the pool misses (a pulsing
+  emitter's block it could not hold), the ring false-alarms (a stream it kept active). The pool does it with
+  less memory (29% against 39% of the part, block RAM bound) and the same delay.
+- **The direction** is equally good in all three: a median error of 1 degree, the grid's resolution.
+- **At equal memory the pool wins outright**: the ring at the pool's $R = 2$ (the same 29% of the part) has a
+  block error of **10.1%** (4.6% missed + 5.5% false alarms; p99 4,186): its slots are overwritten while
+  their jobs wait, 161 to 184 reads a run come back late, and each late read leaves its stream's answer
+  stale. The ring needs twice the memory ($R = 4$) to qualify.
 
 ## The data: three sectors of a ray-traced site
 
@@ -256,12 +302,95 @@ catch-up; 200 blocks of load 0.25, seed 1.
 - **4 of the 77 notifications arrive 1 or 2 cycles early** and are not explained; two are a cycle outside the
   gate's bar. They are recorded as residuals.
 
+## What each step costs at C = 12
+
+Vitis HLS, Vivado and xsim **2025.1** on the lab machine (8 cores), pysim on one core of the cloud machine:
+
+| Step | Time | Per | Source |
+|---|---|---|---|
+| **pysim**, one design, 2,000 blocks | **about 12 s** (median 13 s over the 516 designs) | design | cache v7 |
+| pysim, the whole space (516 designs × 3 seeds × 2,000 blocks) | 5.6 hours of CPU, about 1.5 hours on 4 cores | sweep | cache v7 |
+| **RTL simulation**, the whole DUT, 2,000 blocks (4.17 million cycles), one 16 × 16 search unit | **about 1.0 hour** of xsim (1,162 cycles a second) | design | the pool's whole-DUT run, `dut_rtl_pool.json` |
+| the same, two 16 × 16 search units / four | 1.9 / 3.75 hours | design | scaled from it by the C = 8 model of each unit's share (`dse/replay_site.py`) |
+| five whole-DUT runs side by side on 8 cores | 183 to 257 cycles a second each: 1.2 to 1.6 hours for 500 blocks | design | `dut_v4.json` |
+| implementing the capture (synthesis and place and route), a ring or pool variant | 8.5 to 14 minutes | block configuration | `capture_impl.json` |
+| implementing a 16 × 16 search unit | 2.1 hours | once | `search_impl.json` (C = 8) |
+
+So a design costs about **300 times more** at RTL than in pysim (an hour against 12 seconds at one search
+unit), before the units' implementation, which both pay once. The other blocks' build times at C = 12 are
+not yet timed; the replay prices them as at C = 8 ([the earlier study's costs](flow_cost.md#what-each-step-costs)).
+
+## The optimization, replayed: RTL against pysim
+
+The same black-box optimizer (Optuna's TPE) searches the site's space twice: once measuring each design at
+RTL, once in pysim (`dse/replay_site.py`, the method of [the earlier study's replay](optimizer.md)). Both
+start with nothing built; each trial is one design; every step is charged its tool time
+([the costs above](#what-each-step-costs-at-c--12)), one tool at a time. The objective is the rule's: the
+lowest block delay p99 with a block error of at most 5%, at a resource level of at most 50%, 65% or 80%. The
+arms that explore on something other than the full RTL trace end by confirming their five best designs at
+RTL on 2,000 blocks, charged to them. 30 runs of 150 trials per arm and level. pysim stands in for RTL's
+numbers ([below](#how-far-pysim-can-be-trusted-here)), at RTL's cost; seed 1 throughout.
+
+![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](images/replay_site_v7.png)
+
+| arm | at ≤ 50%: tool hours, runs finding the best | at ≤ 65% | at ≤ 80% |
+|---|---|---|---|
+| **pysim, TPE**, then 5 confirmed at RTL | **15.0 h**, 93% | **19.1 h**, 100% | **19.2 h**, 100% |
+| pysim of the whole space, then 5 confirmed | 17.5 h, yes | 22.8 h, yes | 23.2 h, yes |
+| RTL, 2,000 blocks | 45.1 h, 93% | 75.0 h, 100% | 82.6 h, 100% |
+| RTL, 500 blocks, then 5 confirmed | 24.4 h, 93% | 36.9 h, 100% | 38.6 h, 100% |
+| RTL, 200 blocks, then 5 confirmed | 19.4 h, 97% | 29.1 h, **7%** | 31.0 h, **3%** |
+| RTL, 2,000 blocks, random search | 35.6 h, 43% | 68.0 h, 53% | 83.2 h, 53% |
+
+*Median tool hours per run (serial), and the share of the 30 runs whose pick at RTL is the best design at
+that level.*
+
+- **pysim finds the best design in 3.0 to 4.3 times less tool time** than the same optimizer at RTL on the
+  full trace. Its simulation is 0.2 hours of the 15 to 19; the rest is synthesis (about 9 hours, the
+  same in every arm: the search unit's implementation alone is 2.3) and confirming five designs at RTL (5 to
+  10 hours).
+- **Short RTL traces are cheaper but can mislead.** On 500 blocks the optimizer still finds the best, at
+  1.6 to 2 times pysim's time. On 200 blocks it fails at 65% and 80%: there the fastest designs are ones
+  without catch-up, whose block error on 200 blocks is 4.91% -- inside the bar -- and on 2,000 blocks 5.46
+  to 5.64%. Every design it shortlists fails the confirmation.
+- **Sweeping the whole space in pysim** costs little more than TPE (17.5 to 23 hours, 216 to 480 designs
+  simulated) and answers every level at once.
+- At 50%, two of the 30 runs miss the best in every TPE arm alike (the same optimizer seeds): they settle on
+  the pool with two 8 × 8 search units, 48% slower in p99. That is the optimizer's miss, not the
+  measurement's.
+
+The pysim arm's advantage grows with the trace: a design costs about 12 seconds in pysim and an hour or
+more at RTL, so the RTL arm can afford few long traces, and short ones can mislead it.
+
+## How far pysim can be trusted here
+
+Seven designs of the site have been run as the whole DUT at RTL against pysim (Vitis HLS, Vivado and xsim
+2025.1): five ring designs on 500 blocks ([the timing](timing.md#the-three-sector-site-c--12-two-words-a-cycle),
+`plans/aoa_site_c12_rtl.md` Part D) and the two pool designs above.
+
+| | designs | outcome (results, losses or block rates, counters) | p99, RTL against pysim |
+|---|---|---|---|
+| exact | 5 of 7 (ring 1 to 3, both pool) | identical | within 13 cycles (about 0.1%) |
+| a late search charged a whole search (ring, $R = 2$) | 1 | 86 missed in pysim against 47 | -- |
+| three units reading at once (ring, two banks) | 1 | 31 missed against 29; 440 notifications against 444 | +3.6% |
+
+- **The late search** was a modelling error: the unit skips the scan on a late read. With its measured time
+  (from v6), pysim gives that design's RTL results exactly.
+- **Three readers at once** is the framework's model of the shared memory front: with two readers it is
+  within a few cycles, with three it finishes the last read about 200 cycles late. Framework code, not fixed;
+  it matters most for designs with many units.
+- **pysim ranks the designs as the RTL does** (Spearman 1.0 on p99 and on loss over the five ring designs).
+- **Not yet checked at RTL:** full load, and designs with two search units in the pool (the six designs next
+  at RTL cover full load).
+
+xsim runs the whole design at 183 to 257 cycles a second with five runs side by side and about 1,170 alone:
+one to one and a half hours a design for 500 blocks, where pysim takes seconds to minutes.
+
 ## What is next
 
-- **Six designs at RTL against pysim** on the per-block metric at full load, all with one search and one
-  check unit (the RTL harness pairs jobs for one unit of each kind): the pool at $R = 2$ with catch-up, two
-  and four banks (on the front); the ring at $R$ = 4 and 8 with catch-up; the pool and the ring without.
-  Then the fast end's two search units, once the harness traces the dispatch.
+- **The paper's two designs at RTL against pysim** at full load (1,000 blocks), each also implemented out
+  of context to check the resource model (the lab, `plans/prompts/aoa_lab_rtl2.txt`); then the fast end's two
+  search units, once the RTL harness traces jobs across several units.
 - **The DSE-cost replay and the agentic study on the site** (`plans/aoa_site_replay.md`, a proposal).
 - **Records made before the corrections**: the C = 8 study (v3) and the site's v4 to v6 records. v7 has the
   late-read time, the pool's catch-up fix and the pool's units' measured tails (24 cycles a check, 1 a search
