@@ -197,6 +197,35 @@ while the p90 does not move (only the pulsing emitters' blocks wait). The hold d
 ring's $R$: at about 0.5% error the pool at K = 4 has the ring's delay (12,143 against the ring at $R = 8$,
 12,214) at 51% of the part against 77% -- in the model; a K above 1 is not built in HLS.
 
+## The thresholds: searched with no synthesis
+
+The capture's two energy thresholds -- the arrival threshold (set by the gate's false-alarm target,
+`pfa_gate`) and the departure threshold relative to it (`depart_gate_ratio`) -- are registers the host
+writes. A new pair needs no csynth, no implementation and no calibration: it is a pysim run. The study tuned
+them on seeds 4 to 6 and scored the choice on seeds 1 to 3, fixed before tuning, against the **truth** (the
+golden moves with the thresholds, so it cannot be the reference): a grid of five arrival targets (1e-4 to
+1e-2) by five ratios (0.96 to 1.04), three designs, 243 runs in about 15 minutes on four cores
+(`dse/thresholds.py`).
+
+| design | ratio 0.96 | 0.98 | **1.0** | 1.02 | 1.04 |
+|---|---|---|---|---|---|
+| pool, 2 search units, $R = 2$ | 11.38% | 2.28% | 1.52% | 1.51% | 1.53% |
+| pool, 1 search unit, $R = 2$ | 11.55% | 2.83% | 2.09% | 2.09% | 2.11% |
+| ring, 2 search units, $R = 4$ | 11.48% | 2.44% | 1.67% | 1.65% | 1.65% |
+
+*Block error against the truth on the tuning seeds, at the default arrival target (1e-3).*
+
+- **The departure threshold must not go below the arrival one.** The arrival threshold is only 3.7% to 5.9%
+  above the noise's mean energy, so a ratio of 0.96 lets a stream leave on a dip of its emitter's energy, and
+  the error comes back as false alarms. Above 1 the surface is flat.
+- **The arrival target matters little** from 1e-4 to 3e-3, and costs at 1e-2 (more searches).
+- **On the held-out seeds the tuned pairs equal the defaults**, which were derived from the false-alarm
+  targets: 1.64% against 1.63% (pool, 2 search units), 2.10% against 2.07% (pool, 1 search unit), 1.62%
+  against 1.64% (ring). The defaults sit on the flat part.
+
+The study's point is the method: a setting the hardware takes at run time is explored in pysim alone, a
+quarter of an hour for 243 evaluations, where each RTL evaluation would be an hour of xsim.
+
 ## At RTL: the pool's whole design against pysim
 
 The lab ran the whole DUT with the pool at RTL (Vitis HLS, Vivado and xsim **2025.1**, `xczu48dr` at 4 ns;
@@ -231,9 +260,7 @@ catch-up; 200 blocks of load 0.25, seed 1.
   check unit (the RTL harness pairs jobs for one unit of each kind): the pool at $R = 2$ with catch-up, two
   and four banks (on the front); the ring at $R$ = 4 and 8 with catch-up; the pool and the ring without.
   Then the fast end's two search units, once the harness traces the dispatch.
-- **The thresholds study** (`dse/thresholds.py`): the capture's arrival threshold and departure ratio are
-  registers, so they are searched in pysim with no synthesis: tuned on seeds 4 to 6, scored on seeds 1 to 3,
-  against the truth.
+- **The DSE-cost replay and the agentic study on the site** (`plans/aoa_site_replay.md`, a proposal).
 - **Records made before the corrections**: the C = 8 study (v3) and the site's v4 to v6 records. v7 has the
   late-read time, the pool's catch-up fix and the pool's units' measured tails (24 cycles a check, 1 a search
   less than the ring's, from the RTL above).

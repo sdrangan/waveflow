@@ -648,3 +648,44 @@ The pool's hold depth trades error for delay as the ring's R does (the ring with
 R = 4, 1.07% at 6,309; R = 8, 0.52% at 12,214). At equal error the pool is no slower: K = 4, 0.54% at 12,143
 against the ring at R = 8, 0.52% at 12,214, at 51% of the part against 77%. The p90 does not move: only the
 pulsing emitters' blocks wait.
+
+## The threshold study (v7, 2026-12-01)
+
+`dse/thresholds.py`: the capture's two energy thresholds -- the arrival threshold (`pfa_gate`, the gate's
+false-alarm target that sets `tau_e`) and the departure ratio (`depart_gate_ratio`) -- are registers the host
+writes, so each pair is a pysim run: no csynth, no implementation, no calibration. The golden moves with them,
+so the score is **against the truth** (block error = miss + false-alarm rate). Tuned on seeds 4 to 6, scored on
+the held-out seeds 1 to 3 (fixed before tuning), full load, 2,000 blocks, three designs; a grid of `pfa_gate`
+1e-4 to 1e-2 by five and the ratio 0.96 to 1.04 by five: 243 runs, 1.0 hour of simulation on one core, about
+15 minutes on four.
+
+**The grid's range.** The arrival threshold is 3.7% to 5.9% above the noise's mean energy (8,192 degrees of
+freedom: the noise spreads 1.6% of its mean). A first grid with ratios 0.5 and 0.7 put the departure
+threshold below every block of noise, so no stream ever left (99% false alarms): kept in the records, left out
+of the tuning.
+
+**On the tuning seeds** (block error against the truth, mean of seeds 4 to 6):
+
+| design | ratio 0.96 | 0.98 | 1.0 | 1.02 | 1.04 |
+|---|---|---|---|---|---|
+| pool, 2 search, R = 2, `pfa_gate` 1e-3 | 11.38% | 2.28% | 1.52% | 1.51% | 1.53% |
+| pool, 2 search, R = 2, `pfa_gate` 1e-4 / 1e-2 at ratio 1.0 | | | 1.51% / 1.85% | | |
+| pool, 1 search, R = 2, `pfa_gate` 1e-3 | 11.55% | 2.83% | 2.09% | 2.09% | 2.11% |
+| ring, 2 search, R = 4, `pfa_gate` 1e-3 | 11.48% | 2.44% | 1.67% | 1.65% | 1.65% |
+
+A ratio below 1 lets a stream leave on a dip of the emitter's energy and comes back as false alarms on the
+next arrival's lag; above 1 the surface is flat. The arrival threshold matters little from 1e-4 to 3e-3 and
+costs at 1e-2 (more searches, more false alarms).
+
+**Held out** (seeds 1 to 3, against the truth):
+
+| design | the tuned pair | its block error, p99 | the default (1e-3, 1.0) |
+|---|---|---|---|
+| pool, 2 search, R = 2 | 1e-4, 1.0 | 1.64% (1.64 + 0.01), 4,656 | 1.63% (1.58 + 0.05), 4,656 |
+| pool, 1 search, R = 2 | 1e-4, 1.0 | 2.10% (2.05 + 0.05), 6,545 | 2.07% (1.99 + 0.08), 6,549 |
+| ring, 2 search, R = 4 | 1e-2, 1.02 | 1.62% (0.49 + 1.13), 6,409 | 1.64% (0.53 + 1.10), 6,309 |
+
+**The defaults are at the optimum**: the thresholds derived from the false-alarm targets (`GoldenConfig`) are
+on the flat part of the surface, and the tuned pairs match them on the held-out seeds to 0.03 points. What the
+study shows is the method -- 243 evaluations of a register setting in a quarter of an hour, none needing a tool
+-- and the surface's one cliff: the departure ratio must not go below 1.
