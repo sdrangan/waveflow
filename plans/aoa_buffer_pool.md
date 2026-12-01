@@ -396,3 +396,32 @@ set-aside records; the 9 cycles move every pool result earlier by the same amoun
 - **The paper's path**: (1) this model; (2) the load scan and the rule, then the ten best at 10,000 blocks;
   (3) six front designs at RTL against pysim on the per-block metric (the lab); (4) the DSE cost (replay)
   and the agentic study, on the same records.
+
+## Why the pool with catch-up misses about 2% (traced 2026-12-01)
+
+`dse/trace_pool_miss.py` (pysim, 600 blocks of `siteg` seed 1, 2 x 512, A = 16, 2 search units, 1 check unit,
+catch-up on): the pool at R = 2 misses 26 of 1,126 occupied blocks against the golden, the ring at R = 4
+none. **Every miss is one block, on a pulsing emitter** whose energy toggles every block (the golden answers
+arrival, departure, arrival, ... a block apart); no drop, no late read.
+
+**The cause: a block between a caught-up job and its notification is never examined.** At block 132 the
+stream is notified (arrival, a search). While it is pending the pool holds block 133, the first below the
+departure threshold. The search is answered during block 134, so at block 134's end the held block 133 is
+notified (a caught-up departure). Block 134 itself crosses the arrival threshold, but:
+
+- the pass that holds a pending stream's next crossing block runs before this block's notifications are
+  sent, while the stream is still *active*, so it does not hold 134;
+- when the departure is answered, the pool's `_crossing` looks at the current block only.
+
+So block 134 is never considered, and the arrival waits for block 136. The ring's catch-up looks back over
+every block since the job's (`since`), so it finds 134.
+
+**A fix, prototyped (not applied; `scratchpad/pool_hold_fix.patch`):** in the hold pass, treat a stream
+caught up at this block's end (a planned notification for a block before `n`) as pending with the new
+job's kind, so block `n` (still in its buffer) is held if it crosses. On the same trace the misses fall
+from 26 to 15, with no false alarm added, and the pool's tests pass (8). The 15 left are the same pattern
+one step later: a job answered more than two blocks after its block leaves blocks between the held one
+and the answer unexamined. One held buffer a stream cannot cover them; the ring's `R`-deep look-back can.
+
+The fix changes the frozen model and the pool's catch-up decide body at RTL (the lab built it to match
+pysim, so the RTL has the same behaviour): the user's decision.
