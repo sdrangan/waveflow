@@ -744,6 +744,73 @@ stage. After implementation the LUT moves by -61 to +90 (the csynth's +70 to +78
 pinned: on those 200 blocks of `siteg_load0.25` no outcome depends on a caught-up block's hold. Its 8 gates pass.
 The fast aoa set: 195 passed, 2 skipped.
 
+## At RTL: the paper's two designs (2026-12-01, branch `lab/aoa-site-c12`) -- stopped at the cycle bar
+
+The pool and the ring the paper needs, and the pool with two search units (the front's fast end): 2 x 512,
+16 x 16, one check unit, two words a cycle, catch-up on; 1,000 blocks of `siteg` (full load), seed 1, at the
+RTL's 2,083 cycles a block (2,125,060 cycles), against pysim v7 at the same pacing (`dut_rtl.model`). Vitis HLS /
+Vivado / xsim 2025.1, `xczu48dr` at 4 ns. `dut_rtl.SIX_RUNS[0]`, `[2]`, `SEVEN_RUNS[0]`; the record
+`examples/aoa_detect/dut_rtl_paper.json`. Run four side by side (with the six's other designs) on the 8 cores.
+
+**The harness, changed for this** (`dut_rtl.py`): each job's class (`job_classes`: alone, queued behind its
+kind, overlapping another unit's read, both; late); a pool of several units traced (`unit_jobs`: the probes on
+the nets between the controller's device and each unit -- the dispatch's outputs and the arbiter's inputs; the
+dispatch is first in, first out over the controller's jobs, so the k-th job sent across the pool is the k-th
+notification of its kind, and a unit holding one credit answers its i-th job with its i-th result; pysim's
+units' own logs give its unit and times by tx_id); and **the block delay from the RTL's state messages**
+(`rtl_commits`), where pysim stamps its job log -- before, the RTL's commit was its take of the result, 7 cycles
+earlier, which put the two load-0.25 runs' p99 8 to 9 cycles under pysim's; now 1.2 and 0.2 (their gates
+re-pinned under v7, 8 pass).
+
+| | pool, R = 2 | ring, R = 4, 16 credits | pool, R = 2, two search units |
+|---|---|---|---|
+| notifications, state messages (RTL = pysim) | 941 | 949 | 951 |
+| search / check jobs and results | 475 / 466 | 481 / 468 | 479 / 472 (every job on the same unit in both) |
+| decisions (the same set) | 930 | 932 | 938 |
+| counters read back (blocks, notified, dropped) | 1,000, 941, 0 | 1,000, 949, 0 | 1,000, 951, 0 |
+| block error (miss + false alarm), against the golden, RTL = pysim | **1.481%** (1.481 + 0) | **1.249%** (0.159 + 1.090) | **1.111%** (1.111 + 0) |
+| block delay median, RTL = pysim | 59 | 67 | 59 |
+| p90, RTL / pysim | 4,106.9 / 4,102.0 | 4,156.0 / 4,161.4 | 2,424.0 / 2,421.0 |
+| p99, RTL / pysim | 6,487.39 / 6,482.39 | 6,583.28 / 6,592.00 | 4,680.12 / 4,673.76 |
+| xsim 2025.1 | 7,711 s (276 cycles a second) | 7,725 s (275) | 10,612 s (200) |
+
+**Exact in every count, the decisions and the block error's two rates, all three.** (pysim's ring has 5 late
+reads; the RTL's are not counted apart, its decisions are the same.)
+
+**The cycles: not all explained -- the stop.**
+
+- **The pool**: 754 of 941 notifications exact, 186 a cycle to five sooner at RTL (the controller's message
+  cycles, Part B), one a cycle later. Answers by class: alone and queued -1 to +6 (pysim's front a few cycles a
+  read ahead); overlapping -20 to -15 or -1 to +5 (two readers at once). 12 jobs beyond -20 / +8: two inherit the
+  job before them in their unit's queue (+21, +22 after +20), the rest -- +20, -37 (two checks), -49 (one search)
+  -- **not explained**.
+- **The ring**: **its notifications are 12 cycles sooner at RTL** (838 of 949 at -12, the rest -11 to -17) --
+  **explained, a pysim difference**: the ring's catch-up end of block depends on R (csynth 2025.1: its scan
+  loop 28 cycles at R = 8, 16 at R = 4; the end of block's worst case 111 against 99), and pysim's
+  `capture.END_CYCLES_C12` (67 with catch-up) was measured at R = 8 only (Part A's gates are all at R = 8). So
+  pysim's ring with catch-up at R = 4 notifies 12 cycles late; without catch-up the scan is 14 at either R (no
+  difference expected). Not changed: it moves the ring's records at R < 8 (the user's decision). Each answer
+  carries the -12. Two notifications a block sooner (-2,094, -2,095): a job answered tens of cycles sooner at
+  RTL, its channel caught up a block earlier. **218 of 949 jobs' service time** (answer less notification) **off
+  by more than -1 / +6, not explained**: checks overlapping a search +13 to +16, -3 to -6, +33 to +35 (the ring's
+  check reads its block, then its header: two reads to interleave with a search's), a search queued behind a late
+  one +196, and chains behind it.
+- **The pool with two search units**: as the pool's, and a cluster of 36 searches alone at -14 to -17 at the
+  unit's port (not explained).
+
+**The six's other runs** (the first prompt): the pool on 4 banks (R = 2) **parted on a count**: `compare` failed
+on the counters, 939 notifications at RTL against 937, the decisions two more at RTL (stream 6 at blocks 223 and
+224). Stream 6's search answer reached the capture at block 223's last word + 1 at RTL and + 12 in pysim, either
+side of the capture's drain of its answers, so the RTL notified block 223 and pysim did not -- a cycle-level
+difference flipping a decision, as Part D's design 4. The ring at R = 8, the pool and the ring without catch-up:
+still in xsim (recorded when done).
+
+**Stopped**: no gates added for these (`WANT_XSI_GATES` stays 624), the out-of-context implementation of the
+whole DUTs not started. Open for the user: (1) the ring's end of block by R in pysim; (2) tracing the front's
+service of two readers at RTL (a window of the run with `trace=True` around a few of the outliers) -- if pysim's
+front (`MemSlaveAdaptor`, the crossbar) must change, a framework change; (3) whether to gate what is exact (the
+counts, decisions, rates, and the residuals pinned as measured) meanwhile.
+
 ## The threshold study (v7, 2026-12-01)
 
 `dse/thresholds.py`: the capture's two energy thresholds -- the arrival threshold (`pfa_gate`, the gate's
