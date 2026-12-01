@@ -7,7 +7,9 @@
 
 The key is set for that one command only (never in a shell that outlives it); ``run_agent`` forwards it into the
 agent's container by name and redacts its value from the record.  ``--root`` has no default: the records live
-outside the repository, in a directory of the caller's.  A scored run takes every setting from ``prereg.py``.
+outside the repository, in a directory of the caller's.  A scored run takes every setting from ``prereg.py``, or
+from another study's pre-registration module (``--prereg``: the same names, e.g. a budget of its own), which
+leaves the site study's frozen one untouched.
 """
 from __future__ import annotations
 
@@ -17,7 +19,8 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> int:
-    from examples.aoa_detect.dse.agent import prereg
+    import importlib
+
     from examples.aoa_detect.dse.agent.adaptor import AoaSiteAdaptor
     from examples.aoa_detect.dse.agent.policy import G1
     from examples.dse_cg.run_agent import run_one
@@ -26,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--arm", choices=("traditional", "waveflow"), required=True)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--root", type=Path, required=True, help="the records' root, outside the repository")
+    ap.add_argument("--prereg", default="examples.aoa_detect.dse.agent.prereg",
+                    help="the pre-registration module (prereg.py's names)")
     ap.add_argument("--pilot", action="store_true", help="a pilot run: unset settings from the flags")
     ap.add_argument("--model")
     ap.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"))
@@ -33,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-turns", type=int)
     ap.add_argument("--max-wall-h", type=float)
     a = ap.parse_args(argv)
+    prereg = importlib.import_module(a.prereg)
     if not a.pilot and any(x is not None for x in (a.model, a.effort, a.budget_h, a.max_turns, a.max_wall_h)):
         ap.error("a scored run takes its settings from prereg.py; --model and the rest are for --pilot")
     over = {"model": a.model, "effort": a.effort, "max_turns": a.max_turns,

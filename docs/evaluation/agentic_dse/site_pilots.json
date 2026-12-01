@@ -1,0 +1,83 @@
+{
+ "_source": "examples/aoa_detect/dse/agent/run.py --pilot, scored by dse/agent/score.py; records under the lab machine's ~/sundeep/dse_runs/aoa_site (not committed)",
+ "arms": {
+  "traditional": {
+   "model": "claude-opus-5-5",
+   "effort": "high",
+   "void": null,
+   "turns": 22,
+   "wall_s": 221.8,
+   "cost_usd": 0.788,
+   "output_tokens": 20171,
+   "tool_s": {
+    "golden": 0.9,
+    "synth": 14115.4,
+    "rtlsim": 82374.5,
+    "submit": 0.0
+   },
+   "spent_s": 96490.8,
+   "clock_s": 56838.8,
+   "confirm_s": 17615.6,
+   "levels": {
+    "0.5": {
+     "design": "n_banks=2,A=16,n_search=1,n_check=1,R=2,n_cred=16,catch_up=1,wpc=2,store=pool",
+     "p99": 6484,
+     "block_error": 0.0143,
+     "regret": 1.0
+    },
+    "0.65": {
+     "design": "n_banks=2,A=16,n_search=2,n_check=1,R=1,n_cred=16,catch_up=1,wpc=2,store=pool",
+     "p99": 4459,
+     "block_error": 0.0435,
+     "regret": 1.0
+    },
+    "0.8": {
+     "design": "n_banks=2,A=16,n_search=2,n_check=1,R=1,n_cred=16,catch_up=1,wpc=2,store=pool",
+     "p99": 4459,
+     "block_error": 0.0435,
+     "regret": 1.0
+    }
+   }
+  },
+  "waveflow": {
+   "model": "claude-opus-5-5",
+   "effort": "high",
+   "void": null,
+   "turns": 16,
+   "wall_s": 116.2,
+   "cost_usd": 0.577,
+   "output_tokens": 9421,
+   "tool_s": {
+    "calibrate": 2313.0,
+    "pysim": 6948.2,
+    "golden": 0.9,
+    "synth": 11218.4,
+    "rtlsim": 24575.3,
+    "submit": 0.0
+   },
+   "spent_s": 45055.8,
+   "clock_s": 34400.0,
+   "confirm_s": 17615.6,
+   "levels": {
+    "0.5": {
+     "design": "n_banks=2,A=16,n_search=1,n_check=1,R=2,n_cred=16,catch_up=1,wpc=2,store=pool",
+     "p99": 6484,
+     "block_error": 0.0143,
+     "regret": 1.0
+    },
+    "0.65": {
+     "design": "n_banks=2,A=16,n_search=2,n_check=1,R=1,n_cred=16,catch_up=1,wpc=2,store=pool",
+     "p99": 4459,
+     "block_error": 0.0435,
+     "regret": 1.0
+    },
+    "0.8": {
+     "design": "n_banks=2,A=16,n_search=2,n_check=1,R=1,n_cred=16,catch_up=1,wpc=2,store=pool",
+     "p99": 4459,
+     "block_error": 0.0435,
+     "regret": 1.0
+    }
+   }
+  }
+ }
+}

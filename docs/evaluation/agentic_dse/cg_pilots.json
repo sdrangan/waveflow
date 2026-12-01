@@ -1,0 +1,11 @@
+{
+ "_source": "plans/dse_cg.md, progress log 2026-11-12, step 7: the CG study's pilots, one agent run per arm per pre-registered objective (claude-opus-5-5, effort high, budget 8 tool-hours, k = 2); records in the run directory of the student who ran them (run_agent.py --pilot, summary.json). Time to target: the tool time charged until the run's measured optimum was first in hand, without the Waveflow arm's one-time calibration (10.6 h up front, 0.35 h amortized over 30 runs).",
+ "objectives": ["min DSP", "min LUT", "min T_upd"],
+ "time_to_target_h": {"traditional": [1.06, 1.13, 2.67], "waveflow": [0.75, 0.82, 0.76]},
+ "rtl_runs": {"traditional": "3 to 10", "waveflow": "1 to 2"},
+ "runs": 6,
+ "submitted_the_optimum": 6,
+ "turns": "10 to 17",
+ "cost_usd_per_run": "0.26 to 0.49",
+ "exploratory_deadlines": {"runs": 36, "submitted_the_optimum": 36, "median_time_to_target_h": {"traditional": 2.0, "waveflow": 1.45}, "speedup_by_objective": "1.1 to 1.8", "api_usd": 17}
+}

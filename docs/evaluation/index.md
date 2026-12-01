@@ -3,7 +3,7 @@ title: Evaluation
 parent: Waveflow
 nav_order: 3.5
 has_children: true
-summary: "An honest assessment of Waveflow, measured rather than claimed: what each potential gain is, how it was tested, the numbers -- including where Waveflow is slower or does less than the alternative -- and what to improve. Starts with simulation speed, agent skills and timing fidelity; agentic design and design-space exploration will follow. Every number names the script that produced it, and the section is expected to change as the measurements do."
+summary: "An honest assessment of Waveflow, measured rather than claimed: what each potential gain is, how it was tested, the numbers -- including where Waveflow is slower or does less than the alternative -- and what to improve. Starts with simulation speed, agent skills, timing fidelity and agentic design-space exploration; agentic design end to end will follow. Every number names the script that produced it, and the section is expected to change as the measurements do."
 ---
 
 # Evaluation
@@ -40,5 +40,10 @@ measured and on what machine.
   a real cost, a design flaw or a wrong conclusion drawn from RTL alone. So far 17, of which 5 design flaws
   and 3 wrong conclusions had passed their RTL gates.
 
-Planned: agentic design end to end (an agent building a block from the docs), and design-space
-exploration (how many design points per hour each fidelity allows).
+- [Agentic design-space exploration](agentic_dse/index.md) -- whether an agent explores a hardware design
+  space better with pysim than with the traditional tools alone. Preliminary: pysim gives the RTL's answers on
+  whole designs (5 of 7 identical in every count and rate), the same optimizer needs 3.0 to 4.3 times less
+  tool time with it, and in 44 pilot runs every agent found the optimum, the Waveflow arm with 1.1 to 3.5
+  times less tool time.
+
+Planned: agentic design end to end (an agent building a block from the docs).
