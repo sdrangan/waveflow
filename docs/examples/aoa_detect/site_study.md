@@ -26,7 +26,7 @@ the front.
 | **One design, 2,000 blocks** | pysim **about 12 s**; RTL **about 1 hour** (one search unit; 1.9 h with two) |
 | **Calibration**, the whole design | **43 min** measured at C = 8; at C = 12 not yet timed (the replay charges 27 to 38 min, C = 8's per-block times) |
 | **Synthesis and implementation** | about **9 hours** of every design search, with or without pysim (a 16 × 16 search unit 2.3 h; a capture variant 8.5 to 14 min) |
-| **The optimization replayed** (TPE, 30 runs) | the best design in **15 to 19 tool-hours** with pysim against **54 to 110** at RTL on the full trace (**3.6 to 5.7 times** less); RTL on 200-block traces misses it at 65% and 80% |
+| **The optimization replayed** (TPE, 30 runs) | the best design in **15 to 19 tool-hours** with pysim against **45 to 83** at RTL on the full trace (**3.0 to 4.3 times** less); RTL on 200-block traces misses it at 65% and 80% |
 | **Thresholds searched in pysim** | 243 evaluations in about 15 minutes, no synthesis; the derived defaults are at the optimum |
 
 ## The paper's two designs
@@ -335,22 +335,22 @@ numbers ([below](#how-far-pysim-can-be-trusted-here)), at RTL's cost; seed 1 thr
 
 | arm | at ≤ 50%: tool hours, runs finding the best | at ≤ 65% | at ≤ 80% |
 |---|---|---|---|
-| **pysim, TPE**, then 5 confirmed at RTL | **15.0 h**, 93% | **19.2 h**, 100% | **19.2 h**, 100% |
+| **pysim, TPE**, then 5 confirmed at RTL | **15.0 h**, 93% | **19.1 h**, 100% | **19.2 h**, 100% |
 | pysim of the whole space, then 5 confirmed | 17.5 h, yes | 22.8 h, yes | 23.2 h, yes |
-| RTL, 2,000 blocks | 53.7 h, 93% | 104.3 h, 100% | 110.4 h, 100% |
-| RTL, 500 blocks, then 5 confirmed | 26.9 h, 93% | 41.9 h, 100% | 43.6 h, 100% |
-| RTL, 200 blocks, then 5 confirmed | 20.7 h, 97% | 30.0 h, **7%** | 32.0 h, **3%** |
-| RTL, 2,000 blocks, random search | 36.7 h, 43% | 70.8 h, 53% | 86.5 h, 53% |
+| RTL, 2,000 blocks | 45.1 h, 93% | 75.0 h, 100% | 82.6 h, 100% |
+| RTL, 500 blocks, then 5 confirmed | 24.4 h, 93% | 36.9 h, 100% | 38.6 h, 100% |
+| RTL, 200 blocks, then 5 confirmed | 19.4 h, 97% | 29.1 h, **7%** | 31.0 h, **3%** |
+| RTL, 2,000 blocks, random search | 35.6 h, 43% | 68.0 h, 53% | 83.2 h, 53% |
 
 *Median tool hours per run (serial), and the share of the 30 runs whose pick at RTL is the best design at
 that level.*
 
-- **pysim finds the best design in 3.6 to 5.7 times less tool time** than the same optimizer at RTL on the
-  full trace. Its simulation is 0.2 to 0.3 hours of the 15 to 19; the rest is synthesis (about 9 hours, the
+- **pysim finds the best design in 3.0 to 4.3 times less tool time** than the same optimizer at RTL on the
+  full trace. Its simulation is 0.2 hours of the 15 to 19; the rest is synthesis (about 9 hours, the
   same in every arm: the search unit's implementation alone is 2.3) and confirming five designs at RTL (5 to
   10 hours).
 - **Short RTL traces are cheaper but can mislead.** On 500 blocks the optimizer still finds the best, at
-  about twice pysim's time. On 200 blocks it fails at 65% and 80%: there the fastest designs are ones
+  1.6 to 2 times pysim's time. On 200 blocks it fails at 65% and 80%: there the fastest designs are ones
   without catch-up, whose block error on 200 blocks is 4.91% -- inside the bar -- and on 2,000 blocks 5.46
   to 5.64%. Every design it shortlists fails the confirmation.
 - **Sweeping the whole space in pysim** costs little more than TPE (17.5 to 23 hours, 216 to 480 designs

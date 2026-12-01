@@ -131,7 +131,39 @@ class AoaSiteAdaptor(DseAdaptor):
                                 "xczu48dr (LUT, FF, DSP, BRAM)"},
             ],
             "modelled": [],
+            "workloads": {"site": "the three-sector ray-traced site at full load (seed 1); its first 200, 500 "
+                                  "or 2,000 blocks (`blocks`)",
+                          "accuracy": "the golden on the same trace, against the truth: what the detector "
+                                      "loses with no hardware"},
+            "docs": [("the problem", "docs/examples/aoa_detect/problem.md"),
+                     ("the algorithm", "docs/examples/aoa_detect/algo.md"),
+                     ("the architecture", "docs/examples/aoa_detect/arch.md"),
+                     ("the workload", "docs/examples/aoa_detect/workload.md")],
         }
+
+    def costs(self) -> dict:
+        """The cost table of ``DSE.md``, in words: the parts' synthesis and the RTL run vary widely."""
+        return {
+            "golden": "under a second (2,000 blocks)",
+            "pysim": "about 12 s at 2,000 blocks (about 3 s at 500), plus each part's calibration once "
+                     "(9 s to 6 min a part)",
+            "hls_estimate": "not available for this design",
+            "synth": "a search engine 2.3 h at 16 x 16 (40 min at 8 x 8), a capture 9 to 15 min, the other "
+                     "parts 0.3 to 6 min",
+            "rtlsim_build": "about 2 min",
+            "rtlsim_run": "about 1 h at 2,000 blocks with one 16 x 16 search unit, 1.9 h with two, 3.75 h "
+                          "with four (an 8 x 8 unit about a quarter of a 16 x 16's share; 500 blocks a "
+                          "quarter of 2,000)",
+        }
+
+    def modules_table(self, link_root) -> str:
+        rows = [("`capture.py`", "the capture and power detector, the ring and the pool's decide stage"),
+                ("`ring.py`", "the ring's and the pool's memory layouts"),
+                ("`controller.py`", "the controller"),
+                ("`units.py`, `search_unit.py`", "the search and check units"),
+                ("`system.py`", "the whole design in pysim")]
+        return "| source (in `examples/aoa_detect/`) | what |\n|---|---|\n" + "\n".join(
+            f"| {a} | {b} |" for a, b in rows)
 
     def build_system(self, params: dict, workload: Any = None, rtl: bool = False) -> Any:
         raise NotImplementedError("the site's agentic study is answered by replay (table.py)")

@@ -125,7 +125,9 @@ def _table(head: list[str], rows: list[list]) -> str:
     return "\n".join(out)
 
 
-def _minutes(seconds: float | None) -> str:
+def _minutes(seconds: float | str | None) -> str:
+    if isinstance(seconds, str):            # a design's own wording (its costs vary by part)
+        return seconds
     if seconds is None:
         return "to be measured"
     return f"about {seconds:.0f} s" if seconds < 90 else f"about {seconds / 60:.0f} min"
@@ -171,14 +173,16 @@ def build_blocks(design, link_root: Path, k_workers: int | None = None) -> dict[
                        rb_txt, p["description"]])
     cons = "\n".join(f"- `{c['rule']}`: {c['why']}" for c in sp["constraints"]) or "- none"
     wl = [[f"`{w['name']}`", ", ".join(f"{k} {v}" for k, v in w["fixes"].items()),
-           ", ".join(f"`{m}`" for m in w["valid_for"]), ctx["workloads"].get(w["name"], "")]
+           ", ".join(f"`{m}`" for m in w["valid_for"]),
+           ctx.get("workloads", {}).get(w["name"], w.get("description", ""))]
           for w in sp["workloads"]]
-    mets = [[f"`{m['name']}`", m["unit"], ", ".join(f"`{f}`" for f in m["from"]), m["description"]]
+    mets = [[f"`{m['name']}`", m["unit"], ", ".join(f"`{f}`" for f in m.get("from", [])), m["description"]]
             for m in ctx["metrics"]]
-    modelled = [[m["part"], m["pysim"], m["rtl"], m["resources"]] for m in ctx["modelled"]]
-    hls = ", ".join(f"`{t}` ({n})" for n in sorted(design.BUILT_KERNELS) for t in design.BUILT_KERNELS[n])
-    costs = measured_costs(design)
-    docs = " ".join(_link(path, link_root, text) + ";" for text, path in ctx["docs"]).rstrip(";")
+    modelled = [[m["part"], m["pysim"], m["rtl"], m["resources"]] for m in ctx.get("modelled", [])]
+    kernels = getattr(design, "BUILT_KERNELS", {})
+    hls = ", ".join(f"`{t}` ({n})" for n in sorted(kernels) for t in kernels[n]) or "none"
+    costs = design.costs() if hasattr(design, "costs") else measured_costs(design)
+    docs = " ".join(_link(path, link_root, text) + ";" for text, path in ctx.get("docs", [])).rstrip(";")
     return {
         "design_title": ctx["title"], "design_name": design.name, "platform": design.platform,
         "system_description": ctx["description"],
@@ -186,7 +190,8 @@ def build_blocks(design, link_root: Path, k_workers: int | None = None) -> dict[
         "subtop_tree": "\n".join(tree),
         "interconnects_table": _table(["node", "kind", "what"], inter),
         "modelled_table": _table(["part", "in pysim", "at RTL", "resources"], modelled),
-        "modules_table": _modules_table(design, arch, link_root),
+        "modules_table": (design.modules_table(link_root) if hasattr(design, "modules_table")
+                          else _modules_table(design, arch, link_root)),
         "parameters_table": _table(["parameter", "kind", "values", "default", "rebuilds", "what"],
                                    params),
         "constraints": cons, "workloads_table": _table(["workload", "fixes", "metrics", "what"], wl),

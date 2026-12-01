@@ -95,3 +95,10 @@ best at RTL, at 50% / 65% / 80%:
 pysim's whole cost is synthesis (about 9 h, as every arm), confirmation (5 to 10 h) and 0.2 to 0.3 h of
 simulation. The optimum at 65% and 80% on seed 1 at 2,000 blocks is the pool at R = 1 with two search units,
 the design that exceeds 5% at 10,000 blocks: the replay scores on its own table, as the C = 8 replay did.
+
+**Re-run (2026-12-01, the same day)**: the replay had charged a pool design suggested with `n_cred` 4 (which the
+pool ignores) as a second design, a second RTL run of the same one. Fixed (`replay_site._site_init`:
+`replay.Design` canonical), re-run: the RTL arms' hours fall (RTL on 2,000 blocks 45.1 / 75.0 / 82.6 h; on 500
+24.4 / 36.9 / 38.6; on 200 19.4 / 29.1 / 31.0; random 35.6 / 68.0 / 83.2), pysim's do not (15.0 / 19.1 /
+19.2), every arm's share finding the best is unchanged: pysim's advantage over RTL on the full trace is 3.0 to
+4.3 times. The agents' service charges what this replay charges, to the second (`tests/examples/test_aoa_agent.py`).
