@@ -802,8 +802,23 @@ reads; the RTL's are not counted apart, its decisions are the same.)
 on the counters, 939 notifications at RTL against 937, the decisions two more at RTL (stream 6 at blocks 223 and
 224). Stream 6's search answer reached the capture at block 223's last word + 1 at RTL and + 12 in pysim, either
 side of the capture's drain of its answers, so the RTL notified block 223 and pysim did not -- a cycle-level
-difference flipping a decision, as Part D's design 4. The ring at R = 8, the pool and the ring without catch-up:
-still in xsim (recorded when done).
+difference flipping a decision, as Part D's design 4. The other three (xsim 2025.1, 5,792 to 6,789 s each):
+
+| | ring with catch-up, R = 8 | pool without catch-up, R = 2 | ring without catch-up, R = 4 |
+|---|---|---|---|
+| notifications, RTL / pysim | 971 = 971 | 901 = 901 | **900 / 901** |
+| decisions | 956, the same set | 890, the same set | **888 / 890** (5 only at RTL, 7 only in pysim) |
+| block error (miss + fa), RTL = pysim | 0.585% (0.159 + 0.427) | 6.830% (0.053 + 6.777) | -- |
+| delay median / p90 / p99, RTL; pysim | 67 / 4,388.4 / 12,837.28; 67 / 4,382.8 / 12,836.00 | 44 / 2,403.0 / 6,376.60; 44 / 2,400.0 / 6,386.32 | -- |
+| notifications exact | 865 of 971 (the rest -1 to -5, +1 four; one a block sooner) | 721 of 901 (-1 to -6, one +1) | -- |
+
+**The ring at R = 8 confirms the end of block's explanation**: its notifications are exact (865 of 971), no -12 --
+`END_CYCLES_C12` was measured at R = 8. **The ring without catch-up at R = 4 parts on a late read**: at block
+328 four searches queue; stream 2's, the fourth, reads its block about three blocks later, against the ring's
+four-deep overwrite -- in time in pysim (decided at 328), late at RTL (decided at 334); the paths rejoin within a
+dozen blocks (5 decisions only at RTL, 7 only in pysim; pysim 1 late read). `compare` passed: the device-level
+pysim (`dut_rtl.dut_system`) gives the RTL's counts, so it is the study's model that parts there, on a
+cycle-level difference at the overwrite boundary.
 
 **Stopped**: no gates added for these (`WANT_XSI_GATES` stays 624), the out-of-context implementation of the
 whole DUTs not started. Open for the user: (1) the ring's end of block by R in pysim; (2) tracing the front's
