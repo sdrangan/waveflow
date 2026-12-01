@@ -289,6 +289,24 @@ catch-up; 200 blocks of load 0.25, seed 1.
 - **4 of the 77 notifications arrive 1 or 2 cycles early** and are not explained; two are a cycle outside the
   gate's bar. They are recorded as residuals.
 
+## What each step costs at C = 12
+
+Vitis HLS, Vivado and xsim **2025.1** on the lab machine (8 cores), pysim on one core of the cloud machine:
+
+| Step | Time | Per | Source |
+|---|---|---|---|
+| **pysim**, one design, 2,000 blocks | **about 12 s** (median 13 s over the 516 designs) | design | cache v7 |
+| pysim, the whole space (516 designs × 3 seeds × 2,000 blocks) | 5.6 hours of CPU, about 1.5 hours on 4 cores | sweep | cache v7 |
+| **RTL simulation**, the whole DUT, 2,000 blocks (4.17 million cycles), one 16 × 16 search unit | **about 1.0 hour** of xsim (1,162 cycles a second) | design | the pool's whole-DUT run, `dut_rtl_pool.json` |
+| the same, two 16 × 16 search units / four | 1.9 / 3.75 hours | design | scaled from it by the C = 8 model of each unit's share (`dse/replay_site.py`) |
+| five whole-DUT runs side by side on 8 cores | 183 to 257 cycles a second each: 1.2 to 1.6 hours for 500 blocks | design | `dut_v4.json` |
+| implementing the capture (synthesis and place and route), a ring or pool variant | 8.5 to 14 minutes | block configuration | `capture_impl.json` |
+| implementing a 16 × 16 search unit | 2.1 hours | once | `search_impl.json` (C = 8) |
+
+So a design costs about **300 times more** at RTL than in pysim (an hour against 12 seconds at one search
+unit), before the units' implementation, which both pay once. The other blocks' build times at C = 12 are
+not yet timed; the replay prices them as at C = 8 ([the earlier study's costs](flow_cost.md#what-each-step-costs)).
+
 ## How far pysim can be trusted here
 
 Seven designs of the site have been run as the whole DUT at RTL against pysim (Vitis HLS, Vivado and xsim
