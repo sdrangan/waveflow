@@ -452,3 +452,42 @@ block error and its parts against the golden, p99 in cycles, each the mean of th
 - **The pool at R = 2 with two search units has not settled in p99**: 3,546 cycles at 2,000 blocks, 4,458 at
   10,000 (+26%); every other design moves by 1% to 6%.
 - These are the model as frozen, before the catch-up fix traced above.
+
+## More than one held block a stream (prototyped 2026-12-01, not applied)
+
+The user asked whether a catch-up for the pool could take its misses to about 0. Prototype
+(`scratchpad/pool_holds_k.patch`, an environment variable `AOA_POOL_HOLDS` = K): a pending stream holds a
+**chain** of up to K blocks, each the first after the previous to cross the threshold the next job would
+watch (alternating: below the departure threshold, then at or above the arrival threshold, ...). When an
+answer makes the first count, it is notified and the rest stay held for the new job; otherwise all are
+freed. K = 1 with the fix above is the one hold.
+
+600 blocks of `siteg`, seed 1, 2 x 512, A = 16, 2 search units, 1 check unit, R = 2, against the golden:
+
+| K | missed (of 1,126 occupied) | false alarms (of 1,274 empty) |
+|---|---|---|
+| 1 | 15 | 0 |
+| 2 | 0 | 10 |
+| 3 | 9 | 0 |
+| 4 | 0 | 4 |
+| 6 (R = 2) / 8 (R = 4) / 12 (R = 4) | 1 / 0 / 0 | 2 / 1 / 0 |
+
+The error alternates between misses and false alarms with K's parity: on a pulsing emitter a stream's
+chain of jobs (a search, then a check, ...) is slower than the toggling, so it falls behind, and whichever
+block the chain finally skips decides the kind of error. The ring has the same cause: its 1.1% false alarms.
+More holds let the chain fall further behind before it skips anything.
+
+The cost is delay. 2,000 blocks of `siteg`, seed 1, block error against the golden and block delay p99
+(cycles):
+
+| design | frozen model | K = 1 (the fix) | K = 2 | K = 4 | K = 8 |
+|---|---|---|---|---|---|
+| R = 2, 2 search units | 1.80%, 3,073 | 0.93%, 4,722 | 0.67%, 6,587 | 0.32%, 10,760 | 0.13%, 14,677 |
+| R = 1, 2 search units | 4.62%, 2,728 | 4.35%, 4,461 | (no room: 4.35%, 4,461 at K = 4) | | |
+| R = 2, 1 search unit | | | | 0.70%, 13,420 | |
+| R = 4, 2 search units | 1.80%, 3,074 | | | | 0.07%, 14,923 (K = 8) |
+
+The p90 does not move (about 2,430 cycles at 2 search units): only the blocks of pulsing emitters wait.
+The blocks the fix now answers were misses before and enter the delay statistics late, which raises the
+p99 even at K = 1. So K is the pool's equivalent of the ring's depth: error traded for delay, the same
+curve (the ring at R = 4: 1.07%, 6,309; at R = 8: 0.52%, 12,214, means of seeds 1 to 3).
