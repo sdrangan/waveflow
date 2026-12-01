@@ -425,3 +425,30 @@ and the answer unexamined. One held buffer a stream cannot cover them; the ring'
 
 The fix changes the frozen model and the pool's catch-up decide body at RTL (the lab built it to match
 pysim, so the RTL has the same behaviour): the user's decision.
+
+## The ten best at 10,000 blocks (2026-12-01)
+
+pysim, model v6, full load (`siteg`), seeds 1 to 3, `dse/top10.py` (cache `v6/pysim.siteg.b10000.jsonl`);
+block error and its parts against the golden, p99 in cycles, each the mean of the three seeds:
+
+| design | util | 2,000 blocks: error (miss + fa), p99 | 10,000 blocks: error (miss + fa), p99 |
+|---|---|---|---|
+| pool, 2 banks, 2 search, 1 check, R = 1 | 0.51 | 4.88% (1.94 + 2.94), 2,728 | **5.25%** (1.81 + 3.44), 2,777 |
+| pool, 2 banks, 2 search, 2 check, R = 1 | 0.53 | 4.88% (1.94 + 2.94), 2,913 | **5.25%** (1.81 + 3.44), 2,985 |
+| pool, 2 banks, 2 search, 1 check, R = 2 | 0.51 | 1.95% (1.93 + 0.02), 3,546 | 2.19% (2.16 + 0.03), **4,458** |
+| pool, 2 banks, 1 search, 1 check, R = 2 | 0.29 | 2.41% (2.37 + 0.04), 6,473 | 2.58% (2.53 + 0.05), 6,525 |
+| pool, 4 banks, 1 search, 1 check, R = 2 | 0.28 | 2.55% (2.50 + 0.05), 7,759 | 2.76% (2.70 + 0.06), 7,839 |
+| ring, 2 banks, 2 search, 1 check, R = 4 | 0.56 | 1.07% (0.02 + 1.06), 6,309 | 1.20% (0.03 + 1.17), 6,405 |
+| ring, 2 banks, 2 search, 2 check, R = 4, 4 credits | 0.56 | 1.09% (0.04 + 1.05), 6,308 | 1.25% (0.06 + 1.20), 6,408 |
+| ring, 2 banks, 2 search, 1 check, R = 8 | 0.77 | 0.52% (0.00 + 0.52), 12,214 | 0.67% (0.01 + 0.66), 12,911 |
+| ring, 4 banks, 1 search, 1 check, R = 4, 4 credits | 0.39 | 2.61% (1.06 + 1.55), 7,741 | 3.20% (1.57 + 1.62), 7,815 |
+| ring, 4 banks, 1 search, 1 check, R = 4 | 0.39 | 2.63% (1.07 + 1.56), 7,764 | 3.28% (1.70 + 1.58), 7,824 |
+
+- **Every error rises at 10,000 blocks** (by 5% to 25% of itself): the first 2,000 blocks of each seed are
+  a little easier than the rest. The order of the designs is unchanged.
+- **The pool at R = 1 crosses the 5% bar** on every seed (5.23% to 5.28%): at 2,000 blocks the front's fast
+  step, at 10,000 it no longer qualifies. Without it the full-load front still has three steps (28%, 29%,
+  and the pool at R = 2, 51%), so the load the rule chose stands.
+- **The pool at R = 2 with two search units has not settled in p99**: 3,546 cycles at 2,000 blocks, 4,458 at
+  10,000 (+26%); every other design moves by 1% to 6%.
+- These are the model as frozen, before the catch-up fix traced above.
