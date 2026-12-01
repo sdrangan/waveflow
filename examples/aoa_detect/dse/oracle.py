@@ -59,9 +59,10 @@ MODEL_VERSION = "v3"
 #: besides (``plans/aoa_buffer_pool.md``); ``"v6"``, the same with the model frozen for the paper: a late
 #: search charged the RTL's measured time (``units.SearchUnit.LATE_CYCLES``) and the pool's end of block
 #: measured (``capture.END_CYCLES_POOL_C12``).  ``SITE_VERSION >= "v5"`` adds the per-block metric.
-#: ``"v7"``: v6 with the pool's catch-up fix (a channel caught up at a block's end may hold that block;
-#: ``plans/aoa_buffer_pool.md``): the ring's and the pool-without-catch-up records are v6's, copied (the
-#: fix does not touch them), the pool-with-catch-up records re-run.
+#: ``"v7"``: v6 with the pool's catch-up fix (a channel caught up at a block's end may hold that block) and
+#: the pool's units charged their measured tails (``units.POOL_CHECK_SAVED_CYCLES``; both
+#: ``plans/aoa_buffer_pool.md``, the user's decisions, 2026-12-01): the ring's records are v6's, copied
+#: (neither change touches the ring; checked byte for byte but the wall time), every pool record re-run.
 SITE_VERSION = "v7"
 CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
