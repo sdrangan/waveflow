@@ -597,7 +597,12 @@ def report(runs) -> list:
     return out
 
 
-RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS}
+#: Model v8 at RTL (``plans/aoa_buffer_pool.md``, *Model v8 at RTL*): the paper's ring with catch-up at R = 4 again
+#: (the ring's catch-up end of block by R), and the replay's optimum at 65% and 80% -- the pool with catch-up at
+#: R = 1 with two search units.
+V8_RUNS = (SIX_RUNS[2], DutRun(Design(n_banks=2, A=16, n_search=2, n_check=1, R=1, n_cred=16, catch_up=True, wpc=2,
+                                      store="pool"), workload="siteg", n_blocks=1000))
+RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS, "v8": V8_RUNS}
 
 
 def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
