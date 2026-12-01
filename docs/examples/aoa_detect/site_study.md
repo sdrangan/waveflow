@@ -18,8 +18,8 @@ the front.
 
 ## The paper's two designs
 
-The paper compares **one ring and one pool**, both with catch-up, both on the front's slow, small end where
-they are alike in everything but the memory: two 512-bit banks, 16 lanes, one search unit and one check unit;
+The paper compares **one ring and one pool**, both with catch-up and alike in everything but the memory
+(the pool is on the front's small end; the ring is the same build with a ring, the smallest that qualifies): two 512-bit banks, 16 lanes, one search unit and one check unit;
 the ring at $R = 4$, the pool at $R = 2$. Beside them, the front's fast end (the pool with two search units).
 The rest of the space is the exploration that finds them (the front, below); the variants without catch-up
 are one result (none qualifies), and the pool's hold depth a note.
