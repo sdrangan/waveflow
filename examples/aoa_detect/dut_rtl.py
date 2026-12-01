@@ -16,7 +16,8 @@ state message the controller sends.  Each RTL job is paired with pysim's in orde
 decisions, word for word, are what make that pairing hold.
 
     python -m examples.aoa_detect.dut_rtl run --design pool                # the two gated pool designs
-    python -m examples.aoa_detect.dut_rtl report --design pool             # -> logs/dut_rtl_<name>.json
+    python -m examples.aoa_detect.dut_rtl run --design six --which 0 1     # the study's six (step 3)
+    python -m examples.aoa_detect.dut_rtl report --design six              # -> logs/dut_rtl_<name>.json
 """
 from __future__ import annotations
 
@@ -88,6 +89,19 @@ class DutRun:
 #: check unit, with and without catch-up, on 200 blocks of the gated site at load 0.25, seed 1.
 POOL_RUNS = tuple(DutRun(Design(n_banks=2, A=16, n_search=1, n_check=1, R=2, n_cred=16, catch_up=cu, wpc=2,
                                 store="pool")) for cu in (False, True))
+
+
+def _six(store: str, catch_up: bool, R: int, n_banks: int = 2) -> DutRun:
+    return DutRun(Design(n_banks=n_banks, A=16, n_search=1, n_check=1, R=R, n_cred=16, catch_up=catch_up, wpc=2,
+                         store=store), workload="siteg", n_blocks=1000)
+
+
+#: The study's step 3 (``plans/aoa_buffer_pool.md``, *At RTL: the six designs*): 16 x 16, one search and one
+#: check unit, two words a cycle, on 1,000 blocks of the site at full load (``siteg``), seed 1 -- (1) the
+#: pool with catch-up at R = 2, (2) the same on 4 banks (the front's two pool steps), (3) the ring with
+#: catch-up at R = 4 and (4) at R = 8 (16 credits), (5) the pool and (6) the ring at R = 4 without catch-up.
+SIX_RUNS = (_six("pool", True, 2), _six("pool", True, 2, n_banks=4), _six("ring", True, 4), _six("ring", True, 8),
+            _six("pool", False, 2), _six("ring", False, 4))
 
 
 @cache
@@ -416,6 +430,26 @@ def block_metric(run: DutRun, decisions, job_log, block_in: dict, end_cycles: fl
             "truth": score_blocks(ans, tp, th, ta, commit=cm).summary()}
 
 
+def job_classes(job_log, msg_cycles: float, result_extra: float) -> list[str]:
+    """Each pysim job's situation, for reading its residual: ``"queued"`` when a job of its kind was taken
+    before it and answered after it was taken (it waited for its unit), ``"overlap"`` when a job of the other
+    kind was in flight beside it (its read could meet another reader's on the front), both, or ``"alone"``;
+    ``"late"`` for a late read.  At the controller's takes (its stamps less its own cycles)."""
+    inf = float("inf")
+    span = [(int(r[0]), float(r[3]) - msg_cycles,
+             inf if r[4] is None else float(r[4]) - msg_cycles - result_extra) for r in job_log]
+    out = []
+    for i, ((k, t0, t1), rec) in enumerate(zip(span, job_log)):
+        if rec[5]:
+            out.append("late")
+            continue
+        queued = any(kk == k and a1 > t0 for kk, _a0, a1 in span[:i])
+        overlap = any(kk != k and a0 < t1 and a1 > t0 for kk, a0, a1 in span)
+        out.append("queued+overlap" if queued and overlap else "queued" if queued else
+                   "overlap" if overlap else "alone")
+    return out
+
+
 def measure(run: DutRun) -> dict:
     """RTL against pysim (the study's model at the RTL's pacing): the counts, each notification's and
     answer's cycle from its block's last word, the decisions, the counters, the per-block metric."""
@@ -453,6 +487,18 @@ def measure(run: DutRun) -> dict:
     blk_pys = block_metric(run, system_decisions(s), jl_pys, s.block_in, end)
     q = lambda x: {"min": float(min(x)), "max": float(max(x)), "mean": round(float(np.mean(x)), 3),
                    "exact": int(sum(1 for v in x if abs(v) < 0.5)), "n": len(x)} if x else None
+    cls = job_classes(jl_pys, mc, rx)
+    by_class: dict[str, dict[int, int]] = {}
+    for a, c, da in zip(jl_rtl, cls, d_ans):
+        if da is None:
+            continue
+        h = by_class.setdefault(f"{'search' if int(a[0]) == Kind.ARRIVAL else 'check'}/{c}", {})
+        h[round(da)] = h.get(round(da), 0) + 1
+    for g in (blk_rtl["golden"], blk_pys["golden"]):
+        g["error"] = g["miss_rate"] + g["fa_rate"]
+    runlog = LOGS / f"dut_rtl_{run.name}_run.json"
+    xsim_s = (json.loads(runlog.read_text(encoding="utf-8"))["steps"].get(f"{run.top}_system_xsi")
+              if runlog.exists() else None)
     return {
         "run": {**asdict(run), "design": asdict(d), "name": run.name},
         "counts": {
@@ -470,7 +516,12 @@ def measure(run: DutRun) -> dict:
         "decision_rtl_minus_pysim": q(d_res),
         #: each job: (kind, stream, block, notification RTL - pysim, answer RTL - pysim), at the controller's take
         "jobs": [[int(a[0]), int(a[1]), int(a[2]), dn, da] for a, dn, da in zip(jl_rtl, d_notif, d_ans)],
+        #: each job's class (:func:`job_classes`), in the job log's order, and the answers' residuals by class
+        "classes": cls,
+        "by_class": {k: dict(sorted(v.items())) for k, v in sorted(by_class.items())},
         "block": {"rtl": blk_rtl, "pysim": blk_pys},
+        #: the xsim run's wall time (s), from the run's log, and its cycles
+        "xsim": {"seconds": xsim_s, "cycles": run.n_cycles},
         "last": {"notif": int(b["notif"][-1]) if len(b.get("notif", ())) else None,
                  "out": int(_cycles(work, "out")[-1])},
         "end_cycles": end,
@@ -488,7 +539,7 @@ def report(runs) -> list:
     return out
 
 
-RUN_SETS = {"pool": POOL_RUNS}
+RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS}
 
 
 def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
