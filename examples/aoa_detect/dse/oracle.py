@@ -59,7 +59,10 @@ MODEL_VERSION = "v3"
 #: besides (``plans/aoa_buffer_pool.md``); ``"v6"``, the same with the model frozen for the paper: a late
 #: search charged the RTL's measured time (``units.SearchUnit.LATE_CYCLES``) and the pool's end of block
 #: measured (``capture.END_CYCLES_POOL_C12``).  ``SITE_VERSION >= "v5"`` adds the per-block metric.
-SITE_VERSION = "v6"
+#: ``"v7"``: v6 with the pool's catch-up fix (a channel caught up at a block's end may hold that block;
+#: ``plans/aoa_buffer_pool.md``): the ring's and the pool-without-catch-up records are v6's, copied (the
+#: fix does not touch them), the pool-with-catch-up records re-run.
+SITE_VERSION = "v7"
 CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
 TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
@@ -213,9 +216,11 @@ def system_kw(d: Design, model: str) -> dict:
     return kw
 
 
-def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") -> dict:
+def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing", pool_holds: int = 1) -> dict:
     res = resources(d)
     out = {"design": asdict(d), "model": model, "seed": seed, "blocks": n_blocks, "workload": wl, **res}
+    if pool_holds != 1:                             # a pysim study of the pool's catch-up (not a design)
+        out["pool_holds"] = pool_holds
     if res["util"] > 1.0:                           # does not fit: not simulated
         out.update(loss=None, p99=None, wall_s=0.0, fits=False)
         return out
@@ -226,7 +231,7 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing") ->
     wcfg = timing_workload(seed=seed, **WORKLOADS[wl])
     t0 = time.time()
     s = AoaSystem(golden=AoaGolden(GoldenConfig(C=wcfg.C, **golden_kw(wl))),
-                  **system_kw(d, model)).run(blocks, tail_blocks=20)
+                  pool_holds=pool_holds, **system_kw(d, model)).run(blocks, tail_blocks=20)
     wall = time.time() - t0
     if site:
         decs = system_decisions(s)

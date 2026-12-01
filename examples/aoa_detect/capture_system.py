@@ -320,7 +320,7 @@ def plan(variant, sc: Scenario) -> Plan:
         d = k.decide
         held = [(j, int(d.buf_of[j]), int(d.blk_of[j])) for j in range(k.C) if d.buf_of[j] >= 0]
         if k.catch_up:                    # and each block catch-up still holds
-            held += [(j, int(d.cu_buf[j]), int(d.cu_blk[j])) for j in range(k.C) if d.cu_buf[j] >= 0]
+            held += [(j, int(g), int(b)) for j in range(k.C) for b, g in d.holds[j]]
         last = [(j, int(k.samples.cur[j]), nblk - 1) for j in range(k.C)]
         for j, buf, n in last + held:
             _n, re, im = sc.blocks[n]

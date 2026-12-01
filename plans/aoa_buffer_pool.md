@@ -500,3 +500,98 @@ each job's residual within bounds and the residuals pinned, the open notificatio
 The runs: `python -m examples.aoa_detect.dut_rtl run --design pool` (each about 25 minutes the first time with
 csynth, 6.5 with it cached; xsim 2025.1) and `report --design pool`.
 `WANT_XSI_GATES` 582 -> 606 -> 614. The record: `examples/aoa_detect/dut_rtl_pool.json`.
+
+## Why the pool with catch-up misses about 2% (traced 2026-12-01)
+
+`dse/trace_pool_miss.py` (pysim, 600 blocks of `siteg` seed 1, 2 x 512, A = 16, 2 search units, 1 check unit,
+catch-up on): the pool at R = 2 misses 26 of 1,126 occupied blocks against the golden, the ring at R = 4
+none. **Every miss is one block, on a pulsing emitter** whose energy toggles every block (the golden answers
+arrival, departure, arrival, ... a block apart); no drop, no late read.
+
+**The cause: a block between a caught-up job and its notification is never examined.** At block 132 the
+stream is notified (arrival, a search). While it is pending the pool holds block 133, the first below the
+departure threshold. The search is answered during block 134, so at block 134's end the held block 133 is
+notified (a caught-up departure). Block 134 itself crosses the arrival threshold, but:
+
+- the pass that holds a pending stream's next crossing block runs before this block's notifications are
+  sent, while the stream is still *active*, so it does not hold 134;
+- when the departure is answered, the pool's `_crossing` looks at the current block only.
+
+So block 134 is never considered, and the arrival waits for block 136. The ring's catch-up looks back over
+every block since the job's (`since`), so it finds 134.
+
+**A fix, prototyped (not applied; `scratchpad/pool_hold_fix.patch`):** in the hold pass, treat a stream
+caught up at this block's end (a planned notification for a block before `n`) as pending with the new
+job's kind, so block `n` (still in its buffer) is held if it crosses. On the same trace the misses fall
+from 26 to 15, with no false alarm added, and the pool's tests pass (8). The 15 left are the same pattern
+one step later: a job answered more than two blocks after its block leaves blocks between the held one
+and the answer unexamined. One held buffer a stream cannot cover them; the ring's `R`-deep look-back can.
+
+The fix changes the frozen model and the pool's catch-up decide body at RTL (the lab built it to match
+pysim, so the RTL has the same behaviour): the user's decision.
+
+## The ten best at 10,000 blocks (2026-12-01)
+
+pysim, model v6, full load (`siteg`), seeds 1 to 3, `dse/top10.py` (cache `v6/pysim.siteg.b10000.jsonl`);
+block error and its parts against the golden, p99 in cycles, each the mean of the three seeds:
+
+| design | util | 2,000 blocks: error (miss + fa), p99 | 10,000 blocks: error (miss + fa), p99 |
+|---|---|---|---|
+| pool, 2 banks, 2 search, 1 check, R = 1 | 0.51 | 4.88% (1.94 + 2.94), 2,728 | **5.25%** (1.81 + 3.44), 2,777 |
+| pool, 2 banks, 2 search, 2 check, R = 1 | 0.53 | 4.88% (1.94 + 2.94), 2,913 | **5.25%** (1.81 + 3.44), 2,985 |
+| pool, 2 banks, 2 search, 1 check, R = 2 | 0.51 | 1.95% (1.93 + 0.02), 3,546 | 2.19% (2.16 + 0.03), **4,458** |
+| pool, 2 banks, 1 search, 1 check, R = 2 | 0.29 | 2.41% (2.37 + 0.04), 6,473 | 2.58% (2.53 + 0.05), 6,525 |
+| pool, 4 banks, 1 search, 1 check, R = 2 | 0.28 | 2.55% (2.50 + 0.05), 7,759 | 2.76% (2.70 + 0.06), 7,839 |
+| ring, 2 banks, 2 search, 1 check, R = 4 | 0.56 | 1.07% (0.02 + 1.06), 6,309 | 1.20% (0.03 + 1.17), 6,405 |
+| ring, 2 banks, 2 search, 2 check, R = 4, 4 credits | 0.56 | 1.09% (0.04 + 1.05), 6,308 | 1.25% (0.06 + 1.20), 6,408 |
+| ring, 2 banks, 2 search, 1 check, R = 8 | 0.77 | 0.52% (0.00 + 0.52), 12,214 | 0.67% (0.01 + 0.66), 12,911 |
+| ring, 4 banks, 1 search, 1 check, R = 4, 4 credits | 0.39 | 2.61% (1.06 + 1.55), 7,741 | 3.20% (1.57 + 1.62), 7,815 |
+| ring, 4 banks, 1 search, 1 check, R = 4 | 0.39 | 2.63% (1.07 + 1.56), 7,764 | 3.28% (1.70 + 1.58), 7,824 |
+
+- **Every error rises at 10,000 blocks** (by 5% to 25% of itself): the first 2,000 blocks of each seed are
+  a little easier than the rest. The order of the designs is unchanged.
+- **The pool at R = 1 crosses the 5% bar** on every seed (5.23% to 5.28%): at 2,000 blocks the front's fast
+  step, at 10,000 it no longer qualifies. Without it the full-load front still has three steps (28%, 29%,
+  and the pool at R = 2, 51%), so the load the rule chose stands.
+- **The pool at R = 2 with two search units has not settled in p99**: 3,546 cycles at 2,000 blocks, 4,458 at
+  10,000 (+26%); every other design moves by 1% to 6%.
+- These are the model as frozen, before the catch-up fix traced above.
+
+## More than one held block a stream (prototyped 2026-12-01, not applied)
+
+The user asked whether a catch-up for the pool could take its misses to about 0. Prototype
+(`scratchpad/pool_holds_k.patch`, an environment variable `AOA_POOL_HOLDS` = K): a pending stream holds a
+**chain** of up to K blocks, each the first after the previous to cross the threshold the next job would
+watch (alternating: below the departure threshold, then at or above the arrival threshold, ...). When an
+answer makes the first count, it is notified and the rest stay held for the new job; otherwise all are
+freed. K = 1 with the fix above is the one hold.
+
+600 blocks of `siteg`, seed 1, 2 x 512, A = 16, 2 search units, 1 check unit, R = 2, against the golden:
+
+| K | missed (of 1,126 occupied) | false alarms (of 1,274 empty) |
+|---|---|---|
+| 1 | 15 | 0 |
+| 2 | 0 | 10 |
+| 3 | 9 | 0 |
+| 4 | 0 | 4 |
+| 6 (R = 2) / 8 (R = 4) / 12 (R = 4) | 1 / 0 / 0 | 2 / 1 / 0 |
+
+The error alternates between misses and false alarms with K's parity: on a pulsing emitter a stream's
+chain of jobs (a search, then a check, ...) is slower than the toggling, so it falls behind, and whichever
+block the chain finally skips decides the kind of error. The ring has the same cause: its 1.1% false alarms.
+More holds let the chain fall further behind before it skips anything.
+
+The cost is delay. 2,000 blocks of `siteg`, seed 1, block error against the golden and block delay p99
+(cycles):
+
+| design | frozen model | K = 1 (the fix) | K = 2 | K = 4 | K = 8 |
+|---|---|---|---|---|---|
+| R = 2, 2 search units | 1.80%, 3,073 | 0.93%, 4,722 | 0.67%, 6,587 | 0.32%, 10,760 | 0.13%, 14,677 |
+| R = 1, 2 search units | 4.62%, 2,728 | 4.35%, 4,461 | (no room: 4.35%, 4,461 at K = 4) | | |
+| R = 2, 1 search unit | | | | 0.70%, 13,420 | |
+| R = 4, 2 search units | 1.80%, 3,074 | | | | 0.07%, 14,923 (K = 8) |
+
+The p90 does not move (about 2,430 cycles at 2 search units): only the blocks of pulsing emitters wait.
+The blocks the fix now answers were misses before and enter the delay statistics late, which raises the
+p99 even at K = 1. So K is the pool's equivalent of the ring's depth: error traded for delay, the same
+curve (the ring at R = 4: 1.07%, 6,309; at R = 8: 0.52%, 12,214, means of seeds 1 to 3).
