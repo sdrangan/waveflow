@@ -62,3 +62,24 @@ def test_pysim_is_refused_in_the_traditional_arm():
     svc = service("traditional")
     with pytest.raises(Refused):
         svc.pysim(svc.design.fill({}))
+
+
+def test_a_scripted_run_is_submitted_and_scored(tmp_path):
+    """A scripted Waveflow user through the service: pysim a few designs, synthesize the best, submit one a
+    level; the scorer confirms each at RTL on 2,000 blocks and charges the confirmations."""
+    import json
+
+    from examples.aoa_detect.dse.agent.score import score_ledger
+
+    led = tmp_path / "ledger.jsonl"
+    svc = service("waveflow", ledger=led, k=4, budget_s=48 * 3600)
+    p = svc.design.fill({"store": "pool", "R": 2})
+    r = svc.pysim(p, {"name": "site", "blocks": 2000})
+    assert r["fits"] and r["block_error"] <= 0.05
+    svc.wait(svc.synth([p]))
+    for lv in (0.5, 0.65, 0.8):
+        assert svc.submit(p, {"level": lv})["accepted"]
+    s = score_ledger([json.loads(x) for x in led.read_text().splitlines()])
+    assert s["levels"]["0.5"]["regret"] == 1.0                 # the best at 50% (seed 1, 2,000 blocks)
+    assert s["levels"]["0.8"]["regret"] > 1.0                  # a slower design than the best at 80%
+    assert s["confirm_s"] == 3 * rs.rtl_cost(rs.canon(svc.design.design_of(p)), 2000)

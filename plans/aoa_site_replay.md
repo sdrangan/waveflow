@@ -102,3 +102,24 @@ pool ignores) as a second design, a second RTL run of the same one. Fixed (`repl
 24.4 / 36.9 / 38.6; on 200 19.4 / 29.1 / 31.0; random 35.6 / 68.0 / 83.2), pysim's do not (15.0 / 19.1 /
 19.2), every arm's share finding the best is unchanged: pysim's advantage over RTL on the full trace is 3.0 to
 4.3 times. The agents' service charges what this replay charges, to the second (`tests/examples/test_aoa_agent.py`).
+
+## The agentic study's harness (built 2026-12-01)
+
+`examples/aoa_detect/dse/agent/`: `adaptor.py` (`AoaSiteAdaptor`, the site's space and parts, the C = 12 costs,
+the brief's text), `table.py` (the replay tables, `g1/`, from cache v7 seed 1 at 200, 500 and 2,000 blocks),
+`policy.py` (the replay's TPE through the service), `prereg.py` (the decisions above; the model, effort and
+guards TBD at the pilot), `score.py` (each level's submission confirmed at RTL, regret, tool time plus the
+confirmations). In `examples/dse_cg/`: the service charges a design's calibration once per part before its
+first pysim (`design.calibration`), and takes one submission per level with synthesis only (`objective`'s
+`levels`, `submit_rule: "synth"`); the brief takes a design's own costs and modules table; `run_agent.run_one`
+takes a study's pre-registration module. Tests: `tests/examples/test_aoa_agent.py`, the CG study's unchanged.
+
+- **The gate**: the replay's TPE through the service gives the same designs, the same tool time to the second
+  and the same pick as the replay, in both arms.
+- **One difference from the replay**: through the service pysim returns a design's resources from the
+  calibrated model (as in the CG study), so the Waveflow arm need not synthesize to learn them; the replay
+  charged synthesis before every measurement in every arm (conservative to pysim).
+- **The brief links no documentation page**: the sandbox builder copies a linked page's whole section, which
+  here holds the results; the design's description, architecture and costs are in `DSE.md` itself.
+- **Open**: the agent's container image (Docker Hub refused the base image here, 429; the lab machine has run
+  the CG pilots); an API credential for the sessions (the user's, through the secure form); then a pilot per arm.
