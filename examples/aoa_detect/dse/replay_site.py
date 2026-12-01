@@ -144,8 +144,6 @@ def table(model: str, blocks: int | None = None) -> dict:
             else:
                 r.update(fits=False, loss=math.inf, p99=math.inf)
             rows[key] = r
-            if d.store == "pool":              # the pool's n_cred = 4 twin
-                rows[Design(**{**d.__dict__, "n_cred": 4}).key] = r
         _TABLES[blocks] = rows
     return _TABLES[blocks]
 
@@ -153,6 +151,7 @@ def table(model: str, blocks: int | None = None) -> dict:
 def _site_init() -> None:
     """Point ``replay``'s globals at the site's problem (run in each worker)."""
     replay.SPACE = SPACE_SITE
+    replay.Design = lambda **kw: canon(Design(**kw))   # a pool's n_cred is not a design choice: one design
     replay.table = table
     replay.block_configs = block_configs
     replay.synth_cost = synth_cost

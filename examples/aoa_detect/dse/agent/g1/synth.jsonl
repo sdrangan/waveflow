@@ -1,0 +1,67 @@
+{"key": "74ea4d981807e36d", "row": {"status": "ok", "part": "capture('ring', 2, 2, 4, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 550.225}
+{"key": "0d7c52ec5c9c2298", "row": {"status": "ok", "part": "engine8", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 2301.0}
+{"key": "ebf3e5e74bc0644f", "row": {"status": "ok", "part": "check2", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 186.0}
+{"key": "bf88bc354ba9de34", "row": {"status": "ok", "part": "controller(1, 1)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "ab9ecaa2877fc763", "row": {"status": "ok", "part": "dispatch1", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 20.0}
+{"key": "643530fb5f156b1f", "row": {"status": "ok", "part": "dispatch_c1", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 20.0}
+{"key": "8d86317710d304a9", "row": {"status": "ok", "part": "xbar(512, 2)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "43d28235c034a809", "row": {"status": "ok", "part": "capture('ring', 2, 2, 4, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 550.225}
+{"key": "de41f8f578b3b19e", "row": {"status": "ok", "part": "capture('ring', 2, 2, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 550.225}
+{"key": "69b01ad679700ee9", "row": {"status": "ok", "part": "capture('ring', 2, 2, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 550.225}
+{"key": "b19fc99050ffc2f9", "row": {"status": "ok", "part": "capture('ring', 2, 4, 4, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 694.948}
+{"key": "584c2c54c633d62f", "row": {"status": "ok", "part": "capture('ring', 2, 4, 4, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 694.948}
+{"key": "32ed6b60c3586d86", "row": {"status": "ok", "part": "capture('ring', 2, 4, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 694.948}
+{"key": "2f67149fd75af941", "row": {"status": "ok", "part": "capture('ring', 2, 4, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 694.948}
+{"key": "41738d133653f3fe", "row": {"status": "ok", "part": "capture('ring', 2, 8, 4, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 809.001}
+{"key": "901ec2939377e404", "row": {"status": "ok", "part": "capture('ring', 2, 8, 4, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 809.001}
+{"key": "a44e32b1c69f6b33", "row": {"status": "ok", "part": "capture('ring', 2, 8, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 809.001}
+{"key": "90183fe177bf234a", "row": {"status": "ok", "part": "capture('ring', 2, 8, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 809.001}
+{"key": "ad3191714c19072c", "row": {"status": "ok", "part": "controller(1, 2)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "09a2be994e7f8f2c", "row": {"status": "ok", "part": "dispatch_c2", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 20.0}
+{"key": "d068e8f32c2b587b", "row": {"status": "ok", "part": "xbar(512, 3)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "17fb5089fcc941ad", "row": {"status": "ok", "part": "controller(1, 4)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "f37c8765b01a002f", "row": {"status": "ok", "part": "dispatch_c4", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 20.0}
+{"key": "1af4ebd2e76b1e11", "row": {"status": "ok", "part": "xbar(512, 5)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "1243a6c44d6a3139", "row": {"status": "ok", "part": "controller(2, 1)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "e9cac3cd6b0534a3", "row": {"status": "ok", "part": "dispatch2", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 20.0}
+{"key": "e7777b2477e20cf0", "row": {"status": "ok", "part": "controller(2, 2)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "48003ca0fd165606", "row": {"status": "ok", "part": "xbar(512, 4)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "3a9b695ba3bdc268", "row": {"status": "ok", "part": "controller(2, 4)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "e36cde8ffd4d9597", "row": {"status": "ok", "part": "xbar(512, 6)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "b1da93a0af8c2006", "row": {"status": "ok", "part": "controller(4, 1)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "81df03e340606d71", "row": {"status": "ok", "part": "dispatch4", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 20.0}
+{"key": "be9c99590ae08de5", "row": {"status": "ok", "part": "controller(4, 2)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "af85a61682071d74", "row": {"status": "ok", "part": "controller(4, 4)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 168.0}
+{"key": "dac66d3a686637fa", "row": {"status": "ok", "part": "xbar(512, 8)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "ce43452574035767", "row": {"status": "ok", "part": "engine16", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 8165.0}
+{"key": "9fd52a6cfce6fd43", "row": {"status": "ok", "part": "capture('ring', 4, 2, 4, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 561.907}
+{"key": "c1914001786e4e0a", "row": {"status": "ok", "part": "check4", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 186.0}
+{"key": "25c502adefe83a55", "row": {"status": "ok", "part": "xbar(256, 2)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "1551ce8a22814f5a", "row": {"status": "ok", "part": "capture('ring', 4, 2, 4, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 561.907}
+{"key": "dbf751c2cd0c5eaf", "row": {"status": "ok", "part": "capture('ring', 4, 2, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 561.907}
+{"key": "4e97e63b7475f83d", "row": {"status": "ok", "part": "capture('ring', 4, 2, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 561.907}
+{"key": "668eae0d9e5d79b7", "row": {"status": "ok", "part": "capture('ring', 4, 4, 4, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 742.435}
+{"key": "7bda9ed70d89d419", "row": {"status": "ok", "part": "capture('ring', 4, 4, 4, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 742.435}
+{"key": "907fcc9f94e7b34c", "row": {"status": "ok", "part": "capture('ring', 4, 4, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 742.435}
+{"key": "34facf0e754b07b4", "row": {"status": "ok", "part": "capture('ring', 4, 4, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 742.435}
+{"key": "d42eec09a678e5f0", "row": {"status": "ok", "part": "capture('ring', 4, 8, 4, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 763.3349999999999}
+{"key": "b3d02c59b41b1e14", "row": {"status": "ok", "part": "capture('ring', 4, 8, 4, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 763.3349999999999}
+{"key": "a22fe07acdc23b5f", "row": {"status": "ok", "part": "capture('ring', 4, 8, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 763.3349999999999}
+{"key": "37f05dd19586031b", "row": {"status": "ok", "part": "capture('ring', 4, 8, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 763.3349999999999}
+{"key": "36f5479d0b073ca5", "row": {"status": "ok", "part": "xbar(256, 3)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "d685a980a6883bcd", "row": {"status": "ok", "part": "xbar(256, 5)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "8bf41db1d4c00e11", "row": {"status": "ok", "part": "xbar(256, 4)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "2dfc0356fe070589", "row": {"status": "ok", "part": "xbar(256, 6)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "0a0df11ba51c2cf5", "row": {"status": "ok", "part": "xbar(256, 8)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 180.0}
+{"key": "8f398bb6249bb90e", "row": {"status": "ok", "part": "capture('pool', 2, 1, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 709.581}
+{"key": "93234009c8b2145d", "row": {"status": "ok", "part": "capture('pool', 2, 1, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 714.5240000000001}
+{"key": "1c3fd5abd853ad3b", "row": {"status": "ok", "part": "capture('pool', 2, 2, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 752.755}
+{"key": "e960e796c47a4fc4", "row": {"status": "ok", "part": "capture('pool', 2, 2, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 846.604}
+{"key": "1e8fa0435cd743ee", "row": {"status": "ok", "part": "capture('pool', 2, 4, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 531.38}
+{"key": "18e7a52a1594acbc", "row": {"status": "ok", "part": "capture('pool', 2, 4, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 724.202}
+{"key": "d333411db75bfaf6", "row": {"status": "ok", "part": "capture('pool', 4, 1, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 731.974}
+{"key": "5b33abe43c3148ad", "row": {"status": "ok", "part": "capture('pool', 4, 1, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 777.772}
+{"key": "bc33cd86131f31ba", "row": {"status": "ok", "part": "capture('pool', 4, 2, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 735.7059999999999}
+{"key": "08e443246c873685", "row": {"status": "ok", "part": "capture('pool', 4, 2, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 733.9939999999999}
+{"key": "a7a3dea48dc255a2", "row": {"status": "ok", "part": "capture('pool', 4, 4, 16, False)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 707.73}
+{"key": "c4f608663b0d10a6", "row": {"status": "ok", "part": "capture('pool', 4, 4, 16, True)", "lut": 0, "ff": 0, "dsp": 0, "bram": 0, "uram": 0}, "cost_s": 724.202}
