@@ -594,3 +594,21 @@ each job's residual within bounds and the residuals pinned, the open notificatio
 The runs: `python -m examples.aoa_detect.dut_rtl run --design pool` (each about 25 minutes the first time with
 csynth, 6.5 with it cached; xsim 2025.1) and `report --design pool`.
 `WANT_XSI_GATES` 582 -> 606 -> 614. The record: `examples/aoa_detect/dut_rtl_pool.json`.
+
+## Cache v7: the fix and the units' tails, full load (2026-12-01)
+
+The user's decisions (2026-12-01): the pool's catch-up fix (above) and the pool's units charged their measured
+tails (`units.POOL_CHECK_SAVED_CYCLES` 24, `POOL_SEARCH_SAVED_CYCLES` 1, the lab's, xsim 2025.1). Cache v7: the
+ring's records copied from v6 (neither change touches the ring; one re-run matched byte for byte but its wall
+time), every pool record re-run. pysim, `siteg`, seeds 1 to 3, 2,000 blocks; `RULE_V5` reads v7.
+
+- **The rule at full load is unchanged**: 116 qualifying at 80% (71 ring, 45 pool), 30 / 86 at 50% / 65%,
+  a front of three steps; full load is still the heaviest load and passes.
+- **The pool with catch-up**: lowest block error **1.09%** (1.08 miss + 0.02 false alarm; v6 1.95%) at 51%, p99
+  4,656. Its fastest qualifying design (R = 1, two search units) has p99 4,376 (v6 2,728) at 4.71% error.
+- **The units' tails** move the pool's results by a few cycles: the fastest pool p99 4,378 with the fix alone,
+  4,376 with the tails too.
+- **The front**: (28%, 8,311, 1.65%) pool, 4 banks, 1 search, R = 2; (29%, 6,549, 1.53%) pool, 2 banks,
+  1 search, R = 2; (51%, 4,376, 4.71%) pool, 2 banks, 2 search, R = 1. The ring's fastest qualifying design
+  is 6,307 at 56%, its lowest error 0.52% at 77% (p99 12,214), as in v6.
+- Without catch-up still no design qualifies (5.75% at best, false alarms).
