@@ -610,7 +610,7 @@ time), every pool record re-run. pysim, `siteg`, seeds 1 to 3, 2,000 blocks; `RU
   4,656. Its fastest qualifying design (R = 1, two search units) has p99 4,376 (v6 2,728) at 4.71% error.
 - **The units' tails** move the pool's results by a few cycles: the fastest pool p99 4,378 with the fix alone,
   4,376 with the tails too.
-- **The front**: (28%, 8,311, 1.65%) pool, 4 banks, 1 search, R = 2; (29%, 6,549, 1.53%) pool, 2 banks,
+- **The front**: (28%, 8,312, 1.65%) pool, 4 banks, 1 search, R = 2; (29%, 6,549, 1.53%) pool, 2 banks,
   1 search, R = 2; (51%, 4,376, 4.71%) pool, 2 banks, 2 search, R = 1. The ring's fastest qualifying design
   is 6,307 at 56%, its lowest error 0.52% at 77% (p99 12,214), as in v6.
 - Without catch-up still no design qualifies (5.75% at best, false alarms).
@@ -622,7 +622,7 @@ time), every pool record re-run. pysim, `siteg`, seeds 1 to 3, 2,000 blocks; `RU
 | pool, 2 banks, 2 search, R = 2 | 0.51 | 1.09%, 4,656 | 1.19% (1.16 + 0.03), 4,733 |
 | pool, 2 banks, 2 search, R = 1 (1 or 2 check) | 0.51 / 0.53 | 4.71%, 4,376 | **5.04%** (1.47 + 3.57), 4,457 |
 | pool, 2 banks, 1 search, R = 2 | 0.29 | 1.53%, 6,549 | 1.72% (1.67 + 0.05), 6,583 |
-| pool, 4 banks, 1 search, R = 2 | 0.28 | 1.65%, 8,311 | 1.99% (1.93 + 0.06), 8,425 |
+| pool, 4 banks, 1 search, R = 2 | 0.28 | 1.65%, 8,312 | 1.99% (1.93 + 0.06), 8,424 |
 | the ring's six | | as v6 | as v6 (above) |
 
 - **The pool at R = 2 with two search units now settles**: 4,656 to 4,733 (+1.7%); in v6 it moved 3,546 to
@@ -874,3 +874,9 @@ study shows is the method -- 243 evaluations of a register setting in a quarter 
 152 qualifying at 50% / 65% / 80% (92 ring, 60 pool at 80%), a front of three steps, best p99 2,808 at 65% -- and
 load 0.5 fails on its front of two steps (71 / 196 / 238 qualifying). The rule's choice, the heaviest load that
 passes, is full load as before.
+
+**Refreshed (2026-12-01)**: the lab's HLS catch-up fix made the pool's catch-up end of block a cycle longer at
+(2 banks, R = 4) and (4 banks, R = 2) (`capture.POOL_CU_C12_CYCLES` 16 -> 17); v7's records there were re-run
+(every load, the short traces, the 10,000-block runs), then the agents' tables and the replay. Nothing the
+study reports moved but the front's 4-bank design (p99 8,311 -> 8,312; at 10,000 blocks 8,425 -> 8,424) and
+the replay's RTL-on-500-blocks arm at 65% (36.9 -> 36.8 h).

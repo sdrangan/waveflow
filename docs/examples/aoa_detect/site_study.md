@@ -197,7 +197,7 @@ What the scan shows:
 
    | resource level | p99 (cycles) | block error | design |
    |---|---|---|---|
-   | 28% | 8,311 | 1.65% | 4 banks, 1 search unit, $R = 2$ |
+   | 28% | 8,312 | 1.65% | 4 banks, 1 search unit, $R = 2$ |
    | 29% | 6,549 | 1.53% | 2 banks, 1 search unit, $R = 2$ |
    | 51% | 4,376 | **4.71%** | 2 banks, 2 search units, $R = 1$ |
 
@@ -213,7 +213,7 @@ Five times longer, the same seeds (`dse/top10.py`; block error against the golde
 | pool, 2 search units, $R = 2$ | 51% | 1.09%, 4,656 | 1.19% (1.16 + 0.03), 4,733 |
 | pool, 2 search units, $R = 1$ | 51% | 4.71%, 4,376 | **5.04%** (1.47 + 3.57), 4,457 |
 | pool, 1 search unit, $R = 2$ | 29% | 1.53%, 6,549 | 1.72% (1.67 + 0.05), 6,583 |
-| pool, 4 banks, 1 search unit, $R = 2$ | 28% | 1.65%, 8,311 | 1.99% (1.93 + 0.06), 8,425 |
+| pool, 4 banks, 1 search unit, $R = 2$ | 28% | 1.65%, 8,312 | 1.99% (1.93 + 0.06), 8,424 |
 | ring, 2 search units, $R = 4$ | 56% | 1.07%, 6,309 | 1.20% (0.03 + 1.17), 6,405 |
 | ring, 2 search units, $R = 8$ | 77% | 0.52%, 12,214 | 0.67% (0.01 + 0.66), 12,911 |
 | ring, 4 banks, 1 search unit, $R = 4$ | 39% | 2.63%, 7,764 | 3.28% (1.70 + 1.58), 7,824 |
@@ -293,7 +293,7 @@ catch-up; 200 blocks of load 0.25, seed 1.
 | block delay p99, RTL / pysim (cycles) | 4,181 / 4,190 | 4,197 / 4,205 |
 | xsim time for the run (458,660 cycles) | 395 s | 392 s |
 
-**Every count, every decision and the metric's rates are exact**; the p99 is within 9 cycles. Per job:
+**Every count, every decision and the metric's rates are exact**; the p99 is within 9 cycles as first measured, and within 1.2 cycles once the RTL's commit is taken where pysim stamps it (the controller's state message; the lab's re-pin under v7). Per job:
 
 - **The check unit is 24 cycles faster at RTL** and the search 1: the header read the pool no longer makes.
   pysim had charged the pool the ring's time. From cache v7 the model charges the measured time.
@@ -338,7 +338,7 @@ numbers ([below](#how-far-pysim-can-be-trusted-here)), at RTL's cost; seed 1 thr
 | **pysim, TPE**, then 5 confirmed at RTL | **15.0 h**, 93% | **19.1 h**, 100% | **19.2 h**, 100% |
 | pysim of the whole space, then 5 confirmed | 17.5 h, yes | 22.8 h, yes | 23.2 h, yes |
 | RTL, 2,000 blocks | 45.1 h, 93% | 75.0 h, 100% | 82.6 h, 100% |
-| RTL, 500 blocks, then 5 confirmed | 24.4 h, 93% | 36.9 h, 100% | 38.6 h, 100% |
+| RTL, 500 blocks, then 5 confirmed | 24.4 h, 93% | 36.8 h, 100% | 38.6 h, 100% |
 | RTL, 200 blocks, then 5 confirmed | 19.4 h, 97% | 29.1 h, **7%** | 31.0 h, **3%** |
 | RTL, 2,000 blocks, random search | 35.6 h, 43% | 68.0 h, 53% | 83.2 h, 53% |
 
@@ -379,6 +379,12 @@ Seven designs of the site have been run as the whole DUT at RTL against pysim (V
 - **Three readers at once** is the framework's model of the shared memory front: with two readers it is
   within a few cycles, with three it finishes the last read about 200 cycles late. Framework code, not fixed;
   it matters most for designs with many units.
+- **At full load, the paper's designs** (1,000 blocks, seed 1; `plans/aoa_buffer_pool.md`, *At RTL: the
+  paper's two designs*; [the evaluation page](../../evaluation/agentic_dse/index.md)): five designs exact in
+  every count, decision and block-error rate, the p99 within 10 cycles -- the pool at $R = 2$ +5, the ring at
+  $R = 4$ -9, the pool with two search units +6, the ring at $R = 8$ +1, the pool without catch-up -10. Two
+  part on a knife edge, one or two notifications in 900 (an answer either side of the capture's drain; a read
+  at the ring's overwrite boundary).
 - **pysim ranks the designs as the RTL does** (Spearman 1.0 on p99 and on loss over the five ring designs).
 - **Not yet checked at RTL:** full load, and designs with two search units in the pool (the six designs next
   at RTL cover full load).
