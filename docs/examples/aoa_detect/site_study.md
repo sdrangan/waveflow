@@ -307,6 +307,48 @@ So a design costs about **300 times more** at RTL than in pysim (an hour against
 unit), before the units' implementation, which both pay once. The other blocks' build times at C = 12 are
 not yet timed; the replay prices them as at C = 8 ([the earlier study's costs](flow_cost.md#what-each-step-costs)).
 
+## The optimization, replayed: RTL against pysim
+
+The same black-box optimizer (Optuna's TPE) searches the site's space twice: once measuring each design at
+RTL, once in pysim (`dse/replay_site.py`, the method of [the earlier study's replay](optimizer.md)). Both
+start with nothing built; each trial is one design; every step is charged its tool time
+([the costs above](#what-each-step-costs-at-c--12)), one tool at a time. The objective is the rule's: the
+lowest block delay p99 with a block error of at most 5%, at a resource level of at most 50%, 65% or 80%. The
+arms that explore on something other than the full RTL trace end by confirming their five best designs at
+RTL on 2,000 blocks, charged to them. 30 runs of 150 trials per arm and level. pysim stands in for RTL's
+numbers ([below](#how-far-pysim-can-be-trusted-here)), at RTL's cost; seed 1 throughout.
+
+![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](images/replay_site_v7.png)
+
+| arm | at ≤ 50%: tool hours, runs finding the best | at ≤ 65% | at ≤ 80% |
+|---|---|---|---|
+| **pysim, TPE**, then 5 confirmed at RTL | **15.0 h**, 93% | **19.2 h**, 100% | **19.2 h**, 100% |
+| pysim of the whole space, then 5 confirmed | 17.5 h, yes | 22.8 h, yes | 23.2 h, yes |
+| RTL, 2,000 blocks | 53.7 h, 93% | 104.3 h, 100% | 110.4 h, 100% |
+| RTL, 500 blocks, then 5 confirmed | 26.9 h, 93% | 41.9 h, 100% | 43.6 h, 100% |
+| RTL, 200 blocks, then 5 confirmed | 20.7 h, 97% | 30.0 h, **7%** | 32.0 h, **3%** |
+| RTL, 2,000 blocks, random search | 36.7 h, 43% | 70.8 h, 53% | 86.5 h, 53% |
+
+*Median tool hours per run (serial), and the share of the 30 runs whose pick at RTL is the best design at
+that level.*
+
+- **pysim finds the best design in 3.6 to 5.7 times less tool time** than the same optimizer at RTL on the
+  full trace. Its simulation is 0.2 to 0.3 hours of the 15 to 19; the rest is synthesis (about 9 hours, the
+  same in every arm: the search unit's implementation alone is 2.3) and confirming five designs at RTL (5 to
+  10 hours).
+- **Short RTL traces are cheaper but can mislead.** On 500 blocks the optimizer still finds the best, at
+  about twice pysim's time. On 200 blocks it fails at 65% and 80%: there the fastest designs are ones
+  without catch-up, whose block error on 200 blocks is 4.91% -- inside the bar -- and on 2,000 blocks 5.46
+  to 5.64%. Every design it shortlists fails the confirmation.
+- **Sweeping the whole space in pysim** costs little more than TPE (17.5 to 23 hours, 216 to 480 designs
+  simulated) and answers every level at once.
+- At 50%, two of the 30 runs miss the best in every TPE arm alike (the same optimizer seeds): they settle on
+  the pool with two 8 × 8 search units, 48% slower in p99. That is the optimizer's miss, not the
+  measurement's.
+
+The pysim arm's advantage grows with the trace: a design costs about 12 seconds in pysim and an hour or
+more at RTL, so the RTL arm can afford few long traces, and short ones can mislead it.
+
 ## How far pysim can be trusted here
 
 Seven designs of the site have been run as the whole DUT at RTL against pysim (Vitis HLS, Vivado and xsim

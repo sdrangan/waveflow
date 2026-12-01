@@ -76,3 +76,22 @@ workloads (`siteg` at the table's lengths) and the C = 12 block configurations.
 What one RTL run of 2,000 blocks costs in the price list (xsim 2025.1, C = 12, the model calibrated on the
 pool's whole-DUT run alone, 1,162 cycles a second): 4.17 million cycles, about **1.0 hour** with one 16 x 16
 search unit, 1.9 with two, 3.75 with four (0.35 hour with one 8 x 8), plus about two minutes of build.
+
+## The replay, run (2026-12-01)
+
+`python -m examples.aoa_detect.dse.replay_site --seeds 30 --trials 150 --jobs 4` (cache
+`dse/cache/replay/site_v7/`, figure `docs/examples/aoa_detect/images/replay_site_v7.png`; the write-up in
+`site_study.md`, *The optimization, replayed*). Median tool hours per run and the share of runs picking the
+best at RTL, at 50% / 65% / 80%:
+
+- pysim (TPE, 5 confirmed): 15.0 h, 93% / 19.2 h, 100% / 19.2 h, 100%;
+- RTL on 2,000 blocks: 53.7 h, 93% / 104.3 h, 100% / 110.4 h, 100%;
+- RTL on 500 blocks, 5 confirmed: 26.9 / 41.9 / 43.6 h, 93% / 100% / 100%;
+- RTL on 200 blocks, 5 confirmed: 20.7 / 30.0 / 32.0 h, 97% / 7% / 3% -- the 200-block trace ranks designs
+  without catch-up within 5% (4.91%), which exceed it at 2,000 blocks (5.46% to 5.64%);
+- random at RTL on 2,000 blocks: 36.7 / 70.8 / 86.5 h, 43% / 53% / 53%;
+- the pysim sweep of the whole space: 17.5 / 22.8 / 23.2 h, found at every level.
+
+pysim's whole cost is synthesis (about 9 h, as every arm), confirmation (5 to 10 h) and 0.2 to 0.3 h of
+simulation. The optimum at 65% and 80% on seed 1 at 2,000 blocks is the pool at R = 1 with two search units,
+the design that exceeds 5% at 10,000 blocks: the replay scores on its own table, as the C = 8 replay did.
