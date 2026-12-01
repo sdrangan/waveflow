@@ -57,6 +57,14 @@ defaults:
       nav_exclude: true
       search_exclude: true
 
+  # The root AGENTS.md is instructions for coding agents, not a site page: served, never in the
+  # nav or search.
+  - scope:
+      path: "AGENTS.md"
+    values:
+      nav_exclude: true
+      search_exclude: true
+
   # The slide decks' notes: served, never in the nav or search.
   - scope:
       path: "presentations"
