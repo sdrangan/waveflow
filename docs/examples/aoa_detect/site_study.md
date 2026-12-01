@@ -161,6 +161,34 @@ What the scan shows:
    The fastest is just under the bar (1.9% misses, 2.9% false alarms): at $R = 1$ the pool can run out. The
    same design at $R = 2$ has 1.95% error and a p99 of 3,546.
 
+## At RTL: the pool's whole design against pysim
+
+The lab ran the whole DUT with the pool at RTL (Vitis HLS, Vivado and xsim **2025.1**, `xczu48dr` at 4 ns;
+`plans/aoa_buffer_pool.md`, *At RTL: the pool's whole DUT*; harness `examples/aoa_detect/dut_rtl.py`, which
+takes any design of the space). For that, the search and check units gained a pool mode: they address a
+block by its buffer and read no header. The ring's builds are unchanged, byte for byte over 1,282 generated
+files, and the pool's units are 126 to 672 LUTs smaller.
+
+Two designs: $R = 2$, two banks of 512 bits, 16 lanes, one search and one check unit, with and without
+catch-up; 200 blocks of load 0.25, seed 1.
+
+| | without catch-up | with catch-up |
+|---|---|---|
+| notifications and answers, RTL = pysim | 77 / 77 | 77 / 77 |
+| decisions, RTL = pysim | 75, the same set | 75, the same set |
+| miss and false-alarm rates against the golden, RTL = pysim | 0, 0.65% | 0, 0 |
+| block delay p99, RTL / pysim (cycles) | 4,181 / 4,190 | 4,197 / 4,205 |
+| xsim time for the run (458,660 cycles) | 395 s | 392 s |
+
+**Every count, every decision and the metric's rates are exact**; the p99 is within 9 cycles. Per job:
+
+- **The check unit is 24 cycles faster at RTL** and the search 1: the header read the pool no longer makes.
+  pysim had charged the pool the ring's time. From cache v7 the model charges the measured time.
+- **A few jobs whose read overlapped the other unit's** finish 15 to 18 cycles sooner at RTL: the framework's
+  model of two readers on one memory front, as found before for the ring.
+- **4 of the 77 notifications arrive 1 or 2 cycles early** and are not explained; two are a cycle outside the
+  gate's bar. They are recorded as residuals.
+
 ## What is still running
 
 - **The ten best designs at 10,000 blocks** (`dse/top10.py`; cache `v6/pysim.siteg.b10000.jsonl`): whether
