@@ -133,12 +133,16 @@ class Drop:
         return self.ue_pos + self.ue_vel * (T_LT * int(snapshot))
 
 
-def make_drop(seed: int, grid: Grid, n_ue: int = N_UE) -> Drop:
-    """Place the BS and the UEs as ``ray_tracing.py`` (``load_scene``, ``drop_users``) does."""
-    rng = np.random.default_rng(seed)
+def bs_position(grid: Grid) -> np.ndarray:
+    """The BS: ``GNB_HEIGHT`` above the grid point nearest the scene's origin (``load_scene``)."""
     d0 = grid.xgrid**2 + grid.ygrid**2
     i, j = np.unravel_index(np.argmin(d0), grid.xgrid.shape)
-    gnb = np.array([grid.xgrid[i, j], grid.ygrid[i, j], grid.zmax[i, j] + GNB_HEIGHT])
+    return np.array([grid.xgrid[i, j], grid.ygrid[i, j], grid.zmax[i, j] + GNB_HEIGHT])
+
+
+def sector_points(grid: Grid, gnb: np.ndarray, yaw: float) -> tuple[np.ndarray, np.ndarray]:
+    """``(rows, cols)`` of the grid points a UE may be dropped on in the sector at ``yaw``: within
+    ``DIST_RANGE`` of the BS, outside buildings and inside the sector's wedge (``drop_users``)."""
     dist = np.sqrt(
         (grid.xgrid - gnb[0]) ** 2
         + (grid.ygrid - gnb[1]) ** 2
@@ -146,22 +150,29 @@ def make_drop(seed: int, grid: Grid, n_ue: int = N_UE) -> Drop:
         + grid.zmin**2
     )
     angles = np.arctan2(grid.ygrid - gnb[1], grid.xgrid - gnb[0])
+    dev = min(RX_BEAMWIDTH, 2.0 * np.pi / N_SECT)
+    lo, hi = yaw - dev / 2.0, yaw + dev / 2.0
+    if lo < -np.pi:
+        lo, hi = lo + 2 * np.pi, hi + 2 * np.pi
+    if hi > np.pi:
+        lo, hi = lo - 2 * np.pi, hi - 2 * np.pi
+    return np.where(
+        (dist > DIST_RANGE[0])
+        & (dist < DIST_RANGE[1])
+        & ~grid.bldg
+        & (angles > lo)
+        & (angles < hi)
+    )
+
+
+def make_drop(seed: int, grid: Grid, n_ue: int = N_UE) -> Drop:
+    """Place the BS and the UEs as ``ray_tracing.py`` (``load_scene``, ``drop_users``) does."""
+    rng = np.random.default_rng(seed)
+    gnb = bs_position(grid)
     yaws = 2.0 * np.pi * np.arange(N_SECT) / N_SECT
     pos, vel, sect = [], [], []
     for s, yaw in enumerate(yaws):
-        dev = min(RX_BEAMWIDTH, 2.0 * np.pi / N_SECT)
-        lo, hi = yaw - dev / 2.0, yaw + dev / 2.0
-        if lo < -np.pi:
-            lo, hi = lo + 2 * np.pi, hi + 2 * np.pi
-        if hi > np.pi:
-            lo, hi = lo - 2 * np.pi, hi - 2 * np.pi
-        ok = np.where(
-            (dist > DIST_RANGE[0])
-            & (dist < DIST_RANGE[1])
-            & ~grid.bldg
-            & (angles > lo)
-            & (angles < hi)
-        )
+        ok = sector_points(grid, gnb, yaw)
         if ok[0].size < n_ue:
             raise ValueError(f"sector {s}: only {ok[0].size} grid points are eligible")
         pick = rng.choice(ok[0].size, n_ue, replace=False)
@@ -220,25 +231,34 @@ def scene_spec(
 
 
 def trace_snapshot(drop: Drop, snapshot: int, scene_xml: Path = SCENE_XML) -> dict:
-    """Trace one snapshot with one element per sector; return the compact path record.
+    """Trace one snapshot with one element per sector; return the compact path record
+    (:func:`trace_links` of :func:`scene_spec`)."""
+    return trace_links(scene_spec(drop, snapshot, scene_xml))
 
-    ``a`` (n_sect, n_ue_tot, P) complex, ``tau`` (n_sect, n_ue_tot, P) seconds, ``valid`` and
-    ``k_rx`` (n_sect, n_ue_tot, P, 3), Sionna's stored arrival direction of each path.
+
+def trace_links(spec: SceneSpec) -> dict:
+    """Trace ``spec`` (one element at each end) and return the compact path record.
+
+    ``a`` (n_rx, n_tx, P) complex, ``tau`` (n_rx, n_tx, P) seconds, ``valid`` (n_rx, n_tx, P),
+    ``k_rx`` (n_rx, n_tx, P, 3), Sionna's stored arrival direction of each path (a unit vector
+    towards where the path arrives from), and ``los`` (n_rx, n_tx, P), whether the path is the line
+    of sight (a valid path with no interaction, from Sionna's ``Paths.interactions``).
     """
-    spec = scene_spec(drop, snapshot, scene_xml)
     ps, paths = trace_with_paths(spec)
     k = (
         paths._k_rx
     )  # the vectors _apply_synthetic_array uses, not the ill-conditioned angles
     kx, ky, kz = (np.array(paths._k_component(k, c)) for c in range(3))
-    shape = ps.a.shape  # (n_sect, n_ue_tot, P) with one element at each end
+    shape = ps.a.shape  # (n_rx, n_tx, P) with one element at each end
     k_rx = np.stack([kx.reshape(shape), ky.reshape(shape), kz.reshape(shape)], axis=-1)
     a, tau, valid = np.asarray(ps.a), np.asarray(ps.tau), np.asarray(ps.valid)
+    inter = np.asarray(paths.interactions)  # (max_depth, n_rx, n_tx, P), 0 = none
+    los = valid & (inter.reshape((inter.shape[0], *shape)) == 0).all(axis=0)
     # Sionna's path order within a link can change from one run to the next (the same paths,
-    # permuted).  Sort each link's paths by delay, invalid ones last, so a retrace of the same seed
-    # writes the same bytes.
+    # permuted).  Sort each link's paths by delay, invalid ones last, and paths of equal delay by
+    # their arrival direction, so a retrace of the same seed writes the same bytes.
     key = np.where(valid, tau, np.inf)
-    order = np.argsort(key, axis=-1, kind="stable")
+    order = np.lexsort((k_rx[..., 2], k_rx[..., 1], k_rx[..., 0], key), axis=-1)
 
     def take(x: np.ndarray) -> np.ndarray:
         return np.take_along_axis(x, order, axis=-1)
@@ -247,6 +267,7 @@ def trace_snapshot(drop: Drop, snapshot: int, scene_xml: Path = SCENE_XML) -> di
         "a": take(a),
         "tau": take(tau),
         "valid": take(valid),
+        "los": take(los),
         "k_rx": np.take_along_axis(k_rx, order[..., None], axis=-2),
         "spec_hash": ps.manifest["spec_hash"],
     }

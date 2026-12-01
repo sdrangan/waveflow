@@ -18,6 +18,7 @@ from examples.aoa_detect.dse.oracle import (
     _cache_file,
     _load,
     _run,
+    is_site,
 )
 from examples.aoa_detect.dse.space import Design, designs
 
@@ -34,11 +35,15 @@ def main(argv=None) -> None:
     ap.add_argument("--seed", type=int, default=WORKLOAD["seed"])
     ap.add_argument("--blocks", type=int, default=WORKLOAD["blocks"])
     ap.add_argument("--workload", default="timing", choices=sorted(WORKLOADS))
+    ap.add_argument("--space", default=None, choices=["v3", "v4", "v4_pool", "v4_all"],
+                    help="the designs (default: v4 on a site workload, else v3); v4_all is the ring's and the pool's")
     a = ap.parse_args(argv)
     have = _load(a.model, a.workload, a.blocks)
-    todo = [d for d in designs() if (d.key, a.seed, a.blocks) not in have]
+    space = a.space or ("v4" if is_site(a.workload) else "v3")
+    ds = designs("v4") + designs("v4_pool") if space == "v4_all" else designs(space)
+    todo = [d for d in ds if (d.key, a.seed, a.blocks) not in have]
     print(f"{a.model}: {len(todo)} designs to evaluate", flush=True)
-    CACHE.mkdir(exist_ok=True)
+    _cache_file(a.model, a.workload, a.blocks).parent.mkdir(exist_ok=True)
     from dataclasses import asdict
 
     with ProcessPoolExecutor(a.jobs) as ex, _cache_file(a.model, a.workload, a.blocks).open("a", encoding="utf-8") as f:

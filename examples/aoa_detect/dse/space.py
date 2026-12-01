@@ -44,14 +44,22 @@ class Design:
     R: int = 8                # ring slots
     n_cred: int = 16
     catch_up: bool = True
+    #: Sample words the capture writes a cycle (``ring.RingLayout.wpc``): 1 in v1 to v3 (``C = 8``), 2 in
+    #: v4 (``C = 12``).  Left out of the key at 1, so the earlier caches' keys stand.
+    wpc: int = 1
+    #: ``"ring"`` or ``"pool"`` (``capture._CaptureStage.store``, ``plans/aoa_buffer_pool.md``): the pool
+    #: uses the ring's memories (``R`` sets their size) as single-channel buffers held until answered.
+    #: Left out of the key for the ring, so the earlier caches' keys stand.
+    store: str = "ring"
 
     @property
     def key(self) -> str:
-        return ",".join(f"{k}={int(v) if isinstance(v, bool) else v}" for k, v in asdict(self).items())
+        return ",".join(f"{k}={int(v) if isinstance(v, bool) else v}" for k, v in asdict(self).items()
+                        if not (k == "wpc" and v == 1) and not (k == "store" and v == "ring"))
 
     @property
     def bank_bits(self) -> int:
-        return 512 // self.n_banks
+        return 512 * self.wpc // self.n_banks
 
 
 #: The space a method searches: 2 x 2 x 3 x 3 x 3 x 2 x 2 = 432 designs.
@@ -66,9 +74,34 @@ SPACE = {
 }
 
 
-def designs() -> list[Design]:
-    keys = list(SPACE)
-    return [Design(**dict(zip(keys, v))) for v in itertools.product(*(SPACE[k] for k in keys))]
+#: **v4: the three-sector site** (``plans/aoa_sionna_workload.md``): ``C = 12`` streams, three sectors
+#: of four frequency channels, at 1.5 sample words a cycle, so the capture writes two words a cycle
+#: (``wpc = 2``) into banks summing to 1,024 bits: 2 x 512 or 4 x 256 (12 channels do not split into
+#: eight).  The ring is 1.5 times v3's at the same ``R``, so ``R`` is 2, 4 or 8 (16 does not fit the
+#: part's 80 URAM); the user's decision, 2026-11-29.
+V4 = {"C": 12, "wpc": 2, "n_sect": 3}
+SPACE_V4 = {**SPACE, "n_banks": (2, 4), "R": (2, 4, 8)}
+
+
+#: **The buffer pool** at ``C = 12`` (``plans/aoa_buffer_pool.md``): v4's space with the pool in place of
+#: the ring, in the memories of a ring of ``R`` slots (``R`` 1 / 2 / 4: 4 / 20 / 52 buffers to hold; a pool
+#: holds at most 12, 24 with catch-up, so ``R = 8`` would buy nothing and ``R = 1`` is where it runs out --
+#: the user's decision, 2026-11-30, on the lab's finding), with or without its catch-up (a pending
+#: channel's first crossing block held, ``capture._CaptureStage.store``), and no credits beyond its free
+#: buffers (``n_cred`` unused, fixed at 16): 2 x 2 x 3 x 3 x 3 x 2 = 216 designs.
+SPACE_V4_POOL = {**SPACE_V4, "R": (1, 2, 4), "n_cred": (16,)}
+
+
+def designs(version: str = "v3") -> list[Design]:
+    """The space's designs: v1 to v3's (``C = 8``), ``"v4"``'s (``C = 12``, two words a cycle, the ring)
+    or ``"v4_pool"``'s (the same with the buffer pool)."""
+    if version == "v4_pool":
+        keys = list(SPACE_V4_POOL)
+        return [Design(**dict(zip(keys, v)), wpc=V4["wpc"], store="pool")
+                for v in itertools.product(*(SPACE_V4_POOL[k] for k in keys))]
+    space, extra = (SPACE_V4, {"wpc": V4["wpc"]}) if version == "v4" else (SPACE, {})
+    keys = list(space)
+    return [Design(**dict(zip(keys, v)), **extra) for v in itertools.product(*(space[k] for k in keys))]
 
 
 #: **v3: the systolic unit as built on the fed engine** (``examples/aoa_detect/search_unit.py``,
@@ -81,29 +114,58 @@ SEARCH_UNIT = {
     16: {"dsp": 1066, "lut": 106_780, "ff": 190_938, "bram": 183, "measured": True},
     8: {"dsp": 291, "lut": 37_289, "ff": 52_960, "bram": 182, "measured": True},
 }
+#: **v4's systolic unit: the same, with the engine's partial-sum store compiled out** (``no_store``,
+#: lab/engine-scale c07d8fb1, ``examples/systolic/engine_scale.json``; Vivado 2025.1, out of context at
+#: 4 ns): 16 x 16 **closes** (WNS +0.089 ns), 88,150 LUT, 128,415 FF, 1,066 DSP, 366 BRAM_18K; 8 x 8 +0.256
+#: ns, 27,888 / 43,326 / 291 / 345.  One cycle a command more (``units.ENGINE_FED_OPT_CYCLES``).  The
+#: user's decision (2026-11-30): the study's v4 uses it; whether it becomes SystolicEngine's default
+#: everywhere is a separate task.
+SEARCH_UNIT_V4 = {
+    16: {"dsp": 1066, "lut": 88_150, "ff": 128_415, "bram": 183, "measured": True},
+    8: {"dsp": 291, "lut": 27_888, "ff": 43_326, "bram": 173, "measured": True},
+}
 #: The resource model in use: ``"v3"`` (the search unit as built, above) or ``"v2"`` (the analytic
 #: unit: the array's DSPs and an estimate of its control).
 RESOURCE_MODEL = {"version": "v3"}
 
 
-def resources(d: Design, C: int = 8, B: int = 256, n_rx: int = 16, version: str | None = None) -> dict:
-    """The design's DSPs, URAM, LUTs, FFs and BRAM, and ``util``: the largest fraction of the part's."""
+#: RAMB36 a ring bank takes beyond its bits' share (``ceil(words * bits / 36,864)``), by bank width:
+#: fitted to the lab's implementation of the C = 12 capture (lab/aoa-site-c12, Part A, Vivado 2025.1,
+#: ``capture_impl.json``: 2 x 512 at R = 2 / 4 / 8 128.5 / 242.5 / 470.5 RAMB36, 4 x 256 121.5 / 235.5 /
+#: 463.5, the header memory one RAMB18), within 2%.  128 bits (v3's four banks) is an extrapolation.
+RING_BANK_EXTRA = {512: 7, 256: 2, 128: 1}
+
+
+def ring_ramb36(d: Design, C: int, B: int = 256, n_rx: int = 16) -> float:
+    """The ring's block RAM, RAMB36 (a RAMB18 a half): ``bram_t2p`` is block RAM (``ram_style =
+    "block"``, read-first, which UltraRAM cannot be), each bank a power of two deep (``ring.mem_words``),
+    plus the header memory (one RAMB18).  The model counted URAM until 2026-11-30; the lab found 0 URAM."""
+    words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
+    words = 1 << (words - 1).bit_length()
+    per_bank = math.ceil(words * d.bank_bits / 36_864) + RING_BANK_EXTRA[d.bank_bits]
+    return d.n_banks * per_bank + 0.5
+
+
+def resources(d: Design, C: int | None = None, B: int = 256, n_rx: int = 16,
+              version: str | None = None) -> dict:
+    """The design's DSPs, URAM, LUTs, FFs and BRAM, and ``util``: the largest fraction of the part's.
+    ``C`` defaults to the design's: 8 at a word a cycle, 12 (v4) at two."""
+    if C is None:
+        C = V4["C"] if d.wpc == V4["wpc"] else 8
     if (version or RESOURCE_MODEL["version"]) == "v2":
         return _resources_v2(d, C, B, n_rx)
     cmac = form4_dsps_per_element(16, 16)
-    u = SEARCH_UNIT[d.A]
-    words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
-    uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)
+    u = (SEARCH_UNIT_V4 if d.wpc == V4["wpc"] else SEARCH_UNIT)[d.A]
     masters = d.n_search + d.n_check
     w = (d.bank_bits - 128) / (512 - 128)
     reader = 600 + w * (1800 - 600)
     check_lut = d.n_check * (1500 + reader)
     used = {
         "dsp": d.n_search * u["dsp"] + d.n_check * (n_rx * cmac + 2),
-        "uram": uram,
+        "uram": 0,
         "lut": round((1368 + w * (4524 - 1368)) * masters / 4 + d.n_search * u["lut"] + check_lut),
         "ff": round((935 + w * (2895 - 935)) * masters / 4 + d.n_search * u["ff"] + check_lut),
-        "bram": d.n_search * u["bram"],
+        "bram": d.n_search * u["bram"] + ring_ramb36(d, C, B, n_rx),
     }
     util = max(used[k] / PART[k] for k in PART)
     return {**used, "util": util}
@@ -114,7 +176,7 @@ def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     cmac = form4_dsps_per_element(16, 16)
     dsp = d.n_search * d.A * d.A * cmac + d.n_check * (n_rx * cmac + 2)
     words = d.R * (C // d.n_banks) * B * n_rx * 32 // d.bank_bits
-    uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)
+    uram = d.n_banks * math.ceil(d.bank_bits / 72) * math.ceil(words / 4096)   # v2 as run (URAM)
     masters = d.n_search + d.n_check
     w = (d.bank_bits - 128) / (512 - 128)
     xbar = (1368 + w * (4524 - 1368)) * masters / 4
@@ -128,4 +190,5 @@ def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     return {**used, "util": util}
 
 
-__all__ = ["PART", "RESOURCE_MODEL", "SEARCH_UNIT", "SPACE", "Design", "designs", "resources"]
+__all__ = ["PART", "RESOURCE_MODEL", "RING_BANK_EXTRA", "SEARCH_UNIT", "SEARCH_UNIT_V4", "SPACE", "ring_ramb36", "SPACE_V4", "SPACE_V4_POOL", "V4", "Design", "designs",
+           "resources"]

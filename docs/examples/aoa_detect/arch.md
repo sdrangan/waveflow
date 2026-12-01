@@ -7,6 +7,8 @@ summary: "The architecture. A capture and power detector takes every channel's s
 
 # The architecture
 
+> **In the study** the ring below is compared with a **pool of buffers** in the same memories; the pool, and the study's three-sector configuration ($C = 12$, two words a cycle), are on [Results: ring and pool](site_study.md#the-two-designs-a-ring-of-slots-and-a-pool-of-buffers). The sizes on this page are mostly the earlier study's ($C = 8$).
+
 **Status: under construction.** The architecture is described; its sizes, formats and several
 policies are open (listed at the end), and nothing is built.
 
@@ -42,6 +44,10 @@ at 4 ns, each device gated against pysim in xsim 2025.1):
 | Systolic unit | `aoa_srch`: the sequencer, one `SystolicEngine` (16 × 16, 512-bit words, `GRAM`, `Kmax` 256) and its `MemRStream` | `search_unit.py`, `src/aoa_search_seq_task.h` | 2.92 ns; 1,067 |
 | Systolic unit, 8 × 8 | `aoa_srch_a8`: the same at `A = 8` (256-bit words, the ring's re-worded by the sequencer) | `search_unit.search_device(8, 8)` | 2.92 ns; 291 |
 | Systolic unit, stand-in | `aoa_srch_<table>`: the unit's reads and the golden's result at the modelled time (designs 1 to 5 below) | `search_standin.py`, `src/aoa_search_standin_task.h` | 2.92 ns; 0 |
+| Front end, $C = 12$ | `aoa_capture_c12_2b_cu_g1` (2 × 512) and `aoa_capture_c12_4b_cu_g1` (4 × 256): two sample words a cycle, the decide stage gated by sector | `capture.capture_kernel(..., C=12)`, `src/aoa_capture_task.h` | 2.87 ns; 64 |
+| Controller, $C = 12$ | `aoa_ctl_c12_2s2c` | `controller.controller_device(2, 2, 12)` | 2.70 ns; 0 |
+| Vector unit, $C = 12$ | `aoa_check_c12_2b`, `aoa_check_c12_4b` | `units.check_device(n_banks, R, 12)` | 2.92 ns; 62, 34 |
+| Systolic unit, $C = 12$ | `aoa_srch_c12_<n>b_o1` (16 × 16) and `aoa_srch_c12_<n>b_a8_o1` (8 × 8): v4's unit, the engine's store compiled out, the block forwarded, split or joined to the engine's word | `search_unit.search_device(R, A, ("no_store",), n_banks, 12)` | 2.92 ns; 1,067, 291 |
 
 The controller's slave adaptor for the host is not built: its thresholds are constant tables (the
 golden's, generated) and its results a stream to the testbench, as the study needs. **The systolic unit**
@@ -54,7 +60,10 @@ block entering the engine at half the ring's rate. Two 16 × 16 engines a unit w
 two commands share one, as the study prices it. `SystolicEngine` itself is characterized at 8 × 8 and
 16 × 16 (`examples/systolic/aoa_points.py`: the search on the fed engine, 612 cycles back to back). The whole DUT is `examples/aoa_detect/dut_system.py`, its
 gate `tests/examples/test_aoa_dut_xsi.py`: against pysim within the shared front's order, five designs
-ranked alike ([First results](results.md#the-whole-dut-at-rtl-against-pysim)).
+ranked alike ([First results](results.md#the-whole-dut-at-rtl-against-pysim)). At $C = 12$ (the three-sector
+site, `plans/aoa_site_c12_rtl.md`) each device was rebuilt and gated against pysim again, and the whole DUT
+is `examples/aoa_detect/dut_v4.py`: five v4 designs on the gated site, ranked alike by RTL and pysim
+([the timing](timing.md#the-three-sector-site-c--12-two-words-a-cycle)).
 
 **Each unit is its own device.** A device's kernels synthesize together as one HLS top, so if the
 controller's device held the units, changing $N_s$ would synthesize every unit again. As separate
@@ -195,6 +204,29 @@ protect the block's data: the ring does not wait for readers ([below](#the-ring)
 
 So it runs at line rate whatever happens downstream, and nothing downstream can make it lose a sample.
 
+### At C = 12: two words a cycle, gated by sector
+
+The three-sector site has $C = 12$ streams, and its samples arrive **two words a cycle**: a 1,024-bit beat
+is two adjacent channels of one sample (`capture.sample_burst`'s order), 1,536 beats a block
+(`plans/aoa_site_c12_rtl.md`, Part A; Vitis HLS 2025.1).
+
+- **Two banks of 512 bits**: each word of the beat goes to its channel's bank, both at the beat's one
+  address, the cycle it arrives.
+- **Four banks of 256 bits**: a channel's 512-bit word is two bank words, and a beat's two channels go to
+  one pair of banks -- banks 0 and 1 on even beats, 2 and 3 on odd -- each bank writing the first half the
+  beat its word arrives and the second the next, while the other pair takes that beat. Every bank writes
+  every cycle; a block takes one extra beat to finish its last words.
+- **The two stages' link is 1,024 bits wide**, so the block's message (twelve energies, 608 bits) is one
+  word: at 512 bits its reader walked two words with the energies at a variable index, the decide stage's
+  slowest path (4.13 ns estimated against 4).
+- **The sector gate** (the site's, `golden.sector_gate`): an arrival crossing counts only if the stream's
+  block energy, shifted left one bit, is at least the largest of its frequency's three sectors -- so an
+  emitter seen by the next sector's antennas through their sidelobes is not searched for twice. A shift and
+  a compare a stream beside the threshold's; the gated bit is the one catch-up keeps. It costs no cycle.
+
+Each bank is still written one word a cycle on its own port, so the [rules above](#why-it-always-keeps-up)
+hold at twice the rate.
+
 ## The ring
 
 True dual-port BRAMs (`bram_t2p.v`; in pysim `MemSlaveBramWindow`, `waveflow/hw/mm_bram.py`) holding
@@ -255,6 +287,15 @@ xczu48dr's URAM.
 
 **Lateness is a measured outcome, not an error.** It is how overload shows up in the ring, alongside
 dropped notifications.
+
+**At $C = 12$** (`plans/aoa_site_c12_rtl.md`, Part A; Vivado 2025.1, out of context at 4 ns): the ring is two
+banks of 512 bits or four of 256, so that the two words a cycle are written across them. A bank holds
+$R \cdot 1{,}536$ words (512-bit) or $R \cdot 3{,}072$ (256-bit), **padded to the next power of two**, so a
+quarter of each is unused; a `bram_t2p` with an exact depth would save it (a separate Waveflow task). The
+banks are **block RAM**, not UltraRAM -- `bram_t2p` is read-first, and UltraRAM writes no-change only -- so at
+$R = 8$ the ring is about 470 RAMB36, 43% of the part, before any unit. The front end closes at 4 ns at
+$R$ = 2 and 4 as built, and at $R = 8$ with the banks' block-RAM cascades capped at four
+(`synth_design -max_bram_cascade_height 4`), which the study's builds at $R = 8$ use.
 
 ### Two checks for the timing model
 

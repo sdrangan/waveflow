@@ -332,7 +332,25 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: (1, a strict xfail, recorded) (tests/examples/test_aoa_dut_real_xsi.py).
 #: 424 + 5 -> 429 on 2026-11-29 (Part D, the unit at 8 x 8): the systolic unit on the fed engine at A = 8
 #: (256-bit words, the ring re-worded) at RTL, the same five scenarios (tests/examples/test_aoa_search_unit.py).
-WANT_XSI_GATES = 429
+#: 429 + 5 -> 434 on 2026-11-29 (the engine's scaling options): each of no_store, systolic_drain and free_run
+#: and all three at the fed 8 x 8 point, the drain and the free run on the centre, bit-exact at RTL
+#: (tests/examples/test_systolic_scale.py).
+#: 434 + 45 -> 479 on 2026-11-30 (lab/aoa-site-c12 Parts A and B): the capture at C = 12, two words a cycle,
+#: gated by sector (40, tests/examples/test_aoa_capture_c12.py) and the controller at C = 12 (5,
+#: tests/examples/test_aoa_controller_c12.py).
+#: 479 + 13 -> 492 on 2026-11-30 (lab/aoa-site-c12 Part C): the check and search units at C = 12 on both
+#: bank shapes and the 256-bit window with two readers (tests/examples/test_aoa_readers_c12.py).
+#: 492 + 40 -> 532 on 2026-11-30 (plans/aoa_buffer_pool.md, *At RTL*): the buffer pool's capture at C = 12 on
+#: both bank shapes, eight traced systems (tests/examples/test_aoa_capture_pool.py).
+#: 532 + 50 -> 582 on 2026-11-30 (plans/aoa_buffer_pool.md, *At RTL*, *The pool's catch-up*): the pool's catch-up,
+#: ten traced systems (the same file).
+#: 582 + 24 -> 606 on 2026-11-30 (plans/aoa_buffer_pool.md, *At RTL: the pool's whole DUT*): the search and
+#: check units on the pool, twelve systems (tests/examples/test_aoa_units_pool.py).
+#: 606 + 8 -> 614 on 2026-11-30 (the same section): the pool's whole DUT, two designs (tests/examples/test_aoa_dut_pool.py).
+#: 614 + 10 -> 624 on 2026-12-01 (plans/aoa_buffer_pool.md, *The catch-up fix at RTL*): the pool's catch-up on
+#: ``pulse12``, a channel caught up and holding in the same block, both bank shapes at R = 2
+#: (tests/examples/test_aoa_capture_pool.py).
+WANT_XSI_GATES = 624
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
@@ -367,7 +385,10 @@ WANT_GEM5_GATES = 21
 #: (tests/rfenv/test_live.py).
 #: 21 -> 22 on 2026-10-12 (M6 review): a user's Mitsuba XML scene, by path, traces as its built-in
 #: twin (tests/rfenv/test_sionna_backend.py).
-WANT_SIONNA_GATES = 22
+#: 22 -> 24 on 2026-11-29 (plans/aoa_sionna_workload.md): the emitter detector's ray-traced pool
+#: retraces bit for bit, and an emitter alone in an empty scene is the geometric model
+#: (tests/examples/test_aoa_rt_workload.py).
+WANT_SIONNA_GATES = 24
 
 #: Each gated marker, the floor its full session must collect, and how its messages name it.
 _GATES = {

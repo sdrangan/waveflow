@@ -152,6 +152,12 @@ class GoldenConfig:
     #: sums; a width: requantized, as ``SystolicEngine`` stores its outputs, ``plans/aoa_search_engine.md``).
     w_bits: int | None = 24       # 32-bit lanes: W needs the headroom of the strongest emitters
     w_headroom: int = 14
+    #: The sector gating (``plans/aoa_sionna_workload.md``): with ``n_sect`` sectors of ``C / n_sect`` frequency
+#: channels (stream ``j = s * n_freq + f``), an arrival crossing on stream ``(s, f)`` counts only if its
+#: block energy, shifted left ``gate_shift`` bits, is at least the largest of frequency ``f``'s sectors
+#: (``None``: off; 0: the strongest sector only; 1: within 3 dB of it).  A shift and a compare.
+    n_sect: int = 1
+    gate_shift: int | None = None
 
     @property
     def n_rx(self) -> int:
@@ -165,6 +171,22 @@ class GoldenConfig:
     def N0(self) -> float:
         """The calibrated noise power per complex sample, in LSB²: thermal plus rounding."""
         return self.noise_lsb ** 2 + 1.0 / 6.0
+
+
+def sector_gate(energy, n_sect: int, gate_shift: int | None) -> np.ndarray:
+    """Which streams may start an arrival search this block (:class:`GoldenConfig`'s sector gating):
+    all with ``gate_shift`` ``None``; else those whose energy, shifted left ``gate_shift`` bits, is at
+    least the largest of their frequency channel's ``n_sect`` sectors."""
+    e = np.asarray(energy)
+    if gate_shift is None or n_sect == 1:
+        return np.ones(e.shape, dtype=bool)
+    per = e.reshape(n_sect, -1)
+    emax = per.max(axis=0)
+    if np.issubdtype(per.dtype, np.integer):
+        ok = (per.astype(np.int64) << int(gate_shift)) >= emax
+    else:
+        ok = per * 2.0 ** int(gate_shift) >= emax
+    return ok.reshape(-1)
 
 
 @dataclass
@@ -299,10 +321,11 @@ class AoaGolden:
         """Run every channel on one block ``(C, B, n_rx)``; return this block's decisions."""
         c = self.cfg
         e = self.energy(re, im)
+        ok = sector_gate(e, c.n_sect, c.gate_shift)
         out: list[Decision] = []
         for j in range(c.C):
             if not self.state[j]:
-                if e[j] < self.tau_e:
+                if e[j] < self.tau_e or not ok[j]:
                     continue
                 self.counts["gate"] += 1
                 self.counts["searches"] += 1

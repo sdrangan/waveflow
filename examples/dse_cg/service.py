@@ -104,6 +104,7 @@ class Ledger:
     builds: dict[str, dict] = field(default_factory=dict)
     runs: dict[str, dict] = field(default_factory=dict)
     evals: dict[str, dict] = field(default_factory=dict)
+    calibrated: dict[str, float] = field(default_factory=dict)
 
     @property
     def spent_s(self) -> float:
@@ -358,9 +359,26 @@ class Service:
             row = {"params": params, "status": f"illegal: {rule}", "cost_s": 0.0, "cached": False}
             self.ledger.charge("pysim", args, 0.0, False, row, self.clock_s, self.clock_s)
             return row
+        self._calibrate(p)
         name, w = self.design.workload(workload)
         key = eval_key("pysim", p, name, w)
         return self._now("pysim", args, key, "pysim", (p, {"name": name, **w}), p)
+
+    def _calibrate(self, p: dict) -> None:
+        """A design whose pysim needs its blocks calibrated (``design.calibration(p)``: ``{identity:
+        seconds}``) is charged each identity once a run, before its first pysim, on the tool clock."""
+        cal = getattr(self.design, "calibration", None)
+        if cal is None:
+            return
+        new = {i: c for i, c in cal(p).items() if i not in self.ledger.calibrated}
+        if not new:
+            return
+        cost = sum(new.values())
+        self.ledger.calibrated.update(new)
+        t0 = self.clock_s
+        self.clock_s += cost
+        self.ledger.charge("calibrate", {"params": p}, cost, False,
+                           {"status": "ok", "params": p, "blocks": len(new), "cost_s": cost}, t0, self.clock_s)
 
     def _job(self, fn: str, args: dict, rows: list[dict], cost: float) -> str:
         """Queue one job of *cost* tool-seconds that answers *rows*; charge it."""
@@ -486,7 +504,11 @@ class Service:
 
     def submit(self, params: dict, report: dict) -> dict:
         """Accept the design only if this run synthesized it and RTL-simulated it on the objective's
-        workloads (or, with no objective, those the report names); record the report; close."""
+        workloads (or, with no objective, those the report names); record the report; close.
+
+        An objective with ``levels`` (``{"levels": [0.5, ...], "submit_rule": "synth"}``) takes one design
+        per level, the report naming its ``level``; ``submit_rule`` ``"synth"`` needs synthesis only (the
+        scorer confirms at RTL, charged to every arm alike); the run closes when every level has one."""
         self._open("submit")
         p, rule = self._point(params)
         if rule:
@@ -494,6 +516,21 @@ class Service:
         missing = [n for n, i in self.design.identities(p).items() if i not in self.ledger.parts]
         if missing:
             return {"accepted": False, "reason": f"not synthesized in this run: parts {missing}"}
+        levels = (self.objective or {}).get("levels")
+        if levels:
+            lv = report.get("level")
+            if lv not in levels:
+                return {"accepted": False, "reason": f"the report's level must be one of {levels}, got {lv!r}"}
+            done = {e.result["report"]["level"] for e in self.ledger.entries if e.fn == "submit"}
+            if lv in done:
+                return {"accepted": False, "reason": f"a design is already submitted at level {lv}"}
+        if (self.objective or {}).get("submit_rule") == "synth":
+            self.ledger.charge("submit", {"params": params, "report": report}, 0.0, False,
+                               {"params": p, "status": "accepted", "report": report}, self.clock_s,
+                               self.clock_s)
+            done = {e.result["report"].get("level") for e in self.ledger.entries if e.fn == "submit"}
+            self.closed = not levels or set(levels) <= done
+            return {"accepted": True, "closed": self.closed}
         cons = list((self.objective or {}).get("subject_to", []))
         if (self.objective or {}).get("workload"):          # the minimized metric's own workload
             cons.append({"workload": self.objective["workload"]})

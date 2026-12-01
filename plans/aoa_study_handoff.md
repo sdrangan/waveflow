@@ -53,7 +53,7 @@ NVIDIA), on the rural Denver site the group has measured.
    (`flow_cost.md`).
 8. **The TPE replay (v3).** Both arms pay synthesis and implementation (5.2 h). On 5,000 blocks scored
    by p99:
-   - RTL with TPE: 47 to 289 h per resource level;
+   - RTL with TPE: 47 to 275 h per resource level (re-run with the block-RAM ring, 2026-11-30);
    - pysim with TPE: 8 to 12 h;
    - pysim of the whole space, then one RTL confirmation: 15 h for every level.
 
@@ -110,18 +110,26 @@ NVIDIA), on the rural Denver site the group has measured.
 
 ## Next, in order
 
-1. **Merge `lab/engine-scale`** after the merged-tree tests. In v3, put the 16 × 16 unit's measured cycles
+1. **DONE 2026-11-30: `lab/engine-scale` merged** (`ffbc35d`, the merged tree's fast tests as `main`'s). `no_store` closes the 16 x 16 unit at 4 ns (+0.089 ns, Vivado 2025.1); the user chose it **for the study's v4** (`space.SEARCH_UNIT_V4`, `oracle.search_engine_kw`: `fed:no_store`); v3's records stay as run. Making it `SystolicEngine`'s default everywhere is a separate task (the lab's list in `plans/aoa_devices_rtl.md`). Originally: merge `lab/engine-scale` In v3, put the 16 × 16 unit's measured cycles
    and resources with the store compiled out into `units.ENGINE_FED_CYCLES` and `space.SEARCH_UNIT`, and
    drop the "misses 4 ns" caveat.
-2. **The Sionna workload** (`aoa_sionna_workload.md`), on `examples/data/denver/`:
-   - a pool of about 2,000 traced emitter positions, its channel file committed;
-   - `WorkloadConfig(mode="rt")`;
-   - the truth from line of sight;
-   - its gates.
+2. **The Sionna workload** (`aoa_sionna_workload.md`): **BUILT in pysim 2026-11-29** on
+   `claude/tender-dijkstra-vg12rz` (session `session_01HnWt83xJd8WQD1tucM3tLx`). The user decided a
+   **three-sector site at `C = 12`** (three sectors of four frequency channels, one emitter per
+   frequency heard in every sector), **detected = correct in any sector** (one grid cell), the capture at
+   **two words a cycle**, and **`R` in {2, 4, 8}**. Built:
+   - the pool, 6,422 positions over the three wedges, committed; 94.9% have a line of sight to their
+     home sector (Sionna RT 2.2.0, CPU);
+   - `WorkloadConfig(mode="rt", C=12, n_sect=3)`, `score.score_sectors`, `wpc` in the ring, capture and
+     system, `space.designs("v4")`, `oracle`'s `site` workloads (`cache/v4`, in `.git/info/exclude`);
+   - its gates (`tests/examples/test_aoa_rt_workload.py`, 19 fast and 2 `sionna`).
+   The hardware at C = 12 is the lab's next plan, `plans/aoa_site_c12_rtl.md`. Open for the user: the
+   transmit power range on the site, and the golden's elevation grid.
 3. **The golden on it**: `param.md`'s formats and detection threshold checked against float; record any
    change.
-4. **The benchmark's workload**: run `scan.py`'s rule on the rt workload, written into the
-   pre-registration before any scored run:
+4. **The benchmark's workload**: run `scan.py`'s rule on the site (`scan --site`, from the pysim sweeps
+   of `site` and `site_load<s>` at 1,000 blocks), written into the pre-registration before any scored
+   run:
    - at least 20 designs per level meeting the loss target;
    - a front of at least 5 steps;
    - the heaviest load that passes;
@@ -158,3 +166,23 @@ NVIDIA), on the rural Denver site the group has measured.
 - **Tests.** `pytest -m "not vitis and not xsi and not gem5 and not sionna"`. 17 XSI gates are
   environmental here (no build roots), and so is `tests/build/test_xsi_workspace_copies.py`.
 - **Commits** end with the session's trailers. The user's email is private, never sent outside.
+
+## 2026-11-30: the ring is block RAM -- v3 re-scored
+
+The lab's implementation of the C = 12 capture (lab/aoa-site-c12 Part A, Vivado 2025.1) found the ring in
+block RAM, 0 URAM: `bram_t2p` is `ram_style = "block"`, read-first, which UltraRAM cannot be. Every
+earlier resource model counted the ring in URAM. `space.resources` now counts it in RAMB36
+(`ring_ramb36`, fitted to the lab's six points within 2%; `0752c7e`); v2's model is left as run.
+
+**v3 (C = 8), from the cached evaluations, no new simulation:** 336 designs fit (360 before); 72 change
+level band (24 from 50% to 80%, 24 from 80% to 100%, 24 no longer fit). **At the replay's levels (40%,
+50%, 100%) no optimum moves**: the best design and its p99 are unchanged for p99 on 5,000 blocks and p90
+on 500, hard (1% and 5%) and soft objectives. So the published regrets' reference points stand; the
+arms' trajectories may shift where a design's feasibility changed, which a re-run of the replays will
+show (queued after the v4 seed sweeps).
+
+**Re-run (2026-11-30)** at the published levels (soft 30 / 50 / 80%, hard at 5% 60 / 80%; 5,000 blocks p99
+and 500 blocks p90): every optimum and every arm's median regret is unchanged. The hours shift by up to
+15% as TPE's paths change (RTL with TPE 47 to 275 h, was 289; pysim of the whole space 14 h, was 15);
+`optimizer.md`'s v3 tables and figures are updated.
+

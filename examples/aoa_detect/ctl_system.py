@@ -156,10 +156,10 @@ class Plan:
 
 
 @lru_cache(maxsize=None)
-def plan(n_search: int = 2, n_check: int = 2) -> Plan:
+def plan(n_search: int = 2, n_check: int = 2, C: int = 8) -> Plan:
     """The dry run: the system in pysim with the rule's stand-ins; each unit's jobs and results kept."""
-    notes, states, results = script()
-    sysm = ctl_system(n_search, n_check, _dry=True)
+    notes, states, results = script(C)
+    sysm = ctl_system(n_search, n_check, C=C, _dry=True)
     sysm.run()
     jobs = {u.name: [j.reshape(-1) for j in u.jobs] for u in sysm.units}
     res = {u.name: [r.reshape(-1) for r in u.results] for u in sysm.units}
@@ -189,9 +189,9 @@ def check(state_words, result_words, p: Plan, where: str = "") -> None:
         raise AssertionError(f"{where}result messages differ from the reference")
 
 
-def ctl_system(n_search: int = 2, n_check: int = 2, *, _dry: bool = False):
-    """The system (the module docstring), as ``HwSystem(sim, dut)``; *_dry*: the dry run's (the
-    stand-ins on the rule, no bundles)."""
+def ctl_system(n_search: int = 2, n_check: int = 2, *, C: int = 8, _dry: bool = False):
+    """The system (the module docstring), as ``HwSystem(sim, dut)`` at *C* channels (every one notified
+    once a round); *_dry*: the dry run's (the stand-ins on the rule, no bundles)."""
     from examples.aoa_detect.controller import UNIT_LINK_DEPTH, controller_device
     from examples.aoa_detect.unit_script import UnitScript
     from examples.aoa_detect.units import PLATFORM
@@ -203,11 +203,11 @@ def ctl_system(n_search: int = 2, n_check: int = 2, *, _dry: bool = False):
     from waveflow.simulation.stream_tb import StreamDriver
     from waveflow.utils.burst_io import write_burst_bundle
 
-    notes, _states, _results = script()
-    p = None if _dry else plan(n_search, n_check)
+    notes, _states, _results = script(C)
+    p = None if _dry else plan(n_search, n_check, C)
     sim = Simulation()
     clk = Clock(freq=FREQ)
-    dev = controller_device(n_search, n_check)(name="ctl", sim=sim, clk=clk, platform_dir=PLATFORM)
+    dev = controller_device(n_search, n_check, C)(name="ctl", sim=sim, clk=clk, platform_dir=PLATFORM)
 
     def link(nm, master, slave, depth=None):
         i = StreamIF(name=nm, sim=sim, clk=clk, bitwidth=MSG_BW, **({} if depth is None else {"depth": depth}))
@@ -225,7 +225,7 @@ def ctl_system(n_search: int = 2, n_check: int = 2, *, _dry: bool = False):
     link("notif_if", notif.stream_ep, dev.s_notif, 64)
     link("state_if", dev.m_state, state.stream_ep, 64)
     link("result_if", dev.m_result, result.stream_ep, 64)
-    rules = _rule_of(notes, 8) if _dry else (None, None)
+    rules = _rule_of(notes, C) if _dry else (None, None)
     units = []
     for tag, n, r in (("a", n_search, rules[0]), ("d", n_check, rules[1])):
         for u in range(n):
@@ -237,7 +237,7 @@ def ctl_system(n_search: int = 2, n_check: int = 2, *, _dry: bool = False):
             link(f"{nm}_job_if", getattr(dev, f"m_{tag}job{u}"), us.s_job, UNIT_LINK_DEPTH)
             link(f"{nm}_res_if", us.m_res, getattr(dev, f"s_{tag}res{u}"), UNIT_LINK_DEPTH)
             units.append(us)
-    dut = DutTop.of(f"ctl_{n_search}s{n_check}c", sim, comps=[dev], ifs=[])
+    dut = DutTop.of(("ctl_" if C == 8 else f"ctl_c{C}_") + f"{n_search}s{n_check}c", sim, comps=[dev], ifs=[])
 
     def inputs(root) -> None:
         v = Path(root) / "vectors"
@@ -258,7 +258,7 @@ def ctl_system(n_search: int = 2, n_check: int = 2, *, _dry: bool = False):
 
     n_cycles = START + ROUNDS * ROUND_CYCLES + 4000
     sysm = HwSystem(sim, dut, n_cycles=int(n_cycles), inputs=inputs, check=None if _dry else check_run,
-                    fresh=lambda: ctl_system(n_search, n_check, _dry=_dry))
+                    fresh=lambda: ctl_system(n_search, n_check, C=C, _dry=_dry))
     sysm.clk, sysm.device, sysm.units, sysm.notif, sysm.state, sysm.result = clk, dev, units, notif, state, result
     sysm.plan = p
     return sysm

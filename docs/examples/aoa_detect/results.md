@@ -1,11 +1,13 @@
 ---
-title: First results
+title: "Earlier study (C = 8): first results"
 parent: Emitter detection and AoA
-nav_order: 7
+nav_order: 21
 summary: "The whole design in pysim on 2,000 blocks of the timing workload, scored against the truth, at some forty design points over three seeds. The timing loss is the channels' blind time while their jobs run, not queueing. Behind the one adaptor front the RTL builds, four 128-bit banks are one port and lose about 450 emitters at every point; one 512-bit bank loses 41. Catch-up notifications, which recover the edges a pending channel missed, then take it to zero -- but double the loss where the port has no room. The best point survives a slower array (0 to 5 misses at 8 lanes). Four proxies for the decision time disagree with pysim in both directions, and none without pysim predicts a missed emitter."
 ---
 
 # First results
+
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
 
 What each step of the flow costs, how accurate pysim is against the RTL, and every design as a point of
 resource level against delay and missed detections: [The flow's cost and accuracy](flow_cost.md).

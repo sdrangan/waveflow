@@ -7,7 +7,11 @@ whole DUT is built): the stream utilities, the messages at 128 bits, the pool bl
 threshold tables (``include/aoa_thresh.h``, generated from ``AoaGolden``), the body (copied), the top
 and its ``.tcl`` (``xczu48dr`` at 4 ns, ``config_rtl -reset state`` as the pool blocks' other tops).
 
+At ``C = 12`` (the three-sector site, ``plans/aoa_site_c12_rtl.md``) the root is ``rtl512_c12/``, the
+capture's two-bank root, and the top ``aoa_ctl_c12_<s>s<c>c``.
+
     python -m examples.aoa_detect.ctl_build --csynth
+    python -m examples.aoa_detect.ctl_build --csynth --C 12
 """
 from __future__ import annotations
 
@@ -27,8 +31,8 @@ TABLE = "aoa_thresh.h"
 POOLS = (2, 2)
 
 
-def root() -> Path:
-    return HERE / "rtl512"
+def root(C: int = 8) -> Path:
+    return HERE / ("rtl512" if int(C) == 8 else f"rtl512_c{int(C)}")
 
 
 def schema_classes():
@@ -67,20 +71,20 @@ def thresh_header(golden=None) -> str:
             f"#endif  // AOA_THRESH_H\n")
 
 
-def top_of(n_search: int = 2, n_check: int = 2) -> str:
+def top_of(n_search: int = 2, n_check: int = 2, C: int = 8) -> str:
     from examples.aoa_detect.controller import controller_device
 
-    return controller_device(n_search, n_check).cpp_kernel_name
+    return controller_device(n_search, n_check, C).cpp_kernel_name
 
 
-def generate(out: Path | None = None, pools=POOLS) -> Path:
+def generate(out: Path | None = None, pools=POOLS, C: int = 8) -> Path:
     from examples.aoa_detect.controller import controller_top_spec
     from waveflow.build.build import BuildConfig, BuildDag
     from waveflow.build.streamutils import MemMgrStep, StreamUtilsStep
     from waveflow.hw.dataschema import DataSchemaStep
     from waveflow.streams import StreamArbiterStep, StreamDispatchStep
 
-    out = Path(out or root())
+    out = Path(out or root(C))
     out.mkdir(parents=True, exist_ok=True)
     dag = BuildDag()
     dag.add(StreamUtilsStep(output_dir=INCLUDE_DIR))
@@ -98,7 +102,7 @@ def generate(out: Path | None = None, pools=POOLS) -> Path:
     if not dst.exists() or dst.read_bytes() != src.read_bytes():
         shutil.copyfile(src, dst)
     files = {out / INCLUDE_DIR / TABLE: thresh_header()}
-    spec = controller_top_spec(*pools)
+    spec = controller_top_spec(*pools, C=C)
     files[out / GEN_DIR / f"{spec.top_name}.cpp"] = render_top(spec)
     files[tcl_path(out, spec.top_name)] = render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS,
                                                      solution_config=("config_rtl -reset state",))
@@ -109,28 +113,29 @@ def generate(out: Path | None = None, pools=POOLS) -> Path:
     return out
 
 
-def csynth(out: Path | None = None, pools=POOLS):
+def csynth(out: Path | None = None, pools=POOLS, C: int = 8):
     from waveflow.toolchain import toolchain
 
-    out = Path(out or root())
-    generate(out, pools)
-    return toolchain.run_vitis_hls(tcl_path(out, top_of(*pools)), work_dir=out, capture_output=True)
+    out = Path(out or root(C))
+    generate(out, pools, C)
+    return toolchain.run_vitis_hls(tcl_path(out, top_of(*pools, C)), work_dir=out, capture_output=True)
 
 
-def report_dir(pools=POOLS) -> Path:
-    t = top_of(*pools)
-    return root() / f"{t}_proj" / "solution1" / "syn" / "report"
+def report_dir(pools=POOLS, C: int = 8) -> Path:
+    t = top_of(*pools, C)
+    return root(C) / f"{t}_proj" / "solution1" / "syn" / "report"
 
 
 def main(argv=None) -> None:     # pragma: no cover - driven by the gates and by hand
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--csynth", action="store_true")
+    ap.add_argument("--C", type=int, choices=(8, 12), default=8)
     a = ap.parse_args(argv)
     if a.csynth:
-        r = csynth()
+        r = csynth(C=a.C)
         print((r.stdout or "")[-3000:])
     else:
-        print(generate())
+        print(generate(C=a.C))
 
 
 if __name__ == "__main__":     # pragma: no cover

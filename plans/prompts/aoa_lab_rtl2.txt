@@ -1,0 +1,23 @@
+The study's step 3, trimmed by the user: the paper needs one pool and one ring. First finish and push the catch-up fix in the pool's decide body (the earlier prompt), then pull origin/claude/tender-dijkstra-vg12rz and merge it into lab/aoa-site-c12. It contains your units-on-the-pool work, merged and tested, and two model changes in cache v7:
+- the pool's catch-up fix (capture.py);
+- the pool's units charged your measured tails (units.POOL_CHECK_SAVED_CYCLES = 24, POOL_SEARCH_SAVED_CYCLES = 1).
+
+I also updated one pin in tests/examples/test_aoa_capture_pool.py: hold12's third notification is at block 2, not 3, the fix's effect. Take your own version of that test if you re-pinned it. Name the tool version (Vitis/Vivado/xsim 2025.1) beside every measured number.
+
+TWO DESIGNS (dut_rtl.DutRun each): 2 banks, A = 16, n_search = 1, n_check = 1, wpc = 2, catch-up on; siteg (full load), seed 1, 1,000 blocks.
+1. pool, R = 2 (pysim v7, seeds 1-3, 2,000 blocks: util 0.29, block error 1.53%, p99 6,549)
+2. ring, R = 4, n_cred 16 (util 0.39, block error 1.88%, p99 6,615)
+
+For each, report against pysim (v7):
+- counts and decisions;
+- block error, miss and false-alarm rates against the golden;
+- block delay median / p90 / p99;
+- each job's residual, classed as in your two-design runs;
+- the xsim time.
+Same bar as before: exact counts and rates, each cycle within a cycle or explained. Do not tune pysim to match; report any difference. Add the passing runs as xsi gates (raise WANT_XSI_GATES; never lower it), and record them in plans/aoa_buffer_pool.md under "At RTL: the paper's two designs".
+
+Then the whole DUT of each implemented out of context at 4 ns (Vivado 2025.1): LUT, FF, DSP, RAMB36/18, WNS/WHS, against dse.space.resources (the study's resource model).
+
+THEN, IF IT FITS: 3. the pool with n_search = 2 (util 0.51; 1.09%, 4,656), the front's fast end. Your harness refuses several units of a kind until its dispatch is traced. Propose how (probes, pairing), and build it if it is small; otherwise stop and report.
+
+Stops (report and wait): a count or a rate not exact; a difference you cannot explain within a cycle; anything needing a Waveflow framework change. Commit and push lab/aoa-site-c12 as you go. No pull request.

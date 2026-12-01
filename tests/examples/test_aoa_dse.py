@@ -22,10 +22,20 @@ def test_the_costs_v2():
     r = resources(Design(n_banks=1, A=16, n_search=2, n_check=2, R=8), version="v2")
     assert r["dsp"] == 2 * 256 * 4 + 2 * (16 * 4 + 2)
     assert r["uram"] == 32                                  # 512 bits x 16,384 words in 4K x 72
-    assert resources(Design(R=16))["uram"] == 64
+    # the model as built (v3 on): the ring is block RAM (bram_t2p; lab/aoa-site-c12 Part A found 0 URAM)
+    r16 = resources(Design(R=16))
+    assert r16["uram"] == 0 and r16["bram"] == pytest.approx(463.5 + 2 * 183)   # ring + two 16 x 16 units
     # the 512-bit crossbar costs more LUTs than the 128-bit one, but on this part it is not what binds
     wide, narrow = resources(Design(n_banks=1), version="v2"), resources(Design(n_banks=4), version="v2")
     assert wide["lut"] > narrow["lut"] and wide["util"] == pytest.approx(wide["dsp"] / 4272)
+
+
+def test_the_ring_is_counted_as_the_lab_implemented_it():
+    from examples.aoa_detect.dse.space import ring_ramb36
+
+    # lab/aoa-site-c12 Part A (Vivado 2025.1): 2 x 512 at R = 2 / 4 / 8, 4 x 256 at R = 4 / 8, C = 12
+    for nb, R, want in ((2, 2, 128.5), (2, 4, 242.5), (2, 8, 470.5), (4, 4, 235.5), (4, 8, 463.5)):
+        assert ring_ramb36(Design(n_banks=nb, R=R, wpc=2), 12) == pytest.approx(want, rel=0.02)
 
 
 def test_the_costs_v3_the_search_unit_as_built():

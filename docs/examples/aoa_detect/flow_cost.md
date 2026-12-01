@@ -1,11 +1,13 @@
 ---
-title: The flow's cost and accuracy
+title: "Earlier study (C = 8): the flow's cost and accuracy"
 parent: Emitter detection and AoA
-nav_order: 9
+nav_order: 23
 summary: "What each step of the flow does, what it provides and what it costs, per device and in total (43 minutes to calibrate the whole design from nothing; about a minute of RTL simulation, or 5 seconds of pysim, per design) -- csynth, RTL synthesis and implementation, timing calibration, pysim, RTL simulation -- and how accurate pysim is: block by block, the whole design against RTL, the ranking of designs, and where it was wrong. Then every design of the 16- and 32-antenna spaces as one point, its resource level against its delay and its missed detections, as pysim simulated it."
 ---
 
 # The flow's cost and accuracy
+
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
 
 All tool numbers are Vitis HLS / Vivado / xsim 2025.1 on the `xczu48dr` at 4 ns; the lab machine has 8
 cores. The per-device calibration times are from `plans/aoa_devices_rtl.md` Part F

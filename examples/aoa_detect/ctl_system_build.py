@@ -33,41 +33,50 @@ class CtlCodegenStep(BuildStep):
     description = "Generate the headers, the pool blocks' bodies, the body, the tables and the top."
     params: ClassVar[dict] = {}
     produces: ClassVar[dict] = {"include": Path(INCLUDE_DIR), "gen": Path(GEN_DIR), "src": Path(SRC_DIR)}
+    C: int = 8
 
     def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
         return False
 
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
-        root = cb.generate(Path(config.root_dir))
+        root = cb.generate(Path(config.root_dir), C=self.C)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR, "src": root / SRC_DIR}
 
 
-def build_dag(work_dir=WORK_DIR) -> tuple[BuildDag, str]:
+def top_of(C: int = 8) -> str:
+    """The scripted system's top: ``ctl_2s2c_script``, or ``ctl_c12_2s2c_script`` at C = 12."""
+    return TOP if int(C) == 8 else f"ctl_c{int(C)}_2s2c_script"
+
+
+def build_dag(work_dir=WORK_DIR, C: int = 8) -> tuple[BuildDag, str]:
     """``codegen`` and the scripted system's steps, prefixed by its top: ``(dag, prefix)``."""
     from examples.aoa_detect.ctl_system import ctl_system
     from waveflow.build.system_dag import add_system_steps
 
+    t = top_of(C)
     dag = BuildDag()
-    dag.add(CtlCodegenStep(name="codegen"))
-    add_system_steps(dag, ctl_system(), work_dir=work_dir, top=TOP, prefix=f"{TOP}_",
+    dag.add(CtlCodegenStep(name="codegen", C=int(C)))
+    add_system_steps(dag, ctl_system(C=C), work_dir=work_dir, top=t, prefix=f"{t}_",
                      sources=(INCLUDE_DIR, GEN_DIR, SRC_DIR))
-    return dag, f"{TOP}_"
+    return dag, f"{t}_"
 
 
-def work_of(work_dir=WORK_DIR) -> Path:
-    return cb.root() / work_dir / f"{TOP}_{TOP}"
+def work_of(work_dir=WORK_DIR, C: int = 8) -> Path:
+    t = top_of(C)
+    return cb.root(C) / work_dir / f"{t}_{t}"
 
 
 def main(argv=None) -> None:     # pragma: no cover - driven by the gate and by hand
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--through", default="compare")
+    ap.add_argument("--C", type=int, choices=(8, 12), default=8)
     a = ap.parse_args(argv)
-    dag, p = build_dag()
-    res = dag.run(BuildConfig(root_dir=cb.root(), params={}), through=f"{p}{a.through}")
+    dag, p = build_dag(C=a.C)
+    res = dag.run(BuildConfig(root_dir=cb.root(a.C), params={}), through=f"{p}{a.through}")
     bad = {k: r.message for k, r in res.items() if not r.success}
     if bad:
         raise SystemExit(f"{p}: {bad}")
-    print(f"{p}{a.through} ok: {work_of()}")
+    print(f"{p}{a.through} ok: {work_of(C=a.C)}")
 
 
 if __name__ == "__main__":     # pragma: no cover

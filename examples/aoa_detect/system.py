@@ -47,9 +47,17 @@ class AoaSystem:
     lanes: int | None = None        # its output lanes (None: A)
     engine: str = "analytic"        # the systolic unit's compute: "analytic" or "as_built" (units.py)
     n_banks: int = 4
+    #: Sample words a cycle into the capture and the ring: 1 (``C = 8``, 98% of the line) or 2 (``C =
+    #: 12``, three sectors of four channels: 1.5 words a cycle at line rate, ``plans/aoa_sionna_workload.md``).
+    wpc: int = 1
     R: int = 8
     n_cred: int = 16
     catch_up: bool = False          # the capture's catch-up notifications
+    #: ``"ring"`` or ``"pool"`` (``capture._CaptureStage.store``): the pool holds a notified block's
+    #: buffer until its answer, and its credits are its free buffers (``ring.PoolLayout.held``).
+    store: str = "ring"
+    #: The pool's catch-up: blocks a pending channel may hold (``capture._CaptureStage.pool_holds``).
+    pool_holds: int = 1
     #: The ring on the bus: ``"shared"``, every window a view of one slave adaptor (the device the
     #: RTL builds: one front, readers of different banks take turns); ``"per_bank"``, each window its
     #: own crossbar port (a device shape the generator does not build yet).
@@ -74,41 +82,48 @@ class AoaSystem:
         self.sim = sim = Simulation()
         self.clk = clk = Clock(freq=250e6)
         self.cap = cap = CaptureKernel(name="cap", sim=sim, C=c.C, n_rx=c.n_rx, B=c.B, R=self.R,
-                                       n_banks=self.n_banks, n_cred=self.n_cred, clk=clk,
-                                       catch_up=self.catch_up,
+                                       n_banks=self.n_banks, wpc=self.wpc, n_cred=self.n_cred, clk=clk,
+                                       n_sect=c.n_sect, gate_shift=c.gate_shift,
+                                       catch_up=self.catch_up, store=self.store, pool_holds=self.pool_holds,
                                        **({"end_cycles": self.perturb["end_cycles"]}
                                           if "end_cycles" in self.perturb else {}))
         lay = cap.layout
         dw = lay.bank_bits
-        self.ctl = ctl = Controller(name="ctl", sim=sim, C=c.C, n_cred=self.n_cred, golden=self.golden,
+        n_out = lay.held if self.store == "pool" else self.n_cred     # notifications outstanding at most
+        self.ctl = ctl = Controller(name="ctl", sim=sim, C=c.C, n_cred=n_out, golden=self.golden,
                                     clk=clk, **({"msg_cycles": self.perturb["msg_cycles"]}
                                                 if "msg_cycles" in self.perturb else {}))
 
         def link(name, m, s, bw=MSG_BW, depth=None, tlast=True):
-            i = StreamIF(name=name, sim=sim, bitwidth=bw, clk=clk, depth=depth or max(64, self.n_cred),
+            i = StreamIF(name=name, sim=sim, bitwidth=bw, clk=clk, depth=depth or max(64, n_out),
                          has_tlast=tlast)
             i.bind("master", m)
             i.bind("slave", s)
 
         # the ring: port B the capture's
         self.banks, self.hdr = ring_memories(sim, lay, clk, calib_dir=self.calib)
-        for b, (ep, mem) in enumerate(zip([*cap.ring, cap.ring_hdr], [*self.banks, self.hdr])):
+        if cap.ring_hdr is None:          # the pool writes no header and no unit reads one
+            self.hdr = None
+        hdr_eps = [] if self.hdr is None else [(cap.ring_hdr, self.hdr)]
+        for b, (ep, mem) in enumerate([*zip(cap.ring, self.banks), *hdr_eps]):
             bi = BramIF(name=f"bi{b}", sim=sim, clk=clk)
             bi.bind(ep_name="master", endpoint=ep)
             bi.bind(ep_name="slave", endpoint=mem.b_port)
-        mems = [*self.banks, self.hdr]
+        mems = [*self.banks] + ([] if self.hdr is None else [self.hdr])
         if self.front == "shared":
             from waveflow.hw.mm_adaptor import MemSlaveAdaptor
 
             self.ring_mm = MemSlaveAdaptor(name="ring_mm", sim=sim, views=mems, mem_dwidth=dw)
             slaves = [self.ring_mm.s_mem]
             bank_bases = [self.ring_mm.offset_of(b) for b in self.banks]
-            hdr_base = self.ring_mm.offset_of(self.hdr)
+            hdr_base = 0 if self.hdr is None else self.ring_mm.offset_of(self.hdr)
             ranges = [(0, self.ring_mm.span())]
         elif self.front == "per_bank":
             slaves = [m.s_mem for m in mems]
             bank_bases, hdr_base = lay.bus_map()
-            ranges = [*((b, lay.bank_bytes) for b in bank_bases), (hdr_base, lay.header_bytes)]
+            ranges = [*((b, lay.bank_bytes) for b in bank_bases)]
+            if self.hdr is not None:
+                ranges.append((hdr_base, lay.header_bytes))
         else:
             raise ValueError(f"front must be 'shared' or 'per_bank', got {self.front!r}")
 
@@ -166,11 +181,11 @@ class AoaSystem:
         assign_address_ranges(slaves, ranges)
 
         # the testbench's ends
-        self.src = FramedStreamIFMaster(name="src", sim=sim, bitwidth=32 * c.n_rx)
+        self.src = FramedStreamIFMaster(name="src", sim=sim, bitwidth=32 * c.n_rx * self.wpc)
         self.cfg = FramedStreamIFMaster(name="cfg", sim=sim, bitwidth=cap.bank_bits)
         self.res = FramedStreamIFSlave(name="res", sim=sim, bitwidth=MSG_BW)
         self.cnt = FramedStreamIFSlave(name="cnt", sim=sim, bitwidth=cap.bank_bits)
-        link("l_samp", self.src, cap.s_samp, 32 * c.n_rx, depth=c.C * c.B)
+        link("l_samp", self.src, cap.s_samp, 32 * c.n_rx * self.wpc, depth=c.C * c.B // self.wpc)
         link("l_cfg", self.cfg, cap.s_cfg, bw=cap.bank_bits)
         link("l_res", ctl.m_result, self.res)
         link("l_cnt", cap.m_count, self.cnt, bw=cap.bank_bits)

@@ -52,25 +52,35 @@ def norm2_table(golden=None) -> str:
             f"#endif  // AOA_NORM2_H\n")
 
 
-def device(sim=None, R: int = 8, A: int = 16):
+def root_of(A: int = 16, n_banks: int = 1, C: int = 8) -> Path:
+    """The build root: ``rtl_srch/`` (16 x 16, C = 8), ``rtl_srch8/`` (8 x 8), and at ``C = 12`` one a bank
+    shape and side, ``rtl_srch_c12_<n>b[_a8]/``."""
+    if int(C) == 8:
+        return ROOT if int(A) == 16 else HERE / "rtl_srch8"
+    return HERE / (f"rtl_srch_c{int(C)}_{int(n_banks)}b" + ("" if int(A) == 16 else f"_a{int(A)}"))
+
+
+def device(sim=None, R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8, store: str = "ring"):
     from examples.aoa_detect.search_unit import search_device
     from waveflow.simulation.simulation import Simulation
 
-    cls = search_device(R, A)
+    cls = search_device(R, A, opts, n_banks, C, store)
     return cls(name=cls.cpp_kernel_name, sim=sim or Simulation())
 
 
-def top_spec(R: int = 8, A: int = 16):
+def top_spec(R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8, store: str = "ring"):
     """The device's csynth top: the sequencer's task, the engine's six, the reader's; the ``m_axi`` the
     reader's, at the ring's bank width."""
     from waveflow.build.composite_gen import composite_top_spec
 
-    dev = device(R=R, A=A)
+    dev = device(R=R, A=A, opts=opts, n_banks=n_banks, C=C, store=store)
     return composite_top_spec(dev, width=dev.layout.bank_bits)
 
 
-def generate(root: Path | None = None, R: int = 8, A: int = 16) -> Path:
-    """Everything before csynth under *root* (the device for a ring of *R* slots and an *A* x *A* engine)."""
+def generate(root: Path | None = None, R: int = 8, A: int = 16, opts=(), n_banks: int = 1, C: int = 8,
+             store: str = "ring") -> Path:
+    """Everything before csynth under *root* (the device for a ring of *R* slots -- at ``C = 12`` in
+    *n_banks* banks -- and an *A* x *A* engine)."""
     from examples.aoa_detect.check_build import TABLE, steer_table
     from waveflow.build.build import BuildConfig, BuildDag
     from waveflow.build.streamutils import MemMgrStep, StreamUtilsStep
@@ -78,9 +88,9 @@ def generate(root: Path | None = None, R: int = 8, A: int = 16) -> Path:
     from waveflow.hw.dataschema import DataList, DataSchemaStep
     from waveflow.linalg.build import collect_parts, linalg_headers_dag
 
-    root = Path(root or ROOT)
+    root = Path(root or root_of(A, n_banks, C))
     root.mkdir(parents=True, exist_ok=True)
-    dev = device(R=R, A=A)
+    dev = device(R=R, A=A, opts=opts, n_banks=n_banks, C=C, store=store)
     bw, ew = dev.layout.bank_bits, dev.seq.ew
     generate_readers(root, bw)
     parts = collect_parts(dev.eng)
@@ -103,7 +113,7 @@ def generate(root: Path | None = None, R: int = 8, A: int = 16) -> Path:
     src, dst = HERE / SRC_DIR / BODY, root / SRC_DIR / BODY
     if not dst.exists() or dst.read_bytes() != src.read_bytes():
         shutil.copyfile(src, dst)
-    spec = top_spec(R, A)
+    spec = top_spec(R, A, opts, n_banks, C, store)
     files[root / GEN_DIR / f"{spec.top_name}.cpp"] = render_top(spec)
     files[tcl_path(root, spec.top_name)] = render_tcl(spec.top_name, part=PART, period_ns=PERIOD_NS)
     for path, text in files.items():

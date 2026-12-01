@@ -2,10 +2,12 @@
 title: The workload
 parent: Emitter detection and AoA
 nav_order: 4
-summary: "How the receiver is driven in a test. Emitters are placed on the ground, uniformly over the area of one sector, and their SNR follows from free-space path loss (Friis), their transmit power, a 3GPP sector element pattern and the receiver's noise; their direction (azimuth, elevation) from the geometry. Each channel's emitter switches on and off as a Gilbert–Elliott process with an optional burst trigger. A statistical mode (SNR uniform in dB over [-20, 30], direction uniform in the sector) drives the untimed phase; the geometric mode drives the timed one. The source generates every channel's samples block by block from a seed, with a truth log of every emitter's on/off blocks, direction and SNR; the same samples drive pysim and, replayed from a file, the RTL. Named scenarios cover idle noise, one emitter, crossings of the thresholds, bursts and long random runs. Ray-traced channels are the later step."
+summary: "How the receiver is driven in a test. Emitters are placed on the ground, uniformly over the area of one sector, and their SNR follows from free-space path loss (Friis), their transmit power, a 3GPP sector element pattern and the receiver's noise; their direction (azimuth, elevation) from the geometry. Each channel's emitter switches on and off as a Gilbert–Elliott process with an optional burst trigger. A statistical mode (SNR uniform in dB over [-20, 30], direction uniform in the sector) drives the untimed phase; the geometric mode drives the timed one. The source generates every channel's samples block by block from a seed, with a truth log of every emitter's on/off blocks, direction and SNR; the same samples drive pysim and, replayed from a file, the RTL. Named scenarios cover idle noise, one emitter, crossings of the thresholds, bursts and long random runs. The ray-traced site (mode=\"rt\", C = 12) draws emitters from a pool traced with Sionna RT to the three sectors of the Denver site, their samples through every path."
 ---
 
 # The workload
+
+> **The study's workload** is [the ray-traced site](#the-ray-traced-site) (three sectors, $C = 12$). The geometric model in the sections before it is the earlier study's ($C = 8$).
 
 **Status: under construction.** The model is fixed; the values are proposals (also listed on
 [The parameters](param.md)).
@@ -188,13 +190,48 @@ block, its direction and its SNR. Scoring matches the result messages against it
 `one` and `edge` are short and deterministic, for the RTL gates; `burst` and `random` are long, for
 pysim, with their length set by the tail the metrics need.
 
-## Later: ray-traced channels
+## The ray-traced site
 
-Waveflow's ray-traced RF environment (`waveflow.rfenv`, with Sionna RT) can replace free space with a
-scene: the same emitter positions, the channel from every path. With multipath an emitter is no longer
-a single direction, so the covariance has rank above one, the scan's peak spreads, and the angular
-error grows. That is a harder and more realistic test of the same architecture, for after the
-free-space runs.
+`WorkloadConfig(mode="rt", C=12, n_sect=3)` (`timing_workload(...)`; `accuracy_workload(...)` with the
+per-element SNR uniform in dB) replaces free space with **Sionna RT** on the Denver site
+(`examples/data/denver/`), and one sector with the site's **three**: the `C = 12` streams are three
+sectors of four frequency channels (stream `j = s * 4 + f`). The traffic process is the one above, run
+**per frequency channel**: one emitter on a frequency at a time, anywhere on the site, heard in every
+sector it has a path to. The design and the user's decisions are in `plans/aoa_sionna_workload.md`.
+
+- **The pool** (`examples/aoa_detect/rt_pool.py`, committed as `data/denver_pool.npz`): 3,000 positions
+  per sector drawn by the Denver drop rule (100 m to 2 km, outside buildings, 1.5 m above the ground),
+  each traced to the three sectors' tr38901 elements 40 m above the site's origin, tilted down 6°, with
+  the drops' solver (depth 3, specular reflection and transmission). Every position with a path above
+  the noise floor at 30 dBm is kept (6,422), so a uniform draw is uniform over the ground an emitter
+  can be heard from. Each new emitter draws a position and a transmit power in 5 to 30 dBm.
+- **The samples.** Each path's delay is applied by `waveflow.rfenv.apply.ChannelApplier`, then its
+  arrival direction by that sector's URA steering vector (`array.steering`, the golden's), so the array
+  is applied to a one-element trace. One waveform reaches all of an emitter's sectors, on one time
+  reference. Its applier is primed with its own signal, so it is in steady state from its first block.
+- **The per-element SNR** in a sector is the transmit power plus the position's mean gain per element
+  there, less the noise: paths within a sample add coherently.
+- **The truth, per sector.** With a line-of-sight path, the direction from the array to the emitter in
+  that sector's frame; without one, the strongest path's direction; no truth where it has no path.
+- **The metric.** An emitter is **detected** when an arrival in one of its sectors' streams points
+  within one grid cell of its truth in that sector (`score.score_sectors`); the per-sector, stream-level
+  loss is reported beside.
+
+**What the pool looks like** (traced with Sionna RT 2.2.0, Mitsuba 3.9.1, Dr.Jit 1.5.0, on the CPU):
+
+| | rt site (6,422 positions) | geometric |
+|---|---|---|
+| line of sight to the home sector | 94.9% | all |
+| paths to the home sector | 1: 85%, 2: 13%, 3 or 4: 1.4% | 1 |
+| RMS delay spread, median / 90% / 99% | 0 / 0.3 / 197 ns (a sample is 33 ns) | 0 |
+| range, 5% / median / 95% | 332 m / 1.10 km / 1.80 km | 100 m to 5 km |
+| elevation, 5% / median / 95% | −6.1° / −1.9° / −0.5° (0.7% below −15°) | −13° to −0.3° |
+| per-element SNR (best sector), 5% / median / 95% | −2.4 / 12.6 / 27.6 dB | −13.1 / 1.0 / 15.5 dB |
+| sectors that hear an emitter above −12.8 dB | 2.14 on average | one sector |
+
+The site's emitters are about 11 dB stronger than the geometric model's: the site reaches 2 km, not 5,
+and the array is 40 m up, not 25. 27.5% of the candidates have no path at all, most in sector 2's wedge
+(53% of its candidates), which terrain blocks; they are not in the pool.
 
 ## Open
 

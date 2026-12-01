@@ -1,11 +1,13 @@
 ---
-title: One optimizer, two arms
+title: "Earlier study (C = 8): one optimizer, two arms"
 parent: Emitter detection and AoA
-nav_order: 10
-summary: "The same black-box optimizer (Optuna's TPE) searches the 432 designs once at RTL and once in pysim, on a clock of measured tool time. With the search units as built and measured (v3), RTL of a design on a 5,000-block trace takes up to 5.4 hours, so RTL with TPE needs 47 to 289 hours a resource level; pysim with TPE needs 8 to 12, and pysim of the whole space then one design confirmed at RTL finds the optimum at every level in 15 hours, all levels from one sweep. Synthesis and implementation, 5.2 hours, are the same in both. On a 500-block trace scored by p90, the gap is 1.6 to 5.7 times. The earlier v2 replays (analytic search units, RTL stood in for by biased pysim) follow."
+nav_order: 24
+summary: "The same black-box optimizer (Optuna's TPE) searches the 432 designs once at RTL and once in pysim, on a clock of measured tool time. With the search units as built and measured (v3), RTL of a design on a 5,000-block trace takes up to 5.4 hours, so RTL with TPE needs 47 to 275 hours a resource level; pysim with TPE needs 8 to 12, and pysim of the whole space then one design confirmed at RTL finds the optimum at every level in 14 hours, all levels from one sweep. Synthesis and implementation, 5.2 hours, are the same in both. On a 500-block trace scored by p90, the gap is 1.6 to 5.7 times. The earlier v2 replays (analytic search units, RTL stood in for by biased pysim) follow."
 ---
 
 # One optimizer, two arms
+
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
 
 **Status: v3 results, replayed.** The metrics are pysim's with the search units as built and measured at
 RTL (cache v3); the clock is each tool step's measured time (Vitis HLS / Vivado / xsim 2025.1).
@@ -42,16 +44,19 @@ Each runs at the resource levels where a design qualifies. The optimum:
 | 80% (hard at 5%, from 60%) | two 16 × 16 units, a 4-slot ring, catch-up | 7,344 (7,274 to 8,138) | 4.6% |
 
 **The arms on the 5,000-block trace, p99**: 30 seeds, TPE, one confirmation at RTL; hours are medians.
+Re-run 2026-11-30 with the ring counted in block RAM (`space.ring_ramb36`, as the lab implemented it;
+before, URAM): every optimum and every median regret is unchanged; 72 designs change band, so TPE's paths
+and the hours shift by up to 15%.
 
 | Arm | Soft, 30 / 50 / 80% | Optimum found (tied) | Hard at 5%, 60 / 80% | Optimum found (tied) |
 |---|---|---|---|---|
-| RTL, 5,000 blocks | 47 / 97 / 289 h | 100 / 100 / 97% (100%) | 182 / 289 h | 80 / 100% (87 / 100%) |
-| RTL, 2,000 blocks | 25 / 46 / 124 h | 100 / 3 / 0% (100 / 3 / 97%) | 81 / 123 h | 0 / 0% |
-| RTL, 1,000 blocks | 17 / 28 / 68 h | 100 / 0 / 100% | 47 / 69 h | 73 / 100% |
-| RTL, 500 blocks | 13 / 19 / 41 h | 100 / 0 / 100% | 31 / 41 h | 97 / 100% |
-| **pysim, TPE** | **8.4 / 8.8 / 12 h** | 100 / 100 / 97% (100%) | **11.4 / 12 h** | 80 / 100% (87 / 100%) |
-| **pysim, the whole space** | **8.6 / 9.7 / 15 h** | **100%** | **12.9 / 15 h** | **100%** |
-| RTL, random | 23 / 77 / 298 h | 27 / 30 / 23% | 159 / 298 h | 23% |
+| RTL, 5,000 blocks | 47 / 88 / 273 h | 100 / 97 / 100% (100 / 97 / 100%) | 211 / 275 h | 100 / 100% |
+| RTL, 2,000 blocks | 25 / 44 / 119 h | 100 / 0 / 0% (100 / 0 / 100%) | 92 / 114 h | 0 / 0% |
+| RTL, 1,000 blocks | 17 / 26 / 66 h | 100 / 0 / 100% | 54 / 66 h | 100 / 100% |
+| RTL, 500 blocks | 13 / 18 / 40 h | 100 / 0 / 100% | 33 / 39 h | 100 / 100% |
+| **pysim, TPE** | **8.4 / 8.7 / 12 h** | 100 / 97 / 100% (100 / 97 / 100%) | **11.7 / 12 h** | 100 / 100% |
+| **pysim, the whole space** | **8.6 / 9.4 / 14 h** | **100%** | **13.5 / 14 h** | **100%** |
+| RTL, random | 23 / 66 / 258 h | 27 / 30 / 23% | 184 / 258 h | 23% |
 
 ![Share of runs within 5% of the best, against tool hours on a log axis, for each arm at three resource levels, 5,000-block trace](images/replay_v3_b5000_pysim_soft_c1.png)
 
@@ -61,11 +66,11 @@ median end.*
 
 1. **Synthesis and implementation are 5.2 hours in every arm**, most of it the two search units'
    implementation (2.1 hours and 37 minutes). The rest is simulation, calibration and confirmation.
-2. **On the 5,000-block trace, RTL simulation dominates**: 42 to 283 hours a level for RTL with TPE,
-   against 0.4 to 1.4 hours of calibration and pysim. pysim with TPE is **5.6 to 24 times faster** for
+2. **On the 5,000-block trace, RTL simulation dominates**: 42 to 270 hours a level for RTL with TPE,
+   against 0.4 to 1.3 hours of calibration and pysim. pysim with TPE is **5.6 to 23 times faster** for
    the same picks. One confirmation at RTL is 2.9 to 5.4 hours of its 8 to 12.
-3. **pysim of the whole space answers every level from one sweep, in 15 hours.** RTL with TPE needs
-   47 + 97 + 289 = 433 hours for the three levels.
+3. **pysim of the whole space answers every level from one sweep, in 14 hours.** RTL with TPE needs
+   47 + 88 + 273 = 408 hours for the three levels.
 4. **Short RTL traces are cheaper and still mislead.** 2,000 blocks never finds the optimum under the
    hard objective (regret 2.1). Under the soft one it misses at 50%. 500 and 1,000 blocks do better on
    this trace, by luck of where its tail falls: which short trace misleads depends on the workload.
@@ -77,9 +82,9 @@ median end.*
 
 | Arm | Soft, 30 / 50 / 80% | Hard at 5%, 60 / 80% | Optimum found |
 |---|---|---|---|
-| RTL, 500 blocks, TPE | 9.8 / 15 / 36 h | 26 / 35 h | 87 to 100% |
-| pysim, TPE | 5.8 / 5.8 / 6.3 h | 6.2 / 6.3 h | 87 to 100% |
-| pysim, the whole space | 5.8 / 6.0 / 6.6 h | 6.3 / 6.6 h | 100% |
+| RTL, 500 blocks, TPE | 9.8 / 15 / 34 h | 28 / 33 h | 90 to 100% |
+| pysim, TPE | 5.8 / 5.8 / 6.3 h | 6.2 / 6.3 h | 90 to 100% |
+| pysim, the whole space | 5.8 / 6.0 / 6.5 h | 6.4 / 6.5 h | 100% |
 
 At this length the gap is **1.7 to 5.7 times**, most of the floor being the 5.2 hours of synthesis both
 arms pay. The long trace is where the difference grows. It is also the trace the metric needs.

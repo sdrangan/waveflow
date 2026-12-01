@@ -443,3 +443,5 @@ examples/bram_ring/logs/
 # width (rtl512/, rtl128/: headers, tops, csynth projects, csim, the system runs), are output.
 examples/aoa_detect/rtl*/
 examples/aoa_detect/logs/
+# ... and the C = 12 device's implementation roots (capture_impl.py; its numbers are capture_impl.json)
+examples/aoa_detect/impl_c12/

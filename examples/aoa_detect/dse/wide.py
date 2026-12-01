@@ -27,9 +27,10 @@ the emitters, so the memory never matters.  32 antennas is where both do.)  The 
   bits and +0.52 at 512 (``plans/bram_fullrate_port.md``); linearly, about -0.2 ns at 1,024.  A 1,024-bit
   design is kept and marked ``risky``; the results are given with and without it.
 
-**What is extrapolated in pysim**: the windows at 256 and 1,024 bits are timed from the 512-bit record
-(``ring.ProxyTimedWindow``), and the crossbar's settings are the 128-bit ones at every width.  The
-lab's measurements of both are in ``plans/aoa_wide_ring_calib.md``.
+**What is extrapolated in pysim**: the window at 1,024 bits is timed from the 512-bit record
+(``ring.ProxyTimedWindow``; the 256-bit one is measured, ``plans/aoa_site_c12_rtl.md``, Part C, and its fit is
+the 512-bit one), and the crossbar's settings are the 128-bit ones at every width (measured the same at 256
+and 512).  The lab's plan for the rest is ``plans/aoa_wide_ring_calib.md``.
 
     python -m examples.aoa_detect.dse.wide sweep --model truth|pysim
     python -m examples.aoa_detect.dse.wide bench

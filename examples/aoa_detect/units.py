@@ -46,7 +46,7 @@ from typing import ClassVar
 import numpy as np
 
 from examples.aoa_detect.golden import AoaGolden
-from examples.aoa_detect.ring import CInt16, RingLayout
+from examples.aoa_detect.ring import CInt16, PoolLayout, RingLayout
 from examples.aoa_detect.schemas import (
     ArrivalJob,
     ArrivalResult,
@@ -81,6 +81,16 @@ TAIL_CYCLES = 20
 #: was ``TAIL_CYCLES`` (20, analytic).  A constant with its source, not a platform record: the gate pins
 #: the time exactly (``WANT_ALONE``), so a body that changes it fails there and is re-measured.
 CHECK_TAIL_CYCLES = 39
+#: At ``C = 12`` (the ring in 2 or 4 banks, ``plans/aoa_site_c12_rtl.md``, Part C; xsim 2025.1): one more -- a
+#: job alone 357 cycles at 2 x 512 (661 at 4 x 256) against pysim's 356 (660) on 39, and every result of 24
+#: back to back a cycle later a job; the banked address before the block's read.
+CHECK_TAIL_CYCLES_C12 = 40
+#: **On the buffer pool** the units read no header (``plans/aoa_buffer_pool.md``, *At RTL: the pool's whole
+#: DUT*; xsim 2025.1): a check job alone ends 24 cycles sooner than the ring's (333 against 357 at 2 x 512,
+#: 637 against 661 at 4 x 256, the header's round trip over the crossbar), a search job 1 cycle sooner.
+#: Charged from cache v7 (the user's decision, 2026-12-01); v6 charged the pool the ring's.
+POOL_CHECK_SAVED_CYCLES = 24
+POOL_SEARCH_SAVED_CYCLES = 1
 
 
 #: A search on ``SystolicEngine`` **as built**, measured back to back at RTL (xsim 2025.1,
@@ -99,6 +109,25 @@ ENGINE_AS_BUILT_CYCLES = {8: 5912, 16: 5160}
 #: last word in the engine 574 cycles in (half the ring's rate, :data:`FED_WORD_BITS`), then 3,980 to
 #: the result.  Back to back one every 4,554: the unit is latency-bound, a job at a time, at both sides.
 ENGINE_FED_CYCLES = {16: 1715, 8: 3980}
+#: The same with the engine's scaling options (``waveflow.linalg.systolic_engine.CORE_OPTIONS``; the unit
+#: ``search_unit.search_device(R, A, opts)``), by option set and side, measured the same way (xsim 2025.1,
+#: ``examples/systolic/engine_scale.json``, 2026-11-29): ``no_store`` +2 (one pipeline stage more, a command),
+#: ``systolic_drain`` +32 at 16 x 16 and +14 at 8 x 8 (the run-out ``R`` steps longer, a command; one stage less
+#: at 8 x 8), ``free_run`` -2, all three as the drain.  ``SearchUnit(engine="fed:<set>")``.
+ENGINE_FED_OPT_CYCLES = {
+    "no_store": {16: 1717, 8: 3982},
+    "systolic_drain": {16: 1747, 8: 3994},
+    "free_run": {16: 1713, 8: 3978},
+    "all": {16: 1747, 8: 3994},
+}
+#: At ``C = 12`` (the ring in 2 or 4 banks, two words a cycle; ``plans/aoa_site_c12_rtl.md``, Part C): a search
+#: alone on v4's unit (``search_device(R, A, ("no_store",), n_banks, 12)``) at RTL (xsim 2025.1) against this
+#: model's, by ``(n_banks, A)``: 2,036 / 2,035 at 2 x 512 and 16 x 16, 4,557 / 4,556 at 2 x 512 and 8 x 8,
+#: 2,340 / 2,339 at 4 x 256 and 16 x 16 (the block's 512 ring words joined two to an engine word) -- a
+#: cycle a job, the banked address, as the check unit's (``CHECK_TAIL_CYCLES_C12``) -- and 4,646 / 4,604 at
+#: 4 x 256 and 8 x 8 (the ring's word the engine's, forwarded): 42, measured, not traced.  Added to the
+#: compute.
+FED_C12_EXTRA_CYCLES = {(2, 16): 1, (2, 8): 1, (4, 16): 1, (4, 8): 42}
 #: The fed engine's word by the array's side (``search_unit.ENGINES``): the block enters the engine a
 #: word a cycle, so where its word is narrower than the ring's the block's last word is in the engine
 #: after the reader has delivered it (8 x 8: 512 words of 256 bits against the bank's 256 of 512).
@@ -186,6 +215,11 @@ class _Unit(FreeRunMod):
         """When the result is ready: the compute after the block is read."""
         return t_read + self.compute_scale * self.compute_cycles() * self.clk.period
 
+    def late_done_at(self, t0: float):
+        """When a ``LATE`` result is sent, the job taken at *t0*: ``None``, as a whole job (the vector unit's
+        tail is short; no measurement says otherwise)."""
+        return None
+
     def result(self, job, re, im):
         raise NotImplementedError
 
@@ -194,8 +228,12 @@ class _Unit(FreeRunMod):
         t0 = self.env.now
         re, im = yield from self._read(job)
         t_read = self.env.now
-        ok = yield from self._header_ok(job)         # issued after the block's last word
-        rest = self.done_at(t0, t_read) - self.env.now
+        if isinstance(self.layout, PoolLayout):     # a held buffer is never overwritten: no header
+            ok = True
+        else:
+            ok = yield from self._header_ok(job)     # issued after the block's last word
+        late_at = None if ok else self.late_done_at(t0)
+        rest = (self.done_at(t0, t_read) if late_at is None else late_at) - self.env.now
         if rest > 0:
             yield self.env.timeout(rest)
         res = self.result(job, re, im) if ok else self.Res(kind=self.KIND, tx_id=job.tx_id,
@@ -217,27 +255,44 @@ class SearchUnit(_Unit):
     lanes: int | None = None        # the array's output lanes (None: A, the drain never binds)
     #: ``"analytic"``: the array's tiles (:func:`systolic_cycles`), what an engine fed at the ring's rate
     #: would take; ``"as_built"``: ``SystolicEngine`` as measured (:data:`ENGINE_AS_BUILT_CYCLES`);
-    #: ``"fed"``: the unit built on the fed engine, as measured (:data:`ENGINE_FED_CYCLES`).
+    #: ``"fed"``: the unit built on the fed engine, as measured (:data:`ENGINE_FED_CYCLES`); ``"fed:<set>"``
+    #: with the engine's scaling options (:data:`ENGINE_FED_OPT_CYCLES`).
     engine: str = "analytic"
 
     def compute_cycles(self) -> int:
         lay = self.layout
+        if self.engine.startswith("fed:"):
+            opt = self.engine.split(":", 1)[1]
+            if opt not in ENGINE_FED_OPT_CYCLES:
+                raise ValueError(f"{self.name}: no measured option set {opt!r} (have {sorted(ENGINE_FED_OPT_CYCLES)})")
+            table = ENGINE_FED_OPT_CYCLES[opt]
+            if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:
+                raise ValueError(f"{self.name}: the engine {self.engine} is measured at n_rx = 16, "
+                                 f"B = L = 256 and A in {sorted(table)}")
+            return table[self.A] + self._c12_extra()
         if self.engine in ("as_built", "fed"):
             table = ENGINE_AS_BUILT_CYCLES if self.engine == "as_built" else ENGINE_FED_CYCLES
             if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:
                 raise ValueError(f"{self.name}: the engine {self.engine} is measured at n_rx = 16, "
                                  f"B = L = 256 and A in {sorted(table)}")
-            return table[self.A]
+            return table[self.A] + (self._c12_extra() if self.engine == "fed" else 0)
         if self.engine != "analytic":
             raise ValueError(f"{self.name}: engine must be 'analytic', 'as_built' or 'fed', got {self.engine!r}")
         return systolic_cycles(lay.n_rx, lay.B, self.golden.cfg.L, self.A, self.lanes)
+
+    def _c12_extra(self) -> int:
+        """At two words a cycle (``C = 12``), :data:`FED_C12_EXTRA_CYCLES`; none at C = 8."""
+        lay = self.layout
+        if lay.wpc != 2:
+            return 0
+        return FED_C12_EXTRA_CYCLES[(lay.n_banks, int(self.A))]
 
     def intake_cycles(self) -> int:
         """On the fed engine, the cycles from the reader's last word of the block to the engine's: the
         engine's words beyond the ring's (0 at 16 x 16; 256 at 8 x 8 on one 512-bit bank).  The model's
         reader is free after its own last word, the device's only after the engine's: a bank shared
         by several units is held longer at 8 x 8 than this model holds it."""
-        if self.engine != "fed":
+        if not self.engine.startswith("fed"):
             return 0
         lay = self.layout
         return max(0, lay.B * lay.n_rx * 32 // FED_WORD_BITS[self.A] - lay.chan_words)
@@ -245,8 +300,25 @@ class SearchUnit(_Unit):
     def done_at(self, t0: float, t_read: float) -> float:
         """When the result is ready: the block's last word in the engine (:meth:`intake_cycles` after the
         read), then the compute."""
-        return (t_read + self.intake_cycles() * self.clk.period
+        saved = POOL_SEARCH_SAVED_CYCLES if isinstance(self.layout, PoolLayout) else 0
+        return (t_read + (self.intake_cycles() - saved) * self.clk.period
                 + self.compute_scale * self.compute_cycles() * self.clk.period)
+
+    #: **A late search skips the scan** (``plans/aoa_site_c12_rtl.md``, Part D; xsim 2025.1): the unit reads
+    #: the block and the header, finds the header changed and answers ``LATE`` without the compute.  From
+    #: taking the job to the result, measured at RTL, by ``(n_banks, A)`` at ``C = 8`` and ``(n_banks, A, 2)``
+    #: at ``C = 12`` (two words a cycle).  Until 2026-11-30 the study charged a late search the whole search
+    #: (the user's decision to apply it, from the v6 site records; the v3 and v4 / v5 records were made
+    #: before it): at ``R = 2`` with one search unit the late reads fed each other, 139 against the RTL's 87.
+    LATE_CYCLES = {(1, 16): 670, (1, 8): 1668, (4, 16): 670, (4, 8): 1668,
+                   (2, 16, 2): 670, (2, 8, 2): 1686, (4, 16, 2): 974, (4, 8, 2): 1758}
+
+    def late_done_at(self, t0: float):
+        lay = self.layout
+        k = (lay.n_banks, int(self.A), 2) if lay.wpc == 2 else (lay.n_banks, int(self.A))
+        if k not in self.LATE_CYCLES:
+            return None             # unmeasured: a whole search, as before
+        return t0 + self.LATE_CYCLES[k] * self.clk.period
 
     def result(self, job, re, im):
         g = self.golden
@@ -274,7 +346,9 @@ class CheckUnit(_Unit):
     lanes: int = 16
 
     def compute_cycles(self) -> int:
-        return CHECK_TAIL_CYCLES
+        if self.layout.wpc != 2:
+            return CHECK_TAIL_CYCLES
+        return CHECK_TAIL_CYCLES_C12 - (POOL_CHECK_SAVED_CYCLES if isinstance(self.layout, PoolLayout) else 0)
 
     def done_at(self, t0: float, t_read: float) -> float:
         """The computation follows the words as they arrive, a sample every ``n_rx / lanes`` cycles, so
@@ -303,22 +377,35 @@ class CheckUnit(_Unit):
     def _check_hls(self) -> None:
         from examples.aoa_detect.golden import GoldenConfig
 
+        import dataclasses
+
         lay, c = self.layout, self.golden.cfg
-        if lay.n_rx != 16 or lay.n_banks not in (1, 4) or lay.B > 512:
-            raise ValueError(f"{self.name}: the HLS body is built for n_rx = 16, 1 or 4 banks and "
+        banks = (1, 4) if lay.wpc == 1 else (2, 4)        # a word a cycle (C = 8), or two (C = 12)
+        if lay.n_rx != 16 or lay.n_banks not in banks or lay.B > 512:
+            raise ValueError(f"{self.name}: the HLS body is built for n_rx = 16, {banks} banks and "
                              f"B <= 512, got n_rx = {lay.n_rx}, {lay.n_banks} banks, B = {lay.B}")
         if not c.fixed or c.mode != "saturate":
             raise ValueError(f"{self.name}: the HLS body is the fixed-point golden, saturating")
-        if c != GoldenConfig():
+        # the steering table is the default golden's: a channel count or the sector gate does not move it
+        if dataclasses.replace(c, C=8, n_sect=1, gate_shift=None) != GoldenConfig():
             raise ValueError(f"{self.name}: the steering table (check_build.steer_table) is the default "
                              f"golden's; this unit's golden is configured otherwise")
 
     def kernel_task(self) -> KernelTask:
         """``aoa_check_unit_task`` (``src/aoa_check_unit_task.h``): templated on the sizes, the bus
-        width, the address map (bus words) and the golden's shifts and widths."""
+        width, the address map (bus words) and the golden's shifts and widths.  On the buffer pool
+        (a :class:`PoolLayout`) ``aoa_check_unit_pool_task``: the job's slot a buffer, no header read, so
+        no header address."""
         self._check_hls()
         lay, g, c = self.layout, self.golden, self.golden.cfg
         base, stride, hdr = self.address_map()
+        if isinstance(lay, PoolLayout):
+            return KernelTask(task_fn="aoa_check_unit_pool_task", header="aoa_check_unit_task.h",
+                              signature=("s_job", "m_res", "m_rcmd", "s_data"),
+                              template_args=(lay.n_rx, lay.B, lay.C, lay.n_banks, lay.bank_bits, base,
+                                             stride, int(g.y_shift), int(g.pb_shift), int(c.y_bits),
+                                             int(c.pb_bits)),
+                              framed=("s_job", "m_res"))
         return KernelTask(task_fn="aoa_check_unit_task", header="aoa_check_unit_task.h",
                           signature=("s_job", "m_res", "m_rcmd", "s_data"),
                           template_args=(lay.n_rx, lay.B, lay.C, lay.n_banks, lay.bank_bits, base,
@@ -379,15 +466,24 @@ class CheckDevice(FreeRunMod):
 _CHECK_DEVICES: dict = {}
 
 
-def check_device(n_banks: int = 1, R: int = 8) -> type[CheckDevice]:
+def check_device(n_banks: int = 1, R: int = 8, C: int = 8, store: str = "ring") -> type[CheckDevice]:
     """The device type of *n_banks* banks and *R* slots (its top ``aoa_check_<n>b``, ``_r<R>`` for other
-    than 8): its layout the design's ring (``RingLayout(n_banks=..., R=...)``), its address map that
-    layout's ``bus_map()`` -- the front end's views at base 0 (``layout_of`` of the capture kernel gives
-    the same bases)."""
-    nb, R = int(n_banks), int(R)
-    if (nb, R) not in _CHECK_DEVICES:
-        lay = RingLayout(n_banks=nb, R=R)
-        top = f"aoa_check_{nb}b" + ("" if R == 8 else f"_r{R}")
+    than 8; at ``C = 12``, two words a cycle, ``aoa_check_c12_<n>b``): its layout the design's ring
+    (``RingLayout(n_banks=..., R=...)``), its address map that layout's ``bus_map()`` -- the front end's
+    views at base 0 (``layout_of`` of the capture kernel gives the same bases).  On the buffer pool
+    (*store* ``"pool"``, ``PoolLayout``, C = 12): the top ends ``_pool``, the unit reads by buffer and no
+    header."""
+    nb, R, C = int(n_banks), int(R), int(C)
+    pool = store == "pool"
+    if pool and C != 12:
+        raise ValueError("the pool's units are built at C = 12")
+    if (nb, R, C, store) not in _CHECK_DEVICES:
+        if pool:
+            lay = PoolLayout(C=C, n_banks=nb, R=R, wpc=2)
+        else:
+            lay = RingLayout(n_banks=nb, R=R) if C == 8 else RingLayout(C=C, n_banks=nb, R=R, wpc=2)
+        top = (("aoa_check_" if C == 8 else f"aoa_check_c{C}_") + f"{nb}b" + ("" if R == 8 else f"_r{R}")
+               + ("_pool" if pool else ""))
 
         @dataclass
         class _Dev(CheckDevice):
@@ -399,18 +495,19 @@ def check_device(n_banks: int = 1, R: int = 8) -> type[CheckDevice]:
                     raise ValueError(f"{self.name}: {top} is built for {lay}, got {self.layout}")
                 super().__post_init__()
 
-        _Dev.__name__ = _Dev.__qualname__ = f"CheckDevice{nb}b" + ("" if R == 8 else f"R{R}")
-        _CHECK_DEVICES[nb, R] = _Dev
-    return _CHECK_DEVICES[nb, R]
+        _Dev.__name__ = _Dev.__qualname__ = (f"CheckDevice{'' if C == 8 else f'C{C}'}{nb}b"
+                                             + ("" if R == 8 else f"R{R}") + ("Pool" if pool else ""))
+        _CHECK_DEVICES[nb, R, C, store] = _Dev
+    return _CHECK_DEVICES[nb, R, C, store]
 
 
-def check_top_spec(n_banks: int = 1, R: int = 8):
+def check_top_spec(n_banks: int = 1, R: int = 8, C: int = 8, store: str = "ring"):
     """The device's csynth top (``composite_top_spec``) on a fresh instance: the unit's task and the
     reader's, the two links between them, the ``m_axi`` the reader's."""
     from waveflow.build.composite_gen import composite_top_spec
     from waveflow.simulation.simulation import Simulation
 
-    cls = check_device(n_banks, R)
+    cls = check_device(n_banks, R, C, store)
     dev = cls(name=cls.cpp_kernel_name, sim=Simulation())
     return composite_top_spec(dev, width=dev.layout.bank_bits)
 
@@ -519,5 +616,5 @@ class UnitBench:
         return got
 
 
-__all__ = ["CHECK_TAIL_CYCLES", "DATA_DEPTH", "TAIL_CYCLES", "CheckDevice", "CheckUnit", "SearchUnit", "UnitBench",
+__all__ = ["CHECK_TAIL_CYCLES", "CHECK_TAIL_CYCLES_C12", "POOL_CHECK_SAVED_CYCLES", "POOL_SEARCH_SAVED_CYCLES", "FED_C12_EXTRA_CYCLES", "DATA_DEPTH", "TAIL_CYCLES", "CheckDevice", "CheckUnit", "SearchUnit", "UnitBench",
            "check_device", "check_top_spec", "systolic_cycles"]

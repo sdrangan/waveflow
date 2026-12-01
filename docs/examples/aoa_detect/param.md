@@ -1,11 +1,13 @@
 ---
-title: The parameters
+title: "Earlier study (C = 8): the parameters"
 parent: Emitter detection and AoA
-nav_order: 5
+nav_order: 20
 summary: "Every parameter of the design in one place, with a proposed value, whether the exploration varies it, and what scores it: the bit-exact golden (accuracy), the cost model (resources) or the timed simulation (timing). The stored values (Q̂, the scan's powers, uᴴX, the departure statistic) are narrower than exact, each with a width and an overflow mode. Several parameters are scored by more than one model: the input format sets both accuracy and the read time, every format sets resources and so how many units fit a budget, and the block length, the thresholds and the credits trade accuracy, load and delay. Then the quantities they imply: a job is read-bound at the shared port, the average load is small, and bursts set the design."
 ---
 
 # The parameters
+
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
 
 **Status: under construction.** Every value is a **proposal**. The formats are first guesses, to be
 settled by the bit-exact model against floating point.
@@ -218,3 +220,30 @@ the angular error but costs nothing in detection; and a gate ten times more sens
 50% detection for 11% more searches and twice the early stops (weak emitters detected, then lost). That
 last row is the accuracy–load coupling the timed phase has to resolve. No false detection in any run:
 the detection threshold is set for $10^{-4}$ per search.
+
+**On the three-sector site** (2026-11-30, `examples/aoa_detect/site_accuracy.py`, `site_accuracy.json`):
+the same procedure on the ray-traced site's accuracy workload (`accuracy_workload(mode="rt", C=12,
+n_sect=3)`, 3,000 blocks, seed 31, 1,192 emitters; the best sector's
+per-element SNR), with the arrivals gated by sector (`gate_shift` 1) and scored correct in any sector
+within one grid cell (`score.score_sectors`):
+
+| Variant | SNR at 50% | SNR at 90% | Missed | Of them, format loss | Early stops | Angular error, median | 90th percentile | Searches |
+|---|---|---|---|---|---|---|---|---|
+| float | -14.5 | -10.5 | 143 | 0 | 34 | 1.19° | 1.92° | 1,219 |
+| proposed formats | -14.6 | -10.5 | 141 | 1 | 34 | 1.19° | 1.93° | 1,219 |
+| Q-hat in 12 bits | -3.5 | -0.7 | 429 | 286 | 1 | 1.18° | 1.89° | 2,469 |
+| 8-bit input | -14.6 | -10.5 | 141 | 1 | 34 | 1.19° | 1.93° | 1,222 |
+| grid 16 x 4 | -14.8 | -12.3 | 136 | 0 | 37 | 2.07° | 3.53° | 1,220 |
+| gate at 1e-2 | -15.9 | -10.1 | 119 | 4 | 70 | 1.20° | 1.97° | 1,531 |
+| no sector gating | -14.6 | -10.5 | 141 | 1 | 79 | 1.19° | 1.93° | 2,089 |
+| elevation grid to -25 deg | -14.7 | -13.0 | 137 | 1 | 34 | 1.30° | 1.98° | 1,219 |
+
+What it shows: **the proposed formats hold on the site** (one format loss against three recovered, the
+same curve and angular error), so the golden is unchanged. The 8-bit input clips the strongest emitters
+(317,554 parts) without a missed detection. **Sector gating** keeps every detection with 42% fewer
+searches and half the early stops. The 90% point is 2.3 dB higher than on the geometric workload
+(−10.5 against −12.8 dB) because some emitters lie below the grid's −15° (the nearest, within about
+100 m; 0.7% of the pool): no SNR detects them correctly. **Widening the elevation grid to −25°** at the
+same 32 × 8 cells (so the same scan, L = 256) moves the 90% point to −13.0 dB for a median angular error
+of 1.30° against 1.19° (elevation cells of 3.1° against 1.9°). That is the open question of the
+elevation grid, for the user: keep −15° and accept the near edge, or widen it.
