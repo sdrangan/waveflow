@@ -612,3 +612,39 @@ time), every pool record re-run. pysim, `siteg`, seeds 1 to 3, 2,000 blocks; `RU
   1 search, R = 2; (51%, 4,376, 4.71%) pool, 2 banks, 2 search, R = 1. The ring's fastest qualifying design
   is 6,307 at 56%, its lowest error 0.52% at 77% (p99 12,214), as in v6.
 - Without catch-up still no design qualifies (5.75% at best, false alarms).
+
+**At 10,000 blocks (v7; seeds 1 to 3; block error against the golden, p99 cycles):**
+
+| design | util | 2,000 blocks | 10,000 blocks (miss + fa) |
+|---|---|---|---|
+| pool, 2 banks, 2 search, R = 2 | 0.51 | 1.09%, 4,656 | 1.19% (1.16 + 0.03), 4,733 |
+| pool, 2 banks, 2 search, R = 1 (1 or 2 check) | 0.51 / 0.53 | 4.71%, 4,376 | **5.04%** (1.47 + 3.57), 4,457 |
+| pool, 2 banks, 1 search, R = 2 | 0.29 | 1.53%, 6,549 | 1.72% (1.67 + 0.05), 6,583 |
+| pool, 4 banks, 1 search, R = 2 | 0.28 | 1.65%, 8,311 | 1.99% (1.93 + 0.06), 8,425 |
+| the ring's six | | as v6 | as v6 (above) |
+
+- **The pool at R = 2 with two search units now settles**: 4,656 to 4,733 (+1.7%); in v6 it moved 3,546 to
+  4,458 (+26%). That instability was the catch-up gap: on the longer run more pulsing episodes, each a few
+  missed blocks; with the fix those blocks are answered, late, from the start.
+- **The pool at R = 1 still crosses 5% at 10,000 blocks** (4.99% to 5.12% by seed): it qualifies at 2,000
+  but not at 10,000. Its false alarms are the stale case a hold would catch, and at R = 1 there is seldom a
+  buffer to hold. The front's fast step is then the pool at R = 2 with two search units (51%, 4,733 at
+  10,000 blocks), and the front keeps three steps.
+
+## The K table (v7, 2026-12-01)
+
+`dse/pool_holds.py`: the pool at R = 2, 2 banks, A = 16, 2 search units, 1 check unit, catch-up, with a chain of
+K held blocks a channel (a pysim study; the design is K = 1); `siteg`, seeds 1 to 3, 2,000 blocks; against the
+golden:
+
+| K | block error | miss | false alarm | delay p90 | delay p99 |
+|---|---|---|---|---|---|
+| 1 (the design) | 1.09% | 1.08% | 0.02% | 2,423 | 4,656 |
+| 2 | 0.91% | 0.01% | 0.90% | 2,432 | 7,780 |
+| 4 | 0.54% | 0.02% | 0.52% | 2,434 | 12,143 |
+| 8 | 0.32% | 0.07% | 0.25% | 2,470 | 18,216 |
+
+The pool's hold depth trades error for delay as the ring's R does (the ring with catch-up and 2 search units:
+R = 4, 1.07% at 6,309; R = 8, 0.52% at 12,214). At equal error the pool is no slower: K = 4, 0.54% at 12,143
+against the ring at R = 8, 0.52% at 12,214, at 51% of the part against 77%. The p90 does not move: only the
+pulsing emitters' blocks wait.
