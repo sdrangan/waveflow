@@ -329,3 +329,25 @@ enables and valids of fanout in the hundreds to tens of thousands) leave a margi
 either way, and **the placement, not any one setting, decides which side a run lands on.** The core alone was
 +0.044 (step 4). Across the five whole-DUT runs so far the worst slack ranges from -0.419 to +0.050, and every
 time the worst paths are of this one kind (or, in the ring, the capture's adder chain).
+
+### 3b. `explore_pin`'s settings (the closest to the default flow that closes the paper's pool)
+
+From each design's `nobufg` synthesis (`--synth-from nobufg`), with `explore_pin`'s implementation: default
+`opt_design`, `timing_tcl/pin_handoff_bufg.tcl`, `place_design -directive Explore`, `phys_opt_design -directive
+AggressiveExplore`, `route_design -directive Explore`, post-route `phys_opt_design -directive AggressiveExplore`.
+
+#### The ring at R = 4: -0.077 ns, closer, and failing on both of its problems
+
+**WNS -0.077 ns, TNS -23.636 ns, 851 failing endpoints, WHS +0.019 ns** (2026-12-02 07:40; 2,873 s: opt 138, place
+783, phys_opt 688, route 860, post-route 195; 8.1 GB). 109,685 LUT, 156,959 FF, 1,192 DSP, 402 RAMB36 + 108 RAMB18.
+After placement -0.644; `phys_opt_design` brought it to -0.012, and routing undid some of it. Diagnosis in
+`examples/aoa_detect/timing_diag/explore_pin_ring/`.
+
+- **810 endpoints on the search unit's hand-off enable** (`acc_r_8_fu_2440`, through the pinned BUFGCE, now
+  in X4Y5): -0.077 ns, 3 levels, 94% route, from X3Y4 to **X1Y0**. In this placement the search unit occupies
+  rows **Y0 to Y5** (27 clock regions), so X4Y5 is at its top edge: the mirror image of `base`, whose buffer was at
+  the bottom edge of rows Y3 to Y7. **The pin is right only where the unit happens to be placed**, and the ring's
+  unit went lower.
+- **41 endpoints in the capture**: the adder chain `e_1` / `e_3` (13 levels) at -0.076 and better, and the ring
+  memory's replicated read addresses (`u_cap_ring0_mem/addr_q_reg[16]_*_repN`) and two of its block RAMs, -0.072 to
+  -0.068. The directives took the chain from -0.164 to -0.076 but not through.
