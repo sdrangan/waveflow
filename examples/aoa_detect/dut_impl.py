@@ -26,6 +26,10 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE / "dut_impl.json"
 LOGS = HERE / "logs"
 TIMEOUT_S = 6 * 3600
+#: The part and clock every kernel of the DUT was csynth'd for (the builders' ``PART`` / ``PERIOD_NS``).  Given
+#: explicitly: with no platform selected ``tcl_target`` falls back to the toolchain's default (a Zynq-7020 at
+#: 10 ns), another part altogether -- as ``capture_impl.py`` notes.
+PART, PERIOD_NS = "xczu48dr-ffvg1517-2-e", 4.0
 _EXTRA = ("set h [get_timing_paths -quiet -max_paths 1 -nworst 1 -hold]\n"
           "if {[llength $h]} { puts \"WF_WHS_impl [get_property SLACK $h]\" }\n"
           "set s [get_timing_paths -quiet -max_paths 1 -nworst 1 -setup]\n"
@@ -46,7 +50,6 @@ def run(run, out_dir: Path) -> dict:
     from examples.aoa_detect import dut_rtl as D
     from waveflow.build.axi_xbar import generate_axi_xbar
     from waveflow.build.build import BuildConfig
-    from waveflow.build.composite_gen import tcl_target
     from waveflow.build.system_synth import (
         attribute,
         kernel_files,
@@ -67,7 +70,7 @@ def run(run, out_dir: Path) -> dict:
     top_v = work / f"{spec.top}.v"
     if not top_v.is_file():
         raise FileNotFoundError(f"{top_v}: run dut_rtl through system_rtl first")
-    part, period = tcl_target(config)
+    part, period = PART, PERIOD_NS
     kdirs = step.kernel_dirs(config)
     t_ip = time.perf_counter()
     ip = generate_axi_xbar(dataclasses.replace(spec.xbar, part=part), step.rtl.ip_dir(config))
