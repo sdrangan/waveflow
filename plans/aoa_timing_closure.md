@@ -257,3 +257,9 @@ enables and valids of fanout in the hundreds to tens of thousands) leave a margi
 either way, and **the placement, not any one setting, decides which side a run lands on.** The core alone was
 +0.044 (step 4). Across the five whole-DUT runs so far the worst slack ranges from -0.419 to +0.050, and every
 time the worst paths are of this one kind (or, in the ring, the capture's adder chain).
+
+**The ring, post-route optimization** (`nobufg_ppo`: `--routed-from nobufg`, `phys_opt_design -directive
+AggressiveExplore` on the routed checkpoint, so the same placement; 2026-12-02 04:55, 465 s, 7.2 GB): **WNS -0.142
+ns, TNS -1.980 ns, the same 23 endpoints, WHS +0.024**. It shaved 0.022 ns off the adder chain (`e_3_reg[35]`
+still worst, 13 levels) and fixed nothing. A post-route optimizer cannot shorten a chain laid out across two clock
+regions; that needs the placement (a pblock on the capture) or the logic (synthesis retiming) to change.
