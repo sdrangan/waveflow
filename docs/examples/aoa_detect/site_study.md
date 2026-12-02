@@ -23,10 +23,10 @@ the front.
 | **The two designs** (pysim, full load) | pool, $R = 2$: block error **1.53%**, p99 **6,549** cycles, **29%** of the part; ring, $R = 4$: **1.89%**, **6,603**, **39%** |
 | **At equal memory** ($R = 2$, 29%) | the pool **1.53%**, the ring **9.9%** (its reads come back late): the ring needs twice the memory to qualify |
 | **pysim against RTL** (whole DUT, 7 designs, xsim 2025.1) | 5 exact in every count and per-block rate, p99 within 13 cycles; 1 was a model error, since fixed; 1 is a framework limit (three readers at once); the ranking identical |
-| **One design, 2,000 blocks** | pysim **about 12 s**; RTL **about 1 hour** (one search unit; 1.9 h with two) |
-| **Calibration**, the whole design | **43 min** measured at C = 8; at C = 12 not yet timed (the replay charges 27 to 38 min, C = 8's per-block times) |
+| **One design, 2,000 blocks** | pysim **about 12 s**; RTL **about 0.7 hours** (one search unit; 1.3 h with two) |
+| **Calibration**, the whole design | **68 minutes**, measured at C = 12 from empty roots (each device's harnesses, every point); a design search pays 3.3 to 5.2 hours of it, for the block configurations it touches |
 | **Synthesis and implementation** | about **9 hours** of every design search, with or without pysim (a 16 × 16 search unit 2.3 h; a capture variant 8.5 to 14 min) |
-| **The optimization replayed** (TPE, 30 runs) | the best design in **15 to 19 tool-hours** with pysim against **45 to 83** at RTL on the full trace (**3.0 to 4.3 times** less); RTL on 200-block traces misses it at 65% and 80% |
+| **The optimization replayed** (TPE, 30 runs; every cost measured) | the best design in **16 to 19 tool-hours** with pysim against **34 to 59** at RTL on the full trace (**2.1 to 3.1 times** less); RTL on 200-block traces misses it at 65% and 80% |
 | **Thresholds searched in pysim** | 243 evaluations in about 15 minutes, no synthesis; the derived defaults are at the optimum |
 
 ## The paper's two designs
@@ -308,17 +308,20 @@ Vitis HLS, Vivado and xsim **2025.1** on the lab machine (8 cores), pysim on one
 
 | Step | Time | Per | Source |
 |---|---|---|---|
-| **pysim**, one design, 2,000 blocks | **about 12 s** (median 13 s over the 516 designs) | design | cache v7 |
-| pysim, the whole space (516 designs × 3 seeds × 2,000 blocks) | 5.6 hours of CPU, about 1.5 hours on 4 cores | sweep | cache v7 |
-| **RTL simulation**, the whole DUT, 2,000 blocks (4.17 million cycles), one 16 × 16 search unit | **about 1.0 hour** of xsim (1,162 cycles a second) | design | the pool's whole-DUT run, `dut_rtl_pool.json` |
-| the same, two 16 × 16 search units / four | 1.9 / 3.75 hours | design | scaled from it by the C = 8 model of each unit's share (`dse/replay_site.py`) |
-| five whole-DUT runs side by side on 8 cores | 183 to 257 cycles a second each: 1.2 to 1.6 hours for 500 blocks | design | `dut_v4.json` |
-| implementing the capture (synthesis and place and route), a ring or pool variant | 8.5 to 14 minutes | block configuration | `capture_impl.json` |
-| implementing a 16 × 16 search unit | 2.1 hours | once | `search_impl.json` (C = 8) |
+| **pysim**, one design, 2,000 blocks | **about 12 s** (median 13 s over the 516 designs) | design | cache v8 |
+| pysim, the whole space (516 designs × 3 seeds × 2,000 blocks) | 5.6 hours of CPU, about 1.5 hours on 4 cores | sweep | cache v8 |
+| **RTL simulation**, the whole DUT, 2,000 blocks (4.17 million cycles), one 16 × 16 search unit | **about 0.7 hours** of xsim (1,706 cycles a second, alone on the idle machine) | design | `c12_costs.json` |
+| the same, two 16 × 16 search units / four | 1.3 / 2.6 hours | design | scaled from it by the C = 8 model of each unit's share (`dse/replay_site.py`) |
+| several whole-DUT runs side by side on 8 cores | 183 to 1,162 cycles a second each | design | `dut_v4.json`, `dut_rtl_pool.json` |
+| building a search unit (csynth and out-of-context implementation), 16 × 16 / 8 × 8 | **1.0 hour** / 23 minutes | once | `c12_costs.json` |
+| building a capture variant | 8.5 to 14 minutes | block configuration | `capture_impl.json` |
+| building the check unit, the controller, a dispatcher, the crossbar | 3 to 8 minutes each | block configuration | `c12_costs.json` |
+| **calibrating** each device (its harnesses through `compare`) | 0.5 to 11 minutes a point; **every device, 68 minutes** (plus 12 for a whole-DUT check) | block configuration | `c12_costs.json` |
 
-So a design costs about **300 times more** at RTL than in pysim (an hour against 12 seconds at one search
-unit), before the units' implementation, which both pay once. The other blocks' build times at C = 12 are
-not yet timed; the replay prices them as at C = 8 ([the earlier study's costs](flow_cost.md#what-each-step-costs)).
+Every row is Vitis HLS, Vivado or xsim 2025.1, from empty build roots on the idle lab machine
+(`examples/aoa_detect/c12_costs.py`), but the run-time scaling by unit count. So one design costs about **200
+times more** at RTL than in pysim (0.7 hours against 12 seconds at one search unit). Both pay the blocks'
+builds; the pysim arm pays each block's calibration once.
 
 ## The optimization, replayed: RTL against pysim
 
@@ -335,25 +338,26 @@ numbers ([below](#how-far-pysim-can-be-trusted-here)), at RTL's cost; seed 1 thr
 
 | arm | at ≤ 50%: tool hours, runs finding the best | at ≤ 65% | at ≤ 80% |
 |---|---|---|---|
-| **pysim, TPE**, then 5 confirmed at RTL | **15.0 h**, 93% | **19.1 h**, 100% | **19.2 h**, 100% |
-| pysim of the whole space, then 5 confirmed | 17.5 h, yes | 22.7 h, yes | 23.1 h, yes |
-| RTL, 2,000 blocks | 45.1 h, 93% | 75.0 h, 100% | 82.6 h, 100% |
-| RTL, 500 blocks, then 5 confirmed | 24.5 h, 93% | 36.7 h, 100% | 38.5 h, 100% |
-| RTL, 200 blocks, then 5 confirmed | 19.4 h, 97% | 29.1 h, **7%** | 31.0 h, **3%** |
-| RTL, 2,000 blocks, random search | 35.6 h, 43% | 68.0 h, 53% | 83.2 h, 53% |
+| **pysim, TPE**, then 5 confirmed at RTL | **16.0 h**, 93% | **18.7 h**, 100% | **19.0 h**, 100% |
+| pysim of the whole space, then 5 confirmed | 19.4 h, yes | 24.0 h, yes | 24.4 h, yes |
+| RTL, 2,000 blocks | 33.8 h, 93% | 54.2 h, 100% | 59.3 h, 100% |
+| RTL, 500 blocks, then 5 confirmed | 19.9 h, 93% | 28.2 h, 100% | 29.5 h, 100% |
+| RTL, 200 blocks, then 5 confirmed | 16.4 h, 97% | 23.3 h, **7%** | 24.8 h, **3%** |
+| RTL, 2,000 blocks, random search | 27.7 h, 43% | 50.0 h, 53% | 60.5 h, 53% |
 
 *Median tool hours per run (serial), and the share of the 30 runs whose pick at RTL is the best design at
 that level.*
 
-- **pysim finds the best design in 3.0 to 4.3 times less tool time** than the same optimizer at RTL on the
-  full trace. Its simulation is 0.2 hours of the 15 to 19; the rest is synthesis (about 9 hours, the
-  same in every arm: the search unit's implementation alone is 2.3) and confirming five designs at RTL (5 to
-  10 hours).
+- **pysim finds the best design in 2.1 to 3.1 times less tool time** than the same optimizer at RTL on the
+  full trace. Its simulation is 0.2 hours of the 16 to 19; the rest is synthesis (about 9 hours, the same in
+  every arm), calibration (3.3 to 3.6 hours) and confirming five designs at RTL (3.6 to 6.7 hours). Every cost
+  is measured at C = 12 (`c12_costs.json`); with the earlier estimates (C = 8's block builds, xsim timed beside
+  another run, calibration not timed) the ratio was 3.0 to 4.3.
 - **Short RTL traces are cheaper but can mislead.** On 500 blocks the optimizer still finds the best, at
-  1.6 to 2 times pysim's time. On 200 blocks it fails at 65% and 80%: there the fastest designs are ones
+  1.2 to 1.6 times pysim's time. On 200 blocks it fails at 65% and 80%: there the fastest designs are ones
   without catch-up, whose block error on 200 blocks is 4.91% -- inside the bar -- and on 2,000 blocks 5.46
   to 5.64%. Every design it shortlists fails the confirmation.
-- **Sweeping the whole space in pysim** costs little more than TPE (17.5 to 23 hours, 216 to 480 designs
+- **Sweeping the whole space in pysim** costs little more than TPE (19 to 24 hours, 216 to 480 designs
   simulated) and answers every level at once.
 - At 50%, two of the 30 runs miss the best in every TPE arm alike (the same optimizer seeds): they settle on
   the pool with two 8 × 8 search units, 48% slower in p99. That is the optimizer's miss, not the
@@ -385,12 +389,22 @@ Seven designs of the site have been run as the whole DUT at RTL against pysim (V
   $R = 4$ -9, the pool with two search units +6, the ring at $R = 8$ +1, the pool without catch-up -10. Two
   part on a knife edge, one or two notifications in 900 (an answer either side of the capture's drain; a read
   at the ring's overwrite boundary).
+- **Against model v8** (`plans/aoa_buffer_pool.md`, *Model v8 at RTL, the C = 12 costs and the resource
+  model*): the replay's optimum at 65% and 80% -- the pool at $R = 1$ with two search units, never built
+  before -- is **exact** at RTL (919 notifications, the same 908 decisions, 54 drops in both, block error
+  4.564% in both, p99 4,483 against 4,496 cycles). The ring at $R = 4$ lost its 12-cycle offset, and parts on a
+  knife edge at one block: a read that ends 7 cycles before its slot is overwritten in pysim and a few cycles
+  after it at RTL (block error 1.25% at RTL, 1.30% in pysim).
 - **pysim ranks the designs as the RTL does** (Spearman 1.0 on p99 and on loss over the five ring designs).
-- **Not yet checked at RTL:** full load, and designs with two search units in the pool (the six designs next
-  at RTL cover full load).
 
-xsim runs the whole design at 183 to 257 cycles a second with five runs side by side and about 1,170 alone:
-one to one and a half hours a design for 500 blocks, where pysim takes seconds to minutes.
+xsim runs the whole design at about 1,706 cycles a second alone on the idle machine (one search unit), and at
+183 to 1,162 with other runs beside it: 0.7 hours or more a design for 2,000 blocks, where pysim takes seconds.
+
+**The resource model against Vivado** (the whole DUT of the paper's pool, out of context at 4 ns, Vivado
+2025.1): LUT 108,386 against the model's 93,712 (+16%), FF +17%, DSP +5%, block RAM +5%. The design stays
+block-RAM bound, at 30% of the part against the model's 29%, so the resource axis barely moves. **It misses
+4 ns by 0.42 ns** (WNS -0.419; WHS +0.021): the worst path is in the 16 × 16 search unit's systolic core, which
+closes alone (+0.044 ns). Closing it whole is the lab's next task (`plans/aoa_timing_closure.md`, to come).
 
 ## What is next
 

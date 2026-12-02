@@ -1030,3 +1030,29 @@ Record `examples/aoa_detect/dut_impl.json` (per design, with each instance's cou
 (the pool at R = 1's is a link to `/tmp/claude-1000/wf/rtl_dut/`, lost if `/tmp` is cleared); step 4's roots under
 `/tmp/claude-1000/wf/costs/`; the agentic pilots' records in `~/sundeep/dse_runs/aoa_site/` (summarized in
 `docs/evaluation/agentic_dse/site_pilots.json`); the API key in `~/.secrets/anthropic_api_key`.
+
+## Re-priced from the measured C = 12 costs; the ring's R = 2 scan (2026-12-02)
+
+The user's decisions on the lab's report: `capture.RING_CU_SCAN_C12[2]` = 15 (measured; the ring's catch-up
+records at R = 2 re-run in v8: 9.93% block error, p99 4,176, no other record moves); the replay priced from
+`c12_costs.json` (`replay_site.synth_cost` / `calib_cost`: each block's measured csynth and implementation, each
+device's calibration point, xsim 1,706 cycles a second alone; the controller at pools other than (1, 1) and
+(2, 1) takes (2, 1)'s time, the per-design RTL build steps keep their estimates). The agents' tables rebuilt; the
+service still charges what the replay charges, to the second.
+
+The replay, re-priced (median tool hours, the share finding the best; at 50% / 65% / 80%):
+
+| arm | before (estimated costs) | measured costs |
+|---|---|---|
+| pysim (TPE, 5 confirmed) | 15.0 / 19.1 / 19.2 | 16.0 / 18.7 / 19.0 (93% / 100% / 100%) |
+| RTL, 2,000 blocks | 45.1 / 75.0 / 82.6 | 33.8 / 54.2 / 59.3 (93% / 100% / 100%) |
+| RTL, 500 blocks, 5 confirmed | 24.5 / 36.7 / 38.5 | 19.9 / 28.2 / 29.5 |
+| RTL, 200 blocks, 5 confirmed | 19.4 / 29.1 / 31.0 | 16.4 / 23.3 / 24.8 (97% / 7% / 3%) |
+| random | 35.6 / 68.0 / 83.2 | 27.7 / 50.0 / 60.5 |
+| pysim sweep | 17.5 / 22.7 / 23.1 | 19.4 / 24.0 / 24.4 |
+
+pysim's advantage over RTL on the full trace falls from 3.0-4.3 to **2.1-3.1** times: RTL is cheaper (xsim alone
+1,706 cycles a second, not 1,162 timed beside another run) and calibration dearer (3.3 to 3.6 hours a search,
+measured, against about half an hour estimated). Synthesis is about 9 hours in every arm either way (the search
+unit 1.0 h, not 2.3, but the small blocks 6 minutes each, not 2.5). Against RTL on 500 blocks pysim's lead is
+1.2 to 1.6 times. Who wins and what each arm finds is unchanged.
