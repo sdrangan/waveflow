@@ -210,6 +210,28 @@ close.**
 | run (tag) | settings | WNS / TNS (failing endpoints) | WHS | worst path | wall / peak |
 |---|---|---|---|---|---|
 | `nobufg_bpo` | `nobufg` + `-bram_power_opt` | -0.119 / -16.7 (458) | +0.012 | `p_196_in` (fanout 3,818) -> CE of `ar_158_reg`, 1 level, 95% route | 2,106 s / 8.2 GB |
+| `explore` | default `opt_design`; `place_design -directive Explore`, `phys_opt_design -directive AggressiveExplore`, `route_design -directive Explore`, post-route `phys_opt_design -directive AggressiveExplore` | -0.039 / -1.99 (63) | +0.021 | `sh_i_166` again: `and_ln561_2_reg_..._iter6_reg` -> CE of `sh_i_4_fu_3300_reg`, through the BUFGCE in X4Y2, 3 levels, 95% route | 2,504 s (opt 107, place 730, phys_opt 545, route 808, post-route 111) / 8.0 GB |
+
+### `explore`: the directive set nearly closes, and what is left is the one misplaced buffer
+
+The user's first set of tool fixes, on `base`'s netlist (2026-12-02 05:37): **WNS -0.039 ns, TNS -1.989 ns, 63
+failing endpoints, WHS +0.021 ns**. 108,641 LUT, 155,458 FF. Where the time went, from the log:
+
+| after | WNS |
+|---|---|
+| `place_design -directive Explore` | -0.620 (estimated) |
+| `phys_opt_design -directive AggressiveExplore` | -0.063 |
+| `route_design -directive Explore` | -0.040 |
+| post-route `phys_opt_design -directive AggressiveExplore` | -0.039 |
+
+`phys_opt_design`'s aggressive mode did nearly all of it, in 545 s against the default's 93.
+
+**All 63 failing endpoints are the original culprit**: the 26,358-load enable `sh_i_166_fu_39480`, driven
+through `opt_design`'s BUFGCE. **The global buffers are placed exactly as in `base`**: BUFGCE_X0Y71 in X4Y2 for this
+net, BUFGCE_X0Y72 in X4Y3 for the 66K-load net, the placer's eight in X4Y5 (`timing_diag/explore/global_clocks.txt`).
+So the buffers `opt_design` inserts are placed early and identically whatever the placement effort, and with
+`Explore` the only thing still failing is the route through the one in X4Y2. The worst path is from SLICE in X3Y4 to
+X0Y6, its 26,358-fanout net, 3 levels, 3.727 ns of route of 3.936.
 
 ## 3. The same settings on the other two designs
 
