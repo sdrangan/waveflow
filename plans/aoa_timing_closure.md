@@ -36,7 +36,8 @@ Each run writes `routed.dcp` and a diagnosis:
 - `hfn.rpt`, `clock_util.rpt`;
 - `regions.tsv` (each instance's sites by clock region).
 
-Its record is `examples/aoa_detect/logs/dut_timing/<design>__<tag>.json`, collected into
+The diagnosis files of the runs that matter are kept in `examples/aoa_detect/timing_diag/<tag>/`. Each run's record is
+`examples/aoa_detect/logs/dut_timing/<design>__<tag>.json` (not committed), collected into
 `examples/aoa_detect/dut_timing.json` by `dut_timing report`. The runs are in `/tmp/claude-1000/wf/timing/<tag>/`.
 Peak memory is the resident total of Vivado's process tree, sampled every 5 s.
 
@@ -75,6 +76,85 @@ Not priced, from the implemented instances of the paper's pool:
 
 Their 64 DSPs are the capture's and account for the DSP excess. For the user: `dse/` is not touched here.
 
-## 1. Diagnosis
+## 1. Diagnosis of the paper's pool at 4 ns
 
-(in progress)
+The failing run (`dut_impl`, 2026-12-01 23:21) kept no checkpoint, so it was run again with `dut_timing run
+--which 0 --tag base`: the default flow (`synth_design`, `opt_design`, `place_design`, `phys_opt_design`,
+`route_design`, no directives), with `post_synth.dcp` and `routed.dcp` kept. **It reproduced the failing run exactly:
+WNS -0.419 ns, TNS -2,567.53 ns, 14,800 failing endpoints of 613,374, WHS +0.021 ns.** The run took 2,672 s of
+wall time: synthesis about 14 min, `opt_design` 119 s, `place_design` 757, `phys_opt_design` 93, `route_design` 697,
+the diagnosis 92. The peak was 14.8 GB for Vivado's process tree (Vivado itself 9.4 GB; the rest is synthesis's
+helper processes), with nothing else running.
+
+**Every failing endpoint is inside the search unit** (`u_srch0_sub/u_srch0`). Grouped by the net into them
+(`failnets.tsv`):
+
+| net into the endpoints | endpoints | worst slack |
+|---|---|---|
+| `systolic_engine_core_task_U0/sh_i_166_fu_39480` (a clock enable, through a **BUFGCE**, fanout 26,358) | 13,104 | **-0.419** |
+| `systolic_engine_core_task_U0/sh_i_152_fu_38920` (another clock enable) | 1,609 | -0.211 |
+| about 50 nets of one endpoint each: the core's accumulator registers (`acc_r_80`, `sh_r_*`), the store task's word register (`cur_fu_180`), a block-RAM address of `eng_b_6`, a DSP's CEB2 | 87 | -0.242 and smaller |
+
+**The 20 worst setup paths** (`worst20.tsv`, `worst20.rpt`) are all on the first net. They run from
+`ap_enable_reg_pp0_iter5_reg` (the STEP pipeline's stage-5 valid) to the CE of the core's shift registers
+`sh_i_20/36/4/52_fu_*_reg[*]`, all at -0.418 / -0.419 ns:
+
+- **4 logic levels** (LUT2, LUT6, LUT2, BUFGCE); data path 4.316 ns, **logic 0.244 ns (6%), route 4.072 ns (94%)**.
+- **Fanout**: the register's Q 31, then the first LUT's output **1,006**, then 2, 1, and the BUFGCE's output
+  **26,358**.
+- **Clock regions**: from X3Y4 to X0Y6, and the path goes down to the BUFGCE in X4Y2 on the way. The worst
+  path's route: 1.354 ns from the last LUT (SLICE_X77Y240, X3Y4) to the buffer (BUFGCE_X0Y71, X4Y2), 1.873 ns from
+  the buffer to the load (SLICE_X19Y369, X0Y6), 0.692 ns on the 1,006-fanout net.
+- **No DSP or block-RAM cascade** on any of them; skew -0.009 ns; not an SSI part.
+
+**The next failing paths** (the other ~50, `base_other.tsv`) are 0 to 2 logic levels with 3.4 to 4.0 ns of route
+(over 90%). Two kinds:
+
+- registers of moderate fanout into the systolic core, e.g. `ap_enable_reg_pp0_iter6_reg` (fanout 167,
+  X3Y5 -> X2Y6) into `acc_r_80_fu_532_reg[*]/D`, -0.242;
+- the store task's `icmp_ln166_reg_954_reg[0]` (fanout 769, X1Y6 -> X2Y6) into `cur_fu_180_reg[*]`, -0.194.
+
+They end in the same place, X2Y6.
+
+**The global buffers** (`clock_util.rpt`). `opt_design` inserted two before placement because they are over its
+fanout threshold (`[Opt 31-129] Inserted BUFG to drive high-fanout reset|set|enable net`). They are this net
+(26,358 loads, the BUFG and its clock root in **X4Y2**) and a DSP-reset / state net (66,372 loads, in **X4Y3**).
+`place_design`'s timing-driven BUFG insertion added eight more (1,540 to 10,051 loads each), **all in X4Y5**, and
+skipped eight others "due to possible timing degradation". On this part every BUFGCE is in the X4 column (28
+a clock region), and X5 has four HDIO buffers in some regions. So the two buffers placed before placement sit at the
+bottom edge of what the design uses: two rows below the worst net's driver and up to four rows below its loads.
+The eight the placer inserted sit in the middle of theirs.
+
+**The placement** (`regions.tsv`): the design uses only clock-region rows Y3 to Y7, and rows Y0 to Y2 are
+empty. The search unit (87.5K LUT, 128K FF, 1,066 DSP) is spread over **25 clock regions**, X0 to X5 by Y3 to Y7.
+The rest of the DUT is in X3 to X5, Y5 to Y7.
+
+**Congestion** (`da_congestion_placed.rpt`, `da_congestion.rpt`): at most **level 5**. After placement there are two
+short-congestion windows (East and West), and the router's initial estimate has one long-congestion window (South)
+of 32 x 32 tiles. All three are in the systolic core around CLE X23-X43 / Y322-Y408 (clock regions X1-X2, Y5-Y6),
+where the DSPs are 85-96% used. That is where the second kind of failing path ends.
+
+**The kind of failure: fanout, made worse by the spread, not logic depth.** The worst 13,104 endpoints are
+one very-high-fanout clock enable whose BUFGCE `opt_design` inserted before anything was placed, and which the placer
+then left at the bottom of the region it serves: 3.2 ns of the 4.3 is the two hops through that buffer. The second
+group is the same mechanism at lower fanout: registers driving hundreds of loads across clock regions into a
+level-5 congested part of the core. It is not a long logic path (at most 4 LUT levels, logic 6% of the delay),
+not a block-RAM or DSP cascade, and not a clock-region or SLR crossing of a cascade.
+
+The pool with two search units (section 0) closes at +0.050 with the same two buffers inserted the same way in
+each unit. That fits the diagnosis: a few hundred picoseconds of route at the buffers, which way it falls is
+placement. **What it points to, tool-only:**
+
+1. not letting `opt_design` place the buffer blind (`opt_design` without `-bufg_opt`), so that the placer's
+   timing-driven insertion (or its very-high-fanout replication) handles the net;
+2. placement effort that weighs these nets (directives; `phys_opt_design`'s fanout optimization);
+3. a tighter search unit (a pblock), so that every enable spans fewer clock regions;
+4. if needed, the buffer's clock region pinned (`CLOCK_REGION` on the BUFGCE, or `USER_CLOCK_ROOT` on its net).
+
+## 2. Tool-only fixes, one run at a time
+
+All from `base`'s `post_synth.dcp` unless the run says otherwise, so they differ only in implementation; Vivado 2025.1.
+
+| run (tag) | settings | WNS / TNS (failing endpoints) | WHS | worst path | wall / peak |
+|---|---|---|---|---|---|
+| `base` | default | -0.419 / -2,567.5 (14,800) | +0.021 | `sh_i_166` CE through the BUFGCE in X4Y2 | 2,672 s / 14.8 GB |
