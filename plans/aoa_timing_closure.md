@@ -158,3 +158,32 @@ All from `base`'s `post_synth.dcp` unless the run says otherwise, so they differ
 | run (tag) | settings | WNS / TNS (failing endpoints) | WHS | worst path | wall / peak |
 |---|---|---|---|---|---|
 | `base` | default | -0.419 / -2,567.5 (14,800) | +0.021 | `sh_i_166` CE through the BUFGCE in X4Y2 | 2,672 s / 14.8 GB |
+| **`nobufg`** | **`opt_design -retarget -propconst -sweep -shift_register_opt`** (the default phases without `-bufg_opt`); the rest default | **+0.034 / 0 (0)** | **+0.020** | `ap_loop_init_int_reg` (fanout 869) -> a DSP's `B[7]`, 2 levels, 0.317 logic + 3.378 route, all in X2Y3 | 2,116 s (impl 1,893: opt 32, place 902, phys_opt 79, route 867) / 7.8 GB |
+
+### `nobufg` closes 4 ns
+
+**WNS +0.034 ns, TNS 0, WHS +0.020 ns, THS 0, 0 failing endpoints of 613,300** (Vivado 2025.1, 2026-12-02 01:53,
+nothing else running). One setting changed: `opt_design` runs its default optimizations except the BUFG insertion
+(`-retarget -propconst -sweep -shift_register_opt`; 2025.1's default also lists BRAM power and DSP register
+optimizations, which did not run in the default run's log either). The design's cycles are untouched: it is the
+same synthesized netlist (`base`'s `post_synth.dcp`). Resources: 108,186 LUT, 155,301 FF, 1,192 DSP, 274 RAMB36 +
+107 RAMB18. That is 200 LUT and 63 FF fewer than `base`, from the different placement-time replication.
+
+What changed, from the log and `clock_util.rpt` (`examples/aoa_detect/timing_diag/nobufg/`):
+
+- With nothing buffered before placement, `place_design`'s timing-driven BUFG insertion looked at 21 candidate
+  nets. It **buffered 7** and **skipped 14 "due to possible timing degradation"**. The skipped include the
+  26,358-load enable that failed in `base` (`ap_CS_fsm_reg[9]_10[0]`) and the other search-unit enables. They
+  were left in the fabric, and its very-high-fanout optimization replicated their drivers (15 cells on 2 nets).
+- The 57K-load DSP reset / state net that `opt_design` had buffered in X4Y3 was buffered by the placer in
+  **X4Y4**, in the middle of its loads (19 load clock regions).
+- The placement is different altogether. The search unit now occupies rows Y1 to Y4, 31 clock regions, mostly
+  X0-X3. Congestion is a little higher, at most level 6 (an East short window and a North long window), and timing
+  closes anyway.
+- The worst path is no longer an enable. It is the STEP pipeline's `ap_loop_init_int_reg` (fanout 869) into a
+  DSP's B input, 2 levels, 3.4 ns of route inside one clock region (X2Y3): the same moderate-fanout kind as `base`'s
+  second group, now at +0.034.
+
+**The margin is small (+0.034 ns)** and the closure depends on placement. The design that fails is a knife
+edge too, and the pool with two search units closed at +0.050 by default. So the same settings are checked
+next on the other two designs before anything is called robust.
