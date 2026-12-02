@@ -45,23 +45,14 @@ def designs():
     return [D.SIX_RUNS[0], D.SIX_RUNS[2], D.SEVEN_RUNS[0]]
 
 
-def run(run, out_dir: Path) -> dict:
-    """Synthesize, place and route *run*'s whole DUT; its counters, slack and seconds."""
+def prepare(run, out_dir: Path) -> dict:
+    """*run*'s Vivado directory made afresh under *out_dir* (the crossbar IP, the kernels' data files, the system
+    top, the clock) and its whole-DUT script: ``{"dir", "tcl", "spec", "sources", "xci", "ip_s"}``.  Also used by
+    ``dut_timing.py``, which runs the same sources with other settings."""
     from examples.aoa_detect import dut_rtl as D
     from waveflow.build.axi_xbar import generate_axi_xbar
     from waveflow.build.build import BuildConfig
-    from waveflow.build.system_synth import (
-        attribute,
-        kernel_files,
-        parse_prims,
-        synth_tcl,
-    )
-    from waveflow.toolchain.toolchain import _tool_env, find_vivado_path
-    from waveflow.utils.vivado_report import (
-        parse_markers,
-        parse_utilization,
-        parse_utilization_hierarchical,
-    )
+    from waveflow.build.system_synth import kernel_files, synth_tcl
 
     dag, p = D.build_dag(run)
     step = dag._step_by_name[f"{p}system_synth"]
@@ -95,6 +86,22 @@ def run(run, out_dir: Path) -> dict:
     tcl = synth_tcl(spec.top, part=part, period_ns=period, xci=(ip_copy / f"{ip.module}.xci").as_posix(),
                     sources=sources, impl=True, insts=[i.path for i in spec.instances()])
     tcl = tcl.replace('puts "WF_SECONDS', _EXTRA + 'puts "WF_SECONDS', 1)
+    return {"dir": w, "tcl": tcl, "spec": spec, "sources": sources,
+            "xci": (ip_copy / f"{ip.module}.xci").as_posix(), "ip_s": ip_s}
+
+
+def run(run, out_dir: Path) -> dict:
+    """Synthesize, place and route *run*'s whole DUT; its counters, slack and seconds."""
+    from waveflow.build.system_synth import attribute, parse_prims
+    from waveflow.toolchain.toolchain import _tool_env, find_vivado_path
+    from waveflow.utils.vivado_report import (
+        parse_markers,
+        parse_utilization,
+        parse_utilization_hierarchical,
+    )
+
+    pr = prepare(run, out_dir)
+    w, tcl, spec, ip_s = pr["dir"], pr["tcl"], pr["spec"], pr["ip_s"]
     (w / "dut_impl.tcl").write_text(tcl, encoding="utf-8")
     t0 = time.perf_counter()
     r = subprocess.run([find_vivado_path(), "-mode", "batch", "-nojournal", "-log", "vivado.log", "-source",
@@ -116,7 +123,7 @@ def run(run, out_dir: Path) -> dict:
         return cast(m.group(1)) if m else None
 
     num = lambda k: float(mk[k]) if mk.get(k) not in (None, "") else None
-    res = {"design": run.name, "top": spec.top, "part": part, "period_ns": period,
+    res = {"design": run.name, "top": spec.top, "part": PART, "period_ns": PERIOD_NS,
            "lut": flat.get("lut"), "ff": flat.get("ff"), "dsp": flat.get("dsp"), "uram": flat.get("uram"),
            "ramb36": first(r"^\|\s*RAMB36/FIFO\*?\s*\|\s*(\d+)"), "ramb18": first(r"^\|\s*RAMB18\s*\|\s*(\d+)"),
            "bram_tiles": first(r"^\|\s*Block RAM Tile\s*\|\s*([\d.]+)", float),
