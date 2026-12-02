@@ -168,7 +168,8 @@ def _summary(rpt: str) -> dict:
 
 def script(*, insts, synth_from: Path | None, prep: dict | None, synth_args: str, synth_xdc: str | None,
            opt: str, place: str, physopt: str | None, route: str, post_route: str | None,
-           pre_opt: str | None, pre_place: str | None, synth_only: bool, routed_from: Path | None = None) -> str:
+           pre_opt: str | None, pre_place: str | None, synth_only: bool, routed_from: Path | None = None,
+           pre_route: str | None = None) -> str:
     """The run's TCL: synthesize (writing ``post_synth.dcp``) or open a run's, then implement and diagnose.  With
     *routed_from*, a run's ``routed.dcp`` is opened instead and only the post-route optimization (if any) runs."""
     lines = [_DIAG]
@@ -203,6 +204,8 @@ def script(*, insts, synth_from: Path | None, prep: dict | None, synth_args: str
                   "report_design_analysis -congestion -file da_congestion_placed.rpt"]
         if physopt is not None:
             lines += ["set t [clock milliseconds]", f"phys_opt_design {physopt}".rstrip(), "wf_t physopt $t"]
+        if pre_route:
+            lines += [f"source {{{pre_route}}}"]
         lines += ["set t [clock milliseconds]", f"route_design {route}".rstrip(), "wf_t route $t"]
         if post_route is not None:
             lines += ["set t [clock milliseconds]", f"phys_opt_design {post_route}".rstrip(), "wf_t post_route $t"]
@@ -234,13 +237,13 @@ def run(a) -> dict:
     insts = [i.path for i in spec.instances()]
     opts = {"synth_from": a.synth_from, "routed_from": a.routed_from, "synth_args": a.synth_args, "synth_xdc": a.synth_xdc, "opt": a.opt,
             "place": a.place, "physopt": a.physopt, "route": a.route, "post_route": a.post_route,
-            "pre_opt": a.pre_opt, "pre_place": a.pre_place}
+            "pre_opt": a.pre_opt, "pre_place": a.pre_place, "pre_route": a.pre_route}
     tcl = script(insts=insts, synth_from=src, prep=prep, synth_args=a.synth_args,
                  synth_xdc=str(Path(a.synth_xdc).resolve()) if a.synth_xdc else None,
                  opt=a.opt, place=a.place, physopt=None if a.physopt == "none" else a.physopt, route=a.route,
                  post_route=a.post_route, pre_opt=str(Path(a.pre_opt).resolve()) if a.pre_opt else None,
                  pre_place=str(Path(a.pre_place).resolve()) if a.pre_place else None, synth_only=a.synth_only,
-                 routed_from=routed)
+                 routed_from=routed, pre_route=str(Path(a.pre_route).resolve()) if a.pre_route else None)
     started = time.strftime("%Y-%m-%d %H:%M:%S")
     others = subprocess.run(["pgrep", "-af", "vivado|vitis_hls|xsim|xelab"], capture_output=True,
                             text=True, check=False).stdout.strip().splitlines()
@@ -251,6 +254,7 @@ def run(a) -> dict:
     res = {"design": design.name, "which": a.which, "tag": a.tag, "settings": opts,
            "pre_opt_tcl": Path(a.pre_opt).read_text() if a.pre_opt else None,
            "pre_place_tcl": Path(a.pre_place).read_text() if a.pre_place else None,
+           "pre_route_tcl": Path(a.pre_route).read_text() if a.pre_route else None,
            "synth_xdc_text": Path(a.synth_xdc).read_text() if a.synth_xdc else None,
            "period_ns": float(mk["CLOCK"]) if mk.get("CLOCK") else None, "part": DI.PART,
            "tool": f"vivado {mk.get('VERSION', '')}".strip(), "ok": "DONE" in mk, "started": started,
@@ -320,6 +324,7 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap.add_argument("--post-route", default=None, help="a phys_opt_design after routing, with these options")
     ap.add_argument("--pre-opt", default=None, help="TCL sourced before opt_design")
     ap.add_argument("--pre-place", default=None, help="TCL sourced before place_design")
+    ap.add_argument("--pre-route", default=None, help="TCL sourced before route_design")
     a = ap.parse_args(argv)
     if a.what == "report":
         report()
