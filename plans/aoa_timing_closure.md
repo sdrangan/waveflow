@@ -212,6 +212,7 @@ close.**
 | `nobufg_bpo` | `nobufg` + `-bram_power_opt` | -0.119 / -16.7 (458) | +0.012 | `p_196_in` (fanout 3,818) -> CE of `ar_158_reg`, 1 level, 95% route | 2,106 s / 8.2 GB |
 | `explore` | default `opt_design`; `place_design -directive Explore`, `phys_opt_design -directive AggressiveExplore`, `route_design -directive Explore`, post-route `phys_opt_design -directive AggressiveExplore` | -0.039 / -1.99 (63) | +0.021 | `sh_i_166` again: `and_ln561_2_reg_..._iter6_reg` -> CE of `sh_i_4_fu_3300_reg`, through the BUFGCE in X4Y2, 3 levels, 95% route | 2,504 s (opt 107, place 730, phys_opt 545, route 808, post-route 111) / 8.0 GB |
 | **`explore_nobufg`** | **`opt_design -retarget -propconst -sweep -shift_register_opt -bram_power_opt`** (the default without `-bufg_opt` only) and `explore`'s directives | **+0.012 / 0 (0)** | **+0.012** | the store task's `eng_out_U/full_n_reg` (fanout 395) -> CE of `select_ln172_reg`, 1 level, 94% route | 2,214 s (opt 116, place 872, phys_opt 33, route 976, post-route 18) / 8.1 GB |
+| **`explore_pin`** | default `opt_design` (BUFG insertion and all); `timing_tcl/pin_handoff_bufg.tcl` before `place_design` (the hand-off enable's BUFGCE kept in X4Y5); `explore`'s directives | **+0.022 / 0 (0)** | **+0.019** | the core's `kk_fu_9118_reg[2]` (fanout 107) -> `eng_b_9`'s block RAM `CASDOMUXB`, 3 levels, 0.392 logic + 3.464 route | 2,197 s (opt 106, place 776, phys_opt 34, route 1,058, post-route 18) / 7.7 GB |
 
 ### `explore`: the directive set nearly closes, and what is left is the one misplaced buffer
 
@@ -303,3 +304,25 @@ the search unit's store task: `eng_out_U/full_n_reg` (a FIFO's full flag, fanout
 Two settings now close the paper's pool, both by a few tens of picoseconds: `nobufg` (+0.034) and `explore_nobufg`
 (+0.012). The next run keeps `opt_design` entirely default and pins only the one buffer that is all `explore`
 still fails on (`timing_tcl/pin_handoff_bufg.tcl`: that BUFGCE in X4Y5).
+
+### `explore_pin` closes 4 ns: the default flow, the directive set, and one buffer kept in place
+
+Everything as `explore` (default `opt_design`, so its BUFG insertion and BRAM power optimization run), plus one
+placement constraint before `place_design`: `timing_tcl/pin_handoff_bufg.tcl` sets `CLOCK_REGION X4Y5` on the
+BUFGCE that `opt_design` puts on the search unit's 26,358-load hand-off enable (it pinned that one and left the
+other opt_design buffer, on the DSP reset / state net, alone: `timing_diag/explore_pin/pinned.txt`). 2026-12-02
+06:51: **WNS +0.022 ns, TNS 0, WHS +0.019 ns, THS 0, 0 failing endpoints**. 108,198 LUT, 155,959 FF.
+
+- The buffer is at BUFGCE_X0Y140 in X4Y5, its clock root X4Y5. Its 26,358 loads no longer appear among the 20 worst
+  paths. The 67K-load net's buffer is in X4Y3 as before. The placer's own five are in X4Y5 / X4Y6.
+- After placement the estimate was +0.165, and routing brought it to +0.022 (`phys_opt_design` 34 s, the
+  post-route one 18 s: nothing left to fix).
+- The worst path is now the core's tile-step counter `kk_fu_9118_reg[2]` (fanout 107) into the cascade-mux
+  select (`CASDOMUXB`) of the B bank `eng_b_9`'s block RAM: 3 levels, 90% route, X2Y6 -> X2Y5. The first
+  block-RAM cascade to show up; the bank's cascade is the synthesis default (`max_bram_cascade_height` not set).
+
+**Three settings close the paper's pool at 4 ns, each by a few tens of picoseconds**: `nobufg` +0.034,
+`explore_nobufg` +0.012, `explore_pin` +0.022. In the three, the estimate after placement was +0.165 to +0.176
+(where reported) and routing took all but 0.01 to 0.03 of it. `explore_pin` is the one closest to the default
+flow: one placement constraint on one buffer, and the directives the user listed. So it is the setting checked on the
+other two designs (section 3).
