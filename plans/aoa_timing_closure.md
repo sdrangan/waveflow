@@ -382,8 +382,8 @@ a plan of its own". The ring adds a second, independent limit: the capture's 13-
    `explore_pin`'s settings (the default flow, the user's directive set, one `CLOCK_REGION` on one buffer) or
    `explore_nobufg`'s (the same directives, `opt_design` without its BUFG insertion). The pool with two search
    units closes with the default flow. Say so with the margin (+0.01 to +0.05 ns) and the caveat that another
-   implementation may not close. The ring at R = 4 then stands at about 240 MHz at best, **estimated** from
-   WNS -0.077 / -0.164 (1 / (4 + 0.077) = 245 MHz), not measured at a longer period.
+   implementation may not close. The ring at R = 4 then stands at about 245 MHz at best, **estimated** from
+   its best WNS (-0.077 ns: 1 / 4.077 ns), not measured at a longer period.
 2. **A slower clock.** The worst runs seen, -0.419 (the paper's pool by default) and -0.268 (two search units with
    `nobufg`), suggest that about 4.5 ns (222 MHz) would close all three with margin. **That is an estimate, not a
    measured Fmax**: no run at a longer period was made, because the paper's pool closes at 4.0. The study's cycles
