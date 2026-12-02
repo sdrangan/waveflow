@@ -1,0 +1,1583 @@
+{
+ "poolcu_2b_a16_1s1c_r2_s1_b1000__base": {
+  "design": "poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "which": 0,
+  "tag": "base",
+  "settings": {
+   "synth_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "",
+   "place": "",
+   "physopt": "",
+   "route": "",
+   "post_route": null,
+   "pre_opt": null,
+   "pre_place": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 00:33:26",
+  "other_tool_processes_at_start": [
+   "1801689 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; while kill -0 1741675 2>/dev/null; do sleep 30; done; echo \"previous dut_impl done $(date +%T)\"; cat $T/dut_impl_a.log; free -g | head -2; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 0 --tag base > $T/runs/base_0.log 2>&1; tail -3 $T/runs/base_0.log' < /dev/null && pwd -P >| /tmp/claude-cc2b-cwd",
+   "1845596 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; until [ -f /tmp/claude-1000/wf/timing/base/poolcu_2b_a16_1s1c_r2_s1_b1000/vivado.log ] || grep -q \"rc=\" $T/runs/base_0.log 2>/dev/null; do sleep 20; done; date +%T; cat $T/runs/base_0.log | head' < /dev/null && pwd -P >| /tmp/claude-5ada-cwd"
+  ],
+  "wall_seconds": 2671.6,
+  "peak_rss_gb_tree": 14.78,
+  "vivado_peak_mb": 9384.238,
+  "dir": "/tmp/claude-1000/wf/timing/base/poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "stage_seconds": {
+   "opt": 118.755,
+   "place": 756.719,
+   "physopt": 92.845,
+   "route": 697.439,
+   "diag": 92.3
+  },
+  "impl_seconds": 1678.356,
+  "wns_ns": -0.419,
+  "tns_ns": -2567.53,
+  "failing_endpoints": 14800,
+  "endpoints": 613374,
+  "whs_ns": 0.021,
+  "ths_ns": 0.0,
+  "lut": 108386,
+  "ff": 155364,
+  "dsp": 1192,
+  "ramb36": 274,
+  "ramb18": 107,
+  "logic_levels": 4,
+  "critical_path": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter5_reg/C -> u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_20_fu_3364_reg[11]/CE",
+  "worst20": [
+   {
+    "slack": "-0.419",
+    "levels": "4",
+    "delay": "4.316",
+    "logic": "0.244",
+    "route": "4.072",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X0Y6",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter5_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_20_fu_3364_reg[11]/CE",
+    "cells": "FDRE,LUT2,LUT6,LUT2,BUFGCE,FDRE"
+   },
+   {
+    "slack": "-0.419",
+    "levels": "4",
+    "delay": "4.315",
+    "logic": "0.244",
+    "route": "4.071",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X0Y6",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter5_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_20_fu_3364_reg[25]/CE",
+    "cells": "FDRE,LUT2,LUT6,LUT2,BUFGCE,FDRE"
+   },
+   {
+    "slack": "-0.419",
+    "levels": "4",
+    "delay": "4.315",
+    "logic": "0.244",
+    "route": "4.071",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X0Y6",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter5_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_20_fu_3364_reg[39]/CE",
+    "cells": "FDRE,LUT2,LUT6,LUT2,BUFGCE,FDRE"
+   }
+  ],
+  "failing_nets": [
+   {
+    "endpoints": 13104,
+    "worst_ns": -0.419,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_166_fu_39480"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.242,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_acc_r_1104_out_o[21]"
+   },
+   {
+    "endpoints": 1609,
+    "worst_ns": -0.211,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_152_fu_38920"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.194,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_store_task_U0/grp_systolic_engine_store_task_Pipeline_WORDS_fu_122/cur_fu_180[41]_i_1_n_11"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.179,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_store_task_U0/grp_systolic_engine_store_task_Pipeline_WORDS_fu_122/cur_fu_180[7]_i_1_n_11"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.149,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_acc_r_1104_out_o[18]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.143,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_acc_r_1104_out_o[19]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.136,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_store_task_U0/grp_systolic_engine_store_task_Pipeline_WORDS_fu_122/tmp_2_fu_601_p4[15]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.127,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_acc_r_1104_out_o[32]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.114,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_store_task_U0/grp_systolic_engine_store_task_Pipeline_WORDS_fu_122/tmp_2_fu_601_p4[6]"
+   }
+  ],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 311.5
+   },
+   "model_util": 0.2884259259259259,
+   "vivado": {
+    "lut": 108386,
+    "ff": 155364,
+    "dsp": 1192,
+    "bram": 327.5
+   },
+   "vivado_over_model": {
+    "lut": 1.157,
+    "ff": 1.167,
+    "dsp": 1.053,
+    "bram": 1.051
+   }
+  }
+ },
+ "poolcu_2b_a16_1s1c_r2_s1_b1000__explore": {
+  "design": "poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "which": 0,
+  "tag": "explore",
+  "settings": {
+   "synth_from": "base",
+   "routed_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "",
+   "place": "-directive Explore",
+   "physopt": "-directive AggressiveExplore",
+   "route": "-directive Explore",
+   "post_route": "-directive AggressiveExplore",
+   "pre_opt": null,
+   "pre_place": null,
+   "pre_route": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": null,
+  "pre_route_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 04:55:28",
+  "other_tool_processes_at_start": [
+   "2059933 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; until grep -q \"^== end\" $T/runs/nobufg_ppo_1.log 2>/dev/null; do sleep 30; done; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 0 --tag explore --synth-from base --place \"-directive Explore\" --physopt \"-directive AggressiveExplore\" --route \"-directive Explore\" --post-route \"-directive AggressiveExplore\" > $T/runs/explore_0.log 2>&1; tail -2 $T/runs/explore_0.log' < /dev/null && pwd -P >| /tmp/claude-9042-cwd"
+  ],
+  "wall_seconds": 2503.8,
+  "peak_rss_gb_tree": 7.96,
+  "vivado_peak_mb": 8807.152,
+  "dir": "/tmp/claude-1000/wf/timing/explore/poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "stage_seconds": {
+   "opt": 106.631,
+   "place": 730.272,
+   "physopt": 544.51,
+   "route": 808.13,
+   "post_route": 111.47,
+   "diag": 82.566
+  },
+  "impl_seconds": 2312.13,
+  "wns_ns": -0.039,
+  "tns_ns": -1.989,
+  "failing_endpoints": 63,
+  "endpoints": 613510,
+  "whs_ns": 0.021,
+  "ths_ns": 0.0,
+  "lut": 108641,
+  "ff": 155458,
+  "dsp": 1192,
+  "ramb36": 274,
+  "ramb18": 107,
+  "logic_levels": 3,
+  "critical_path": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/and_ln561_2_reg_122041_pp0_iter6_reg_reg[0]__0/C -> u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_4_fu_3300_reg[22]/CE",
+  "worst20": [
+   {
+    "slack": "-0.039",
+    "levels": "3",
+    "delay": "3.936",
+    "logic": "0.209",
+    "route": "3.727",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X0Y6",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/and_ln561_2_reg_122041_pp0_iter6_reg_reg[0]__0/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_4_fu_3300_reg[22]/CE",
+    "cells": "FDRE,LUT5,LUT3,BUFGCE,FDRE"
+   },
+   {
+    "slack": "-0.038",
+    "levels": "3",
+    "delay": "3.936",
+    "logic": "0.209",
+    "route": "3.727",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X0Y6",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/and_ln561_2_reg_122041_pp0_iter6_reg_reg[0]__0/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_52_fu_3492_reg[22]/CE",
+    "cells": "FDRE,LUT5,LUT3,BUFGCE,FDRE"
+   },
+   {
+    "slack": "-0.036",
+    "levels": "3",
+    "delay": "3.933",
+    "logic": "0.209",
+    "route": "3.724",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X0Y6",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/and_ln561_2_reg_122041_pp0_iter6_reg_reg[0]__0/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_20_fu_3364_reg[25]/CE",
+    "cells": "FDRE,LUT5,LUT3,BUFGCE,FDRE"
+   }
+  ],
+  "failing_nets": [
+   {
+    "endpoints": 63,
+    "worst_ns": -0.039,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_166_fu_39480"
+   }
+  ],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 311.5
+   },
+   "model_util": 0.2884259259259259,
+   "vivado": {
+    "lut": 108641,
+    "ff": 155458,
+    "dsp": 1192,
+    "bram": 327.5
+   },
+   "vivado_over_model": {
+    "lut": 1.159,
+    "ff": 1.167,
+    "dsp": 1.053,
+    "bram": 1.051
+   }
+  }
+ },
+ "poolcu_2b_a16_1s1c_r2_s1_b1000__explore_nobufg": {
+  "design": "poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "which": 0,
+  "tag": "explore_nobufg",
+  "settings": {
+   "synth_from": "base",
+   "routed_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "-retarget -propconst -sweep -shift_register_opt -bram_power_opt",
+   "place": "-directive Explore",
+   "physopt": "-directive AggressiveExplore",
+   "route": "-directive Explore",
+   "post_route": "-directive AggressiveExplore",
+   "pre_opt": null,
+   "pre_place": null,
+   "pre_route": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": null,
+  "pre_route_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 05:37:38",
+  "other_tool_processes_at_start": [
+   "2145696 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 0 --tag explore_nobufg --synth-from base --opt \"-retarget -propconst -sweep -shift_register_opt -bram_power_opt\" --place \"-directive Explore\" --physopt \"-directive AggressiveExplore\" --route \"-directive Explore\" --post-route \"-directive AggressiveExplore\" > $T/runs/explore_nobufg_0.log 2>&1; tail -2 $T/runs/explore_nobufg_0.log' < /dev/null && pwd -P >| /tmp/claude-7cec-cwd"
+  ],
+  "wall_seconds": 2214.4,
+  "peak_rss_gb_tree": 8.14,
+  "vivado_peak_mb": 9031.52,
+  "dir": "/tmp/claude-1000/wf/timing/explore_nobufg/poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "stage_seconds": {
+   "opt": 115.901,
+   "place": 871.825,
+   "physopt": 33.45,
+   "route": 976.091,
+   "post_route": 17.945,
+   "diag": 75.865
+  },
+  "impl_seconds": 2029.14,
+  "wns_ns": 0.012,
+  "tns_ns": 0.0,
+  "failing_endpoints": 0,
+  "endpoints": 613338,
+  "whs_ns": 0.012,
+  "ths_ns": 0.0,
+  "lut": 108200,
+  "ff": 155293,
+  "dsp": 1192,
+  "ramb36": 274,
+  "ramb18": 107,
+  "logic_levels": 1,
+  "critical_path": "u_srch0_sub/u_srch0/eng_out_U/full_n_reg/C -> u_srch0_sub/u_srch0/systolic_engine_store_task_U0/grp_systolic_engine_store_task_Pipeline_WORDS_fu_122/select_ln172_reg_1009_reg[2]/CE",
+  "worst20": [
+   {
+    "slack": "0.012",
+    "levels": "1",
+    "delay": "3.882",
+    "logic": "0.223",
+    "route": "3.659",
+    "max_fanout": "395",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y6",
+    "end_cr": "X3Y5",
+    "start": "u_srch0_sub/u_srch0/eng_out_U/full_n_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_store_task_U0/grp_systolic_engine_store_task_Pipeline_WORDS_fu_122/select_ln172_reg_1009_reg[2]/CE",
+    "cells": "FDSE,LUT2,FDRE"
+   },
+   {
+    "slack": "0.014",
+    "levels": "1",
+    "delay": "3.880",
+    "logic": "0.223",
+    "route": "3.657",
+    "max_fanout": "395",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y6",
+    "end_cr": "X3Y5",
+    "start": "u_srch0_sub/u_srch0/eng_out_U/full_n_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_store_task_U0/grp_systolic_engine_store_task_Pipeline_WORDS_fu_122/select_ln172_1_reg_1014_reg[21]/CE",
+    "cells": "FDSE,LUT2,FDRE"
+   },
+   {
+    "slack": "0.045",
+    "levels": "2",
+    "delay": "3.937",
+    "logic": "0.321",
+    "route": "3.616",
+    "max_fanout": "1006",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y4",
+    "end_cr": "X3Y5",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter5_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/sh_i_115_fu_3744_reg[11]/D",
+    "cells": "FDRE,LUT2,LUT4,FDRE"
+   }
+  ],
+  "failing_nets": [],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 311.5
+   },
+   "model_util": 0.2884259259259259,
+   "vivado": {
+    "lut": 108200,
+    "ff": 155293,
+    "dsp": 1192,
+    "bram": 327.5
+   },
+   "vivado_over_model": {
+    "lut": 1.155,
+    "ff": 1.166,
+    "dsp": 1.053,
+    "bram": 1.051
+   }
+  }
+ },
+ "poolcu_2b_a16_1s1c_r2_s1_b1000__explore_pin": {
+  "design": "poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "which": 0,
+  "tag": "explore_pin",
+  "settings": {
+   "synth_from": "base",
+   "routed_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "",
+   "place": "-directive Explore",
+   "physopt": "-directive AggressiveExplore",
+   "route": "-directive Explore",
+   "post_route": "-directive AggressiveExplore",
+   "pre_opt": null,
+   "pre_place": "/home/wirelesslab914/sundeep/waveflow/.claude/worktrees/bram-fullrate/examples/aoa_detect/timing_tcl/pin_handoff_bufg.tcl",
+   "pre_route": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": "# Sourced after opt_design, before place_design: the global buffer opt_design put on a search unit's step-loop\n# state hand-off enable (the net of 20,000 to 40,000 loads -- 26,358 in the 16 x 16 unit) is kept in clock region\n# X4Y5, the centre of the rows the design uses, instead of where the placer puts it before global placement (X4Y2\n# in `base` and `explore`, two rows below its driver). A placement constraint: no netlist or cycle changes.\n# (On this part every BUFGCE is in column X4.)\nforeach b [get_cells -quiet -hierarchical -filter {REF_NAME == BUFGCE && NAME =~ u_srch*}] {\n  set n [get_nets -of_objects [get_pins $b/O]]\n  set fo [expr {[get_property FLAT_PIN_COUNT $n] - 1}]\n  if {$fo > 20000 && $fo < 40000} {\n    set_property CLOCK_REGION X4Y5 $b\n    puts \"WF_PINNED $b $fo X4Y5\"\n  } else {\n    puts \"WF_NOT_PINNED $b $fo\"\n  }\n}\n",
+  "pre_route_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 06:15:05",
+  "other_tool_processes_at_start": [
+   "2183724 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; P=/home/wirelesslab914/sundeep/waveflow/.claude/worktrees/bram-fullrate/examples/aoa_detect/timing_tcl/pin_handoff_bufg.tcl; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 0 --tag explore_pin --synth-from base --pre-place $P --place \"-directive Explore\" --physopt \"-directive AggressiveExplore\" --route \"-directive Explore\" --post-route \"-directive AggressiveExplore\" > $T/runs/explore_pin_0.log 2>&1; tail -2 $T/runs/explore_pin_0.log' < /dev/null && pwd -P >| /tmp/claude-94ca-cwd"
+  ],
+  "wall_seconds": 2197.4,
+  "peak_rss_gb_tree": 7.65,
+  "vivado_peak_mb": 8503.699,
+  "dir": "/tmp/claude-1000/wf/timing/explore_pin/poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "stage_seconds": {
+   "opt": 106.187,
+   "place": 776.441,
+   "physopt": 33.571,
+   "route": 1057.559,
+   "post_route": 17.81,
+   "diag": 82.923
+  },
+  "impl_seconds": 2005.864,
+  "wns_ns": 0.022,
+  "tns_ns": 0.0,
+  "failing_endpoints": 0,
+  "endpoints": 614477,
+  "whs_ns": 0.019,
+  "ths_ns": 0.0,
+  "lut": 108198,
+  "ff": 155959,
+  "dsp": 1192,
+  "ramb36": 274,
+  "ramb18": 107,
+  "logic_levels": 3,
+  "critical_path": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/kk_fu_9118_reg[2]/C -> u_srch0_sub/u_srch0/eng_b_9_U/aoa_srch_c12_2b_r2_o1_pool_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_reg_bram_1/CASDOMUXB",
+  "worst20": [
+   {
+    "slack": "0.022",
+    "levels": "3",
+    "delay": "3.856",
+    "logic": "0.392",
+    "route": "3.464",
+    "max_fanout": "107",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "1",
+    "start_cr": "X2Y6",
+    "end_cr": "X2Y5",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/kk_fu_9118_reg[2]/C",
+    "end": "u_srch0_sub/u_srch0/eng_b_9_U/aoa_srch_c12_2b_r2_o1_pool_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_reg_bram_1/CASDOMUXB",
+    "cells": "FDRE,LUT2,CARRY8,LUT2,RAMB36E2"
+   },
+   {
+    "slack": "0.035",
+    "levels": "1",
+    "delay": "3.945",
+    "logic": "0.203",
+    "route": "3.742",
+    "max_fanout": "372",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y6",
+    "end_cr": "X2Y4",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/rd_reg_119310_reg[0]_rep/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/bd_r_6_fu_12226_reg[7]/D",
+    "cells": "FDRE,LUT4,FDRE"
+   },
+   {
+    "slack": "0.038",
+    "levels": "2",
+    "delay": "3.659",
+    "logic": "0.296",
+    "route": "3.363",
+    "max_fanout": "128",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "1",
+    "start_cr": "X2Y6",
+    "end_cr": "X0Y5",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_load_b_task_U0/grp_systolic_engine_load_b_task_Pipeline_MATS_WORDS_fu_90/icmp_ln142_reg_1080_reg[0]/C",
+    "end": "u_srch0_sub/u_srch0/eng_b_14_U/aoa_srch_c12_2b_r2_o1_pool_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_reg_7/ADDRARDADDR[9]",
+    "cells": "FDRE,LUT3,CARRY8,RAMB36E2"
+   }
+  ],
+  "failing_nets": [],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 311.5
+   },
+   "model_util": 0.2884259259259259,
+   "vivado": {
+    "lut": 108198,
+    "ff": 155959,
+    "dsp": 1192,
+    "bram": 327.5
+   },
+   "vivado_over_model": {
+    "lut": 1.155,
+    "ff": 1.171,
+    "dsp": 1.053,
+    "bram": 1.051
+   }
+  }
+ },
+ "poolcu_2b_a16_1s1c_r2_s1_b1000__nobufg": {
+  "design": "poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "which": 0,
+  "tag": "nobufg",
+  "settings": {
+   "synth_from": "base",
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "-retarget -propconst -sweep -shift_register_opt",
+   "place": "",
+   "physopt": "",
+   "route": "",
+   "post_route": null,
+   "pre_opt": null,
+   "pre_place": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 01:18:11",
+  "other_tool_processes_at_start": [
+   "1910327 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; free -g | head -2; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 0 --tag nobufg --synth-from base --opt \"-retarget -propconst -sweep -shift_register_opt\" > $T/runs/nobufg_0.log 2>&1; tail -3 $T/runs/nobufg_0.log' < /dev/null && pwd -P >| /tmp/claude-dcfa-cwd"
+  ],
+  "wall_seconds": 2115.9,
+  "peak_rss_gb_tree": 7.76,
+  "vivado_peak_mb": 8596.371,
+  "dir": "/tmp/claude-1000/wf/timing/nobufg/poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "stage_seconds": {
+   "opt": 31.562,
+   "place": 901.946,
+   "physopt": 79.42,
+   "route": 867.059,
+   "diag": 110.433
+  },
+  "impl_seconds": 1893.349,
+  "wns_ns": 0.034,
+  "tns_ns": 0.0,
+  "failing_endpoints": 0,
+  "endpoints": 613300,
+  "whs_ns": 0.02,
+  "ths_ns": 0.0,
+  "lut": 108186,
+  "ff": 155301,
+  "dsp": 1192,
+  "ramb36": 274,
+  "ramb18": 107,
+  "logic_levels": 2,
+  "critical_path": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/flow_control_loop_pipe_sequential_init_U/ap_loop_init_int_reg/C -> u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_muladd_17s_16s_33s_34_4_1_U1296/aoa_srch_c12_2b_r2_o1_pool_mac_muladd_17s_16s_33s_34_4_1_DSP48_0_U/m_reg_reg/DSP_A_B_DATA_INST/B[7]",
+  "worst20": [
+   {
+    "slack": "0.034",
+    "levels": "2",
+    "delay": "3.695",
+    "logic": "0.317",
+    "route": "3.378",
+    "max_fanout": "869",
+    "bufg": "0",
+    "dsp": "1",
+    "bram": "0",
+    "start_cr": "X2Y3",
+    "end_cr": "X2Y3",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/flow_control_loop_pipe_sequential_init_U/ap_loop_init_int_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_muladd_17s_16s_33s_34_4_1_U1296/aoa_srch_c12_2b_r2_o1_pool_mac_muladd_17s_16s_33s_34_4_1_DSP48_0_U/m_reg_reg/DSP_A_B_DATA_INST/B[7]",
+    "cells": "FDRE,LUT2,LUT3,DSP_A_B_DATA"
+   },
+   {
+    "slack": "0.039",
+    "levels": "2",
+    "delay": "3.795",
+    "logic": "0.269",
+    "route": "3.526",
+    "max_fanout": "4358",
+    "bufg": "0",
+    "dsp": "1",
+    "bram": "0",
+    "start_cr": "X1Y4",
+    "end_cr": "X5Y3",
+    "start": "u_srch0_sub/u_srch0/eng_cg_U/full_n_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_muladd_17s_16s_33s_34_4_1_U1109/aoa_srch_c12_2b_r2_o1_pool_mac_muladd_17s_16s_33s_34_4_1_DSP48_0_U/p_reg_reg/DSP_A_B_DATA_INST/CEB2",
+    "cells": "FDSE,LUT5,LUT3,DSP_A_B_DATA"
+   },
+   {
+    "slack": "0.059",
+    "levels": "2",
+    "delay": "3.646",
+    "logic": "0.309",
+    "route": "3.337",
+    "max_fanout": "869",
+    "bufg": "0",
+    "dsp": "1",
+    "bram": "0",
+    "start_cr": "X2Y3",
+    "end_cr": "X2Y3",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/flow_control_loop_pipe_sequential_init_U/ap_loop_init_int_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mul_ln561_804_reg_131048_reg/DSP_A_B_DATA_INST/B[0]",
+    "cells": "FDRE,LUT2,LUT3,DSP_A_B_DATA"
+   }
+  ],
+  "failing_nets": [],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 311.5
+   },
+   "model_util": 0.2884259259259259,
+   "vivado": {
+    "lut": 108186,
+    "ff": 155301,
+    "dsp": 1192,
+    "bram": 327.5
+   },
+   "vivado_over_model": {
+    "lut": 1.154,
+    "ff": 1.166,
+    "dsp": 1.053,
+    "bram": 1.051
+   }
+  }
+ },
+ "poolcu_2b_a16_1s1c_r2_s1_b1000__nobufg_bpo": {
+  "design": "poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "which": 0,
+  "tag": "nobufg_bpo",
+  "settings": {
+   "synth_from": "base",
+   "routed_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "-retarget -propconst -sweep -shift_register_opt -bram_power_opt",
+   "place": "",
+   "physopt": "",
+   "route": "",
+   "post_route": null,
+   "pre_opt": null,
+   "pre_place": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 04:12:03",
+  "other_tool_processes_at_start": [
+   "1947466 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; until grep -q \"^== end\" $T/runs/nobufg_2.log 2>/dev/null; do sleep 30; done; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 0 --tag nobufg_bpo --synth-from base --opt \"-retarget -propconst -sweep -shift_register_opt -bram_power_opt\" > $T/runs/nobufg_bpo_0.log 2>&1; tail -2 $T/runs/nobufg_bpo_0.log' < /dev/null && pwd -P >| /tmp/claude-6995-cwd",
+   "1991781 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; until grep -q \"^== end\" $T/runs/nobufg_bpo_0.log 2>/dev/null; do sleep 30; done; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 1 --tag nobufg_ppo --routed-from nobufg --post-route \"-directive AggressiveExplore\" > $T/runs/nobufg_ppo_1.log 2>&1; tail -2 $T/runs/nobufg_ppo_1.log' < /dev/null && pwd -P >| /tmp/claude-6d84-cwd"
+  ],
+  "wall_seconds": 2106.3,
+  "peak_rss_gb_tree": 8.16,
+  "vivado_peak_mb": 9046.523,
+  "dir": "/tmp/claude-1000/wf/timing/nobufg_bpo/poolcu_2b_a16_1s1c_r2_s1_b1000",
+  "stage_seconds": {
+   "opt": 101.446,
+   "place": 845.744,
+   "physopt": 33.504,
+   "route": 916.327,
+   "diag": 86.883
+  },
+  "impl_seconds": 1910.862,
+  "wns_ns": -0.119,
+  "tns_ns": -16.665,
+  "failing_endpoints": 458,
+  "endpoints": 613338,
+  "whs_ns": 0.012,
+  "ths_ns": 0.0,
+  "lut": 108200,
+  "ff": 155293,
+  "dsp": 1192,
+  "ramb36": 274,
+  "ramb18": 107,
+  "logic_levels": 1,
+  "critical_path": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter3_reg/C -> u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ar_158_reg_126352_reg[2]/CE",
+  "worst20": [
+   {
+    "slack": "-0.119",
+    "levels": "1",
+    "delay": "4.014",
+    "logic": "0.204",
+    "route": "3.810",
+    "max_fanout": "3818",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X1Y4",
+    "end_cr": "X1Y2",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter3_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ar_158_reg_126352_reg[2]/CE",
+    "cells": "FDRE,LUT6,FDRE"
+   },
+   {
+    "slack": "-0.119",
+    "levels": "1",
+    "delay": "4.014",
+    "logic": "0.204",
+    "route": "3.810",
+    "max_fanout": "3818",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X1Y4",
+    "end_cr": "X1Y2",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter3_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ar_172_reg_126282_reg[13]/CE",
+    "cells": "FDRE,LUT6,FDRE"
+   },
+   {
+    "slack": "-0.111",
+    "levels": "2",
+    "delay": "4.092",
+    "logic": "0.275",
+    "route": "3.817",
+    "max_fanout": "1033",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y4",
+    "end_cr": "X0Y3",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/icmp_ln558_reg_119271_pp0_iter5_reg_reg[0]/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/acc_r_253_fu_1224_reg[36]/D",
+    "cells": "FDRE,LUT2,LUT3,FDRE"
+   }
+  ],
+  "failing_nets": [
+   {
+    "endpoints": 9,
+    "worst_ns": -0.119,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/p_196_in"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.111,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_acc_r_1277_out_o[36]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.108,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_acc_r_1229_out_o[31]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.106,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_sh_r_605_out_o[39]"
+   },
+   {
+    "endpoints": 49,
+    "worst_ns": -0.106,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/v_1_reg_133887[41]_i_1_n_11_bufg_place"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.099,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_sh_i_762_out_o[16]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.093,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_mulsub_17s_16s_33s_33_4_1_U1409/aoa_srch_c12_2b_r2_o1_pool_mac_mulsub_17s_16s_33s_33_4_1_DSP48_0_U/p_reg_reg/CEP"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.093,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_acc_r_1245_out_o[12]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.093,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_sh_i_762_out_o[23]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.091,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_sh_r_541_out_o[7]"
+   }
+  ],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 311.5
+   },
+   "model_util": 0.2884259259259259,
+   "vivado": {
+    "lut": 108200,
+    "ff": 155293,
+    "dsp": 1192,
+    "bram": 327.5
+   },
+   "vivado_over_model": {
+    "lut": 1.155,
+    "ff": 1.166,
+    "dsp": 1.053,
+    "bram": 1.051
+   }
+  }
+ },
+ "poolcu_2b_a16_2s1c_r2_s1_b1000__nobufg": {
+  "design": "poolcu_2b_a16_2s1c_r2_s1_b1000",
+  "which": 2,
+  "tag": "nobufg",
+  "settings": {
+   "synth_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "-retarget -propconst -sweep -shift_register_opt",
+   "place": "",
+   "physopt": "",
+   "route": "",
+   "post_route": null,
+   "pre_opt": null,
+   "pre_place": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 02:41:29",
+  "other_tool_processes_at_start": [
+   "1947456 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; until grep -q \"^== end\" $T/runs/nobufg_1.log 2>/dev/null; do sleep 30; done; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 2 --tag nobufg --opt \"-retarget -propconst -sweep -shift_register_opt\" > $T/runs/nobufg_2.log 2>&1; tail -2 $T/runs/nobufg_2.log' < /dev/null && pwd -P >| /tmp/claude-ca3e-cwd",
+   "1947466 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; until grep -q \"^== end\" $T/runs/nobufg_2.log 2>/dev/null; do sleep 30; done; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 0 --tag nobufg_bpo --synth-from base --opt \"-retarget -propconst -sweep -shift_register_opt -bram_power_opt\" > $T/runs/nobufg_bpo_0.log 2>&1; tail -2 $T/runs/nobufg_bpo_0.log' < /dev/null && pwd -P >| /tmp/claude-6995-cwd"
+  ],
+  "wall_seconds": 5399.0,
+  "peak_rss_gb_tree": 15.62,
+  "vivado_peak_mb": 13188.598,
+  "dir": "/tmp/claude-1000/wf/timing/nobufg/poolcu_2b_a16_2s1c_r2_s1_b1000",
+  "stage_seconds": {
+   "opt": 63.57,
+   "place": 1731.624,
+   "physopt": 66.623,
+   "route": 2105.89,
+   "diag": 179.788
+  },
+  "impl_seconds": 4002.864,
+  "wns_ns": -0.268,
+  "tns_ns": -499.678,
+  "failing_endpoints": 6793,
+  "endpoints": 1137113,
+  "whs_ns": 0.019,
+  "ths_ns": 0.0,
+  "lut": 196432,
+  "ff": 283664,
+  "dsp": 2258,
+  "ramb36": 420,
+  "ramb18": 181,
+  "logic_levels": 2,
+  "critical_path": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_ap_start_reg_reg/C -> u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_muladd_17s_16s_33s_34_4_1_U1187/aoa_srch_c12_2b_r2_o1_pool_mac_muladd_17s_16s_33s_34_4_1_DSP48_0_U/p_reg_reg/DSP_A_B_DATA_INST/B[0]",
+  "worst20": [
+   {
+    "slack": "-0.268",
+    "levels": "2",
+    "delay": "3.974",
+    "logic": "0.233",
+    "route": "3.741",
+    "max_fanout": "999",
+    "bufg": "0",
+    "dsp": "1",
+    "bram": "0",
+    "start_cr": "X3Y6",
+    "end_cr": "X1Y6",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_ap_start_reg_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_muladd_17s_16s_33s_34_4_1_U1187/aoa_srch_c12_2b_r2_o1_pool_mac_muladd_17s_16s_33s_34_4_1_DSP48_0_U/p_reg_reg/DSP_A_B_DATA_INST/B[0]",
+    "cells": "FDRE,LUT2,LUT3,DSP_A_B_DATA"
+   },
+   {
+    "slack": "-0.268",
+    "levels": "2",
+    "delay": "3.997",
+    "logic": "0.286",
+    "route": "3.711",
+    "max_fanout": "999",
+    "bufg": "0",
+    "dsp": "1",
+    "bram": "0",
+    "start_cr": "X3Y6",
+    "end_cr": "X3Y6",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_ap_start_reg_reg/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_muladd_17s_16s_33s_34_4_1_U1264/aoa_srch_c12_2b_r2_o1_pool_mac_muladd_17s_16s_33s_34_4_1_DSP48_0_U/p_reg_reg/DSP_A_B_DATA_INST/B[15]",
+    "cells": "FDRE,LUT2,LUT3,DSP_A_B_DATA"
+   },
+   {
+    "slack": "-0.254",
+    "levels": "5",
+    "delay": "4.235",
+    "logic": "0.497",
+    "route": "3.738",
+    "max_fanout": "97",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X5Y2",
+    "end_cr": "X3Y3",
+    "start": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/i_reg_127909_pp0_iter4_reg_reg[3]_rep__7/C",
+    "end": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/sub_ln561_13_reg_134012_reg[41]/D",
+    "cells": "FDRE,MUXF8,LUT1,CARRY8,CARRY8,CARRY8,FDRE"
+   }
+  ],
+  "failing_nets": [
+   {
+    "endpoints": 1,
+    "worst_ns": -0.268,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_muladd_17s_16s_33s_34_4_1_U1187/aoa_srch_c12_2b_r2_o1_pool_mac_muladd_17s_16s_33s_34_4_1_DSP48_0_U/p_reg_reg/B[0]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.268,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/mac_muladd_17s_16s_33s_34_4_1_U1264/aoa_srch_c12_2b_r2_o1_pool_mac_muladd_17s_16s_33s_34_4_1_DSP48_0_U/p_reg_reg/B[15]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.254,
+    "net": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/sub_ln561_13_reg_134012_reg[41]_i_1__0_n_25"
+   },
+   {
+    "endpoints": 113,
+    "worst_ns": -0.252,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_store_task_U0/grp_systolic_engine_store_task_Pipeline_WORDS_fu_122/cur_fu_180"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.252,
+    "net": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_acc_i_1141_out_o[13]"
+   },
+   {
+    "endpoints": 333,
+    "worst_ns": -0.252,
+    "net": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/ac_on_load_reg_589850"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.25,
+    "net": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_sh_r_666_out_o[12]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.235,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_sh_r_634_out_o[24]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.234,
+    "net": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493_sh_i_517_out_o[14]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.234,
+    "net": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/sub_ln561_13_reg_134012_reg[41]_i_1__0_n_26"
+   }
+  ],
+  "against_model": {
+   "model": {
+    "lut": 182993,
+    "ff": 262301,
+    "dsp": 2198,
+    "bram": 494.5
+   },
+   "model_util": 0.5145131086142322,
+   "vivado": {
+    "lut": 196432,
+    "ff": 283664,
+    "dsp": 2258,
+    "bram": 510.5
+   },
+   "vivado_over_model": {
+    "lut": 1.073,
+    "ff": 1.081,
+    "dsp": 1.027,
+    "bram": 1.032
+   }
+  }
+ },
+ "ringcu_2b_a16_1s1c_r4_c16_s1_b1000__explore_pin": {
+  "design": "ringcu_2b_a16_1s1c_r4_c16_s1_b1000",
+  "which": 1,
+  "tag": "explore_pin",
+  "settings": {
+   "synth_from": "nobufg",
+   "routed_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "",
+   "place": "-directive Explore",
+   "physopt": "-directive AggressiveExplore",
+   "route": "-directive Explore",
+   "post_route": "-directive AggressiveExplore",
+   "pre_opt": null,
+   "pre_place": "/home/wirelesslab914/sundeep/waveflow/.claude/worktrees/bram-fullrate/examples/aoa_detect/timing_tcl/pin_handoff_bufg.tcl",
+   "pre_route": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": "# Sourced after opt_design, before place_design: the global buffer opt_design put on a search unit's step-loop\n# state hand-off enable (the net of 20,000 to 40,000 loads -- 26,358 in the 16 x 16 unit) is kept in clock region\n# X4Y5, the centre of the rows the design uses, instead of where the placer puts it before global placement (X4Y2\n# in `base` and `explore`, two rows below its driver). A placement constraint: no netlist or cycle changes.\n# (On this part every BUFGCE is in column X4.)\nforeach b [get_cells -quiet -hierarchical -filter {REF_NAME == BUFGCE && NAME =~ u_srch*}] {\n  set n [get_nets -of_objects [get_pins $b/O]]\n  set fo [expr {[get_property FLAT_PIN_COUNT $n] - 1}]\n  if {$fo > 20000 && $fo < 40000} {\n    set_property CLOCK_REGION X4Y5 $b\n    puts \"WF_PINNED $b $fo X4Y5\"\n  } else {\n    puts \"WF_NOT_PINNED $b $fo\"\n  }\n}\n",
+  "pre_route_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 06:52:08",
+  "other_tool_processes_at_start": [
+   "2219778 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; P=/home/wirelesslab914/sundeep/waveflow/.claude/worktrees/bram-fullrate/examples/aoa_detect/timing_tcl/pin_handoff_bufg.tcl; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; for w in 1 2; do setsid -w $T/tjob.sh --which $w --tag explore_pin --synth-from nobufg --pre-place $P --place \"-directive Explore\" --physopt \"-directive AggressiveExplore\" --route \"-directive Explore\" --post-route \"-directive AggressiveExplore\" > $T/runs/explore_pin_$w.log 2>&1; tail -2 $T/runs/explore_pin_$w.log; done' < /dev/null && pwd -P >| /tmp/claude-33b9-cwd"
+  ],
+  "wall_seconds": 2872.7,
+  "peak_rss_gb_tree": 8.06,
+  "vivado_peak_mb": 8900.777,
+  "dir": "/tmp/claude-1000/wf/timing/explore_pin/ringcu_2b_a16_1s1c_r4_c16_s1_b1000",
+  "stage_seconds": {
+   "opt": 138.075,
+   "place": 782.815,
+   "physopt": 688.134,
+   "route": 859.616,
+   "post_route": 195.052,
+   "diag": 86.713
+  },
+  "impl_seconds": 2675.355,
+  "wns_ns": -0.077,
+  "tns_ns": -23.636,
+  "failing_endpoints": 851,
+  "endpoints": 630973,
+  "whs_ns": 0.019,
+  "ths_ns": 0.0,
+  "lut": 109685,
+  "ff": 156959,
+  "dsp": 1192,
+  "ramb36": 402,
+  "ramb18": 108,
+  "logic_levels": 3,
+  "critical_path": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter7_reg_replica_6/C -> u_srch0_sub/u_srch0/systolic_engine_core_task_U0/acc_i_13_fu_1288_reg[17]/CE",
+  "worst20": [
+   {
+    "slack": "-0.077",
+    "levels": "3",
+    "delay": "3.974",
+    "logic": "0.242",
+    "route": "3.732",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X1Y0",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter7_reg_replica_6/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/acc_i_13_fu_1288_reg[17]/CE",
+    "cells": "FDRE,LUT5,LUT4,BUFGCE,FDRE"
+   },
+   {
+    "slack": "-0.077",
+    "levels": "3",
+    "delay": "3.975",
+    "logic": "0.242",
+    "route": "3.733",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X1Y0",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter7_reg_replica_6/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/acc_i_13_fu_1288_reg[30]/CE",
+    "cells": "FDRE,LUT5,LUT4,BUFGCE,FDRE"
+   },
+   {
+    "slack": "-0.077",
+    "levels": "3",
+    "delay": "3.975",
+    "logic": "0.242",
+    "route": "3.733",
+    "max_fanout": "26358",
+    "bufg": "1",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y4",
+    "end_cr": "X1Y0",
+    "start": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_enable_reg_pp0_iter7_reg_replica_6/C",
+    "end": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/acc_i_13_fu_1288_reg[32]/CE",
+    "cells": "FDRE,LUT5,LUT4,BUFGCE,FDRE"
+   }
+  ],
+  "failing_nets": [
+   {
+    "endpoints": 810,
+    "worst_ns": -0.077,
+    "net": "u_srch0_sub/u_srch0/systolic_engine_core_task_U0/acc_r_8_fu_2440"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.076,
+    "net": "u_cap_sub/u_cap_ring0_mem/addr_q_reg[16]_4_repN_alias"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.076,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[35]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.072,
+    "net": "u_cap_sub/u_cap_ring0_mem/mem_reg_bram_1_0"
+   },
+   {
+    "endpoints": 4,
+    "worst_ns": -0.072,
+    "net": "u_cap_sub/u_cap_ring0_mem/addr_q_reg[16]_8[0]_repN_1_alias"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.069,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[33]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.068,
+    "net": "u_cap_sub/u_cap_ring1_mem/mem_reg_bram_2_3"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.061,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[34]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.051,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[35]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.049,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[32]"
+   }
+  ],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 425.5
+   },
+   "model_util": 0.3939814814814815,
+   "vivado": {
+    "lut": 109685,
+    "ff": 156959,
+    "dsp": 1192,
+    "bram": 456.0
+   },
+   "vivado_over_model": {
+    "lut": 1.17,
+    "ff": 1.179,
+    "dsp": 1.053,
+    "bram": 1.072
+   }
+  }
+ },
+ "ringcu_2b_a16_1s1c_r4_c16_s1_b1000__nobufg": {
+  "design": "ringcu_2b_a16_1s1c_r4_c16_s1_b1000",
+  "which": 1,
+  "tag": "nobufg",
+  "settings": {
+   "synth_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "-retarget -propconst -sweep -shift_register_opt",
+   "place": "",
+   "physopt": "",
+   "route": "",
+   "post_route": null,
+   "pre_opt": null,
+   "pre_place": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 01:53:52",
+  "other_tool_processes_at_start": [
+   "1946265 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; free -g | head -2; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 1 --tag nobufg --opt \"-retarget -propconst -sweep -shift_register_opt\" > $T/runs/nobufg_1.log 2>&1; tail -3 $T/runs/nobufg_1.log' < /dev/null && pwd -P >| /tmp/claude-7187-cwd"
+  ],
+  "wall_seconds": 2832.8,
+  "peak_rss_gb_tree": 14.85,
+  "vivado_peak_mb": 9852.059,
+  "dir": "/tmp/claude-1000/wf/timing/nobufg/ringcu_2b_a16_1s1c_r4_c16_s1_b1000",
+  "stage_seconds": {
+   "opt": 34.702,
+   "place": 880.087,
+   "physopt": 83.482,
+   "route": 838.442,
+   "diag": 88.211
+  },
+  "impl_seconds": 1850.179,
+  "wns_ns": -0.164,
+  "tns_ns": -2.266,
+  "failing_endpoints": 23,
+  "endpoints": 633110,
+  "whs_ns": 0.024,
+  "ths_ns": 0.0,
+  "lut": 109358,
+  "ff": 158159,
+  "dsp": 1192,
+  "ramb36": 402,
+  "ramb18": 108,
+  "logic_levels": 13,
+  "critical_path": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/add_ln140_51_reg_3907_reg[3]/C -> u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[35]/D",
+  "worst20": [
+   {
+    "slack": "-0.164",
+    "levels": "13",
+    "delay": "4.147",
+    "logic": "1.177",
+    "route": "2.970",
+    "max_fanout": "3",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y5",
+    "end_cr": "X4Y5",
+    "start": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/add_ln140_51_reg_3907_reg[3]/C",
+    "end": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[35]/D",
+    "cells": "FDRE,LUT3,CARRY8,CARRY8,LUT3,LUT5,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,FDRE"
+   },
+   {
+    "slack": "-0.159",
+    "levels": "12",
+    "delay": "4.138",
+    "logic": "1.275",
+    "route": "2.863",
+    "max_fanout": "3",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y6",
+    "end_cr": "X4Y6",
+    "start": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/add_ln140_20_reg_3847_reg[8]/C",
+    "end": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_reg_3927_reg[35]/D",
+    "cells": "FDRE,LUT3,CARRY8,LUT3,LUT5,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,LUT6,CARRY8,CARRY8,FDRE"
+   },
+   {
+    "slack": "-0.157",
+    "levels": "13",
+    "delay": "4.140",
+    "logic": "1.171",
+    "route": "2.969",
+    "max_fanout": "3",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y5",
+    "end_cr": "X4Y5",
+    "start": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/add_ln140_51_reg_3907_reg[3]/C",
+    "end": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[33]/D",
+    "cells": "FDRE,LUT3,CARRY8,CARRY8,LUT3,LUT5,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,FDRE"
+   }
+  ],
+  "failing_nets": [
+   {
+    "endpoints": 1,
+    "worst_ns": -0.164,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[35]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.159,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[35]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.157,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[33]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.152,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[33]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.149,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[34]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.144,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[34]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.137,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[32]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.134,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[31]_0[31]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.132,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[32]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.131,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[31]_0[29]"
+   }
+  ],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 425.5
+   },
+   "model_util": 0.3939814814814815,
+   "vivado": {
+    "lut": 109358,
+    "ff": 158159,
+    "dsp": 1192,
+    "bram": 456.0
+   },
+   "vivado_over_model": {
+    "lut": 1.167,
+    "ff": 1.188,
+    "dsp": 1.053,
+    "bram": 1.072
+   }
+  }
+ },
+ "ringcu_2b_a16_1s1c_r4_c16_s1_b1000__nobufg_ppo": {
+  "design": "ringcu_2b_a16_1s1c_r4_c16_s1_b1000",
+  "which": 1,
+  "tag": "nobufg_ppo",
+  "settings": {
+   "synth_from": null,
+   "routed_from": "nobufg",
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "",
+   "place": "",
+   "physopt": "",
+   "route": "",
+   "post_route": "-directive AggressiveExplore",
+   "pre_opt": null,
+   "pre_place": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": 4.0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado 2025.1",
+  "ok": true,
+  "started": "2026-12-02 04:47:32",
+  "other_tool_processes_at_start": [
+   "1991781 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; until grep -q \"^== end\" $T/runs/nobufg_bpo_0.log 2>/dev/null; do sleep 30; done; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 1 --tag nobufg_ppo --routed-from nobufg --post-route \"-directive AggressiveExplore\" > $T/runs/nobufg_ppo_1.log 2>&1; tail -2 $T/runs/nobufg_ppo_1.log' < /dev/null && pwd -P >| /tmp/claude-6d84-cwd",
+   "2059933 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; until grep -q \"^== end\" $T/runs/nobufg_ppo_1.log 2>/dev/null; do sleep 30; done; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; setsid -w $T/tjob.sh --which 0 --tag explore --synth-from base --place \"-directive Explore\" --physopt \"-directive AggressiveExplore\" --route \"-directive Explore\" --post-route \"-directive AggressiveExplore\" > $T/runs/explore_0.log 2>&1; tail -2 $T/runs/explore_0.log' < /dev/null && pwd -P >| /tmp/claude-9042-cwd"
+  ],
+  "wall_seconds": 464.5,
+  "peak_rss_gb_tree": 7.24,
+  "vivado_peak_mb": 8107.176,
+  "dir": "/tmp/claude-1000/wf/timing/nobufg_ppo/ringcu_2b_a16_1s1c_r4_c16_s1_b1000",
+  "stage_seconds": {
+   "post_route": 261.542,
+   "diag": 81.235
+  },
+  "impl_seconds": 261.542,
+  "wns_ns": -0.142,
+  "tns_ns": -1.98,
+  "failing_endpoints": 23,
+  "endpoints": 633110,
+  "whs_ns": 0.024,
+  "ths_ns": 0.0,
+  "lut": 109358,
+  "ff": 158159,
+  "dsp": 1192,
+  "ramb36": 402,
+  "ramb18": 108,
+  "logic_levels": 13,
+  "critical_path": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/add_ln140_51_reg_3907_reg[3]/C -> u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[35]/D",
+  "worst20": [
+   {
+    "slack": "-0.142",
+    "levels": "13",
+    "delay": "4.125",
+    "logic": "1.207",
+    "route": "2.918",
+    "max_fanout": "3",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y5",
+    "end_cr": "X4Y5",
+    "start": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/add_ln140_51_reg_3907_reg[3]/C",
+    "end": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[35]/D",
+    "cells": "FDRE,LUT3,CARRY8,CARRY8,LUT3,LUT6,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,FDRE"
+   },
+   {
+    "slack": "-0.137",
+    "levels": "11",
+    "delay": "4.117",
+    "logic": "1.117",
+    "route": "3.000",
+    "max_fanout": "3",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X3Y6",
+    "end_cr": "X4Y6",
+    "start": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/add_ln140_20_reg_3847_reg[8]/C",
+    "end": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_reg_3927_reg[35]/D",
+    "cells": "FDRE,LUT3,CARRY8,LUT3,LUT5,CARRY8,CARRY8,LUT3,CARRY8,LUT3,CARRY8,CARRY8,FDRE"
+   },
+   {
+    "slack": "-0.135",
+    "levels": "13",
+    "delay": "4.118",
+    "logic": "1.201",
+    "route": "2.917",
+    "max_fanout": "3",
+    "bufg": "0",
+    "dsp": "0",
+    "bram": "0",
+    "start_cr": "X2Y5",
+    "end_cr": "X4Y5",
+    "start": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/add_ln140_51_reg_3907_reg[3]/C",
+    "end": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[33]/D",
+    "cells": "FDRE,LUT3,CARRY8,CARRY8,LUT3,LUT6,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,LUT3,CARRY8,CARRY8,FDRE"
+   }
+  ],
+  "failing_nets": [
+   {
+    "endpoints": 1,
+    "worst_ns": -0.142,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[35]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.137,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[35]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.135,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[33]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.13,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[33]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.127,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[34]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.122,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[34]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.115,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_fu_2929_p2[32]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.112,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[31]_0[31]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.11,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_1_fu_2799_p2[32]"
+   },
+   {
+    "endpoints": 1,
+    "worst_ns": -0.109,
+    "net": "u_cap_sub/u_cap/aoa_capture_samples_2b_w2_task_12_256_4_axis_framed_word_1024_U0/grp_samples_2x512_12_256_4_axis_s_fu_69/grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[31]_0[29]"
+   }
+  ],
+  "against_model": {
+   "model": {
+    "lut": 93712,
+    "ff": 133162,
+    "dsp": 1132,
+    "bram": 425.5
+   },
+   "model_util": 0.3939814814814815,
+   "vivado": {
+    "lut": 109358,
+    "ff": 158159,
+    "dsp": 1192,
+    "bram": 456.0
+   },
+   "vivado_over_model": {
+    "lut": 1.167,
+    "ff": 1.188,
+    "dsp": 1.053,
+    "bram": 1.072
+   }
+  }
+ }
+}
