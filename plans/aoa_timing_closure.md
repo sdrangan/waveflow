@@ -158,16 +158,19 @@ All from `base`'s `post_synth.dcp` unless the run says otherwise, so they differ
 | run (tag) | settings | WNS / TNS (failing endpoints) | WHS | worst path | wall / peak |
 |---|---|---|---|---|---|
 | `base` | default | -0.419 / -2,567.5 (14,800) | +0.021 | `sh_i_166` CE through the BUFGCE in X4Y2 | 2,672 s / 14.8 GB |
-| **`nobufg`** | **`opt_design -retarget -propconst -sweep -shift_register_opt`** (the default phases without `-bufg_opt`); the rest default | **+0.034 / 0 (0)** | **+0.020** | `ap_loop_init_int_reg` (fanout 869) -> a DSP's `B[7]`, 2 levels, 0.317 logic + 3.378 route, all in X2Y3 | 2,116 s (impl 1,893: opt 32, place 902, phys_opt 79, route 867) / 7.8 GB |
+| **`nobufg`** | **`opt_design -retarget -propconst -sweep -shift_register_opt`** (the default's logic optimizations without `-bufg_opt`, and so also without the BRAM power optimization); the rest default | **+0.034 / 0 (0)** | **+0.020** | `ap_loop_init_int_reg` (fanout 869) -> a DSP's `B[7]`, 2 levels, 0.317 logic + 3.378 route, all in X2Y3 | 2,116 s (impl 1,893: opt 32, place 902, phys_opt 79, route 867) / 7.8 GB |
 
 ### `nobufg` closes 4 ns
 
 **WNS +0.034 ns, TNS 0, WHS +0.020 ns, THS 0, 0 failing endpoints of 613,300** (Vivado 2025.1, 2026-12-02 01:53,
-nothing else running). One setting changed: `opt_design` runs its default optimizations except the BUFG insertion
-(`-retarget -propconst -sweep -shift_register_opt`; 2025.1's default also lists BRAM power and DSP register
-optimizations, which did not run in the default run's log either). The design's cycles are untouched: it is the
-same synthesized netlist (`base`'s `post_synth.dcp`). Resources: 108,186 LUT, 155,301 FF, 1,192 DSP, 274 RAMB36 +
-107 RAMB18. That is 200 LUT and 63 FF fewer than `base`, from the different placement-time replication.
+nothing else running). **One command's options changed, and they change two things.** `opt_design` was given
+`-retarget -propconst -sweep -shift_register_opt`. Given explicit options it runs only those, so against the
+default it skips (1) the **BUFG insertion** (`-bufg_opt`), the target, and (2) the **BRAM power optimization**.
+In `base` the latter ran as the *Power Optimization Task*, which gated 178 block-RAM ports and added gating to 25
+more. It changes block-RAM power, not function or cycles. Which of the two did it is separated by a later run
+(`nobufg_bpo`, the same with `-bram_power_opt` added). The design's cycles are untouched: it is the same
+synthesized netlist (`base`'s `post_synth.dcp`). Resources: 108,186 LUT, 155,301 FF, 1,192 DSP, 274 RAMB36 + 107
+RAMB18. That is 200 LUT and 63 FF fewer than `base`: the power-gating logic not added, and different replication.
 
 What changed, from the log and `clock_util.rpt` (`examples/aoa_detect/timing_diag/nobufg/`):
 
