@@ -995,3 +995,38 @@ small blocks' implementation is about 6 minutes each (`export_design`'s whole fl
 | search unit (Part C) | 1,660 | 869 | 211 | 578 | 2 x 512 16 x 16: 596, 8 x 8: 231; 4 x 256: 603, 230 |
 | the 256-bit window, two readers (Part C) | 66 | 30 | 26 | 10 | |
 | the whole DUT (Part D): the pool without catch-up, 200 blocks of load 0.25 | 728 | 432 | 27 | 269 | 458,660 cycles: **1,706 cycles a second** of xsim alone (1,162 with another run beside it) |
+
+### 5. The resource model against Vivado: the whole DUT out of context at 4 ns -- one of three done
+
+`examples/aoa_detect/dut_impl.py`: the system top `dut_rtl`'s flow renders, with every kernel's csynth Verilog and the
+crossbar IP, synthesized, placed and routed in one out-of-context run (the framework's `system_synth.synth_tcl`, with
+hold slack and a timing summary added and a 6-hour limit), on `xczu48dr-ffvg1517-2-e` at 4 ns, Vivado 2025.1.
+Record `examples/aoa_detect/dut_impl.json` (per design, with each instance's counters); against
+`dse.space.resources` (block RAM in RAMB36 units, a RAMB18 a half).
+
+| design | LUT | FF | DSP | RAMB36 + RAMB18 (RAMB36 units) | WNS / WHS | Vivado |
+|---|---|---|---|---|---|---|
+| **pool, catch-up, R = 2** (the paper's) | 108,386 (model 93,712: **x1.157**) | 155,364 (133,162: **x1.167**) | 1,192 (1,132: x1.053) | 274 + 107 = 327.5 (311.5: x1.051) | **-0.419 ns** / +0.021 ns | 2,699 s |
+| ring, catch-up, R = 4 (the paper's) | not yet run | | | | | |
+| pool, catch-up, R = 2, two search units | running at the time of writing | | | | | |
+
+- **The whole DUT does not close 4 ns**: WNS -0.419 ns, the worst path inside the 16 x 16 search unit's systolic core
+  (`systolic_engine_core_task`, 4 logic levels) -- the unit alone closed with +0.044 ns (step 4). Placed beside the
+  rest it misses by 0.42 ns.
+- **The resource model is low by 5 to 17%**: LUT and FF most (+16%, +17%), DSP and block RAM +5%.
+
+**State when the session was cleared** (2026-12-01, about 23:30):
+- The two whole-DUT runs at once took about 30 GB of the machine's 31 (each Vivado about 5 GB plus four synthesis
+  helpers of about 3 GB): the ring's run was stopped to free memory; **run one design at a time**.
+- The pool with two search units was still running (`dut_impl run --which 0 2`, its Vivado in
+  `/tmp/claude-1000/wf/impl_dut/poolcu_2b_a16_2s1c_r2_s1_b1000/`); its result lands in
+  `examples/aoa_detect/logs/dut_impl_poolcu_2b_a16_2s1c_r2_s1_b1000.json`.
+- To finish (from the worktree, the venv active, `PYTHONPATH` the worktree):
+  `python -m examples.aoa_detect.dut_impl run --which 1 --root /tmp/claude-1000/wf/impl_dut` (the ring, alone, about
+  45 minutes), then `python -m examples.aoa_detect.dut_impl report --which 0 1 2` (writes `dut_impl.json`), the table
+  above completed, committed.
+
+**Outside the repository** (not committed, for reference): the v8 runs' build roots under `examples/aoa_detect/rtl_dut/`
+(the pool at R = 1's is a link to `/tmp/claude-1000/wf/rtl_dut/`, lost if `/tmp` is cleared); step 4's roots under
+`/tmp/claude-1000/wf/costs/`; the agentic pilots' records in `~/sundeep/dse_runs/aoa_site/` (summarized in
+`docs/evaluation/agentic_dse/site_pilots.json`); the API key in `~/.secrets/anthropic_api_key`.
