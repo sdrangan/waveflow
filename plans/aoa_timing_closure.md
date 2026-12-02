@@ -235,59 +235,6 @@ So the buffers `opt_design` inserts are placed early and identically whatever th
 `Explore` the only thing still failing is the route through the one in X4Y2. The worst path is from SLICE in X3Y4 to
 X0Y6, its 26,358-fanout net, 3 levels, 3.727 ns of route of 3.936.
 
-## 3. The same settings on the other two designs
-
-Each synthesized afresh (no checkpoint to reuse), then `nobufg`'s implementation; Vivado 2025.1, one at a time.
-
-### The ring at R = 4 (`--which 1`, `ringcu_2b_a16_1s1c_r4_c16_s1_b1000`): does not close, and not in the search unit
-
-**WNS -0.164 ns, TNS -2.266 ns, 23 failing endpoints of 633,110, WHS +0.024 ns** (2026-12-02 02:41; 2,833 s wall,
-implementation 1,850 s: opt 35, place 880, phys_opt 83, route 838; peak 14.9 GB with synthesis). 109,358 LUT,
-158,159 FF, 1,192 DSP, 402 RAMB36 + 108 RAMB18. Diagnosis in `examples/aoa_detect/timing_diag/nobufg_ring/`.
-
-- **The search unit closes**: none of the 23 endpoints is in it.
-- **21 of the 23 are the ring capture's sample arithmetic**:
-  `u_cap/.../grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[*]` and `e_1_reg_3927_reg[*]`,
-  from `add_ln140_*_reg`. That is **13 logic levels (8 CARRY8, 4 LUT3, 1 LUT5)**, logic 1.18 ns (28%), route 2.97 ns
-  (72%), fanout at most 3. The other two endpoints are a block RAM of the ring memory at -0.012.
-- **The kind: a long logic path, made worse by the spread.** The adder chain is laid out across 33 slice columns
-  (SLICE_X50 to X83, clock region X2Y5 to X4Y5). One hop between its fourth and fifth adders is 0.785 ns. The
-  capture's logic spreads over 13 clock regions, beside its ring memory (402 RAMB36 here against 274 in the pool).
-- The same path family (`add_ln115 -> e_3`, 12 levels) closed when the ring's capture was implemented alone at
-  R = 4: +0.091 ns (`capture_impl.json`, `c12_2b_r4`, default flow). In the whole DUT it is -0.164.
-- `opt_design`'s BUFG insertion has nothing to do with this path, so `nobufg` neither causes nor fixes it. What
-  the default flow does on the whole ring was not run.
-
-### The pool with two search units (`--which 2`, `poolcu_2b_a16_2s1c_r2_s1_b1000`): closes by default, fails with `nobufg`
-
-**WNS -0.268 ns, TNS -499.68 ns, 6,793 failing endpoints of 1,137,113, WHS +0.019 ns** (2026-12-02 04:11; 5,399 s
-wall, implementation 4,003 s: opt 64, place 1,732, phys_opt 67, route 2,106; peak 15.6 GB with synthesis).
-196,432 LUT, 283,664 FF, 2,258 DSP, 420 RAMB36 + 181 RAMB18. Diagnosis in
-`examples/aoa_detect/timing_diag/nobufg_2s/`.
-
-**The same design closed with the default flow** (section 0: +0.050 ns). So skipping `opt_design`'s BUFG
-insertion is not a fix in general: it moves the paper's pool from -0.419 to +0.034 and this one from +0.050 to
--0.268. The failures are the search units' control fanout again, spread over many nets in **both** units: 3,097
-endpoints in `u_srch0`, 3,424 in `u_srch1`, 272 elsewhere. By endpoints:
-
-- enables that the placer's own insertion did buffer (`ap_CS_fsm_reg[9]_10[0]_bufg_place`, 563 endpoints, -0.219;
-  `ap_CS_fsm_reg[0]_bufg_place`, 540, -0.229);
-- enables left in the fabric (`v_1_reg_133887[41]_i_1`, 648, -0.213; `ax_i_100_fu_10018`, 549, -0.229;
-  `sh_i_166_fu_39480`, the paper's pool's culprit, 420, -0.213; `ac_on_load_reg_589850`, 333, -0.252);
-- the STEP pipeline's `ap_start_reg` (fanout 999) into DSP `B` inputs, the worst at -0.268, 2 levels, route 94%.
-
-**What this says about the failure**: with one search unit or two, at 4 ns the systolic core's control nets (stage
-enables and valids of fanout in the hundreds to tens of thousands) leave a margin of a few hundred picoseconds
-either way, and **the placement, not any one setting, decides which side a run lands on.** The core alone was
-+0.044 (step 4). Across the five whole-DUT runs so far the worst slack ranges from -0.419 to +0.050, and every
-time the worst paths are of this one kind (or, in the ring, the capture's adder chain).
-
-**The ring, post-route optimization** (`nobufg_ppo`: `--routed-from nobufg`, `phys_opt_design -directive
-AggressiveExplore` on the routed checkpoint, so the same placement; 2026-12-02 04:55, 465 s, 7.2 GB): **WNS -0.142
-ns, TNS -1.980 ns, the same 23 endpoints, WHS +0.024**. It shaved 0.022 ns off the adder chain (`e_3_reg[35]`
-still worst, 13 levels) and fixed nothing. A post-route optimizer cannot shorten a chain laid out across two clock
-regions; that needs the placement (a pblock on the capture) or the logic (synthesis retiming) to change.
-
 ### `explore_nobufg` closes 4 ns as well: the directive set and no `opt_design` buffer
 
 `opt_design` without the BUFG insertion only (`-bram_power_opt` kept, so this differs from the default in that
@@ -326,3 +273,59 @@ other opt_design buffer, on the DSP reset / state net, alone: `timing_diag/explo
 (where reported) and routing took all but 0.01 to 0.03 of it. `explore_pin` is the one closest to the default
 flow: one placement constraint on one buffer, and the directives the user listed. So it is the setting checked on the
 other two designs (section 3).
+
+## 3. The same settings on the other two designs
+
+Vivado 2025.1, one at a time. Each design was synthesized once (in its `nobufg` run, the same synthesis as
+`base`'s) and later runs reuse that `post_synth.dcp`.
+
+### 3a. `nobufg`'s settings (the first to close the paper's pool)
+
+#### The ring at R = 4 (`--which 1`, `ringcu_2b_a16_1s1c_r4_c16_s1_b1000`): does not close, and not in the search unit
+
+**WNS -0.164 ns, TNS -2.266 ns, 23 failing endpoints of 633,110, WHS +0.024 ns** (2026-12-02 02:41; 2,833 s wall,
+implementation 1,850 s: opt 35, place 880, phys_opt 83, route 838; peak 14.9 GB with synthesis). 109,358 LUT,
+158,159 FF, 1,192 DSP, 402 RAMB36 + 108 RAMB18. Diagnosis in `examples/aoa_detect/timing_diag/nobufg_ring/`.
+
+- **The search unit closes**: none of the 23 endpoints is in it.
+- **21 of the 23 are the ring capture's sample arithmetic**:
+  `u_cap/.../grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[*]` and `e_1_reg_3927_reg[*]`,
+  from `add_ln140_*_reg`. That is **13 logic levels (8 CARRY8, 4 LUT3, 1 LUT5)**, logic 1.18 ns (28%), route 2.97 ns
+  (72%), fanout at most 3. The other two endpoints are a block RAM of the ring memory at -0.012.
+- **The kind: a long logic path, made worse by the spread.** The adder chain is laid out across 33 slice columns
+  (SLICE_X50 to X83, clock region X2Y5 to X4Y5). One hop between its fourth and fifth adders is 0.785 ns. The
+  capture's logic spreads over 13 clock regions, beside its ring memory (402 RAMB36 here against 274 in the pool).
+- The same path family (`add_ln115 -> e_3`, 12 levels) closed when the ring's capture was implemented alone at
+  R = 4: +0.091 ns (`capture_impl.json`, `c12_2b_r4`, default flow). In the whole DUT it is -0.164.
+- `opt_design`'s BUFG insertion has nothing to do with this path, so `nobufg` neither causes nor fixes it. What
+  the default flow does on the whole ring was not run.
+
+**The ring, post-route optimization** (`nobufg_ppo`: `--routed-from nobufg`, `phys_opt_design -directive
+AggressiveExplore` on the routed checkpoint, so the same placement; 2026-12-02 04:55, 465 s, 7.2 GB): **WNS -0.142
+ns, TNS -1.980 ns, the same 23 endpoints, WHS +0.024**. It shaved 0.022 ns off the adder chain (`e_3_reg[35]`
+still worst, 13 levels) and fixed nothing. A post-route optimizer cannot shorten a chain laid out across two clock
+regions; that needs the placement (a pblock on the capture) or the logic (synthesis retiming) to change.
+
+#### The pool with two search units (`--which 2`, `poolcu_2b_a16_2s1c_r2_s1_b1000`): closes by default, fails with `nobufg`
+
+**WNS -0.268 ns, TNS -499.68 ns, 6,793 failing endpoints of 1,137,113, WHS +0.019 ns** (2026-12-02 04:11; 5,399 s
+wall, implementation 4,003 s: opt 64, place 1,732, phys_opt 67, route 2,106; peak 15.6 GB with synthesis).
+196,432 LUT, 283,664 FF, 2,258 DSP, 420 RAMB36 + 181 RAMB18. Diagnosis in
+`examples/aoa_detect/timing_diag/nobufg_2s/`.
+
+**The same design closed with the default flow** (section 0: +0.050 ns). So skipping `opt_design`'s BUFG
+insertion is not a fix in general: it moves the paper's pool from -0.419 to +0.034 and this one from +0.050 to
+-0.268. The failures are the search units' control fanout again, spread over many nets in **both** units: 3,097
+endpoints in `u_srch0`, 3,424 in `u_srch1`, 272 elsewhere. By endpoints:
+
+- enables that the placer's own insertion did buffer (`ap_CS_fsm_reg[9]_10[0]_bufg_place`, 563 endpoints, -0.219;
+  `ap_CS_fsm_reg[0]_bufg_place`, 540, -0.229);
+- enables left in the fabric (`v_1_reg_133887[41]_i_1`, 648, -0.213; `ax_i_100_fu_10018`, 549, -0.229;
+  `sh_i_166_fu_39480`, the paper's pool's culprit, 420, -0.213; `ac_on_load_reg_589850`, 333, -0.252);
+- the STEP pipeline's `ap_start_reg` (fanout 999) into DSP `B` inputs, the worst at -0.268, 2 levels, route 94%.
+
+**What this says about the failure**: with one search unit or two, at 4 ns the systolic core's control nets (stage
+enables and valids of fanout in the hundreds to tens of thousands) leave a margin of a few hundred picoseconds
+either way, and **the placement, not any one setting, decides which side a run lands on.** The core alone was
++0.044 (step 4). Across the five whole-DUT runs so far the worst slack ranges from -0.419 to +0.050, and every
+time the worst paths are of this one kind (or, in the ring, the capture's adder chain).
