@@ -125,11 +125,10 @@ END_CYCLES_C12 = {True: 67, False: 53}
 #: **The ring's catch-up window scan grows with R** (``plans/aoa_buffer_pool.md``, *At RTL: the paper's two
 #: designs*; csynth 2025.1): 28 cycles at R = 8, where :data:`END_CYCLES_C12` was measured, 16 at R = 4 -- 3 a
 #: slot plus 4. The whole DUT at R = 4 confirmed it: every notification 12 cycles sooner at RTL than the
-#: R = 8 constant gave. Without catch-up the scan is 14 at every R. R = 2 is not measured: the rule would give
-#: 10, below the scan without catch-up, so it is taken as that floor, 14 -- an assumption until its csynth
-#: report is read (the ring at R = 2 does not qualify, so the study's results do not rest on it). From model
-#: v8 (the user's decision, 2026-12-01).
-RING_CU_SCAN_C12 = {2: 14, 4: 16, 8: 28}
+#: R = 8 constant gave. Without catch-up the scan is 14 at every R; at R = 2 it is 15 (csynth 2025.1, read by
+#: the lab 2026-12-01: the loop's depth grows 2, 3, 4 with R and its II goes to 2 at R = 8, so it is not
+#: linear in R). From model v8 (the user's decision, 2026-12-01; R = 2's value measured 2026-12-02).
+RING_CU_SCAN_C12 = {2: 15, 4: 16, 8: 28}
 FOUR_BANK_C12_CYCLES = 1
 CREDIT_C12_CYCLES = {16: 0, 1: -1}
 #: The buffer pool's end of the block at ``C = 12`` (``plans/aoa_buffer_pool.md``, *At RTL*; Vitis HLS / xsim

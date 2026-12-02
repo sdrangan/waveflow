@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 from examples.aoa_detect.dse import replay
-from examples.aoa_detect.dse.costs import COST, XSIM_V3, calib_cost
+from examples.aoa_detect.dse.costs import COST, XSIM_V3
 from examples.aoa_detect.dse.costs import synth_cost as _C8_SYNTH
 from examples.aoa_detect.dse.oracle import _load
 from examples.aoa_detect.dse.scan import block_error
@@ -58,10 +58,11 @@ def _capture_impl() -> dict:
 
 
 CAPTURE_IMPL = _capture_impl()
-#: The one whole-DUT xsim run at C = 12 timed alone: the pool, 2 x 512, 16 x 16, one search and one check
-#: unit, 458,660 cycles in 394.7 s (``dut_rtl_pool.json``, xsim 2025.1).
+#: The whole-DUT xsim run at C = 12 timed alone on the idle machine: the pool, 2 x 512, 16 x 16, one search
+#: and one check unit, 458,660 cycles at **1,706 cycles a second** (``c12_costs.json``, ``cal_dut``; xsim 2025.1).
+#: Until 2026-12-02 the replay took 1,162, the same run timed beside another (``dut_rtl_pool.json``).
 XSIM_C12_MEASURED = {"design": Design(n_banks=2, A=16, n_search=1, n_check=1, R=2, n_cred=16, catch_up=False,
-                                      wpc=2, store="pool"), "cycles_per_s": 1162.0}
+                                      wpc=2, store="pool"), "cycles_per_s": 1706.0}
 
 
 def _v3_s_per_cycle(d: Design) -> float:
@@ -88,11 +89,11 @@ def block_configs(d: Design) -> dict:
     return {
         f"capture{cap}": ("capture",) + cap,
         f"engine{d.A}": ("engine", d.A),
-        f"check{d.n_banks}": ("check",),
-        f"controller{(d.n_search, d.n_check)}": ("controller",),
+        f"check{d.n_banks}": ("check", d.n_banks),
+        f"controller{(d.n_search, d.n_check)}": ("controller", d.n_search, d.n_check),
         f"dispatch{d.n_search}": ("stream",),
         f"dispatch_c{d.n_check}": ("stream",),
-        f"xbar{(d.bank_bits, d.n_search + d.n_check)}": ("xbar",),
+        f"xbar{(d.bank_bits, d.n_search + d.n_check)}": ("xbar", d.bank_bits),
     }
 
 
@@ -104,11 +105,59 @@ def _capture_cost(store, nb, R, cu) -> float:
     return CAPTURE_IMPL[k]
 
 
+#: **The costs at C = 12, measured** (``examples/aoa_detect/c12_costs.json``: each block's csynth and
+#: out-of-context implementation, each device's calibration harnesses, from empty build roots on the idle lab
+#: machine; Vitis HLS / Vivado / xsim 2025.1; ``plans/aoa_buffer_pool.md``, *Model v8 at RTL, the C = 12 costs
+#: and the resource model*). Priced from them since 2026-12-02 (the user's decision); before, every block but
+#: the capture took C = 8's times.
+C12_COSTS = json.loads((ROOT / "examples" / "aoa_detect" / "c12_costs.json").read_text())
+
+
+def _c12_block(name: str) -> float:
+    return float(C12_COSTS["blocks"][name]["total_s"])
+
+
+def _c12_cal(name: str, point: str | None = None) -> float:
+    c = C12_COSTS["calibration"][name]
+    return float(c["seconds_per_point"][point]) if point else float(c["seconds"])
+
+
 def synth_cost(kind: tuple) -> float:
-    if kind[0] == "capture":
+    k = kind[0]
+    if k == "capture":
         _c, store, nb, R, _cred, cu = kind
         return COST["capture_csynth"] + _capture_cost(store, nb, R, cu)
-    return _C8_SYNTH(kind)                     # the other blocks: C = 8's times (not yet timed at C = 12)
+    if k == "engine":
+        return _c12_block("search16" if kind[1] == 16 else "search8")
+    if k == "check":
+        return _c12_block("check")
+    if k == "controller":                      # measured at (1, 1) and (2, 1); larger pools take (2, 1)'s
+        return _c12_block("controller11" if kind[1:] == (1, 1) else "controller21")
+    if k == "stream":
+        return _c12_block("dispatcher")
+    if k == "xbar":
+        return _c12_block("xbar512" if kind[1] == 512 else "xbar256")
+    return _C8_SYNTH(kind)
+
+
+def calib_cost(kind: tuple) -> float:
+    """A block configuration's calibration in the pysim arm: its device's calibration harness at the
+    matching point (``c12_costs.json``); the dispatchers and the 512-bit crossbar are the platform's
+    records (nothing to run), the 256-bit window its own harness."""
+    k = kind[0]
+    if k == "capture":
+        _c, store, nb, _R, _cred, _cu = kind
+        return _c12_cal("cal_capture_pool" if store == "pool" else "cal_capture", f"{nb} banks")
+    if k == "engine":
+        a = kind[1]
+        return float(np.mean([_c12_cal("cal_search", f"{nb} banks, {a} x {a}") for nb in (2, 4)]))
+    if k == "check":
+        return _c12_cal("cal_check", f"{kind[1]} banks")
+    if k == "controller":
+        return _c12_cal("cal_controller")
+    if k == "xbar":
+        return _c12_cal("cal_window") if kind[1] == 256 else 0.0
+    return 0.0
 
 
 def rtl_cost(d: Design, blocks: int) -> float:
