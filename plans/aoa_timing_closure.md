@@ -211,6 +211,7 @@ close.**
 |---|---|---|---|---|---|
 | `nobufg_bpo` | `nobufg` + `-bram_power_opt` | -0.119 / -16.7 (458) | +0.012 | `p_196_in` (fanout 3,818) -> CE of `ar_158_reg`, 1 level, 95% route | 2,106 s / 8.2 GB |
 | `explore` | default `opt_design`; `place_design -directive Explore`, `phys_opt_design -directive AggressiveExplore`, `route_design -directive Explore`, post-route `phys_opt_design -directive AggressiveExplore` | -0.039 / -1.99 (63) | +0.021 | `sh_i_166` again: `and_ln561_2_reg_..._iter6_reg` -> CE of `sh_i_4_fu_3300_reg`, through the BUFGCE in X4Y2, 3 levels, 95% route | 2,504 s (opt 107, place 730, phys_opt 545, route 808, post-route 111) / 8.0 GB |
+| **`explore_nobufg`** | **`opt_design -retarget -propconst -sweep -shift_register_opt -bram_power_opt`** (the default without `-bufg_opt` only) and `explore`'s directives | **+0.012 / 0 (0)** | **+0.012** | the store task's `eng_out_U/full_n_reg` (fanout 395) -> CE of `select_ln172_reg`, 1 level, 94% route | 2,214 s (opt 116, place 872, phys_opt 33, route 976, post-route 18) / 8.1 GB |
 
 ### `explore`: the directive set nearly closes, and what is left is the one misplaced buffer
 
@@ -285,3 +286,20 @@ AggressiveExplore` on the routed checkpoint, so the same placement; 2026-12-02 0
 ns, TNS -1.980 ns, the same 23 endpoints, WHS +0.024**. It shaved 0.022 ns off the adder chain (`e_3_reg[35]`
 still worst, 13 levels) and fixed nothing. A post-route optimizer cannot shorten a chain laid out across two clock
 regions; that needs the placement (a pblock on the capture) or the logic (synthesis retiming) to change.
+
+### `explore_nobufg` closes 4 ns as well: the directive set and no `opt_design` buffer
+
+`opt_design` without the BUFG insertion only (`-bram_power_opt` kept, so this differs from the default in that
+alone), then `explore`'s directives (2026-12-02 06:14): **WNS +0.012 ns, TNS 0, WHS +0.012 ns, THS 0, 0 failing
+endpoints**. 108,200 LUT, 155,293 FF (the netlist after `opt_design` is `nobufg_bpo`'s, which failed at -0.119 with
+the default directives). The placer buffered 5 of 20 candidate nets (`Place 46-56`), all in X4Y5 and X4Y6; the
+26,358-load enable stayed in the fabric. After placement the estimate was +0.176, so `phys_opt_design
+-directive AggressiveExplore` had nothing to do (33 s). The router brought it to +0.012 (its intermediate
+summaries -0.063, -0.040, +0.012), and the post-route `phys_opt_design` changed nothing (18 s). The worst path is
+the search unit's store task: `eng_out_U/full_n_reg` (a FIFO's full flag, fanout 395) into the CE of
+`select_ln172_reg_1009_reg`, one LUT, 3.66 ns of route (94%), X2Y6 -> X3Y5. Diagnosis in
+`examples/aoa_detect/timing_diag/explore_nobufg/`.
+
+Two settings now close the paper's pool, both by a few tens of picoseconds: `nobufg` (+0.034) and `explore_nobufg`
+(+0.012). The next run keeps `opt_design` entirely default and pins only the one buffer that is all `explore`
+still fails on (`timing_tcl/pin_handoff_bufg.tcl`: that BUFGCE in X4Y5).
