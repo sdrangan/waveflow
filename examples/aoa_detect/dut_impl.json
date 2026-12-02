@@ -208,5 +208,232 @@
     "bram": 1.051
    }
   }
+ },
+ "poolcu_2b_a16_2s1c_r2_s1_b1000": {
+  "design": "poolcu_2b_a16_2s1c_r2_s1_b1000",
+  "top": "dut_poolcu_2b_a16_2s1c_r2_s1_b1000",
+  "part": "xczu48dr-ffvg1517-2-e",
+  "period_ns": 4.0,
+  "lut": 196441,
+  "ff": 283713,
+  "dsp": 2258,
+  "uram": 0,
+  "ramb36": 420,
+  "ramb18": 181,
+  "bram_tiles": 510.5,
+  "wns_ns": 0.05,
+  "whs_ns": 0.01,
+  "logic_levels": 3.0,
+  "critical_path": "u_srch1_sub/u_srch1/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/ap_loop_exit_ready_pp0_iter6_reg_reg__0/C -> u_srch1_sub/u_srch1/systolic_engine_core_task_U0/bx_i_152_fu_7796_reg[13]/CE",
+  "tool": "vivado 2025.1",
+  "vivado_seconds": 4085.63,
+  "wall_seconds": 4283.4,
+  "xbar_ip_seconds": 0.0,
+  "instances": {
+   "u_state_if_ff": {
+    "lut": 50,
+    "ff": 19,
+    "lutram": 16
+   },
+   "u_notif_if_ff": {
+    "lut": 112,
+    "lutram": 88,
+    "srl": 0,
+    "ff": 19,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_djob0_if_ff": {
+    "lut": 80,
+    "lutram": 56,
+    "srl": 0,
+    "ff": 19,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_dres0_if_ff": {
+    "lut": 72,
+    "lutram": 48,
+    "srl": 0,
+    "ff": 19,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_ajob0_if_ff": {
+    "lut": 37,
+    "ff": 7,
+    "lutram": 24
+   },
+   "u_ajob1_if_ff": {
+    "lut": 37,
+    "ff": 7,
+    "lutram": 24
+   },
+   "u_ares0_if_ff": {
+    "lut": 67,
+    "lutram": 56,
+    "srl": 0,
+    "ff": 7,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_ares1_if_ff": {
+    "lut": 67,
+    "lutram": 56,
+    "srl": 0,
+    "ff": 7,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_xbar": {
+    "lut": 1602,
+    "lutram": 0,
+    "srl": 2,
+    "ff": 1230,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_cap_mm_front": {
+    "lut": 724,
+    "lutram": 0,
+    "srl": 0,
+    "ff": 163,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_cap_mm_order": {
+    "lut": 788,
+    "lutram": 4,
+    "srl": 0,
+    "ff": 7,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_cap_ring0_mem": {
+    "bram": 114
+   },
+   "u_cap_ring0": {
+    "lut": 1046,
+    "lutram": 0,
+    "srl": 0,
+    "ff": 1566,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_cap_ring1_mem": {
+    "bram": 114
+   },
+   "u_cap_ring1": {
+    "lut": 1045,
+    "lutram": 0,
+    "srl": 0,
+    "ff": 1564,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_cap_regs": {
+    "lut": 311,
+    "lutram": 0,
+    "srl": 0,
+    "ff": 2194,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_cap": {
+    "lut": 7917,
+    "lutram": 0,
+    "srl": 4,
+    "ff": 8599,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 64
+   },
+   "u_ctl": {
+    "lut": 1815,
+    "lutram": 148,
+    "srl": 0,
+    "ff": 2074,
+    "bram": 1,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_srch0": {
+    "lut": 87432,
+    "lutram": 1120,
+    "srl": 4391,
+    "ff": 128723,
+    "bram": 366,
+    "uram": 0,
+    "dsp": 1066
+   },
+   "u_srch1": {
+    "lut": 87409,
+    "lutram": 1120,
+    "srl": 4391,
+    "ff": 127184,
+    "bram": 366,
+    "uram": 0,
+    "dsp": 1066
+   },
+   "u_chk0": {
+    "lut": 2240,
+    "lutram": 296,
+    "srl": 18,
+    "ff": 3386,
+    "bram": 45,
+    "uram": 0,
+    "dsp": 62
+   },
+   "u_wr": {
+    "lut": 1777,
+    "lutram": 0,
+    "srl": 630,
+    "ff": 3589,
+    "bram": 0,
+    "uram": 0,
+    "dsp": 0
+   },
+   "u_rd": {
+    "lut": 1839,
+    "lutram": 0,
+    "srl": 33,
+    "ff": 3330,
+    "bram": 15,
+    "uram": 0,
+    "dsp": 0
+   }
+  },
+  "against_model": {
+   "model": {
+    "lut": 182993,
+    "ff": 262301,
+    "dsp": 2198,
+    "bram": 494.5
+   },
+   "model_util": 0.5145131086142322,
+   "vivado": {
+    "lut": 196441,
+    "ff": 283713,
+    "dsp": 2258,
+    "bram": 510.5
+   },
+   "vivado_over_model": {
+    "lut": 1.073,
+    "ff": 1.082,
+    "dsp": 1.027,
+    "bram": 1.032
+   }
+  }
  }
 }

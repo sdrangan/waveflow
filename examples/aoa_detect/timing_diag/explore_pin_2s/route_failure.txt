@@ -1,0 +1,3 @@
+2397:CRITICAL WARNING: [Route 35-162] 2476 signals failed to route due to routing congestion. Please run report_route_status to get a full summary of the design's routing.
+2465:ERROR: [Route 35-2] Design is not legally routed. There are 1646 node overlaps.
+2472:Total Elapsed time in route_design: 9709.23 secs

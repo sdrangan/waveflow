@@ -1,0 +1,52 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.1 (lin64) Build 6140274 Wed May 21 22:58:25 MDT 2025
+| Date         : Wed Dec  2 07:38:57 2026
+| Host         : nyu-wirelesslab914 running 64-bit Ubuntu 24.04.4 LTS
+| Command      : report_design_analysis -congestion -file da_congestion.rpt
+| Design       : dut_ringcu_2b_a16_1s1c_r4_c16_s1_b1000
+| Device       : xczu48dr
+| Design State : Routed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Report Design Analysis
+
+Table of Contents
+-----------------
+1. Placer Final Level Congestion Reporting
+2. Router Initial Congestion
+3. SLR Net Crossing Reporting
+
+1. Placer Final Level Congestion Reporting
+------------------------------------------
+
++-----------+-------+-------+---------------------------------+---------------+----------------+-----+--------+------+------+------+------+-----+-------+-----+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Direction |  Type | Level |              Window             | Combined LUTs | Avg LUT Inputs | LUT | LUTRAM | Flop | MUXF | RAMB | URAM | DSP | CARRY | SRL |                                                                                         Cell Names                                                                                        |
++-----------+-------+-------+---------------------------------+---------------+----------------+-----+--------+------+------+------+------+-----+-------+-----+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| South     | Long  |     5 | (CLEM_X21Y253,CLEM_X37Y284)     |           27% |          3.340 | 64% | 0%     |  50% |   0% | 100% | NA   | 78% |   20% |  6% | u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493(48%),u_srch0_sub/u_srch0/systolic_engine_core_task_U0(27%),u_srch0_sub/u_srch0(11%) |
+| East      | Short |     5 | (CLEL_R_X15Y256,CLEL_R_X31Y287) |           26% |          3.396 | 68% | 0%     |  48% |   1% | 100% | NA   | 62% |   24% |  6% | u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493(51%),u_srch0_sub/u_srch0/systolic_engine_core_task_U0(27%),u_srch0_sub/u_srch0(13%) |
+| West      | Short |     5 | (CLEL_R_X17Y260,CLEL_R_X33Y291) |           26% |          3.475 | 68% | 0%     |  48% |   0% | 100% | NA   | 70% |   24% |  6% | u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493(50%),u_srch0_sub/u_srch0/systolic_engine_core_task_U0(26%),u_srch0_sub/u_srch0(14%) |
++-----------+-------+-------+---------------------------------+---------------+----------------+-----+--------+------+------+------+------+-----+-------+-----+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+
+2. Router Initial Congestion
+----------------------------
+
++-----------+--------+-------+----------------------------+---------------+----------------+-----+--------+------+------+------+------+------+-------+-----+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------+
+| Direction |  Type  | Level |           Window           | Combined LUTs | Avg LUT Inputs | LUT | LUTRAM | Flop | MUXF | RAMB | URAM |  DSP | CARRY | SRL |                                                                                                                                                      Cell Names                                                                                                                                                     |                                      Sub Windows                                     |
++-----------+--------+-------+----------------------------+---------------+----------------+-----+--------+------+------+------+------+------+-------+-----+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------+
+| North     | Global |     5 | (CLEM_X22Y87,CLEM_X37Y134) |           30% |          4.695 | 71% |     0% |  49% |   2% |   0% |   NA | 100% |   25% | 10% | u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493(58%),u_srch0_sub/u_srch0/systolic_engine_core_task_U0(32%),u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/flow_control_loop_pipe_sequential_init_U(8%) | (CLEM_X22Y119,CLEM_X37Y134), (CLEM_X22Y103,CLEM_X37Y118), (CLEM_X22Y87,CLEM_X37Y102) |
+| North     | Long   |     6 | (CLEM_X16Y83,CLEM_X47Y146) |           26% |          4.675 | 64% |     0% |  46% |   3% |   1% |   NA |  81% |   23% |  7% | u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493(67%),u_srch0_sub/u_srch0/systolic_engine_core_task_U0(32%),u_srch0_sub/u_srch0(0%)                                                                                                                            | (CLEM_X16Y115,CLEM_X47Y146), (CLEM_X16Y83,CLEM_X47Y114)                              |
+| South     | Long   |     5 | (CLEM_X22Y96,CLEM_X37Y127) |           31% |          4.673 | 70% |     0% |  50% |   2% |   0% |   NA | 100% |   25% | 10% | u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493(57%),u_srch0_sub/u_srch0/systolic_engine_core_task_U0(32%),u_srch0_sub/u_srch0/systolic_engine_core_task_U0/grp_systolic_engine_core_task_Pipeline_STEP_fu_13493/flow_control_loop_pipe_sequential_init_U(9%) | (CLEM_X22Y112,CLEM_X37Y127), (CLEM_X22Y96,CLEM_X37Y111)                              |
++-----------+--------+-------+----------------------------+---------------+----------------+-----+--------+------+------+------+------+------+-------+-----+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------+
+
+
+3. SLR Net Crossing Reporting
+-----------------------------
+
++------------+-----------------------------+
+| Cell Names | Number of Nets crossing SLR |
++------------+-----------------------------+
+* The current part is not an SSI device
+
+
