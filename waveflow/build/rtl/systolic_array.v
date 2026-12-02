@@ -81,9 +81,14 @@ module systolic_pe #(
     input  wire signed [BW-1:0]   bi_i,
     output reg  signed [AW-1:0]   xr_o,
     output reg  signed [AW-1:0]   xi_o,
-    output reg                    xv_o,
-    output reg                    f_o,
-    output reg                    d_o,
+    // The control registers are kept, each element its own: the bits are EQUAL along an
+    // anti-diagonal (every element of one sees a bubble or a flag at the same step), so synthesis
+    // would merge them into one register a diagonal driving up to min(R, C) elements across the
+    // array -- the broadcast this design exists to avoid (Vivado 2025.1 did, at 16 x 16: fanouts of 55
+    // and 421, the worst paths).  dont_touch keeps every control net one element wide.
+    (* dont_touch = "true" *) output reg xv_o,
+    (* dont_touch = "true" *) output reg f_o,
+    (* dont_touch = "true" *) output reg d_o,
     output reg  signed [BW-1:0]   br_o,
     output reg  signed [BW-1:0]   bi_o,
     output reg  signed [ACCW-1:0] shr,      // the shadow: the sums of the tile that ended
@@ -108,7 +113,7 @@ module systolic_pe #(
     // t1: the first products' input registers; the flag and its companions
     reg signed [AW-1:0] ar1, ai1, ar2, ai2;
     reg signed [BW-1:0] br1, bi1, br2, bi2;
-    reg v1, v2, f1, f2, f3, d1, d2, d3;
+    (* dont_touch = "true" *) reg v1, v2, f1, f2, f3, d1, d2, d3;
     always @(posedge clk) begin
         ar1 <= xr_i; ai1 <= xi_i; br1 <= br_i; bi1 <= bi_i;
         v1 <= xv_i; f1 <= f_i; d1 <= d_i;

@@ -118,9 +118,14 @@ CTRL_BITS = 64
 #: * ``"hls_array"`` (16): ``rtl_array``'s design with the array in HLS instead -- the static state of a
 #:   never-exiting free-running task (:class:`EngineArrayHls`) and a merge task returning its credits
 #:   (:class:`EngineMergeHls`); the probe of candidate (b), ``plans/systolic_core_v2.md``.
-CORE_OPTIONS = {"no_store": 1, "systolic_drain": 2, "free_run": 4, "rtl_array": 8, "hls_array": 16}
+#: * ``"hls_rows"`` (32): ``hls_array`` split into row groups of :data:`ROWS_NR` rows, a free-running task
+#:   each (:class:`EngineRowsHls`), linked by a word a step: the probe of candidate (a).
+CORE_OPTIONS = {"no_store": 1, "systolic_drain": 2, "free_run": 4, "rtl_array": 8, "hls_array": 16,
+                "hls_rows": 32}
 #: The options whose array is the free-running design (the feeder, the array, the rounding collector).
-FREE_ARRAY = ("rtl_array", "hls_array")
+FREE_ARRAY = ("rtl_array", "hls_array", "hls_rows")
+#: ``hls_rows``: rows a group.
+ROWS_NR = 2
 
 
 # --- the messages ----------------------------------------------------------------------------------
@@ -863,6 +868,53 @@ class EngineMergeHls(_EnginePart):
         raise NotImplementedError("the hls_array engine's pysim is flat (SystolicEngine(pysim='flat'))")
 
 
+def rows_link_bits(w: dict, *, R: int, C: int, L: int) -> int:
+    """``hls_rows``' link word (``rows_link``): the raw X lanes, valid / flag / drain, the B lanes, two
+    chain registers and their valids, to a whole byte."""
+    return 8 * ((2 * w["AW"] * R + 3 + 2 * w["BW"] * C + 2 * (2 * w["ACCW"] * L + 1) + 7) // 8)
+
+
+@dataclass
+class EngineRowsHls(_EnginePart):
+    """``hls_rows``' row group ``group`` (rows ``group * NR`` ..): a free-running task
+    (``systolic_engine_rows0_task`` / ``_rows_task`` / ``_rowsz_task`` for the first, a middle, the last).
+    The first takes the feeder's edge words (gated by the credits), the last writes the chains' ends."""
+
+    cpp_kernel_name: ClassVar[str | None] = "systolic_engine_rows"
+    group: int = 0
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        R, C, L = int(self.R), int(self.C), int(self.L)
+        w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=R, C=C, L=L)
+        lw = rows_link_bits(w, R=R, C=C, L=L)
+        self.ng = R // ROWS_NR
+        if self.group == 0:
+            self.s_in = self._ep(StreamIFSlave, "s_in", w["EW"], False)
+            self.credit = self._ep(StreamIFSlave, "credit", 8, False)
+        else:
+            self.s_link = self._ep(StreamIFSlave, "s_link", lw, False)
+        if self.group == self.ng - 1:
+            self.m_even = self._ep(StreamIFMaster, "m_even", w["OW"], False)
+            self.m_odd = self._ep(StreamIFMaster, "m_odd", w["OW"], False)
+        else:
+            self.m_link = self._ep(StreamIFMaster, "m_link", lw, False)
+
+    def kernel_task(self) -> KernelTask:
+        R, C, L, fid = int(self.R), int(self.C), int(self.L), self.core_traits.id
+        if self.group == 0:
+            return KernelTask("systolic_engine_rows0_task", ENGINE_HEADERS[2], ("s_in", "credit", "m_link"),
+                              template_args=(R, C, L, fid, int(EngineArrayHls.NT), ROWS_NR))
+        if self.group == self.ng - 1:
+            return KernelTask("systolic_engine_rowsz_task", ENGINE_HEADERS[2], ("s_link", "m_even", "m_odd"),
+                              template_args=(R, C, L, fid, int(self.group), ROWS_NR))
+        return KernelTask("systolic_engine_rows_task", ENGINE_HEADERS[2], ("s_link", "m_link"),
+                          template_args=(R, C, L, fid, int(self.group), ROWS_NR))
+
+    def run_iter(self) -> ProcessGen[None]:
+        raise NotImplementedError("the hls_rows engine's pysim is flat (SystolicEngine(pysim='flat'))")
+
+
 @dataclass
 class SystolicArray(HwModule):
     """The processing-element array as hand-written RTL (``waveflow/build/rtl/systolic_array.v``),
@@ -1000,7 +1052,8 @@ class SystolicEngine(_EnginePart):
                                            "C", "form", "sob_depth", "lane_bits", "a", "b", "c")}
         p = {**p, "sim": self.sim, "clk": self.clk, "passive": flat}
         rtl = "rtl_array" in self.core_options
-        hlsa = "hls_array" in self.core_options
+        hlsr = "hls_rows" in self.core_options
+        hlsa = "hls_array" in self.core_options or hlsr
         if (rtl or hlsa) and not flat:
             raise ValueError(f"{self.name}: the {'rtl' if rtl else 'hls'}_array engine's pysim is flat "
                              f"(pysim='flat')")
@@ -1020,7 +1073,14 @@ class SystolicEngine(_EnginePart):
             self.collect.c_gram = self.c_gram
         self.store = EngineStore(name=f"{self.name}_store", **p)
         tasks = [self.rx, self.load_a, self.load_b, self.core, self.collect, self.store]
-        if hlsa:
+        if hlsr:
+            if int(self.R) % ROWS_NR or int(self.R) // ROWS_NR < 2:
+                raise ValueError(f"{self.name}: hls_rows needs R a multiple of {ROWS_NR}, two groups or more")
+            self.rows = [EngineRowsHls(name=f"{self.name}_rows{g}", group=g, **p)
+                         for g in range(int(self.R) // ROWS_NR)]
+            self.merge = EngineMergeHls(name=f"{self.name}_merge", **p)
+            tasks[4:4] = [*self.rows, self.merge]
+        elif hlsa:
             self.array_t = EngineArrayHls(name=f"{self.name}_array", **p)
             self.merge = EngineMergeHls(name=f"{self.name}_merge", **p)
             tasks[4:4] = [self.array_t, self.merge]
@@ -1072,13 +1132,19 @@ class SystolicEngine(_EnginePart):
             w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R),
                            C=int(self.C), L=int(self.L))
             R_, CG, NT = int(self.R), int(self.C) // int(self.L), EngineArrayHls.NT
-            self._stream("feed", self.core.e_out, self.array_t.s_in, w["EW"])
-            self._stream("even", self.array_t.m_even, self.merge.s_even, w["OW"],
+            first = self.rows[0] if hlsr else self.array_t
+            last = self.rows[-1] if hlsr else self.array_t
+            self._stream("feed", self.core.e_out, first.s_in, w["EW"])
+            if hlsr:
+                lw = rows_link_bits(w, R=R_, C=int(self.C), L=int(self.L))
+                for g in range(len(self.rows) - 1):
+                    self._stream(f"link{g}", self.rows[g].m_link, self.rows[g + 1].s_link, lw)
+            self._stream("even", last.m_even, self.merge.s_even, w["OW"],
                          depth=max(2, NT * (R_ - R_ // 2) * CG))
-            self._stream("odd", self.array_t.m_odd, self.merge.s_odd, w["OW"],
+            self._stream("odd", last.m_odd, self.merge.s_odd, w["OW"],
                          depth=max(2, NT * max(1, R_ // 2) * CG))
             self._stream("sums", self.merge.m_out, self.collect.a_in, w["OW"])
-            self._stream("credit", self.merge.credit, self.array_t.credit, 8, depth=NT + 1)
+            self._stream("credit", self.merge.credit, first.credit, 8, depth=NT + 1)
         else:
             self._stream("cg", self.core.c_out, self.collect.c_in, self.core.group_bits, depth=2 * G)
         self._blocks("c", self.collect.c_blk, self.store.c_blk)

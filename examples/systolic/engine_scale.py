@@ -50,14 +50,16 @@ TAGS = {"none": (), "ns": ("no_store",), "sd": ("systolic_drain",), "fr": ("free
         # plans/systolic_core_v2.md, candidate (e): the array as RTL beside the HLS (flat pysim)
         "rtl": ("rtl_array",),
         # candidate (b): the same design with the array a free-running HLS task
-        "hlsa": ("hls_array",)}
+        "hlsa": ("hls_array",),
+        # candidate (a): row groups of ROWS_NR rows, a free-running task each
+        "hlsr": ("hls_rows",)}
 #: The systolic unit's build directory and top, by side and tag.
 UNIT_SIDES = (8, 16)
 
 
 def _flat(tag: str) -> bool:
     """The option set's engine has no task-level pysim (the free-running array): flat."""
-    return bool({"rtl_array", "hls_array"} & set(TAGS[tag]))
+    return bool({"rtl_array", "hls_array", "hls_rows"} & set(TAGS[tag]))
 
 
 def engine_cls(tag: str):
@@ -201,7 +203,8 @@ def worst_path(proj: Path, top: str) -> dict:
             "levels": grab(r"Logic Levels:\s+(\d+)", int), "cells": grab(r"Logic Levels:\s+\d+\s+\(([^)]*)\)")}
 
 
-def impl3(name: str, root: Path, top: str, module=None, parallel: int = 3, threads: int = 4) -> dict:
+def impl3(name: str, root: Path, top: str, module=None, parallel: int = 3, threads: int = 4,
+          runs=None) -> dict:
     """``core_impl``'s flow on build *name*: one synthesis, then the three placements (``default``,
     ``explore``, ``alt``), *parallel* at a time; *module* the engine or unit the top was built from
     (its wrapper is rendered beside the build when it has RTL beside it)."""
@@ -212,12 +215,16 @@ def impl3(name: str, root: Path, top: str, module=None, parallel: int = 3, threa
     d = Path(root) / name
     if module is not None and getattr(module, "rtl_mods", None):
         CI.write_wrapper(d, module)
-    s = CI.synth(d, top, threads=8)
+    if (d / "impl" / "post_synth.dcp").is_file() and (d / "impl" / "synth.json").is_file():
+        s = json.loads((d / "impl" / "synth.json").read_text())        # synthesized already: reuse
+    else:
+        s = CI.synth(d, top, threads=4)   # 4: synthesis's helper processes take about 2.5 GB each
     if not s["ok"]:
         return {"name": name, "synth": s}
+    todo = [r for r in (runs or list(CI.RUNS)) if not (d / "impl" / r / "timing.rpt").is_file()]
     with ThreadPoolExecutor(max_workers=parallel) as ex:
-        runs = list(ex.map(lambda r: CI.run(d, r, threads), list(CI.RUNS)))
-    return {"name": name, "synth": s, "runs": runs, "report": CI.report(d)}
+        done = list(ex.map(lambda r: CI.run(d, r, threads), todo))
+    return {"name": name, "synth": s, "runs": done, "report": CI.report(d)}
 
 
 def engine_module(point: str, tag: str):
@@ -302,6 +309,7 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap.add_argument("--sides", nargs="*", type=int, default=[])
     ap.add_argument("--opts", nargs="*", default=list(TAGS)[1:], choices=list(TAGS))
     ap.add_argument("--parallel", type=int, default=3, help="impl3: placements at a time")
+    ap.add_argument("--runs", nargs="*", default=None, help="impl3: the placements (default all three)")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
     if a.what == "build":
@@ -316,11 +324,11 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
         for point in a.points:
             for tag in a.opts:
                 print(impl3(build_dir(point, tag), root, EH.KERNEL, engine_module(point, tag),
-                            parallel=a.parallel), flush=True)
+                            parallel=a.parallel, runs=a.runs), flush=True)
         for A in a.sides:
             for tag in a.opts:
                 print(impl3(unit_dir(A, tag), root, unit_top(8, A, TAGS[tag]), unit_module(A, tag),
-                            parallel=a.parallel), flush=True)
+                            parallel=a.parallel, runs=a.runs), flush=True)
     elif a.what == "impl":
         for point in a.points:
             for tag in a.opts:

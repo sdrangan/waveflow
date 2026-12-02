@@ -342,7 +342,7 @@ class SearchDevice(FreeRunMod):
         eng_cls = with_core_options(unit_engine(self.golden), *self.core_options)
         # the RTL array (plans/systolic_core_v2.md) is modelled by the engine's flat pysim only
         rtl = "rtl_array" in self.core_options
-        flat = rtl or "hls_array" in self.core_options
+        flat = rtl or bool({"hls_array", "hls_rows"} & set(self.core_options))
         self.eng = eng_cls(name=f"{self.name}_eng", a=f["a"], b=f["b"], c=f["c"],
                            pysim="flat" if flat else self.engine_pysim, **ENGINES[int(self.A)], **kw)
         self.rd = MemRStream(name=f"{self.name}_rd", mem_dwidth=dw, **kw)

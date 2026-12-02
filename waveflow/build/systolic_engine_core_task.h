@@ -86,7 +86,7 @@ enum { D_NONE = 0, D_ACC = 1, D_C = 2 };
 // one tile, a later panel -- from the sum the element holds.
 enum { S_ZERO = 0, S_STORE = 1, S_KEEP = 2 };
 // The core's options (OPT), a bit each.
-enum { O_NOSTORE = 1, O_SDRAIN = 2, O_FREERUN = 4, O_RTL = 8, O_HLSARRAY = 16 };
+enum { O_NOSTORE = 1, O_SDRAIN = 2, O_FREERUN = 4, O_RTL = 8, O_HLSARRAY = 16, O_HLSROWS = 32 };
 
 // RTL (8): the array is hand-written RTL beside the HLS (waveflow/build/rtl/systolic_array.v); the
 // core is its FEEDER (systolic_engine_feed_task) and the collector rounds what the array returns
@@ -1040,6 +1040,365 @@ GROUPS:
         m_out.write(odd ? s_odd.read() : s_even.read());
     }
     credit.write(1);
+}
+
+// HLSROWS (O_HLSROWS, plans/systolic_core_v2.md candidate (a)): HLSARRAY's array split into row groups,
+// NR rows each, one free-running task a group -- each its own control (its stages' valid registers reach
+// only its rows) -- linked by a word a step: the raw edge values the group took (its X lanes, FLAG,
+// DRAIN, whether there was a word), the B values its last row used, and its last two rows' chain
+// registers.  A link delays everything crossing it alike, so row i of group g is delayed i - g steps
+// locally (not i) and the chain keeps its two rows a step.
+template <class A_T, class BA_T, class ACC_T, int R, int C, int L>
+struct rows_link {
+    static const int XW = 2 * A_T::width * R, BW = 2 * BA_T::width * C, GW = 2 * ACC_T::width * L;
+    static const int W = 8 * ((XW + 3 + BW + 2 * (GW + 1) + 7) / 8);
+    typedef ap_uint<W> type;
+};
+
+template <int R, int C, int L, int FID, int G, int NR>
+struct rows_core {
+    typedef wf_systolic_traits<FID> TR;
+    typedef typename TR::a_t a_t;
+    typedef typename TR::ba_t ba_t;
+    typedef typename TR::acc_t acc_t;
+    typedef rows_link<a_t, ba_t, acc_t, R, C, L> LK;
+    static const int R0 = G * NR, CG = C / L, XW = LK::XW, BWD = LK::BW, GW = LK::GW;
+    // One step of rows R0 .. R0 + NR - 1.  In: the raw edge values (x lanes, valid, flag, drain), the
+    // B values the row above used (bin), the chain registers of rows R0 - 2, R0 - 1 (hin, a register a
+    // parity).  Out: the B values the last row used, the last two rows' chain registers (after the step).
+    static void step(const ap_uint<XW>& xw, bool v_in, bool f_in, bool d_in, const ba_t bin_r[C],
+                     const ba_t bin_i[C], const acc_t hin_r[2][L], const acc_t hin_i[2][L],
+                     const bool hin_v[2], ba_t bout_r[C], ba_t bout_i[C], acc_t hout_r[2][L],
+                     acc_t hout_i[2][L], bool hout_v[2]) {
+#pragma HLS INLINE
+        static a_t xd_r[NR][R], xd_i[NR][R];
+        static bool xd_v[NR][R], xd_f[NR][R], xd_d[NR][R];
+        static a_t ax_r[NR][C], ax_i[NR][C];
+        static bool ax_v[NR][C], ax_f[NR][C], ax_d[NR][C];
+        static ba_t bx_r[NR][C], bx_i[NR][C];
+        static acc_t acc_r[NR][C], acc_i[NR][C], sh_r[NR][C], sh_i[NR][C];
+        static bool ld[NR][C];
+        static acc_t h_r[NR][L], h_i[NR][L];
+        static bool hv[NR];
+#pragma HLS ARRAY_PARTITION variable = xd_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = xd_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = xd_v complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = xd_f complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = xd_d complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_v complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_f complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_d complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = bx_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = bx_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = acc_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = acc_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = sh_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = sh_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ld complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = h_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = h_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = hv complete dim = 0
+#pragma HLS reset variable = xd_f
+#pragma HLS reset variable = xd_v
+#pragma HLS reset variable = ax_f
+#pragma HLS reset variable = ax_v
+#pragma HLS reset variable = ld
+#pragma HLS reset variable = hv
+        a_t er[R], ei[R];
+#pragma HLS ARRAY_PARTITION variable = er complete
+#pragma HLS ARRAY_PARTITION variable = ei complete
+        wf_lanes::unpack<a_t, R>(xw, er, ei);
+        // 1. the drain chain (two rows a step; rows R0, R0 + 1 from the link)
+        for (int r = NR - 1; r >= 0; --r) {
+#pragma HLS UNROLL
+            bool any = false;
+            int g = 0;
+            for (int cg = 0; cg < CG; ++cg) {
+#pragma HLS UNROLL
+                if (ld[r][cg * L + L - 1]) {
+                    any = true;
+                    g = cg;
+                }
+            }
+            if (any) {
+                for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+                    h_r[r][l] = sh_r[r][g * L + l];
+                    h_i[r][l] = sh_i[r][g * L + l];
+                }
+                hv[r] = true;
+            } else if (r >= 2) {
+                for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+                    h_r[r][l] = h_r[r - 2][l];
+                    h_i[r][l] = h_i[r - 2][l];
+                }
+                hv[r] = hv[r - 2];
+            } else {
+                const int p = (R0 + r) % 2;   // the link's register of this row's parity
+                for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+                    h_r[r][l] = hin_r[p][l];
+                    h_i[r][l] = hin_i[p][l];
+                }
+                hv[r] = R0 >= 2 && hin_v[p];
+            }
+        }
+        // 2. the elements
+        for (int r = NR - 1; r >= 0; --r) {
+#pragma HLS UNROLL
+            for (int j = C - 1; j >= 0; --j) {
+#pragma HLS UNROLL
+                const int D = R0 + r - G;     // the row's local delay
+                const a_t ar = j == 0 ? xd_r[r][D] : ax_r[r][j - 1];
+                const a_t ai = j == 0 ? xd_i[r][D] : ax_i[r][j - 1];
+                const bool v = j == 0 ? xd_v[r][D] : ax_v[r][j - 1];
+                const bool f = j == 0 ? xd_f[r][D] : ax_f[r][j - 1];
+                const bool d = j == 0 ? xd_d[r][D] : ax_d[r][j - 1];
+                const ba_t vr = r == 0 ? bin_r[j] : bx_r[r - 1][j];
+                const ba_t vi = r == 0 ? bin_i[j] : bx_i[r - 1][j];
+                acc_t pr = 0, pi = 0;
+                if (v) {
+                    pr = ar * vr - ai * vi;
+                    pi = ar * vi + ai * vr;
+                }
+                acc_t base_r = acc_r[r][j], base_i = acc_i[r][j];
+                if (f) {
+                    sh_r[r][j] = acc_r[r][j];
+                    sh_i[r][j] = acc_i[r][j];
+                    base_r = 0;
+                    base_i = 0;
+                }
+                acc_r[r][j] = base_r + pr;
+                acc_i[r][j] = base_i + pi;
+                ld[r][j] = f && d;
+                ax_r[r][j] = ar;
+                ax_i[r][j] = ai;
+                ax_v[r][j] = v;
+                ax_f[r][j] = f;
+                ax_d[r][j] = d;
+                bx_r[r][j] = vr;
+                bx_i[r][j] = vi;
+            }
+        }
+        // 3. the local skew lines take this step's raw values
+        for (int r = NR - 1; r >= 0; --r) {
+#pragma HLS UNROLL
+            const int D = R0 + r - G;
+            for (int k = D; k > 0; --k) {
+#pragma HLS UNROLL
+                xd_r[r][k] = xd_r[r][k - 1];
+                xd_i[r][k] = xd_i[r][k - 1];
+                xd_v[r][k] = xd_v[r][k - 1];
+                xd_f[r][k] = xd_f[r][k - 1];
+                xd_d[r][k] = xd_d[r][k - 1];
+            }
+            xd_r[r][0] = er[R0 + r];
+            xd_i[r][0] = ei[R0 + r];
+            xd_v[r][0] = v_in;
+            xd_f[r][0] = v_in && f_in;
+            xd_d[r][0] = d_in;
+        }
+        // the link out: the last row's B, the last two rows' chain registers
+        for (int j = 0; j < C; ++j) {
+#pragma HLS UNROLL
+            bout_r[j] = bx_r[NR - 1][j];
+            bout_i[j] = bx_i[NR - 1][j];
+        }
+        for (int q = 0; q < 2; ++q) {
+#pragma HLS UNROLL
+            const int r = NR - 2 + q;
+            const int p = (R0 + r) % 2;
+            for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+                hout_r[p][l] = r >= 0 ? h_r[r < 0 ? 0 : r][l] : acc_t(0);
+                hout_i[p][l] = r >= 0 ? h_i[r < 0 ? 0 : r][l] : acc_t(0);
+            }
+            hout_v[p] = r >= 0 && hv[r < 0 ? 0 : r];
+        }
+    }
+    static typename LK::type pack(const ap_uint<XW>& xw, bool v, bool f, bool d, const ba_t br[C],
+                                  const ba_t bi[C], const acc_t hr[2][L], const acc_t hi[2][L],
+                                  const bool hv[2]) {
+#pragma HLS INLINE
+        typename LK::type w = 0;
+        w.range(XW - 1, 0) = xw;
+        w[XW] = v;
+        w[XW + 1] = f;
+        w[XW + 2] = d;
+        w.range(XW + 3 + BWD - 1, XW + 3) = wf_lanes::pack<ba_t, C>(br, bi);
+        for (int q = 0; q < 2; ++q) {
+#pragma HLS UNROLL
+            const int b0 = XW + 3 + BWD + q * (GW + 1);
+            w.range(b0 + GW - 1, b0) = wf_lanes::pack<acc_t, L>(hr[q], hi[q]);
+            w[b0 + GW] = hv[q];
+        }
+        return w;
+    }
+    static void unpack(const typename LK::type& w, ap_uint<XW>& xw, bool& v, bool& f, bool& d,
+                       ba_t br[C], ba_t bi[C], acc_t hr[2][L], acc_t hi[2][L], bool hv[2]) {
+#pragma HLS INLINE
+        xw = w.range(XW - 1, 0);
+        v = w[XW];
+        f = w[XW + 1];
+        d = w[XW + 2];
+        wf_lanes::unpack<ba_t, C>(w.range(XW + 3 + BWD - 1, XW + 3), br, bi);
+        for (int q = 0; q < 2; ++q) {
+#pragma HLS UNROLL
+            const int b0 = XW + 3 + BWD + q * (GW + 1);
+            wf_lanes::unpack<acc_t, L>(w.range(b0 + GW - 1, b0), hr[q], hi[q]);
+            hv[q] = w[b0 + GW];
+        }
+    }
+};
+
+// The first group: the feeder's edge words (gated by the credits), the column skew, the link out.
+template <int R, int C, int L, int FID, int NT, int NR>
+static void systolic_engine_rows0_task(
+    hls::stream<typename wf_engine::edge_word<typename wf_systolic_traits<FID>::a_t,
+                                              typename wf_systolic_traits<FID>::ba_t, R, C>::type>& s_in,
+    hls::stream<ap_uint<8> >& credit,
+    hls::stream<typename rows_link<typename wf_systolic_traits<FID>::a_t, typename wf_systolic_traits<FID>::ba_t,
+                                   typename wf_systolic_traits<FID>::acc_t, R, C, L>::type>& m_link) {
+#pragma HLS PIPELINE II = 1 style = frp
+    typedef rows_core<R, C, L, FID, 0, NR> RC;
+    typedef typename RC::a_t a_t;
+    typedef typename RC::ba_t ba_t;
+    typedef typename RC::acc_t acc_t;
+    typedef wf_engine::edge_word<a_t, ba_t, R, C> EW;
+    static ap_uint<8> cred = NT;
+#pragma HLS reset variable = cred
+    static ba_t bd_r[C][C], bd_i[C][C];
+#pragma HLS ARRAY_PARTITION variable = bd_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = bd_i complete dim = 0
+    typename EW::type w = 0;
+    bool got = false;
+    if (cred != 0) got = s_in.read_nb(w);
+    ap_uint<8> tok;
+    const bool give = credit.read_nb(tok);
+    const bool take = got && w[EW::XW + EW::BW] && w[EW::XW + EW::BW + 1];
+    cred = cred - (take ? 1 : 0) + (give ? 1 : 0);
+    ba_t bin_r[C], bin_i[C], fr[C], fi[C], bo_r[C], bo_i[C];
+    acc_t hz_r[2][L], hz_i[2][L], ho_r[2][L], ho_i[2][L];
+    bool hz_v[2] = {false, false}, ho_v[2];
+#pragma HLS ARRAY_PARTITION variable = bin_r complete
+#pragma HLS ARRAY_PARTITION variable = bin_i complete
+#pragma HLS ARRAY_PARTITION variable = fr complete
+#pragma HLS ARRAY_PARTITION variable = fi complete
+#pragma HLS ARRAY_PARTITION variable = bo_r complete
+#pragma HLS ARRAY_PARTITION variable = bo_i complete
+#pragma HLS ARRAY_PARTITION variable = hz_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = hz_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ho_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ho_i complete dim = 0
+    for (int q = 0; q < 2; ++q) {
+#pragma HLS UNROLL
+        for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+            hz_r[q][l] = 0;
+            hz_i[q][l] = 0;
+        }
+    }
+    wf_lanes::unpack<ba_t, C>(w.range(EW::XW + EW::BW - 1, EW::XW), fr, fi);
+    for (int j = 0; j < C; ++j) {
+#pragma HLS UNROLL
+        bin_r[j] = bd_r[j][j];
+        bin_i[j] = bd_i[j][j];
+    }
+    const ap_uint<RC::XW> xw = w.range(EW::XW - 1, 0);
+    const bool f = w[EW::XW + EW::BW], d = w[EW::XW + EW::BW + 1];
+    RC::step(xw, got, f, d, bin_r, bin_i, hz_r, hz_i, hz_v, bo_r, bo_i, ho_r, ho_i, ho_v);
+    for (int j = C - 1; j >= 0; --j) {
+#pragma HLS UNROLL
+        for (int k = j; k > 0; --k) {
+#pragma HLS UNROLL
+            bd_r[j][k] = bd_r[j][k - 1];
+            bd_i[j][k] = bd_i[j][k - 1];
+        }
+        bd_r[j][0] = fr[j];
+        bd_i[j][0] = fi[j];
+    }
+    m_link.write_nb(RC::pack(xw, got, f, d, bo_r, bo_i, ho_r, ho_i, ho_v));
+}
+
+// A middle group: the link in, the link out.
+template <int R, int C, int L, int FID, int G, int NR>
+static void systolic_engine_rows_task(
+    hls::stream<typename rows_link<typename wf_systolic_traits<FID>::a_t, typename wf_systolic_traits<FID>::ba_t,
+                                   typename wf_systolic_traits<FID>::acc_t, R, C, L>::type>& s_link,
+    hls::stream<typename rows_link<typename wf_systolic_traits<FID>::a_t, typename wf_systolic_traits<FID>::ba_t,
+                                   typename wf_systolic_traits<FID>::acc_t, R, C, L>::type>& m_link) {
+#pragma HLS PIPELINE II = 1 style = frp
+    typedef rows_core<R, C, L, FID, G, NR> RC;
+    typedef typename RC::ba_t ba_t;
+    typedef typename RC::acc_t acc_t;
+    typename RC::LK::type w = 0;
+    s_link.read_nb(w);   // nothing yet (after a reset): a bubble, no chain
+    ap_uint<RC::XW> xw;
+    bool v, f, d, hv[2], ho_v[2];
+    ba_t br[C], bi[C], bo_r[C], bo_i[C];
+    acc_t hr[2][L], hi[2][L], ho_r[2][L], ho_i[2][L];
+#pragma HLS ARRAY_PARTITION variable = br complete
+#pragma HLS ARRAY_PARTITION variable = bi complete
+#pragma HLS ARRAY_PARTITION variable = bo_r complete
+#pragma HLS ARRAY_PARTITION variable = bo_i complete
+#pragma HLS ARRAY_PARTITION variable = hr complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = hi complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ho_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ho_i complete dim = 0
+    RC::unpack(w, xw, v, f, d, br, bi, hr, hi, hv);
+    RC::step(xw, v, f, d, br, bi, hr, hi, hv, bo_r, bo_i, ho_r, ho_i, ho_v);
+    m_link.write_nb(RC::pack(xw, v, f, d, bo_r, bo_i, ho_r, ho_i, ho_v));
+}
+
+// The last group: the link in, the chains' ends out.
+template <int R, int C, int L, int FID, int G, int NR>
+static void systolic_engine_rowsz_task(
+    hls::stream<typename rows_link<typename wf_systolic_traits<FID>::a_t, typename wf_systolic_traits<FID>::ba_t,
+                                   typename wf_systolic_traits<FID>::acc_t, R, C, L>::type>& s_link,
+    hls::stream<typename wf_engine::group_word<typename wf_systolic_traits<FID>::acc_t, L>::type>& m_even,
+    hls::stream<typename wf_engine::group_word<typename wf_systolic_traits<FID>::acc_t, L>::type>& m_odd) {
+#pragma HLS PIPELINE II = 1 style = frp
+    typedef rows_core<R, C, L, FID, G, NR> RC;
+    typedef typename RC::ba_t ba_t;
+    typedef typename RC::acc_t acc_t;
+    typename RC::LK::type w = 0;
+    s_link.read_nb(w);
+    ap_uint<RC::XW> xw;
+    bool v, f, d, hv[2], ho_v[2];
+    ba_t br[C], bi[C], bo_r[C], bo_i[C];
+    acc_t hr[2][L], hi[2][L], ho_r[2][L], ho_i[2][L];
+#pragma HLS ARRAY_PARTITION variable = br complete
+#pragma HLS ARRAY_PARTITION variable = bi complete
+#pragma HLS ARRAY_PARTITION variable = bo_r complete
+#pragma HLS ARRAY_PARTITION variable = bo_i complete
+#pragma HLS ARRAY_PARTITION variable = hr complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = hi complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ho_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ho_i complete dim = 0
+    RC::unpack(w, xw, v, f, d, br, bi, hr, hi, hv);
+    // the chains' ends as they stand before this step (the registers the step reads), as HLSARRAY
+    // writes h[LE] / h[LO] before shifting
+    static acc_t pe_r[2][L], pe_i[2][L];
+    static bool pe_v[2];
+#pragma HLS ARRAY_PARTITION variable = pe_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = pe_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = pe_v complete dim = 0
+#pragma HLS reset variable = pe_v
+    if (pe_v[0]) m_even.write_nb(wf_lanes::pack<acc_t, L>(pe_r[0], pe_i[0]));
+    if (R >= 2 && pe_v[1]) m_odd.write_nb(wf_lanes::pack<acc_t, L>(pe_r[1], pe_i[1]));
+    RC::step(xw, v, f, d, br, bi, hr, hi, hv, bo_r, bo_i, ho_r, ho_i, ho_v);
+    for (int q = 0; q < 2; ++q) {
+#pragma HLS UNROLL
+        for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+            pe_r[q][l] = ho_r[q][l];
+            pe_i[q][l] = ho_i[q][l];
+        }
+        pe_v[q] = ho_v[q];
+    }
 }
 
 #endif  // WF_SYSTOLIC_ENGINE_CORE_TASK_H
