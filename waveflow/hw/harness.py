@@ -204,8 +204,13 @@ def harness(module, *, workload="test", n_cycles: int = 4000, policy=None) -> Hw
     mem_image = None
     if mem_ports:
         _mem, mem_image = _memory_stand_in(dut, sim, clk, mem_ports, stim, stand_ins)
+    from waveflow.build.composite_gen import rtl_joined_eps
+
+    joined = rtl_joined_eps(dut)                    # wrapper wires to RTL beside the kernel: no pin
     for port, ep in _boundary_eps(dut):
         if id(ep) in halves or port in stand_ins:   # a credit half or a memory port: in place
+            continue
+        if id(ep) in joined:
             continue
         if not isinstance(ep, (StreamIFSlave, StreamIFMaster)):
             raise NotImplementedError(f"harness: '{dut.name}' port '{port}' is a "

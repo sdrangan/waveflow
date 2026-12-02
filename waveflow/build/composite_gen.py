@@ -297,6 +297,10 @@ class TopSpec:
     #: instance: the snapshot, the ``.f`` and the shared library are all named for the wrapper, and a
     #: testbench that bound to the kernel's name would load a design that is not the one being run.
     rtl_top: str | None = None
+    #: The AXI-Stream boundary ports joined to hand-written RTL **inside** the wrapper
+    #: (``add_rtl_if`` on a stream, ``plans/systolic_core_v2.md``): ports of the kernel, not pins of
+    #: the elaborated design -- as a ``bram`` port is.  Empty for every design without one.
+    joined: tuple[str, ...] = ()
 
     @property
     def elab_top(self) -> str:
@@ -313,7 +317,7 @@ class TopSpec:
         This is what keeps the BFM untouched by ``plans/rtl_module.md`` S3: the testbench still sees
         only AXI-Stream, because that is genuinely all there is.
         """
-        return tuple(p for p in self.ports if p.kind != "bram")
+        return tuple(p for p in self.ports if p.kind != "bram" and p.name not in self.joined)
 
     @property
     def internal_streams(self) -> tuple[str, ...]:
@@ -1315,7 +1319,35 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
         extra_includes=tuple(getattr(comp, "extra_includes", ())),
         rtl_top=(wrapper_name(kernel_name(comp))
                  if getattr(comp, "rtl_mods", None) else None),
+        joined=rtl_joined_ports(comp),
     )
+
+
+def rtl_joined_eps(comp) -> set[int]:
+    """The ids of *comp*'s endpoints on a **stream** wrapper wire (``add_rtl_if``): the kernel-side
+    ends of the streams joining it to hand-written RTL beside it.  A ``bram`` wire is not counted
+    here -- its port is kind ``bram`` and every consumer already skips it by kind."""
+    from waveflow.hw.interface import StreamIF
+
+    out: set[int] = set()
+    for iface in (getattr(comp, "rtl_ifs", None) or {}).values():
+        if isinstance(iface, StreamIF):
+            out.update(id(ep) for ep in iface.endpoints.values())
+    return out
+
+
+def rtl_joined_ports(comp) -> tuple[str, ...]:
+    """The names of *comp*'s boundary ports joined to RTL by a stream (:func:`rtl_joined_eps`), in
+    boundary order; ``()`` for a design with none."""
+    joined = rtl_joined_eps(comp)
+    if not joined:
+        return ()
+    names = []
+    for entry in comp.boundary:
+        name, ep = _unpack_boundary(entry)
+        if id(ep) in joined:
+            names.append(name)
+    return tuple(names)
 
 
 # ---------------------------------------------------------------------------
@@ -2440,9 +2472,10 @@ def tb_top_spec(tb, dut=None) -> TbSpec:
     # participant endpoint -> the DUT boundary port it faces.  Precomputed because a model's ports
     # are resolved as a set, not in the order the boundary happens to be walked.
     boundary_of: dict[int, tuple[str, ExtPort]] = {}
+    joined_eps = rtl_joined_eps(dut)
     for entry in dut.boundary:
         name, dep = _unpack_boundary(entry)
-        if kind_of_endpoint(dep) == "bram":
+        if kind_of_endpoint(dep) == "bram" or id(dep) in joined_eps:
             continue                                   # wrapper-internal: see _is_wrapper_internal
         port = _boundary_port(name, kind_of_endpoint(dep), 0, bundles.get(name))
         for peer in peers.get(id(dep), []):
@@ -2462,7 +2495,7 @@ def tb_top_spec(tb, dut=None) -> TbSpec:
         name, ep = _unpack_boundary(entry)
         bundle = bundles.get(name)
         kind = kind_of_endpoint(ep)
-        if kind == "bram":
+        if kind == "bram" or id(ep) in joined_eps:
             # NOT a pin on the elaborated design: the wrapper joins this port to a memory inside the
             # synthesized scope, so there is nothing here for a testbench to drive and no BFM to look
             # up.  Skipping it is what keeps the BFM library untouched (plans/rtl_module.md S3) —

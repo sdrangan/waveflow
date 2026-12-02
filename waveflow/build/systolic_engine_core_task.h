@@ -86,7 +86,49 @@ enum { D_NONE = 0, D_ACC = 1, D_C = 2 };
 // one tile, a later panel -- from the sum the element holds.
 enum { S_ZERO = 0, S_STORE = 1, S_KEEP = 2 };
 // The core's options (OPT), a bit each.
-enum { O_NOSTORE = 1, O_SDRAIN = 2, O_FREERUN = 4 };
+enum { O_NOSTORE = 1, O_SDRAIN = 2, O_FREERUN = 4, O_RTL = 8, O_HLSARRAY = 16 };
+
+// RTL (8): the array is hand-written RTL beside the HLS (waveflow/build/rtl/systolic_array.v); the
+// core is its FEEDER (systolic_engine_feed_task) and the collector rounds what the array returns
+// (systolic_engine_collect_acc_task).  The two meet the array on two streams of words whose layout
+// is the RTL's contract, defined here once:
+//   the EDGE WORD (feeder -> array), from bit 0: the X lane group (R lanes of a_t, lane i row i's
+//   value, wf_lanes order), the B lane group (C lanes of ba_t, conj(B) applied), FLAG (a tile
+//   starts with this step's values), DRAIN (the tile that ends goes to C), zeros to a whole byte;
+//   the GROUP WORD (array -> collector): a lane group of L lanes of acc_t, one group's exact sums,
+//   in the central drain's order (per tile, dn = i + cg R), zeros to a whole byte.
+template <class A_T, class BA_T, int R, int C>
+struct edge_word {
+    static const int XW = 2 * A_T::width * R, BW = 2 * BA_T::width * C;
+    static const int W = 8 * ((XW + BW + 2 + 7) / 8);
+    typedef ap_uint<W> type;
+    static type make(const typename wf_lanes::group<A_T, R>::type& x,
+                     const typename wf_lanes::group<BA_T, C>::type& b, bool flag, bool drain) {
+#pragma HLS INLINE
+        type w = 0;
+        w.range(XW - 1, 0) = x;
+        w.range(XW + BW - 1, XW) = b;
+        w[XW + BW] = flag;
+        w[XW + BW + 1] = drain;
+        return w;
+    }
+};
+template <class ACC_T, int L>
+struct group_word {
+    static const int GW = 2 * ACC_T::width * L;
+    static const int W = 8 * ((GW + 7) / 8);
+    typedef ap_uint<W> type;
+    static typename wf_lanes::group<ACC_T, L>::type sums(const type& w) {
+#pragma HLS INLINE
+        return w.range(GW - 1, 0);
+    }
+};
+// The RTL array's tile period: the core's, and more than C - L steps, so a row's last group of a
+// tile and its first of the next never load its drain register at once (R < L only; R = L gives
+// R C / L = C already).
+static inline int rtl_period(int kp, int G, int L, int C) {
+    return imax(imax(kp, G), imax(L, C - L + 1));
+}
 
 }  // namespace wf_engine
 
@@ -574,6 +616,183 @@ OUTS:
 
 #undef WF_ENGINE_STEP_BODY
 
+// RTL (O_RTL): the feeder.  One firing is one job, as the core's: per output, per panel, it holds
+// the X and B blocks and sends the array one edge word a step -- row i's X[rt R + i][kk] and column
+// j's B[kk][ct C + j] for every tile (row tiles outer), FLAG on each tile's first step, DRAIN on every
+// FLAG but the job's first (the tile before it is the last job's empty one) -- then the run-out: a
+// FLAG that drains the job's last tile and L - 1 empty steps (the next FLAG must come L steps later).
+// The array steps on its own between words; the feeder decides only what goes in.  PMAX 1 (no store).
+template <int MMAX, int KMAX, int NMAX, int PMAX, int L, int R, int C, int FORM, int SD, int LW,
+          int FID, int GID = 0, int OPT = 0>
+static void systolic_engine_feed_task(
+    hls::stream<ap_uint<64> >& job_in,
+    hls::stream_of_blocks<typename wf_lanes::group<typename wf_systolic_traits<FID>::a_t, 1>::type
+                              [MMAX][KMAX],
+                          SD>& a_blk,
+    hls::stream_of_blocks<typename wf_lanes::group<typename wf_systolic_traits<FID>::b_t, 1>::type
+                              [KMAX][NMAX / C][C / LW][LW],
+                          SD>& b_blk,
+    hls::stream<ap_uint<64> >& col_job,
+    hls::stream<typename wf_engine::edge_word<typename wf_systolic_traits<FID>::a_t,
+                                              typename wf_systolic_traits<FID>::ba_t, R, C>::type>&
+        e_out) {
+    typedef wf_systolic_traits<FID> TR;
+    typedef typename wf_lanes::group<typename TR::a_t, 1>::type ae_t;
+    typedef typename wf_lanes::group<typename TR::b_t, 1>::type be_t;
+    typedef typename TR::a_t a_t;
+    typedef typename TR::b_t b_t;
+    typedef typename TR::ba_t ba_t;
+    typedef wf_engine::edge_word<a_t, ba_t, R, C> EW;
+    typedef ap_uint<10> cnt_t;
+    static_assert((L & (L - 1)) == 0 && C % L == 0 && NMAX % C == 0 && MMAX % R == 0 && R <= L,
+                  "need L a power of two, L | C, C | NMAX, R | MMAX and R <= L");
+    static_assert(PMAX == 1, "the RTL array has no partial-sum store yet: PMAX 1");
+    const int G = R * C / L;
+    EngineJob j;
+    j.template read_stream<64>(job_in);
+    j.template write_stream<64>(col_job);
+    const bool adj = j.op == 2 || (std::is_same<a_t, b_t>::value && j.op == 3);
+    const int kp = j.kp, n = j.n, nb = j.nb, m = j.m;
+    const int P = wf_engine::rtl_period(kp, G, L, C);
+    const int nct = n / C, T = (m / R) * nct, TP = T * P;
+OUTS:
+    for (int ob = 0; ob < nb; ++ob) {
+#pragma HLS LOOP_TRIPCOUNT max = 4
+        hls::read_lock<ae_t[MMAX][KMAX]> a(a_blk);
+        hls::read_lock<be_t[KMAX][NMAX / C][C / LW][LW]> b(b_blk);
+        const bool run_out = ob == nb - 1;  // the job's last output: run its last tile out
+        const int steps = TP + (run_out ? L : 0);
+        cnt_t kk = 0, ct = 0, rt = 0;
+    STEP:
+        for (int t = 0; t < steps; ++t) {
+#pragma HLS LOOP_TRIPCOUNT max = (MMAX / R) * (NMAX / C) * KMAX + KMAX
+#pragma HLS PIPELINE II = 1
+            const bool real = t < TP;
+            const bool start = (real && kk == 0) || (run_out && t == TP);
+            const bool drain = start && !(ob == 0 && t == 0);
+            const bool rd = real && kk < kp;
+            a_t xr[R], xi[R];
+            ba_t br[C], bi[C];
+#pragma HLS ARRAY_PARTITION variable = xr complete
+#pragma HLS ARRAY_PARTITION variable = xi complete
+#pragma HLS ARRAY_PARTITION variable = br complete
+#pragma HLS ARRAY_PARTITION variable = bi complete
+            for (int i = 0; i < R; ++i) {
+#pragma HLS UNROLL
+                a_t ar = 0, ai = 0;
+                if (rd) wf_lanes::get<a_t, 1>(a[rt * R + i][kk], 0, ar, ai);
+                xr[i] = ar;
+                xi[i] = ai;
+            }
+            for (int jj = 0; jj < C; ++jj) {
+#pragma HLS UNROLL
+                ba_t vr = 0, vi = 0;
+                if (rd) {
+                    b_t qr, qi;
+                    wf_lanes::get<b_t, 1>(b[kk][ct][jj / LW][jj % LW], 0, qr, qi);
+                    vr = qr;
+                    vi = adj ? ba_t(-ba_t(qi)) : ba_t(qi);  // conj(B) as it enters
+                }
+                br[jj] = vr;
+                bi[jj] = vi;
+            }
+            e_out.write(EW::make(wf_lanes::pack<a_t, R>(xr, xi), wf_lanes::pack<ba_t, C>(br, bi), start,
+                                 drain));
+            if (real) {
+                if (kk == P - 1) {
+                    kk = 0;
+                    if (ct == nct - 1) {
+                        ct = 0;
+                        ++rt;
+                    } else {
+                        ++ct;
+                    }
+                } else {
+                    ++kk;
+                }
+            }
+        }
+    }
+}
+
+// RTL (O_RTL): the collector.  As systolic_engine_collect_task, the groups placed in the C block in
+// the drain order; each arrives as the array's exact sums and is rounded here, once: to c_t, or for
+// GRAM with GID to cg_t (its bits carried as c_t's), the imaginary sum negated first for MUL_AH and
+// GRAM (Aᴴ B = conj(X conj(B))).
+template <int WBW, int MMAX, int KMAX, int NMAX, int PMAX, int L, int R, int C, int SD, int FID,
+          int GID = 0>
+static void systolic_engine_collect_acc_task(
+    hls::stream<ap_uint<64> >& job_in,
+    hls::stream<typename wf_engine::group_word<typename wf_systolic_traits<FID>::acc_t, L>::type>& a_in,
+    hls::stream_of_blocks<typename wf_lanes::group<typename wf_systolic_traits<FID>::c_t, L>::type
+                              [MMAX * NMAX / L],
+                          SD>& c_blk) {
+    typedef wf_systolic_traits<FID> TR;
+    typedef typename TR::a_t a_t;
+    typedef typename TR::b_t b_t;
+    typedef typename TR::c_t c_t;
+    typedef typename TR::acc_t acc_t;
+    typedef typename wf_lanes::group<c_t, L>::type c_grp;
+    typedef typename wf_engine::gram_out<GID, c_t>::type cg_t;
+    typedef wf_engine::group_word<acc_t, L> GWD;
+    typedef ap_uint<10> cnt_t;
+    const int CGN = MMAX * NMAX / L, CL = C / L;
+    EngineJob j;
+    j.template read_stream<64>(job_in);
+    const bool adj = j.op == 2 || (std::is_same<a_t, b_t>::value && j.op == 3);
+    const bool to_cg = GID != 0 && j.op == 3;
+    const int m = j.m, n = j.n, nb = j.nb;
+    const int ng = n / L, nct = n / C, total = m * n / L;
+OUTS:
+    for (int ob = 0; ob < nb; ++ob) {
+#pragma HLS LOOP_TRIPCOUNT max = 4
+        hls::write_lock<c_grp[CGN]> cc(c_blk);
+        cnt_t rt = 0, ct = 0, i = 0, cg = 0;  // the drain order: row tiles, column tiles, diagonals
+    GROUPS:
+        for (int k = 0; k < total; ++k) {
+#pragma HLS LOOP_TRIPCOUNT max = MMAX * NMAX / L
+#pragma HLS PIPELINE II = 1
+            acc_t sr[L], si[L];
+            c_t re[L], im[L];
+#pragma HLS ARRAY_PARTITION variable = sr complete
+#pragma HLS ARRAY_PARTITION variable = si complete
+#pragma HLS ARRAY_PARTITION variable = re complete
+#pragma HLS ARRAY_PARTITION variable = im complete
+            wf_lanes::unpack<acc_t, L>(GWD::sums(a_in.read()), sr, si);
+            for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+                const acc_t v = si[l];
+                if (GID != 0 && to_cg) {  // GRAM's register, its bits carried as c_t's
+                    const cg_t qr = sr[l];
+                    const cg_t qi = adj ? acc_t(-v) : v;
+                    re[l].range() = qr.range();
+                    im[l].range() = qi.range();
+                } else {
+                    re[l] = sr[l];                   // q_c: the one rounding
+                    im[l] = adj ? acc_t(-v) : v;     // conj before the rounding
+                }
+            }
+            cc[(rt * R + i) * ng + ct * CL + cg] = wf_lanes::pack<c_t, L>(re, im);
+            if (i == R - 1) {
+                i = 0;
+                if (cg == CL - 1) {
+                    cg = 0;
+                    if (ct == nct - 1) {
+                        ct = 0;
+                        ++rt;
+                    } else {
+                        ++ct;
+                    }
+                } else {
+                    ++cg;
+                }
+            } else {
+                ++i;
+            }
+        }
+    }
+}
+
 template <int WBW, int MMAX, int KMAX, int NMAX, int PMAX, int L, int R, int C, int SD, int FID>
 static void systolic_engine_collect_task(
     hls::stream<ap_uint<64> >& job_in,
@@ -616,6 +835,211 @@ OUTS:
             }
         }
     }
+}
+
+// HLSARRAY (O_HLSARRAY, plans/systolic_core_v2.md candidate (b)): systolic_array.v's design as HLS --
+// the array as the static state of a never-exiting free-running task, one step a firing, no blocking
+// access, so no stall and no hand-off; the same feeder before it and collector after it.  A probe of
+// whether Vitis can hold the array without an enable to all of it.
+//
+// systolic_engine_array_task: a step a firing.  An edge word is taken (read_nb) only while a tile of
+// results has room (cred > 0); a step without one is a bubble, its values marked invalid by xv.  Row i
+// is delayed i steps, column j j steps; the elements as the RTL's (the flag latches the sum into the
+// shadow and restarts); the drain a register a row moving two rows a step, its two ends written to
+// the even and odd streams (write_nb: the credits keep room).
+template <int R, int C, int L, int FID, int NT>
+static void systolic_engine_array_task(
+    hls::stream<typename wf_engine::edge_word<typename wf_systolic_traits<FID>::a_t,
+                                              typename wf_systolic_traits<FID>::ba_t, R, C>::type>& s_in,
+    hls::stream<typename wf_engine::group_word<typename wf_systolic_traits<FID>::acc_t, L>::type>& m_even,
+    hls::stream<typename wf_engine::group_word<typename wf_systolic_traits<FID>::acc_t, L>::type>& m_odd,
+    hls::stream<ap_uint<8> >& credit) {
+#pragma HLS PIPELINE II = 1 style = frp
+    typedef wf_systolic_traits<FID> TR;
+    typedef typename TR::a_t a_t;
+    typedef typename TR::ba_t ba_t;
+    typedef typename TR::acc_t acc_t;
+    typedef wf_engine::edge_word<a_t, ba_t, R, C> EW;
+    typedef wf_engine::group_word<acc_t, L> GWD;
+    const int CG = C / L, XW = EW::XW, BWD = EW::BW;
+    const int LE = ((R - 1) % 2 == 0) ? R - 1 : R - 2, LO = ((R - 1) % 2 == 1) ? R - 1 : R - 2;
+    static ap_uint<8> cred = NT;
+#pragma HLS reset variable = cred
+    // the skew lines (values, valid, flag, drain): row i i steps, column j j steps
+    static a_t xd_r[R][R], xd_i[R][R];
+    static bool xd_v[R][R], xd_f[R][R], xd_d[R][R];
+    static ba_t bd_r[C][C], bd_i[C][C];
+    // the elements
+    static a_t ax_r[R][C], ax_i[R][C];
+    static bool ax_v[R][C], ax_f[R][C], ax_d[R][C];
+    static ba_t bx_r[R][C], bx_i[R][C];
+    static acc_t acc_r[R][C], acc_i[R][C], sh_r[R][C], sh_i[R][C];
+    static bool ld[R][C];
+    // the drain chain
+    static acc_t h_r[R][L], h_i[R][L];
+    static bool hv[R];
+#pragma HLS ARRAY_PARTITION variable = xd_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = xd_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = xd_v complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = xd_f complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = xd_d complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = bd_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = bd_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_v complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_f complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ax_d complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = bx_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = bx_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = acc_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = acc_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = sh_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = sh_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = ld complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = h_r complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = h_i complete dim = 0
+#pragma HLS ARRAY_PARTITION variable = hv complete dim = 0
+#pragma HLS reset variable = xd_f
+#pragma HLS reset variable = xd_v
+#pragma HLS reset variable = ax_f
+#pragma HLS reset variable = ax_v
+#pragma HLS reset variable = ld
+#pragma HLS reset variable = hv
+    // the input: a word only while a tile of results has room
+    typename EW::type w = 0;
+    bool got = false;
+    if (cred != 0) got = s_in.read_nb(w);
+    ap_uint<8> tok;
+    const bool give = credit.read_nb(tok);
+    const bool take = got && w[XW + BWD] && w[XW + BWD + 1];
+    cred = cred - (take ? 1 : 0) + (give ? 1 : 0);
+    a_t er[R], ei[R];
+    ba_t fr[C], fi[C];
+#pragma HLS ARRAY_PARTITION variable = er complete
+#pragma HLS ARRAY_PARTITION variable = ei complete
+#pragma HLS ARRAY_PARTITION variable = fr complete
+#pragma HLS ARRAY_PARTITION variable = fi complete
+    wf_lanes::unpack<a_t, R>(w.range(XW - 1, 0), er, ei);
+    wf_lanes::unpack<ba_t, C>(w.range(XW + BWD - 1, XW), fr, fi);
+    // 1. the drain: the chain moves two rows a step; a row loads its group the step after the
+    //    group's last lane took a tile bound for C; the chains' ends go out
+    typename wf_lanes::group<acc_t, L>::type ge = wf_lanes::pack<acc_t, L>(h_r[LE], h_i[LE]);
+    if (hv[LE]) m_even.write_nb(ge);
+    if (R >= 2) {
+        typename wf_lanes::group<acc_t, L>::type go = wf_lanes::pack<acc_t, L>(h_r[LO], h_i[LO]);
+        if (hv[LO]) m_odd.write_nb(go);
+    }
+    for (int i = R - 1; i >= 0; --i) {
+#pragma HLS UNROLL
+        bool any = false;
+        int g = 0;
+        for (int cg = 0; cg < CG; ++cg) {
+#pragma HLS UNROLL
+            if (ld[i][cg * L + L - 1]) {
+                any = true;
+                g = cg;
+            }
+        }
+        if (any) {
+            for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+                h_r[i][l] = sh_r[i][g * L + l];
+                h_i[i][l] = sh_i[i][g * L + l];
+            }
+            hv[i] = true;
+        } else if (i >= 2) {
+            for (int l = 0; l < L; ++l) {
+#pragma HLS UNROLL
+                h_r[i][l] = h_r[i - 2][l];
+                h_i[i][l] = h_i[i - 2][l];
+            }
+            hv[i] = hv[i - 2];
+        } else {
+            hv[i] = false;
+        }
+    }
+    // 2. the elements, last first (each reads its neighbours' registers from the step before)
+    for (int i = R - 1; i >= 0; --i) {
+#pragma HLS UNROLL
+        for (int j = C - 1; j >= 0; --j) {
+#pragma HLS UNROLL
+            const a_t ar = j == 0 ? xd_r[i][i] : ax_r[i][j - 1];
+            const a_t ai = j == 0 ? xd_i[i][i] : ax_i[i][j - 1];
+            const bool v = j == 0 ? xd_v[i][i] : ax_v[i][j - 1];
+            const bool f = j == 0 ? xd_f[i][i] : ax_f[i][j - 1];
+            const bool d = j == 0 ? xd_d[i][i] : ax_d[i][j - 1];
+            const ba_t vr = i == 0 ? bd_r[j][j] : bx_r[i - 1][j];
+            const ba_t vi = i == 0 ? bd_i[j][j] : bx_i[i - 1][j];
+            acc_t pr = 0, pi = 0;
+            if (v) {
+                pr = ar * vr - ai * vi;
+                pi = ar * vi + ai * vr;
+            }
+            acc_t base_r = acc_r[i][j], base_i = acc_i[i][j];
+            if (f) {
+                sh_r[i][j] = acc_r[i][j];
+                sh_i[i][j] = acc_i[i][j];
+                base_r = 0;
+                base_i = 0;
+            }
+            acc_r[i][j] = base_r + pr;
+            acc_i[i][j] = base_i + pi;
+            ld[i][j] = f && d;
+            ax_r[i][j] = ar;
+            ax_i[i][j] = ai;
+            ax_v[i][j] = v;
+            ax_f[i][j] = f;
+            ax_d[i][j] = d;
+            bx_r[i][j] = vr;
+            bx_i[i][j] = vi;
+        }
+    }
+    // 3. the skew lines take this step's word
+    for (int i = R - 1; i >= 0; --i) {
+#pragma HLS UNROLL
+        for (int k = i; k > 0; --k) {
+#pragma HLS UNROLL
+            xd_r[i][k] = xd_r[i][k - 1];
+            xd_i[i][k] = xd_i[i][k - 1];
+            xd_v[i][k] = xd_v[i][k - 1];
+            xd_f[i][k] = xd_f[i][k - 1];
+            xd_d[i][k] = xd_d[i][k - 1];
+        }
+        xd_r[i][0] = er[i];
+        xd_i[i][0] = ei[i];
+        xd_v[i][0] = got;
+        xd_f[i][0] = got && w[XW + BWD];
+        xd_d[i][0] = w[XW + BWD + 1];
+    }
+    for (int j = C - 1; j >= 0; --j) {
+#pragma HLS UNROLL
+        for (int k = j; k > 0; --k) {
+#pragma HLS UNROLL
+            bd_r[j][k] = bd_r[j][k - 1];
+            bd_i[j][k] = bd_i[j][k - 1];
+        }
+        bd_r[j][0] = fr[j];
+        bd_i[j][0] = fi[j];
+    }
+}
+
+// HLSARRAY: the drain's merge -- the even and odd chains' groups in the drain order (per tile, its
+// rows in turn), one a firing, onto the collector's stream; a credit back to the array each G groups.
+template <int R, int C, int L, int FID, int NT>
+static void systolic_engine_merge_task(
+    hls::stream<typename wf_engine::group_word<typename wf_systolic_traits<FID>::acc_t, L>::type>& s_even,
+    hls::stream<typename wf_engine::group_word<typename wf_systolic_traits<FID>::acc_t, L>::type>& s_odd,
+    hls::stream<typename wf_engine::group_word<typename wf_systolic_traits<FID>::acc_t, L>::type>& m_out,
+    hls::stream<ap_uint<8> >& credit) {
+    const int G = R * C / L;
+GROUPS:
+    for (int k = 0; k < G; ++k) {
+#pragma HLS PIPELINE II = 1
+        const bool odd = R >= 2 && ((k % R) % 2 == 1);
+        m_out.write(odd ? s_odd.read() : s_even.read());
+    }
+    credit.write(1);
 }
 
 #endif  // WF_SYSTOLIC_ENGINE_CORE_TASK_H

@@ -46,9 +46,18 @@ POINTS = {
 }
 #: The option sets, by tag.
 TAGS = {"none": (), "ns": ("no_store",), "sd": ("systolic_drain",), "fr": ("free_run",),
-        "all": ("free_run", "no_store", "systolic_drain")}
+        "all": ("free_run", "no_store", "systolic_drain"),
+        # plans/systolic_core_v2.md, candidate (e): the array as RTL beside the HLS (flat pysim)
+        "rtl": ("rtl_array",),
+        # candidate (b): the same design with the array a free-running HLS task
+        "hlsa": ("hls_array",)}
 #: The systolic unit's build directory and top, by side and tag.
 UNIT_SIDES = (8, 16)
+
+
+def _flat(tag: str) -> bool:
+    """The option set's engine has no task-level pysim (the free-running array): flat."""
+    return bool({"rtl_array", "hls_array"} & set(TAGS[tag]))
 
 
 def engine_cls(tag: str):
@@ -77,7 +86,7 @@ def build_dag(point: str, tag: str, n_cycles: int = 600_000):
     from waveflow.simulation.simulation import Simulation
 
     cls = engine_cls(tag)
-    cfg = dict(POINTS[point])
+    cfg = dict(POINTS[point], **({"pysim": "flat"} if _flat(tag) else {}))
     dag = BuildDag()
     dag.add(EH.EngineCodegenStep(name="codegen", cfg={**cfg, "cls": cls}))
     mods = {}
@@ -192,6 +201,41 @@ def worst_path(proj: Path, top: str) -> dict:
             "levels": grab(r"Logic Levels:\s+(\d+)", int), "cells": grab(r"Logic Levels:\s+\d+\s+\(([^)]*)\)")}
 
 
+def impl3(name: str, root: Path, top: str, module=None, parallel: int = 3, threads: int = 4) -> dict:
+    """``core_impl``'s flow on build *name*: one synthesis, then the three placements (``default``,
+    ``explore``, ``alt``), *parallel* at a time; *module* the engine or unit the top was built from
+    (its wrapper is rendered beside the build when it has RTL beside it)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from examples.systolic import core_impl as CI
+
+    d = Path(root) / name
+    if module is not None and getattr(module, "rtl_mods", None):
+        CI.write_wrapper(d, module)
+    s = CI.synth(d, top, threads=8)
+    if not s["ok"]:
+        return {"name": name, "synth": s}
+    with ThreadPoolExecutor(max_workers=parallel) as ex:
+        runs = list(ex.map(lambda r: CI.run(d, r, threads), list(CI.RUNS)))
+    return {"name": name, "synth": s, "runs": runs, "report": CI.report(d)}
+
+
+def engine_module(point: str, tag: str):
+    """The engine *point* with option set *tag*, as its build made it."""
+    from waveflow.simulation.simulation import Simulation
+
+    cfg = dict(POINTS[point], **({"pysim": "flat"} if _flat(tag) else {}))
+    return engine_cls(tag)(name=EH.KERNEL, sim=Simulation(), **{**EH.CENTRE, **cfg})
+
+
+def unit_module(A: int, tag: str):
+    """The systolic unit at side *A* with option set *tag*, named for its top."""
+    from examples.aoa_detect.search_unit import search_device, unit_top
+    from waveflow.simulation.simulation import Simulation
+
+    return search_device(8, A, TAGS[tag])(name=unit_top(8, A, TAGS[tag]), sim=Simulation())
+
+
 def impl(name: str, root: Path, top: str) -> dict:
     from examples.systolic import fed_impl as FI
 
@@ -252,11 +296,12 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     from examples.aoa_detect.search_unit import unit_top
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("what", choices=("build", "units", "impl", "report"))
+    ap.add_argument("what", choices=("build", "units", "impl", "impl3", "report"))
     ap.add_argument("--root", required=True)
     ap.add_argument("--points", nargs="*", default=[])
     ap.add_argument("--sides", nargs="*", type=int, default=[])
     ap.add_argument("--opts", nargs="*", default=list(TAGS)[1:], choices=list(TAGS))
+    ap.add_argument("--parallel", type=int, default=3, help="impl3: placements at a time")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
     if a.what == "build":
@@ -267,6 +312,15 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
         for A in a.sides:
             for tag in a.opts:
                 build_unit(A, tag, root)
+    elif a.what == "impl3":      # plans/systolic_core_v2.md: three placements, one flow for all
+        for point in a.points:
+            for tag in a.opts:
+                print(impl3(build_dir(point, tag), root, EH.KERNEL, engine_module(point, tag),
+                            parallel=a.parallel), flush=True)
+        for A in a.sides:
+            for tag in a.opts:
+                print(impl3(unit_dir(A, tag), root, unit_top(8, A, TAGS[tag]), unit_module(A, tag),
+                            parallel=a.parallel), flush=True)
     elif a.what == "impl":
         for point in a.points:
             for tag in a.opts:
