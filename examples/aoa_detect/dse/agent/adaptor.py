@@ -145,14 +145,13 @@ class AoaSiteAdaptor(DseAdaptor):
         return {
             "golden": "under a second (2,000 blocks)",
             "pysim": "about 12 s at 2,000 blocks (about 3 s at 500), plus each part's calibration once "
-                     "(9 s to 6 min a part)",
+                     "(30 s to 11 min a part)",
             "hls_estimate": "not available for this design",
-            "synth": "a search engine 2.3 h at 16 x 16 (40 min at 8 x 8), a capture 9 to 15 min, the other "
-                     "parts 0.3 to 6 min",
+            "synth": "a search engine 1.0 h at 16 x 16 (23 min at 8 x 8), a capture 9 to 15 min, the other "
+                     "parts 3 to 8 min",
             "rtlsim_build": "about 2 min",
-            "rtlsim_run": "about 1 h at 2,000 blocks with one 16 x 16 search unit, 1.9 h with two, 3.75 h "
-                          "with four (an 8 x 8 unit about a quarter of a 16 x 16's share; 500 blocks a "
-                          "quarter of 2,000)",
+            "rtlsim_run": "about 0.7 h at 2,000 blocks with one 16 x 16 search unit, 1.3 h with two, 2.6 h "
+                          "with four (one 8 x 8 unit 0.25 h; 500 blocks a quarter of 2,000)",
         }
 
     def modules_table(self, link_root) -> str:

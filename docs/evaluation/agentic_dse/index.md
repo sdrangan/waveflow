@@ -2,7 +2,7 @@
 title: Agentic design-space exploration
 parent: Evaluation
 nav_order: 4
-summary: "Whether an agent explores a hardware design space better with Waveflow's simulator than with the traditional tools alone. Preliminary: the simulator gives the RTL's answers on whole designs at full load (every count and block-error rate identical in 5 of 7, the delay p99 within 10 cycles) for about a three-hundredth of the cost; the same optimizer finds the best design with 3.0 to 4.3 times less tool time; and in 44 pilot runs every agent found the optimum, the Waveflow arm with 1.1 to 3.5 times less tool time, for under a dollar a run. The scored study is next, and the replay makes it cheap to run at scale."
+summary: "Whether an agent explores a hardware design space better with Waveflow's simulator than with the traditional tools alone. Preliminary: the simulator gives the RTL's answers on whole designs at full load (every count and block-error rate identical in 5 of 7, the delay p99 within 10 cycles) for about a two-hundredth of the cost; the same optimizer finds the best design with 2.1 to 3.1 times less tool time; and in 44 pilot runs every agent found the optimum, the Waveflow arm with 1.1 to 3.5 times less tool time, for under a dollar a run. The scored study is next, and the replay makes it cheap to run at scale."
 ---
 
 # Agentic design-space exploration
@@ -22,8 +22,8 @@ algorithm's bit-exact model, HLS estimates, synthesis and RTL simulation), once 
 | question | answer so far | measured with |
 |---|---|---|
 | **Does pysim give the RTL's answers?** | On 5 of 7 whole designs at full load (1,000 blocks), every notification, every decision and the block-error rate are identical, and the block delay p99 is within 10 cycles of 4,674 to 12,837. The other 2 part on a cycle-level knife edge, 1 or 2 notifications in 900. | Vitis HLS, Vivado and xsim 2025.1 ([1](#1-the-simulator-gives-the-rtls-answers)) |
-| **What does it save per design?** | About **12 s** of pysim against **about 1 hour** of RTL simulation for 2,000 blocks: about 300 times. | [the site study's costs](../../examples/aoa_detect/site_study.md#what-each-step-costs-at-c--12) |
-| **Does it make the search cheaper?** | The same optimizer finds the best design in **15 to 19 tool-hours** with pysim, against **45 to 83** at RTL: **3.0 to 4.3 times less**. | TPE replayed, 30 runs an arm ([2](#2-the-simulator-makes-the-search-cheaper)) |
+| **What does it save per design?** | About **12 s** of pysim against **about 0.7 hours** of RTL simulation for 2,000 blocks: about 200 times. | [the site study's costs](../../examples/aoa_detect/site_study.md#what-each-step-costs-at-c--12) |
+| **Does it make the search cheaper?** | The same optimizer finds the best design in **16 to 19 tool-hours** with pysim, against **34 to 59** at RTL: **2.1 to 3.1 times less**, every cost measured. | TPE replayed, 30 runs an arm ([2](#2-the-simulator-makes-the-search-cheaper)) |
 | **Do agents use it?** | **44 of 44** pilot agents found the measured optimum. With pysim they needed **1.1 to 3.5 times less tool time**, for **$0.26 to $0.79** a run. | Claude Opus 5.5 in Claude Code ([3](#3-agents-use-it)) |
 | **Can it run at scale?** | Every tool answer comes from measured tables (the replay), so an agent run needs no FPGA tools, takes 1 to 4 minutes and costs under a dollar. | [scaling it up](#scaling-it-up) |
 
@@ -91,7 +91,7 @@ about 2.1 million cycles each) run at RTL against pysim on 1,000 blocks at full 
 | pool, $R = 2$, 4 banks | **939 / 937** | 2 more at RTL | -- | -- |
 | ring, $R = 4$, no catch-up | **900 / 901** | 5 only at RTL, 7 only in pysim | -- | -- |
 
-*Vitis HLS, Vivado and xsim 2025.1, `xczu48dr` at 4 ns; pysim model v7 at the RTL's pacing; 1,000 blocks of
+*Vitis HLS, Vivado and xsim 2025.1, `xczu48dr` at 4 ns; pysim model v7 at the RTL's pacing (model v8 has since taken the ring's catch-up end of block by R, the cause of the ring at R = 4's -12 cycles a notification); 1,000 blocks of
 the site at full load, seed 1. Block delay from each block's last sample to its answer's commit.*
 
 - **Where they agree, they agree on everything the metric reads:** the same notifications, the same
@@ -123,16 +123,18 @@ level, once measuring designs at RTL and once in pysim. Every step is charged it
 (`examples/aoa_detect/dse/replay_site.py`;
 [the full study](../../examples/aoa_detect/site_study.md#the-optimization-replayed-rtl-against-pysim)).
 
-![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](../../examples/aoa_detect/images/replay_site_v7.png)
+![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](../../examples/aoa_detect/images/replay_site_v8.png)
 
 | arm | at ≤ 50%: tool hours, runs finding the best | at ≤ 65% | at ≤ 80% |
 |---|---|---|---|
-| **pysim, TPE**, then 5 confirmed at RTL | **15.0 h**, 93% | **19.1 h**, 100% | **19.2 h**, 100% |
-| RTL, 2,000 blocks | 45.1 h, 93% | 75.0 h, 100% | 82.6 h, 100% |
-| RTL, 200 blocks, then 5 confirmed | 19.4 h, 97% | 29.1 h, **7%** | 31.0 h, **3%** |
+| **pysim, TPE**, then 5 confirmed at RTL | **16.0 h**, 93% | **18.7 h**, 100% | **19.0 h**, 100% |
+| RTL, 2,000 blocks | 33.8 h, 93% | 54.2 h, 100% | 59.3 h, 100% |
+| RTL, 200 blocks, then 5 confirmed | 16.4 h, 97% | 23.3 h, **7%** | 24.8 h, **3%** |
 
-- **pysim finds the best design with 3.0 to 4.3 times less tool time.** Its simulation is 0.2 of those
-  hours; the rest is synthesis (about 9 hours in every arm) and confirming five designs at RTL.
+- **pysim finds the best design with 2.1 to 3.1 times less tool time.** Its simulation is 0.2 of those
+  hours; the rest is synthesis (about 9 hours in every arm), calibration (3.3 to 3.6) and confirming five
+  designs at RTL. Every cost is measured at C = 12 (Vitis HLS, Vivado and xsim 2025.1, from empty build roots).
+  Synthesis caps the gain: it is the same in both arms.
 - **A cheaper RTL proxy misleads.** RTL on 200-block traces is nearly as cheap, but it picks designs without
   catch-up, whose short-trace error is inside the bar. None of them passes the confirmation.
 

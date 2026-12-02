@@ -63,7 +63,9 @@ MODEL_VERSION = "v3"
 #: the pool's units charged their measured tails (``units.POOL_CHECK_SAVED_CYCLES``; both
 #: ``plans/aoa_buffer_pool.md``, the user's decisions, 2026-12-01): the ring's records are v6's, copied
 #: (neither change touches the ring; checked byte for byte but the wall time), every pool record re-run.
-SITE_VERSION = "v7"
+#: ``"v8"``: v7 with the ring's catch-up end of block by R (``capture.RING_CU_SCAN_C12``; the user's
+#: decision, 2026-12-01): the ring's catch-up records at R = 2 and 4 re-run, the rest v7's, copied.
+SITE_VERSION = "v8"
 CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
 TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,

@@ -29,7 +29,7 @@ from examples.aoa_detect.dse.space import Design, designs, resources
 from examples.dse_cg.service import eval_key
 
 OUT = Path(__file__).resolve().parent / "g1"
-SEED, VERSION = 1, "v7"
+SEED, VERSION = 1, "v8"
 
 
 def _metrics(r: dict) -> dict:

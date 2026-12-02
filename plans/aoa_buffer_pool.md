@@ -610,7 +610,7 @@ time), every pool record re-run. pysim, `siteg`, seeds 1 to 3, 2,000 blocks; `RU
   4,656. Its fastest qualifying design (R = 1, two search units) has p99 4,376 (v6 2,728) at 4.71% error.
 - **The units' tails** move the pool's results by a few cycles: the fastest pool p99 4,378 with the fix alone,
   4,376 with the tails too.
-- **The front**: (28%, 8,311, 1.65%) pool, 4 banks, 1 search, R = 2; (29%, 6,549, 1.53%) pool, 2 banks,
+- **The front**: (28%, 8,312, 1.65%) pool, 4 banks, 1 search, R = 2; (29%, 6,549, 1.53%) pool, 2 banks,
   1 search, R = 2; (51%, 4,376, 4.71%) pool, 2 banks, 2 search, R = 1. The ring's fastest qualifying design
   is 6,307 at 56%, its lowest error 0.52% at 77% (p99 12,214), as in v6.
 - Without catch-up still no design qualifies (5.75% at best, false alarms).
@@ -622,7 +622,7 @@ time), every pool record re-run. pysim, `siteg`, seeds 1 to 3, 2,000 blocks; `RU
 | pool, 2 banks, 2 search, R = 2 | 0.51 | 1.09%, 4,656 | 1.19% (1.16 + 0.03), 4,733 |
 | pool, 2 banks, 2 search, R = 1 (1 or 2 check) | 0.51 / 0.53 | 4.71%, 4,376 | **5.04%** (1.47 + 3.57), 4,457 |
 | pool, 2 banks, 1 search, R = 2 | 0.29 | 1.53%, 6,549 | 1.72% (1.67 + 0.05), 6,583 |
-| pool, 4 banks, 1 search, R = 2 | 0.28 | 1.65%, 8,311 | 1.99% (1.93 + 0.06), 8,425 |
+| pool, 4 banks, 1 search, R = 2 | 0.28 | 1.65%, 8,312 | 1.99% (1.93 + 0.06), 8,424 |
 | the ring's six | | as v6 | as v6 (above) |
 
 - **The pool at R = 2 with two search units now settles**: 4,656 to 4,733 (+1.7%); in v6 it moved 3,546 to
@@ -874,3 +874,185 @@ study shows is the method -- 243 evaluations of a register setting in a quarter 
 152 qualifying at 50% / 65% / 80% (92 ring, 60 pool at 80%), a front of three steps, best p99 2,808 at 65% -- and
 load 0.5 fails on its front of two steps (71 / 196 / 238 qualifying). The rule's choice, the heaviest load that
 passes, is full load as before.
+
+**Refreshed (2026-12-01)**: the lab's HLS catch-up fix made the pool's catch-up end of block a cycle longer at
+(2 banks, R = 4) and (4 banks, R = 2) (`capture.POOL_CU_C12_CYCLES` 16 -> 17); v7's records there were re-run
+(every load, the short traces, the 10,000-block runs), then the agents' tables and the replay. Nothing the
+study reports moved but the front's 4-bank design (p99 8,311 -> 8,312; at 10,000 blocks 8,425 -> 8,424) and
+the replay's RTL-on-500-blocks arm at 65% (36.9 -> 36.8 h).
+
+## Model v8: the ring's catch-up end of block by R (2026-12-01)
+
+The user's decision (the lab's open decision 1 of *At RTL: the paper's two designs*): `capture.RING_CU_SCAN_C12`,
+the ring's catch-up window scan by R from csynth 2025.1 -- 28 cycles at R = 8 (where `END_CYCLES_C12` was
+measured), 16 at R = 4 -- so the ring's catch-up end of block is 67 at R = 8 and 55 at R = 4, the 12 cycles the
+whole DUT at R = 4 showed. R = 2 is not measured: 3 a slot would give a scan of 10, below the 14 without catch-up,
+so it is taken as 14 (an end of block of 53) until its csynth report is read; the ring at R = 2 does not qualify.
+Cache v8: v7 with the ring's catch-up records at R = 2 and 4 re-run (every load, the short traces, the 10,000-block
+runs, the thresholds study's ring design), the agents' tables and the replay rebuilt.
+
+What moved: the rule, the front and every pool number, nothing. The paper's ring (R = 4, one search unit) 1.88% ->
+1.89% block error, p99 6,615 -> 6,603 (median 67 -> 55: the end of block itself); the ring at the pool's memory
+(R = 2) 10.1% -> 9.9%; the ring's fastest qualifying design 6,307 -> 6,295; the replay's arms by at most 0.15 h.
+
+## Model v8 at RTL, the C = 12 costs and the resource model (2026-12-01, the lab, branch `lab/aoa-site-v8`)
+
+The user's five steps after model v8. Vitis HLS, Vivado and xsim **2025.1**, `xczu48dr-ffvg1517-2-e`, 4 ns.
+
+### 1. The ring's catch-up scan at R = 2: 15 cycles, not 14
+
+Read from the csynth reports already built (the ring's capture with catch-up, out-of-context roots
+`examples/aoa_detect/impl_c12/rtl512/` and `rtl256/`, Vitis HLS 2025.1), both bank shapes alike:
+
+| R | scan loop: pipeline depth, II, trip count, latency | scan module, worst case | end of block (`end_of_block`), worst case |
+|---|---|---|---|
+| 2 | 2, 1, 12, 13 | **15** | 98 |
+| 4 | 3, 1, 12, 14 | 16 | 99 |
+| 8 | 4, **2**, 12, 26 | 28 | 111 |
+| no catch-up (any R) | | 14 | 97 |
+
+The scan is not 3 cycles a slot: its depth grows with R and at R = 8 its II goes to 2. At R = 2 it is **15**, one
+cycle above the floor of 14 v8 assumed. So `RING_CU_SCAN_C12[2]` should be **15**, and the ring's catch-up end of
+block at R = 2 **54 cycles** (2 x 512, 16 credits), not 53 -- from csynth, not yet seen at RTL. The model is not
+changed (the user's decision; the ring at R = 2 does not qualify).
+
+### 2. The ring with catch-up at R = 4 against v8: the -12 gone, a knife edge exposed
+
+The paper's ring (2 x 512, 16 x 16, one search and one check unit, 16 credits) again, `dut_rtl.V8_RUNS[0]`, the
+build reused: 1,000 blocks of `siteg`, seed 1, xsim 2025.1 (2,487 s, beside the run below), `compare` clean against
+the device pysim. Against the study's model v8 (record `examples/aoa_detect/dut_rtl_v8.json`):
+
+- **The -12 is gone**: of the 289 notifications before block 328, 261 exact, 27 one to five cycles sooner at RTL
+  (the controller over a burst of messages, as in the pool's runs), one a cycle later. v7 had 838 of 949 at -12.
+- **But the counts part, on a knife edge**: RTL 949 notifications, v8 948; 932 decisions each, two only at each
+  side -- RTL (block 331, stream 2, arrival) and (337, 9, departure), v8 (328, 2, arrival) and (338, 9, departure).
+  The block error 1.249% at RTL (0.159 miss + 1.090 false alarm) against 1.296% in v8 (0.159 + 1.137: one more
+  empty block reported present).
+- **The knife edge**, traced: at block 328's end four searches queue (streams 4, 8, 10, 2). In v8 the fourth
+  reads its block by 6,790 cycles after block 328's last word; block 332 overwrites that slot from its first word,
+  6,797 -- 7 cycles to spare. At RTL each search ends a few cycles later (the third 3 cycles later, its result at
+  6,477 against 6,474) and the fourth's read crosses 6,797: the header names block 332, the read is late (its
+  result at 7,146), and the stream is notified again at block 331. **v7 matched only by coincidence**: its
+  notifications 12 cycles late made its own read late too. The same knife edge as v7's ring without catch-up at
+  R = 4 (*At RTL: the paper's two designs*).
+- **Not gated** (the user's condition: exact). The bar's other conditions hold: the parting is a knife edge,
+  explained to the cycle, and the device-level pysim gives the RTL's counts.
+
+### 3. The replay's optimum at 65% and 80%: the pool with catch-up at R = 1, two search units -- exact
+
+Never built before: `dut_rtl.V8_RUNS[1]` (2 x 512, 16 x 16, two search units and one check unit, R = 1), 1,000
+blocks of `siteg`, seed 1; csynth, the system top and xsim 2025.1 (4,151 s in all, xsim 3,476 s, beside the run
+above), `compare` clean. Against v8:
+
+| | RTL | pysim v8 |
+|---|---|---|
+| notifications, state messages | 919 | 919 |
+| search / check jobs and results | 464 / 455 (each job on the same unit in both) | 464 / 455 |
+| decisions | 908, the same set | 908 |
+| counters (blocks, notified, dropped) | 1,000, 919, **54** | 1,000, 919, 54 |
+| block error (miss + false alarm), against the golden | **4.564%** (1.958 + 2.607) | 4.564% (1.958 + 2.607) |
+| block delay median / p90 / p99 | 59 / 2,420.0 / 4,482.92 | 59 / 2,417.8 / 4,495.96 |
+
+**Every count, the decisions, the 54 drops and both rates exact**; the p99 13 cycles (0.3%) under. Per job, as
+the pool with two search units at R = 2 (*At RTL: the paper's two designs*): notifications 729 of 919 exact, the
+rest 1 to 9 cycles sooner but one; checks alone or queued -1 to +3; overlapping reads -16 to -20 (and -35 to -38,
+thirteen checks); searches +1 to +5 at the unit's port, with the same unexplained cluster at -14 to -17 (43 searches
+with nothing beside them). At 2,000 blocks this design's block error is 4.71% in pysim; here, on 1,000, it is under
+the bar at RTL too.
+
+### 4. The costs at C = 12, timed from empty roots on the idle machine
+
+`examples/aoa_detect/c12_costs.py` (the C = 8 counterpart is `calib_cost.py`); the record
+`examples/aoa_detect/c12_costs.json`, each item with its source, start time, load and the other tool processes at its
+start (none, every item). Vitis HLS / Vivado / xsim 2025.1, the lab machine (8 cores), each item in a fresh root.
+`dse/costs.py` and `replay_site.py` are not touched: the user re-prices from the file.
+
+**Each block: csynth, then implementation out of context at 4 ns** (`export_design -flow impl`; the units at the
+paper's ring shape, 2 x 512, R = 4):
+
+| block (top) | csynth | implementation | total | implemented LUT / FF / DSP / BRAM_18K; WNS | C = 8's price (`costs.COST`) |
+|---|---|---|---|---|---|
+| search unit 16 x 16 (`aoa_srch_c12_2b_r4_o1`) | 333 s | 3,277 s | **3,610 s** | 88,123 / 129,362 / 1,066 / 366; +0.044 ns | 511 + 7,654 s |
+| search unit 8 x 8 (`aoa_srch_c12_2b_a8_r4_o1`) | 71 s | 1,298 s | **1,369 s** | 27,907 / 43,322 / 291 / 345; +0.274 | 68 + 2,233 s |
+| check unit (`aoa_check_c12_2b_r4`) | 21 s | 432 s | **453 s** | 2,601 / 3,783 / 62 / 45; +0.828 | 36 + 150 s |
+| controller, pools (1, 1) (`aoa_ctl_c12_1s1c`) | 17 s | 361 s | **378 s** | 1,660 / 1,954 / 0 / 1; +1.498 | 18 + 150 s |
+| controller, pools (2, 1) (`aoa_ctl_c12_2s1c`) | 18 s | 373 s | **391 s** | 2,504 / 2,890 / 0 / 1; +1.208 | 18 + 150 s |
+| a dispatcher (`stream_dispatch`: 2 workers, 128 bits, first free, 1 credit) | 15 s | 346 s | **361 s** | 923 / 1,532 / 0 / 0; +1.478 | 20 s (csynth) |
+| the crossbar at 512 bits (4 masters; generated 26 s) | synth 54 s | 75 s | **183 s** | 5,450 / 2,438; WNS +0.342, WHS +0.042 | 180 s |
+| the crossbar at 256 bits (generated 26 s) | synth 49 s | 70 s | **172 s** | 2,438 / 1,398; +0.703, +0.043 | 180 s |
+
+The search unit at C = 12 implements in less than half of C = 8's time (3,277 against 7,654 s for 16 x 16). The
+small blocks' implementation is about 6 minutes each (`export_design`'s whole flow), not the 150 s priced.
+
+**Each device's calibration harnesses** (the C = 12 gates' systems through `compare`; seconds by step kind):
+
+| harness | seconds | csynth | system top | xsim | points |
+|---|---|---|---|---|---|
+| capture, the ring (Part A) | 744 | 277 | 264 | 200 | 2 x 512: 365, 4 x 256: 379 |
+| capture, the pool (with and without catch-up) | 1,360 | 463 | 526 | 368 | 668, 692 |
+| controller (Part B) | 28 | 18 | 0.1 | 9 | 2 + 2 units (its `compare` a known per-stream order difference, `test_aoa_controller_c12.py`'s strict xfail: accepted) |
+| check unit (Part C) | 222 | 72 | 105 | 45 | 111, 111 |
+| search unit (Part C) | 1,660 | 869 | 211 | 578 | 2 x 512 16 x 16: 596, 8 x 8: 231; 4 x 256: 603, 230 |
+| the 256-bit window, two readers (Part C) | 66 | 30 | 26 | 10 | |
+| the whole DUT (Part D): the pool without catch-up, 200 blocks of load 0.25 | 728 | 432 | 27 | 269 | 458,660 cycles: **1,706 cycles a second** of xsim alone (1,162 with another run beside it) |
+
+### 5. The resource model against Vivado: the whole DUT out of context at 4 ns -- one of three done
+
+`examples/aoa_detect/dut_impl.py`: the system top `dut_rtl`'s flow renders, with every kernel's csynth Verilog and the
+crossbar IP, synthesized, placed and routed in one out-of-context run (the framework's `system_synth.synth_tcl`, with
+hold slack and a timing summary added and a 6-hour limit), on `xczu48dr-ffvg1517-2-e` at 4 ns, Vivado 2025.1.
+Record `examples/aoa_detect/dut_impl.json` (per design, with each instance's counters); against
+`dse.space.resources` (block RAM in RAMB36 units, a RAMB18 a half).
+
+| design | LUT | FF | DSP | RAMB36 + RAMB18 (RAMB36 units) | WNS / WHS | Vivado |
+|---|---|---|---|---|---|---|
+| **pool, catch-up, R = 2** (the paper's) | 108,386 (model 93,712: **x1.157**) | 155,364 (133,162: **x1.167**) | 1,192 (1,132: x1.053) | 274 + 107 = 327.5 (311.5: x1.051) | **-0.419 ns** / +0.021 ns | 2,699 s |
+| ring, catch-up, R = 4 (the paper's) | not yet run | | | | | |
+| pool, catch-up, R = 2, two search units | running at the time of writing | | | | | |
+
+- **The whole DUT does not close 4 ns**: WNS -0.419 ns, the worst path inside the 16 x 16 search unit's systolic core
+  (`systolic_engine_core_task`, 4 logic levels) -- the unit alone closed with +0.044 ns (step 4). Placed beside the
+  rest it misses by 0.42 ns.
+- **The resource model is low by 5 to 17%**: LUT and FF most (+16%, +17%), DSP and block RAM +5%.
+
+**State when the session was cleared** (2026-12-01, about 23:30):
+- The two whole-DUT runs at once took about 30 GB of the machine's 31 (each Vivado about 5 GB plus four synthesis
+  helpers of about 3 GB): the ring's run was stopped to free memory; **run one design at a time**.
+- The pool with two search units was still running (`dut_impl run --which 0 2`, its Vivado in
+  `/tmp/claude-1000/wf/impl_dut/poolcu_2b_a16_2s1c_r2_s1_b1000/`); its result lands in
+  `examples/aoa_detect/logs/dut_impl_poolcu_2b_a16_2s1c_r2_s1_b1000.json`.
+- To finish (from the worktree, the venv active, `PYTHONPATH` the worktree):
+  `python -m examples.aoa_detect.dut_impl run --which 1 --root /tmp/claude-1000/wf/impl_dut` (the ring, alone, about
+  45 minutes), then `python -m examples.aoa_detect.dut_impl report --which 0 1 2` (writes `dut_impl.json`), the table
+  above completed, committed.
+
+**Outside the repository** (not committed, for reference): the v8 runs' build roots under `examples/aoa_detect/rtl_dut/`
+(the pool at R = 1's is a link to `/tmp/claude-1000/wf/rtl_dut/`, lost if `/tmp` is cleared); step 4's roots under
+`/tmp/claude-1000/wf/costs/`; the agentic pilots' records in `~/sundeep/dse_runs/aoa_site/` (summarized in
+`docs/evaluation/agentic_dse/site_pilots.json`); the API key in `~/.secrets/anthropic_api_key`.
+
+## Re-priced from the measured C = 12 costs; the ring's R = 2 scan (2026-12-02)
+
+The user's decisions on the lab's report: `capture.RING_CU_SCAN_C12[2]` = 15 (measured; the ring's catch-up
+records at R = 2 re-run in v8: 9.93% block error, p99 4,176, no other record moves); the replay priced from
+`c12_costs.json` (`replay_site.synth_cost` / `calib_cost`: each block's measured csynth and implementation, each
+device's calibration point, xsim 1,706 cycles a second alone; the controller at pools other than (1, 1) and
+(2, 1) takes (2, 1)'s time, the per-design RTL build steps keep their estimates). The agents' tables rebuilt; the
+service still charges what the replay charges, to the second.
+
+The replay, re-priced (median tool hours, the share finding the best; at 50% / 65% / 80%):
+
+| arm | before (estimated costs) | measured costs |
+|---|---|---|
+| pysim (TPE, 5 confirmed) | 15.0 / 19.1 / 19.2 | 16.0 / 18.7 / 19.0 (93% / 100% / 100%) |
+| RTL, 2,000 blocks | 45.1 / 75.0 / 82.6 | 33.8 / 54.2 / 59.3 (93% / 100% / 100%) |
+| RTL, 500 blocks, 5 confirmed | 24.5 / 36.7 / 38.5 | 19.9 / 28.2 / 29.5 |
+| RTL, 200 blocks, 5 confirmed | 19.4 / 29.1 / 31.0 | 16.4 / 23.3 / 24.8 (97% / 7% / 3%) |
+| random | 35.6 / 68.0 / 83.2 | 27.7 / 50.0 / 60.5 |
+| pysim sweep | 17.5 / 22.7 / 23.1 | 19.4 / 24.0 / 24.4 |
+
+pysim's advantage over RTL on the full trace falls from 3.0-4.3 to **2.1-3.1** times: RTL is cheaper (xsim alone
+1,706 cycles a second, not 1,162 timed beside another run) and calibration dearer (3.3 to 3.6 hours a search,
+measured, against about half an hour estimated). Synthesis is about 9 hours in every arm either way (the search
+unit 1.0 h, not 2.3, but the small blocks 6 minutes each, not 2.5). Against RTL on 500 blocks pysim's lead is
+1.2 to 1.6 times. Who wins and what each arm finds is unchanged.

@@ -1,0 +1,34 @@
+Lab session (start from origin/main, which holds this file and every plan it names): make Waveflow's systolic core solid -- closing timing reliably at 16 x 16 and scaling -- as core infrastructure. The user's priority (2026-12-02): fix the core properly, even if every downstream result is re-run; there is no deadline. Fresh context: read before acting. Vitis HLS / Vivado / xsim 2025.1, part xczu48dr-ffvg1517-2-e, 4 ns (250 MHz). Name the tool version beside every measured number.
+
+READ FIRST
+- plans/aoa_devices_rtl.md, "The engine's timing against the array's size" (branch lab/engine-scale): the core's options (no_store, systolic_drain, free_run), their WNS / resources / cycles at 4x4, 8x8, 16x16, the two failed hypotheses for the global enable, and recommendation 4.
+- plans/aoa_timing_closure.md: the whole DUTs at 4 ns. All 14,800 failing endpoints of the paper's design are in the 16 x 16 core; 13,104 are one 26,358-load clock enable -- the core task loading the step loop's state (Vitis keeps a pipelined loop's state in the calling module under one enable) -- closed only in some placements, by tens of ps.
+- The core: waveflow/build/systolic_engine_core_task.h; waveflow/linalg/systolic_engine.py (CORE_OPTIONS), matmul.py (the bit-exact model), cost.py; docs/guide/dsp/systolic/; tests/linalg/. The AGENTS.md / CLAUDE.md rules (nothing generated is hand-edited; extensions follow the closest existing block; read docs/guide/vectorization/hls/loop_optimization.md before writing HLS).
+
+THE GOAL
+A systolic core whose control is local -- no enable or valid fanned out to the whole array -- so that the engine and the search unit close 4 ns with margin with the DEFAULT Vivado flow, at 8 x 8 and 16 x 16, alone and inside the study's whole DUTs, and whose timing stays flat as the array grows. Bit-exact to the model (matmul.py) as today. Cycles may change; measure them.
+
+TARGETS (each Vivado 2025.1, default flow, out of context at 4 ns)
+- engine and search unit at 8 x 8 and 16 x 16: WNS >= +0.15 ns;
+- the same across three implementation runs differing only in placement (e.g. place_design -directive Default, Explore, and a different seed): WNS >= +0.10 ns in all three -- "reliably", not once;
+- the whole DUTs of examples/aoa_detect/dut_impl.py (--which 0 1 2) with the new core: the search unit no longer on the worst path (the ring capture's adder chain is a separate, known limit: out of scope here, note it if it is the worst path);
+- scaling: 4 x 4, 8 x 8, 16 x 16 implemented; 32 x 32 csynth and its estimate only (it likely does not fit the part).
+
+SET UP
+git fetch origin; git switch -c lab/systolic-core origin/main. Work and push on lab/systolic-core only. Record in plans/systolic_core_v2.md (new). No pull request. One whole-DUT implementation at a time (about 15 GB each; 31 GB machine).
+
+PHASE 1 -- candidates, measured (no change to any default yet)
+Prototype each as a new core option (CORE_OPTIONS / OPT, default off, so every existing top hashes as before), at 16 x 16 first, then 8 x 8:
+ a. the array as a dataflow of row tasks (hls::task per row, or per row group), each with its own control, operands and partial results on streams between rows -- the earlier study's recommendation 4;
+ b. the step loop's state out of Vitis's hand-off by construction: the array's registers as static state inside a free-running task that never exits, the commands and data on streams, so there is no parent load enable;
+ c. anything better step 1 of your diagnosis suggests (e.g. an explicit registered enable tree, or columns rather than rows).
+For each: csynth, csim bit-exact against matmul.py on the existing engine test workloads, RTL compare clean, out-of-context implementation at 4 ns (three runs as above), resources, cycles per command and per search (the engine back to back, the search unit alone), and the worst path. Keep no_store where Pmax = 1 as today's best baseline in the comparison table.
+STOP after Phase 1: write the comparison (a table per array size) and a recommendation, and wait for the user's choice of design.
+
+PHASE 2 -- after the user chooses (do not start without it)
+Integrate the chosen design as the core: the bit-exact model unchanged (or changed only with a test proving equality); pysim's core timing (EngineCore steps / phases) re-fitted and calibrated at every calibrated point; the cost model (cost.py) re-fitted on the implemented points; every engine and systolic-unit gate (-m vitis, -m xsi) passing with its exact cycles re-measured; the guide pages (docs/guide/dsp/systolic/) updated; the old options kept or retired as the user decides. Then the search unit at C = 12 (examples/aoa_detect: search_unit.py, units.py's ENGINE_FED_* / SEQ_* constants, its gates) and the three whole DUTs at 4 ns. The study's results downstream (examples/aoa_detect/dse caches) are re-run by the cloud session: list for it exactly which constants moved and by how much.
+
+STOPS (report and wait): the end of Phase 1; any change to the bit-exact model; anything needing a Waveflow framework change outside waveflow/linalg and waveflow/build's systolic files; a target that cannot be met (say what is achievable and why).
+
+DELIVERABLE
+plans/systolic_core_v2.md with every measurement, and at the end of each phase a short summary the user can paste into the cloud session.

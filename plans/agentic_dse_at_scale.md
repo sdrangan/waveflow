@@ -83,6 +83,7 @@ Costs assume `claude-opus-5-5` at effort `high`: $0.58 and $0.79 for the two sit
 | E4 | **Agent against optimizer:** E2's runs beside the replay's TPE and random search at the same budgets | no API | -- | is an agent a better explorer than a black-box optimizer, per tool-hour? (`python -m examples.aoa_detect.dse.replay_site`) |
 | E5 | **More agents a run:** K agents (2, 4, 8) sharing one budget and one ledger | needs a harness change | -- | does a team of agents use a fixed budget better than one? |
 | E6 | **New sites:** the same space on scenes traced with Sionna RT; designs chosen on one site scored on others | needs new tables (pysim, CPU; RTL samples from the lab) | -- | does the design choice generalize across sites? |
+| E7 | **Bigger spaces, live pysim:** the space opened beyond the 648 measured designs, pysim run on demand | needs a live backend (below) and CPU | about E2's per run, plus pysim's CPU | does pysim change *what* an agent finds, not only how fast? |
 
 **E1 and E2** need nothing new: one pre-registration module per budget, and the commands above. Freeze each
 module (`DATE`) before its scored runs, and report every run, the void ones included.
@@ -98,6 +99,30 @@ agents on one service (a lock on submissions, one budget) is a change to `exampl
 - the site's traces from `waveflow.rfenv` (Sionna RT).
 
 The RTL ground truth for a sample of designs comes from the lab machine.
+
+**E7** is the experiment where the arms should part on regret, not only on tool time. On the 648 designs both
+arms reach the optimum: the space is small and regular enough for the traditional agent to reason its way
+through. A space of 10^4 to 10^6 designs is not.
+
+- **The live backend** (to be built by the repository's owner before E7 starts, about a day): the service
+  answers `pysim` and `rtlsim` by running pysim on demand (`examples/aoa_detect/dse/oracle._run`, about 12
+  CPU-seconds a design at 2,000 blocks), instead of looking them up. Each call is charged as now: pysim its own
+  seconds, synthesis and RTL their modelled C = 12 times (`examples/aoa_detect/dse/replay_site.py`). pysim stands
+  in for the RTL's numbers, as in the replay. A shared on-disk cache keyed by design and trace means each design
+  is simulated once across all runs; every run is still charged for what it asks.
+- **The space**: the 648 designs crossed with parameters pysim already models:
+  - the capture's two thresholds (registers; [the thresholds study](../docs/examples/aoa_detect/site_study.md#the-thresholds-searched-with-no-synthesis));
+  - the pool's hold depth K (`capture._CaptureStage.pool_holds`; K > 1 is not yet in HLS, so a design that uses
+    it is marked as such);
+  - up to 8 search units;
+  - the sector gate.
+
+  The resource model (`space.resources`) prices each design; the new parameters change resources only through
+  K's hold queue, to be estimated.
+- **The reference** for regret: with no table, the optimum is estimated by a large pysim sweep or TPE on the
+  collaborator's CPUs (the sweep costs about 3.3 CPU-hours per 1,000 designs), and reported with how it was found.
+- **RTL spot checks**: the winners each arm submits, run at RTL by the lab (`examples/aoa_detect/dut_rtl.py`,
+  about an hour a design), to keep pysim honest where it is now trusted on designs never built.
 
 ## What to record and send back
 

@@ -122,6 +122,13 @@ CREDIT_CYCLES = {16: 0, 1: -2}
 #: extra beat), one credit takes one off.  Fitted on the ungated decide stage; the sector-gated one the C = 12
 #: tops build (``_g1``) keeps them: every notification of its ten gated runs within a cycle.
 END_CYCLES_C12 = {True: 67, False: 53}
+#: **The ring's catch-up window scan grows with R** (``plans/aoa_buffer_pool.md``, *At RTL: the paper's two
+#: designs*; csynth 2025.1): 28 cycles at R = 8, where :data:`END_CYCLES_C12` was measured, 16 at R = 4 -- 3 a
+#: slot plus 4. The whole DUT at R = 4 confirmed it: every notification 12 cycles sooner at RTL than the
+#: R = 8 constant gave. Without catch-up the scan is 14 at every R; at R = 2 it is 15 (csynth 2025.1, read by
+#: the lab 2026-12-01: the loop's depth grows 2, 3, 4 with R and its II goes to 2 at R = 8, so it is not
+#: linear in R). From model v8 (the user's decision, 2026-12-01; R = 2's value measured 2026-12-02).
+RING_CU_SCAN_C12 = {2: 15, 4: 16, 8: 28}
 FOUR_BANK_C12_CYCLES = 1
 CREDIT_C12_CYCLES = {16: 0, 1: -1}
 #: The buffer pool's end of the block at ``C = 12`` (``plans/aoa_buffer_pool.md``, *At RTL*; Vitis HLS / xsim
@@ -167,7 +174,8 @@ def end_cycles_of(catch_up: bool, n_banks: int, n_cred: int, C: int = 8, store: 
         return (END_CYCLES_POOL_C12 + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
                 + (POOL_CU_C12_CYCLES[(int(n_banks), int(R))] if catch_up else 0))
     if int(C) == 12:
-        return (END_CYCLES_C12[bool(catch_up)] + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
+        scan = (RING_CU_SCAN_C12.get(int(R), RING_CU_SCAN_C12[8]) - RING_CU_SCAN_C12[8]) if catch_up else 0
+        return (END_CYCLES_C12[bool(catch_up)] + scan + (FOUR_BANK_C12_CYCLES if n_banks == 4 else 0)
                 + CREDIT_C12_CYCLES.get(int(n_cred), 0))
     base = END_CYCLES if catch_up else END_CYCLES_NO_CATCH_UP
     return base + (FOUR_BANK_CYCLES if n_banks == 4 else 0) + CREDIT_CYCLES.get(int(n_cred), 0)
