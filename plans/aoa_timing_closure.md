@@ -191,6 +191,26 @@ What changed, from the log and `clock_util.rpt` (`examples/aoa_detect/timing_dia
 edge too, and the pool with two search units closed at +0.050 by default. So the same settings are checked
 next on the other two designs before anything is called robust.
 
+### `nobufg_bpo`: the BRAM power optimization put back, and it fails again
+
+`opt_design -retarget -propconst -sweep -shift_register_opt -bram_power_opt`, the rest as `nobufg` (2026-12-02
+04:47; 2,106 s, peak 8.2 GB): **WNS -0.119 ns, TNS -16.665 ns, 458 failing endpoints, WHS +0.012 ns**. 108,200 LUT,
+155,293 FF. The placer again buffered 5 of 20 candidate nets and skipped 15 for timing. The failures are the core's
+control fanout once more: `p_196_in` (fanout 3,818, one level, 95% route, X1Y4 -> X1Y2) into the CE of
+`ar_158_reg`, -0.119; the placer-buffered `v_1_reg_133887[41]_i_1` (49 endpoints, -0.106); and single endpoints on
+the step loop's state outputs (`acc_r_*_out_o`, `sh_r_*_out_o`, `sh_i_*_out_o`). Diagnosis in
+`examples/aoa_detect/timing_diag/nobufg_bpo/`.
+
+**So `nobufg`'s closure cannot be credited to skipping the BUFG insertion.** Putting back only the BRAM power
+gating moved the same design from +0.034 to -0.119. That gating is a few hundred LUTs on block-RAM enables, far
+from the core. Three implementations of one synthesized netlist now span -0.419 / +0.034 / -0.119, all failing or
+passing on the same kind of path. **`nobufg` closes 4 ns, as a run; it is not a setting that makes the design
+close.**
+
+| run (tag) | settings | WNS / TNS (failing endpoints) | WHS | worst path | wall / peak |
+|---|---|---|---|---|---|
+| `nobufg_bpo` | `nobufg` + `-bram_power_opt` | -0.119 / -16.7 (458) | +0.012 | `p_196_in` (fanout 3,818) -> CE of `ar_158_reg`, 1 level, 95% route | 2,106 s / 8.2 GB |
+
 ## 3. The same settings on the other two designs
 
 Each synthesized afresh (no checkpoint to reuse), then `nobufg`'s implementation; Vivado 2025.1, one at a time.
