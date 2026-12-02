@@ -959,3 +959,39 @@ rest 1 to 9 cycles sooner but one; checks alone or queued -1 to +3; overlapping 
 thirteen checks); searches +1 to +5 at the unit's port, with the same unexplained cluster at -14 to -17 (43 searches
 with nothing beside them). At 2,000 blocks this design's block error is 4.71% in pysim; here, on 1,000, it is under
 the bar at RTL too.
+
+### 4. The costs at C = 12, timed from empty roots on the idle machine
+
+`examples/aoa_detect/c12_costs.py` (the C = 8 counterpart is `calib_cost.py`); the record
+`examples/aoa_detect/c12_costs.json`, each item with its source, start time, load and the other tool processes at its
+start (none, every item). Vitis HLS / Vivado / xsim 2025.1, the lab machine (8 cores), each item in a fresh root.
+`dse/costs.py` and `replay_site.py` are not touched: the user re-prices from the file.
+
+**Each block: csynth, then implementation out of context at 4 ns** (`export_design -flow impl`; the units at the
+paper's ring shape, 2 x 512, R = 4):
+
+| block (top) | csynth | implementation | total | implemented LUT / FF / DSP / BRAM_18K; WNS | C = 8's price (`costs.COST`) |
+|---|---|---|---|---|---|
+| search unit 16 x 16 (`aoa_srch_c12_2b_r4_o1`) | 333 s | 3,277 s | **3,610 s** | 88,123 / 129,362 / 1,066 / 366; +0.044 ns | 511 + 7,654 s |
+| search unit 8 x 8 (`aoa_srch_c12_2b_a8_r4_o1`) | 71 s | 1,298 s | **1,369 s** | 27,907 / 43,322 / 291 / 345; +0.274 | 68 + 2,233 s |
+| check unit (`aoa_check_c12_2b_r4`) | 21 s | 432 s | **453 s** | 2,601 / 3,783 / 62 / 45; +0.828 | 36 + 150 s |
+| controller, pools (1, 1) (`aoa_ctl_c12_1s1c`) | 17 s | 361 s | **378 s** | 1,660 / 1,954 / 0 / 1; +1.498 | 18 + 150 s |
+| controller, pools (2, 1) (`aoa_ctl_c12_2s1c`) | 18 s | 373 s | **391 s** | 2,504 / 2,890 / 0 / 1; +1.208 | 18 + 150 s |
+| a dispatcher (`stream_dispatch`: 2 workers, 128 bits, first free, 1 credit) | 15 s | 346 s | **361 s** | 923 / 1,532 / 0 / 0; +1.478 | 20 s (csynth) |
+| the crossbar at 512 bits (4 masters; generated 26 s) | synth 54 s | 75 s | **183 s** | 5,450 / 2,438; WNS +0.342, WHS +0.042 | 180 s |
+| the crossbar at 256 bits (generated 26 s) | synth 49 s | 70 s | **172 s** | 2,438 / 1,398; +0.703, +0.043 | 180 s |
+
+The search unit at C = 12 implements in less than half of C = 8's time (3,277 against 7,654 s for 16 x 16). The
+small blocks' implementation is about 6 minutes each (`export_design`'s whole flow), not the 150 s priced.
+
+**Each device's calibration harnesses** (the C = 12 gates' systems through `compare`; seconds by step kind):
+
+| harness | seconds | csynth | system top | xsim | points |
+|---|---|---|---|---|---|
+| capture, the ring (Part A) | 744 | 277 | 264 | 200 | 2 x 512: 365, 4 x 256: 379 |
+| capture, the pool (with and without catch-up) | 1,360 | 463 | 526 | 368 | 668, 692 |
+| controller (Part B) | 28 | 18 | 0.1 | 9 | 2 + 2 units (its `compare` a known per-stream order difference, `test_aoa_controller_c12.py`'s strict xfail: accepted) |
+| check unit (Part C) | 222 | 72 | 105 | 45 | 111, 111 |
+| search unit (Part C) | 1,660 | 869 | 211 | 578 | 2 x 512 16 x 16: 596, 8 x 8: 231; 4 x 256: 603, 230 |
+| the 256-bit window, two readers (Part C) | 66 | 30 | 26 | 10 | |
+| the whole DUT (Part D): the pool without catch-up, 200 blocks of load 0.25 | 728 | 432 | 27 | 269 | 458,660 cycles: **1,706 cycles a second** of xsim alone (1,162 with another run beside it) |

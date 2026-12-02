@@ -118,11 +118,13 @@ def dispatcher(root: Path) -> dict:
     bad = {k: r.message[-400:] for k, r in res.items() if not r.success}
     if bad:
         raise RuntimeError(f"dispatcher csynth: {bad}")
-    proj = next(root.rglob(f"{top}_proj"))
+    # the HLS project is the block's own top (``stream_dispatch``), not the harness's top
+    proj = next(p for p in root.rglob("*_proj") if (p / "solution1" / "syn" / "report" / "csynth.xml").is_file())
+    hls_top = proj.name[: -len("_proj")]
     params = {"n_out": 2, "bitwidth": MSG_BW, "policy": "first_free", "credits": 1}
-    out = {"top": top, "params": params, "codegen_s": gen_s, "csynth_s": syn_s,
+    out = {"top": hls_top, "harness_top": top, "params": params, "codegen_s": gen_s, "csynth_s": syn_s,
            "csynth_steps": {k: round(float(r.elapsed_seconds or 0), 1) for k, r in res.items()},
-           **_impl(proj.parent, top, params)}
+           **_impl(proj.parent, hls_top, params)}
     out["total_s"] = round(out["csynth_s"] + out["impl_s"], 1)
     return out
 
@@ -152,10 +154,10 @@ def xbar(root: Path, bits: int) -> dict:
 
 # -- the calibration harnesses (each device's gate systems through compare) ------------------------------------
 
-def _run(dag, root: Path, throughs: list[str]) -> list[dict]:
+def _run(dag, root: Path, throughs: list[str], allow_compare: bool = False) -> list[dict]:
     from examples.aoa_detect.calib_cost import _run as run
 
-    return run(dag, root, throughs)
+    return run(dag, root, throughs, allow_compare=allow_compare)
 
 
 def cal_capture(root: Path) -> dict:
@@ -183,7 +185,9 @@ def cal_controller(root: Path) -> dict:
     from examples.aoa_detect import ctl_system_build as tsb
 
     dag, p = tsb.build_dag(C=C)
-    return {"2 + 2 units": _run(dag, root, [f"{p}compare"])}
+    # compare's known difference at C = 12 (test_aoa_controller_c12.py, a strict xfail): two results from the two
+    # pools reach the controller 1 cycle apart at RTL and 5 in pysim, so compare's per-stream order differs
+    return {"2 + 2 units": _run(dag, root, [f"{p}compare"], allow_compare=True)}
 
 
 def cal_check(root: Path) -> dict:
