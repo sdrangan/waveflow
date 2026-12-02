@@ -352,13 +352,26 @@ After placement -0.644; `phys_opt_design` brought it to -0.012, and routing undi
   memory's replicated read addresses (`u_cap_ring0_mem/addr_q_reg[16]_*_repN`) and two of its block RAMs, -0.072 to
   -0.068. The directives took the chain from -0.164 to -0.076 but not through.
 
+#### The pool with two search units: unroutable
+
+**`route_design -directive Explore` failed** after 9,709 s: "2,476 signals failed to route due to routing
+congestion", "Design is not legally routed. There are 1,646 node overlaps" (2026-12-02 07:40 to 11:06; 12,397 s in
+all: opt 194, place 1,398, phys_opt 929, route 9,709; 11.1 GB). It never got to timing. After placement the estimate
+was -0.462 and `phys_opt_design` brought it to -0.054, so timing was not what stopped it. **Routability was.**
+`pin_handoff_bufg.tcl` pinned both units' hand-off buffers to the same region X4Y5. Placement left two global
+congestion windows at **level 6**, one at each search unit: around CLE Y96-Y130 (DSPs 72-76% used) and
+Y361-Y439 (96-100%). The router's initial estimate was level 6 as well (`timing_diag/explore_pin_2s/`). The default
+flow routed this design and closed it at +0.050 (section 0). Whether the pin or the directives made it unroutable
+was not separated.
+
 ## 4. What would make 4 ns hold, and what is for the user to decide
 
 **Where things stand (Vivado 2025.1).**
 
 - The paper's pool **closes 4 ns in three runs**, each by a few tens of picoseconds: `nobufg` +0.034, `explore_pin`
   +0.022, `explore_nobufg` +0.012.
-- The pool with two search units closed with the **default** flow (+0.050) and failed with `nobufg` (-0.268).
+- The pool with two search units closed with the **default** flow (+0.050), failed with `nobufg` (-0.268), and
+  with `explore_pin`'s settings could not be routed (level-6 congestion).
 - The ring at R = 4 has not closed: `nobufg` -0.164, its post-route optimization -0.142, `explore_pin` -0.077.
 - Every setting that closed one design missed on another. Within one design, one netlist moved from -0.419 to
   +0.034 to -0.119 with changes far from the failing paths.
@@ -415,3 +428,75 @@ longer period. If the user wants to push tool-only further, the two most likely 
   (the pin alone is right only where the placer happens to put the unit: `base` X4Y2 at the bottom, the ring's run
   X4Y5 at the top);
 - **synthesis retiming** for the ring's adder chain.
+
+## 5. Summary for the user (to paste into the cloud session)
+
+Branch `lab/aoa-timing` (from `lab/aoa-site-v8` 6b1b96ff). Vivado 2025.1, `xczu48dr-ffvg1517-2-e`, whole DUT out of
+context, 4 ns. Record: `plans/aoa_timing_closure.md`, `examples/aoa_detect/dut_timing.json`,
+`examples/aoa_detect/timing_diag/`. Tool: `examples/aoa_detect/dut_timing.py`. No HLS or design change was made.
+
+**The failure.** The paper's pool (`dut_impl --which 0`) fails at -0.419 ns. It reproduced exactly from a
+checkpointed re-run. All 14,800 failing endpoints are in the 16 x 16 search unit's systolic core. 13,104 of them are
+one 26,358-load clock enable: the core task loading the step loop's state. `opt_design` puts that enable on a
+BUFGCE before placement, and the placer leaves the buffer in X4Y2, two rows below its driver. The path is 4 levels
+with 94% route. The rest are registers of fanout 100 to 1,000 into the same core, in a level-5 congested part.
+**A fanout failure made worse by the spread, not logic depth or a cascade.**
+
+**What closed** (WNS / WHS, Vivado 2025.1; the same synthesized netlist, no cycle change):
+
+| design | settings | WNS | WHS |
+|---|---|---|---|
+| the paper's pool | `nobufg`: `opt_design -retarget -propconst -sweep -shift_register_opt` (no BUFG insertion, no BRAM power optimization) | **+0.034** | +0.020 |
+| the paper's pool | `explore_pin`: default flow; `place_design -directive Explore`, `phys_opt_design -directive AggressiveExplore`, `route_design -directive Explore`, post-route `phys_opt_design -directive AggressiveExplore`; and the hand-off enable's BUFGCE kept in X4Y5 (`timing_tcl/pin_handoff_bufg.tcl`) | **+0.022** | +0.019 |
+| the paper's pool | `explore_nobufg`: the same directives, `opt_design` without its BUFG insertion only | **+0.012** | +0.012 |
+| pool, two search units | the default flow (`dut_impl`, the previous session's run) | **+0.050** | +0.010 |
+
+**What did not close.**
+
+- The paper's pool: default -0.419; `nobufg` with the BRAM power optimization put back -0.119; the directive set
+  alone -0.039.
+- Pool with two search units: `nobufg` -0.268; `explore_pin` unroutable (level-6 congestion).
+- Ring at R = 4 (`--which 1`, never implemented before): `nobufg` -0.164, its post-route optimization -0.142,
+  `explore_pin` -0.077. Its search unit passed under `nobufg`; it fails on the capture's 13-level adder chain
+  (`e_1` / `e_3`) and, under `explore_pin`, on the hand-off enable again.
+
+**No tool setting closes all three, and none closes even one design reliably.** One netlist of the paper's pool went
+-0.419 / +0.034 / -0.119 / -0.039 / +0.012 / +0.022 across six implementations. A few hundred picoseconds either way,
+decided by placement. The closures are real (their routed checkpoints meet 4 ns) but thin.
+
+**Fmax.** The paper's pool closes at 4.0 ns (250 MHz) in the three runs above. A shorter period was not tried. The
+rest are estimates from WNS, not runs at a longer period:
+
+- the paper's pool by default, about 226 MHz;
+- the ring's best, about 245 MHz;
+- the worst seen (-0.419 and -0.268) suggests about 4.5 ns (222 MHz) for all three with margin.
+
+**Resources against `dse.space.resources`** (the run named):
+
+| design | LUT | FF | DSP | block RAM (RAMB36) |
+|---|---|---|---|---|
+| paper's pool (`explore_pin`) | 108,198 / 93,712 = x1.155 | 155,959 / 133,162 = x1.171 | 1,192 / 1,132 = x1.053 | 327.5 / 311.5 = x1.051 |
+| ring R = 4 (`explore_pin`) | 109,685 / 93,712 = x1.170 | 156,959 / 133,162 = x1.179 | 1,192 / 1,132 = x1.053 | 456.0 / 425.5 = x1.072 |
+| pool, two search units (default) | 196,441 / 182,993 = x1.073 | 283,713 / 262,301 = x1.082 | 2,258 / 2,198 = x1.027 | 510.5 / 494.5 = x1.032 |
+
+The excess is about constant: 13.4K to 16.0K LUT, 21.4K to 23.8K FF, 60 DSP. The second search unit is priced right (+87.3K
+LUT against the model's +89.3K). The model does not price the capture's logic (12.0K LUT, 14.1K FF, its 64 DSP),
+the controller (1.3-1.8K LUT), the memory read and write streams (3.6K LUT, 6.9K FF) or the glue FIFOs. Resources
+barely move with the tool settings (the paper's pool's LUT within 0.5% across its six runs).
+
+**For the user to decide** (section 4):
+
+1. Report the paper's pool as closing 250 MHz with one of the settings above, with its margin, and the ring as
+   not closed.
+2. A slower clock, about 4.5 ns, estimated: cycles unchanged, times x 1.125.
+3. The design change that removes the cause. A register between the core task's state-load decision and the
+   26K enables, so that the enable is one flip-flop into its buffer: about 2.3 ns against 4.3. One more pipeline
+   stage in the step loop costs +1 cycle a command, **+2 cycles a search** (as `no_store` measured:
+   `ENGINE_FED_CYCLES[16]` 1,715 -> 1,717, the unit alone 2,033 -> 2,035; 0.1% of the service time; the exact-cycle
+   gates move). Vitis's hand-off is not one pragma: the earlier study's structural fix is the array as row tasks,
+   a plan of its own. Its cost, about R = 16 steps a command (+32 a search) if like `systolic_drain`, is a guess.
+4. The ring capture's adder chain: one more stage is +1 on the ring's end of block at R = 4. Tool-only, synthesis
+   retiming was not tried.
+
+Not run, from the brief's tool list: the synthesis options (`-retiming`, `flatten_hierarchy`,
+`max_bram_cascade_height 4`, keeping the search unit's hierarchy), a pblock, and an Fmax run at a longer period.

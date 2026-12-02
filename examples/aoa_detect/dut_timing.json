@@ -872,6 +872,49 @@
    }
   }
  },
+ "poolcu_2b_a16_2s1c_r2_s1_b1000__explore_pin": {
+  "design": "poolcu_2b_a16_2s1c_r2_s1_b1000",
+  "which": 2,
+  "tag": "explore_pin",
+  "settings": {
+   "synth_from": "nobufg",
+   "routed_from": null,
+   "synth_args": "",
+   "synth_xdc": null,
+   "opt": "",
+   "place": "-directive Explore",
+   "physopt": "-directive AggressiveExplore",
+   "route": "-directive Explore",
+   "post_route": "-directive AggressiveExplore",
+   "pre_opt": null,
+   "pre_place": "/home/wirelesslab914/sundeep/waveflow/.claude/worktrees/bram-fullrate/examples/aoa_detect/timing_tcl/pin_handoff_bufg.tcl",
+   "pre_route": null
+  },
+  "pre_opt_tcl": null,
+  "pre_place_tcl": "# Sourced after opt_design, before place_design: the global buffer opt_design put on a search unit's step-loop\n# state hand-off enable (the net of 20,000 to 40,000 loads -- 26,358 in the 16 x 16 unit) is kept in clock region\n# X4Y5, the centre of the rows the design uses, instead of where the placer puts it before global placement (X4Y2\n# in `base` and `explore`, two rows below its driver). A placement constraint: no netlist or cycle changes.\n# (On this part every BUFGCE is in column X4.)\nforeach b [get_cells -quiet -hierarchical -filter {REF_NAME == BUFGCE && NAME =~ u_srch*}] {\n  set n [get_nets -of_objects [get_pins $b/O]]\n  set fo [expr {[get_property FLAT_PIN_COUNT $n] - 1}]\n  if {$fo > 20000 && $fo < 40000} {\n    set_property CLOCK_REGION X4Y5 $b\n    puts \"WF_PINNED $b $fo X4Y5\"\n  } else {\n    puts \"WF_NOT_PINNED $b $fo\"\n  }\n}\n",
+  "pre_route_tcl": null,
+  "synth_xdc_text": null,
+  "period_ns": null,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "tool": "vivado",
+  "ok": false,
+  "started": "2026-12-02 07:40:07",
+  "other_tool_processes_at_start": [
+   "2219778 /bin/bash -c source /home/wirelesslab914/.claude/shell-snapshots/snapshot-bash-1795881048456-hoc4ik.sh 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'T=/home/wirelesslab914/.claude/jobs/d14e8dd7/tmp; P=/home/wirelesslab914/sundeep/waveflow/.claude/worktrees/bram-fullrate/examples/aoa_detect/timing_tcl/pin_handoff_bufg.tcl; pgrep -af \"vivado|vitis_hls\" | grep -v pgrep; for w in 1 2; do setsid -w $T/tjob.sh --which $w --tag explore_pin --synth-from nobufg --pre-place $P --place \"-directive Explore\" --physopt \"-directive AggressiveExplore\" --route \"-directive Explore\" --post-route \"-directive AggressiveExplore\" > $T/runs/explore_pin_$w.log 2>&1; tail -2 $T/runs/explore_pin_$w.log; done' < /dev/null && pwd -P >| /tmp/claude-33b9-cwd"
+  ],
+  "wall_seconds": 12396.6,
+  "peak_rss_gb_tree": 11.09,
+  "vivado_peak_mb": 12148.086,
+  "dir": "/tmp/claude-1000/wf/timing/explore_pin/poolcu_2b_a16_2s1c_r2_s1_b1000",
+  "stage_seconds": {
+   "opt": 194.14,
+   "place": 1398.023,
+   "physopt": 928.575
+  },
+  "impl_seconds": null,
+  "worst20": [],
+  "failing_nets": []
+ },
  "poolcu_2b_a16_2s1c_r2_s1_b1000__nobufg": {
   "design": "poolcu_2b_a16_2s1c_r2_s1_b1000",
   "which": 2,
