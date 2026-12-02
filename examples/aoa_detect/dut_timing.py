@@ -298,6 +298,8 @@ def report() -> None:
         r = json.loads(f.read_text())
         r["worst20"] = r.get("worst20", [])[:3]
         r["failing_nets"] = r.get("failing_nets", [])[:10]
+        if r.get("lut"):     # the implemented counters against dse.space.resources, as dut_impl's report
+            r["against_model"] = DI.compare(r, DI.designs()[r["which"]])
         data[f.stem] = r
     OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
     for k, r in data.items():
