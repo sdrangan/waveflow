@@ -168,10 +168,22 @@ def _summary(rpt: str) -> dict:
 
 def script(*, insts, synth_from: Path | None, prep: dict | None, synth_args: str, synth_xdc: str | None,
            opt: str, place: str, physopt: str | None, route: str, post_route: str | None,
-           pre_opt: str | None, pre_place: str | None, synth_only: bool) -> str:
-    """The run's TCL: synthesize (writing ``post_synth.dcp``) or open a run's, then implement and diagnose."""
+           pre_opt: str | None, pre_place: str | None, synth_only: bool, routed_from: Path | None = None) -> str:
+    """The run's TCL: synthesize (writing ``post_synth.dcp``) or open a run's, then implement and diagnose.  With
+    *routed_from*, a run's ``routed.dcp`` is opened instead and only the post-route optimization (if any) runs."""
     lines = [_DIAG]
-    if synth_from is None:
+    tail = ["set t1 [clock milliseconds]",
+            "write_checkpoint -force routed.dcp",
+            "report_utilization -file util_impl.rpt",
+            "report_utilization -hierarchical -hierarchical_depth 3 -file util_hier_impl.rpt",
+            "set t [clock milliseconds]", "wf_diag {" + " ".join(insts) + "}", "wf_t diag $t",
+            'puts "WF_SECONDS [expr {($t1 - $t0) / 1000.0}]"']
+    if routed_from is not None:
+        lines += [f"open_checkpoint {{{routed_from / 'routed.dcp'}}}", "set t0 [clock milliseconds]"]
+        if post_route is not None:
+            lines += ["set t [clock milliseconds]", f"phys_opt_design {post_route}".rstrip(), "wf_t post_route $t"]
+        lines += tail
+    elif synth_from is None:
         head = prep["tcl"].split("\nopt_design\n", 1)[0]      # the procs, the reads, synthesis and its reports
         if synth_xdc:
             head = head.replace("read_xdc clocks.xdc", f"read_xdc clocks.xdc\nread_xdc {{{synth_xdc}}}", 1)
@@ -179,8 +191,9 @@ def script(*, insts, synth_from: Path | None, prep: dict | None, synth_args: str
         lines += [head, "write_checkpoint -force post_synth.dcp"]
     else:
         lines += [f"open_checkpoint {{{synth_from / 'post_synth.dcp'}}}"]
-    lines += ["set t0 [clock milliseconds]"]
-    if not synth_only:
+    if routed_from is None:
+        lines += ["set t0 [clock milliseconds]"]
+    if not synth_only and routed_from is None:
         if pre_opt:
             lines += [f"source {{{pre_opt}}}"]
         lines += ["set t [clock milliseconds]", f"opt_design {opt}".rstrip(), "wf_t opt $t"]
@@ -193,12 +206,7 @@ def script(*, insts, synth_from: Path | None, prep: dict | None, synth_args: str
         lines += ["set t [clock milliseconds]", f"route_design {route}".rstrip(), "wf_t route $t"]
         if post_route is not None:
             lines += ["set t [clock milliseconds]", f"phys_opt_design {post_route}".rstrip(), "wf_t post_route $t"]
-        lines += ["set t1 [clock milliseconds]",
-                  "write_checkpoint -force routed.dcp",
-                  "report_utilization -file util_impl.rpt",
-                  "report_utilization -hierarchical -hierarchical_depth 3 -file util_hier_impl.rpt",
-                  "set t [clock milliseconds]", "wf_diag {" + " ".join(insts) + "}", "wf_t diag $t",
-                  'puts "WF_SECONDS [expr {($t1 - $t0) / 1000.0}]"']
+        lines += tail
     lines += ['puts "WF_CLOCK [get_property PERIOD [get_clocks ap_clk]]"', 'puts "WF_VERSION [version -short]"',
               'puts "WF_DONE 1"']
     return "\n".join(lines) + "\n"
@@ -210,26 +218,29 @@ def run(a) -> dict:
 
     design = DI.designs()[a.which]
     root = Path(a.root)
-    if a.synth_from:
+    routed = root / a.routed_from / design.name if a.routed_from else None
+    if a.synth_from or routed:
         dag, p = D.build_dag(design)
         spec = dag._step_by_name[f"{p}system_synth"].rtl.spec
         work = root / a.tag / design.name
         work.mkdir(parents=True, exist_ok=False)
-        prep, src = None, root / a.synth_from / design.name
-        if not (src / "post_synth.dcp").is_file():
-            raise FileNotFoundError(src / "post_synth.dcp")
+        prep, src = None, (root / a.synth_from / design.name) if a.synth_from else None
+        need = (routed / "routed.dcp") if routed else (src / "post_synth.dcp")
+        if not need.is_file():
+            raise FileNotFoundError(need)
     else:
         prep = DI.prepare(design, root / a.tag)
         spec, work, src = prep["spec"], prep["dir"], None
     insts = [i.path for i in spec.instances()]
-    opts = {"synth_from": a.synth_from, "synth_args": a.synth_args, "synth_xdc": a.synth_xdc, "opt": a.opt,
+    opts = {"synth_from": a.synth_from, "routed_from": a.routed_from, "synth_args": a.synth_args, "synth_xdc": a.synth_xdc, "opt": a.opt,
             "place": a.place, "physopt": a.physopt, "route": a.route, "post_route": a.post_route,
             "pre_opt": a.pre_opt, "pre_place": a.pre_place}
     tcl = script(insts=insts, synth_from=src, prep=prep, synth_args=a.synth_args,
                  synth_xdc=str(Path(a.synth_xdc).resolve()) if a.synth_xdc else None,
                  opt=a.opt, place=a.place, physopt=None if a.physopt == "none" else a.physopt, route=a.route,
                  post_route=a.post_route, pre_opt=str(Path(a.pre_opt).resolve()) if a.pre_opt else None,
-                 pre_place=str(Path(a.pre_place).resolve()) if a.pre_place else None, synth_only=a.synth_only)
+                 pre_place=str(Path(a.pre_place).resolve()) if a.pre_place else None, synth_only=a.synth_only,
+                 routed_from=routed)
     started = time.strftime("%Y-%m-%d %H:%M:%S")
     others = subprocess.run(["pgrep", "-af", "vivado|vitis_hls|xsim|xelab"], capture_output=True,
                             text=True, check=False).stdout.strip().splitlines()
@@ -297,6 +308,8 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap.add_argument("--tag", default="base")
     ap.add_argument("--root", default=str(ROOT))
     ap.add_argument("--synth-from", default=None, help="a run tag whose post_synth.dcp to implement")
+    ap.add_argument("--routed-from", default=None,
+                    help="a run tag whose routed.dcp to open: only --post-route runs, then the diagnosis")
     ap.add_argument("--synth-args", default="", help="appended to synth_design")
     ap.add_argument("--synth-xdc", default=None, help="an XDC read before synthesis (e.g. KEEP_HIERARCHY)")
     ap.add_argument("--synth-only", action="store_true")

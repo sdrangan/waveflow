@@ -190,3 +190,26 @@ What changed, from the log and `clock_util.rpt` (`examples/aoa_detect/timing_dia
 **The margin is small (+0.034 ns)** and the closure depends on placement. The design that fails is a knife
 edge too, and the pool with two search units closed at +0.050 by default. So the same settings are checked
 next on the other two designs before anything is called robust.
+
+## 3. The same settings on the other two designs
+
+Each synthesized afresh (no checkpoint to reuse), then `nobufg`'s implementation; Vivado 2025.1, one at a time.
+
+### The ring at R = 4 (`--which 1`, `ringcu_2b_a16_1s1c_r4_c16_s1_b1000`): does not close, and not in the search unit
+
+**WNS -0.164 ns, TNS -2.266 ns, 23 failing endpoints of 633,110, WHS +0.024 ns** (2026-12-02 02:41; 2,833 s wall,
+implementation 1,850 s: opt 35, place 880, phys_opt 83, route 838; peak 14.9 GB with synthesis). 109,358 LUT,
+158,159 FF, 1,192 DSP, 402 RAMB36 + 108 RAMB18. Diagnosis in `examples/aoa_detect/timing_diag/nobufg_ring/`.
+
+- **The search unit closes**: none of the 23 endpoints is in it.
+- **21 of the 23 are the ring capture's sample arithmetic**:
+  `u_cap/.../grp_samples_2x512_12_256_4_axis_Pipeline_samples_fu_114/e_3_reg_3932_reg[*]` and `e_1_reg_3927_reg[*]`,
+  from `add_ln140_*_reg`. That is **13 logic levels (8 CARRY8, 4 LUT3, 1 LUT5)**, logic 1.18 ns (28%), route 2.97 ns
+  (72%), fanout at most 3. The other two endpoints are a block RAM of the ring memory at -0.012.
+- **The kind: a long logic path, made worse by the spread.** The adder chain is laid out across 33 slice columns
+  (SLICE_X50 to X83, clock region X2Y5 to X4Y5). One hop between its fourth and fifth adders is 0.785 ns. The
+  capture's logic spreads over 13 clock regions, beside its ring memory (402 RAMB36 here against 274 in the pool).
+- The same path family (`add_ln115 -> e_3`, 12 levels) closed when the ring's capture was implemented alone at
+  R = 4: +0.091 ns (`capture_impl.json`, `c12_2b_r4`, default flow). In the whole DUT it is -0.164.
+- `opt_design`'s BUFG insertion has nothing to do with this path, so `nobufg` neither causes nor fixes it. What
+  the default flow does on the whole ring was not run.
