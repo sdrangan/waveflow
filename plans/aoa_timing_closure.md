@@ -351,3 +351,67 @@ After placement -0.644; `phys_opt_design` brought it to -0.012, and routing undi
 - **41 endpoints in the capture**: the adder chain `e_1` / `e_3` (13 levels) at -0.076 and better, and the ring
   memory's replicated read addresses (`u_cap_ring0_mem/addr_q_reg[16]_*_repN`) and two of its block RAMs, -0.072 to
   -0.068. The directives took the chain from -0.164 to -0.076 but not through.
+
+## 4. What would make 4 ns hold, and what is for the user to decide
+
+**Where things stand (Vivado 2025.1).**
+
+- The paper's pool **closes 4 ns in three runs**, each by a few tens of picoseconds: `nobufg` +0.034, `explore_pin`
+  +0.022, `explore_nobufg` +0.012.
+- The pool with two search units closed with the **default** flow (+0.050) and failed with `nobufg` (-0.268).
+- The ring at R = 4 has not closed: `nobufg` -0.164, its post-route optimization -0.142, `explore_pin` -0.077.
+- Every setting that closed one design missed on another. Within one design, one netlist moved from -0.419 to
+  +0.034 to -0.119 with changes far from the failing paths.
+- A closing run is a real result: its routed checkpoint meets 4 ns, kept in `/tmp/claude-1000/wf/timing/<tag>/`.
+  But **no tool setting found makes these designs close 4 ns reliably**. The margin is a few hundred picoseconds
+  either way, and the placement decides.
+
+**Why** (sections 1 and 3, and `plans/aoa_devices_rtl.md`, *The engine's timing against the array's size*). In the
+16 x 16 systolic core, Vitis keeps the step loop's state (the array's shift registers and accumulators) in the
+core task. All of it, about 26K bits here, loads under **one enable**, computed by LUTs from the loop's stage
+valid and the task's state. The loop's own stage enables and valids fan out to hundreds or thousands of
+registers more. The enable goes through a BUFGCE or a replicated tree, and either way it is 3.2 to 3.7 ns of route at
+4 ns. That earlier study found that the core's options do not remove it: `free_run` (`style=frp`) moves the
+enable to `frp`'s stage valid, and binding the DSPs at latency 0 moves it to the hand-off. Its recommendation 4 was
+"the array's state out of that hand-off -- the array as a dataflow of row tasks, each with its own control --
+a plan of its own". The ring adds a second, independent limit: the capture's 13-level adder chain at R = 4.
+
+**For the user to decide** (none of this is done; each is a stop under the brief):
+
+1. **Take the closing runs as the result.** The paper's pool closes 250 MHz in Vivado 2025.1 with
+   `explore_pin`'s settings (the default flow, the user's directive set, one `CLOCK_REGION` on one buffer) or
+   `explore_nobufg`'s (the same directives, `opt_design` without its BUFG insertion). The pool with two search
+   units closes with the default flow. Say so with the margin (+0.01 to +0.05 ns) and the caveat that another
+   implementation may not close. The ring at R = 4 then stands at about 240 MHz at best, **estimated** from
+   WNS -0.077 / -0.164 (1 / (4 + 0.077) = 245 MHz), not measured at a longer period.
+2. **A slower clock.** The worst runs seen, -0.419 (the paper's pool by default) and -0.268 (two search units with
+   `nobufg`), suggest that about 4.5 ns (222 MHz) would close all three with margin. **That is an estimate, not a
+   measured Fmax**: no run at a longer period was made, because the paper's pool closes at 4.0. The study's cycles
+   would be unchanged, and its times x 4.5 / 4 = 1.125.
+3. **The design change that removes the cause, in the search unit's systolic core**
+   (`waveflow/build/systolic_engine_core_task.h`, the `STEP` loop). The failing net is the core task's load of the
+   step loop's state. It needs a **register between the decision to load and the 26K enables**, so that the
+   enable is a flip-flop next to its buffer: the path would be one register into the buffer, about 2.3 ns against
+   4.3 now. In C this is not one pragma, because the hand-off is Vitis's own control. The earlier study's way is
+   the array as row tasks, each with its own control, and that is a plan of its own. **The cycles**: one more
+   pipeline stage in the step loop costs **+1 cycle a command, +2 a search** (two commands a search), as measured
+   for `no_store` (`units.ENGINE_FED_OPT_CYCLES`: 1,715 -> 1,717 after the block at 16 x 16; the unit alone 2,033
+   -> 2,035). In the study's cycle model that is the search unit's service time +2 of about 1,717 (0.1%):
+   `ENGINE_FED_CYCLES[16]` and the C = 12 search constants move by 2, and the exact-cycle gates and RTL records
+   are re-measured. The block error should be all but unchanged. Row tasks would cost more: about R = 16 steps
+   of fill a command if each row is its own pipeline, as `systolic_drain`'s run-out (+32 a search). That number
+   is a guess until built.
+4. **The ring's capture** (`aoa_capture_samples_2b_w2_task`, the `samples` pipeline at R = 4: `add_ln140_* ->
+   e_1 / e_3`, 13 levels). Split across two stages, it is +1 cycle on the capture's pipeline depth, so the ring's
+   end of block at R = 4 (`capture.RING_CU_SCAN_C12[4]` and the v8 end of block) +1. Tool-only, synthesis
+   `-retiming` could move a register into the chain without changing cycles. Not tried.
+
+**Tool-only options from the brief not run** (the brief says to stop at the first closure; the runs after it
+checked whether the closure holds): the synthesis options (`-retiming`, `flatten_hierarchy`,
+`max_bram_cascade_height 4`, the search unit's hierarchy kept), a pblock for the search unit, and an Fmax run at a
+longer period. If the user wants to push tool-only further, the two most likely to help are:
+
+- a **pblock** that keeps the search unit in four clock-region rows, with its hand-off buffer pinned at their centre
+  (the pin alone is right only where the placer happens to put the unit: `base` X4Y2 at the bottom, the ring's run
+  X4Y5 at the top);
+- **synthesis retiming** for the ring's adder chain.
