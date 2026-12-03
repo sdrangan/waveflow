@@ -137,30 +137,77 @@ def _pack_lanes(bits: np.ndarray, pf: int, elem_bw: int, nwords: int, word_bw: i
 
 def _lanes_to_chunks(bits: np.ndarray, pf: int, elem_bw: int, nwords: int, k: int) -> np.ndarray:
     """:func:`_pack_lanes` straight into ``(nwords, k)`` 64-bit chunks, chunk 0 the low bits -- no
-    Python ints.  A lane that straddles a chunk boundary is split across the two."""
-    lanes = np.zeros(nwords * pf, dtype=np.uint64)
-    lanes[:bits.size] = bits
-    lanes = lanes.reshape(nwords, pf)
-    out = np.zeros((nwords, k), dtype=np.uint64)
+    Python ints.  A lane that straddles a chunk boundary is split across the two.  Placed chunk-major, a lane
+    a contiguous row (:func:`_put_field`), then transposed."""
+    bits = np.asarray(bits, dtype=np.uint64)
+    if bits.size != nwords * pf:                                 # the last word part-filled
+        bits = np.concatenate([bits, np.zeros(nwords * pf - bits.size, dtype=np.uint64)])
+    lanes = np.ascontiguousarray(bits.reshape(nwords, pf).T)     # (pf, nwords): a lane a row
+    rows = np.zeros((k, nwords), dtype=np.uint64)
     for j in range(pf):
-        c, s = divmod(j * elem_bw, 64)
-        out[:, c] |= lanes[:, j] << np.uint64(s)
-        if s + elem_bw > 64:
-            out[:, c + 1] |= lanes[:, j] >> np.uint64(64 - s)
-    return out
+        _put_field(rows, lanes[j], j * elem_bw, elem_bw)
+    return np.ascontiguousarray(rows.T)
+
+
+def _put_field(rows: np.ndarray, v: np.ndarray, off: int, width: int) -> None:
+    """OR *v* (``uint64``, each below ``2**width``, ``width`` up to 64) into *rows* -- ``(k, n)`` 64-bit chunks,
+    chunk-major (row ``c`` holds bits ``[64c, 64c + 64)`` of each of ``n`` values) -- at bit *off*: split
+    across two rows where the field straddles them."""
+    c, s = divmod(int(off), 64)
+    rows[c] |= v << np.uint64(s)
+    if s + width > 64:                                   # s > 0 here: the shift is below 64
+        rows[c + 1] |= v >> np.uint64(64 - s)
+
+
+def _get_field(rows: np.ndarray, off: int, width: int) -> np.ndarray:
+    """The ``width``-bit field (up to 64) at bit *off* of chunk-major *rows* (as :func:`_put_field`)."""
+    c, s = divmod(int(off), 64)
+    v = rows[c] >> np.uint64(s)
+    if s + width > 64:
+        v = v | (rows[c + 1] << np.uint64(64 - s))
+    return v if width == 64 else v & np.uint64((1 << width) - 1)
+
+
+def _fields_to_chunks(elem, flat: np.ndarray, pf: int, nwords: int, k: int) -> np.ndarray | None:
+    """Elements wider than 64 bits (*elem* declares its fields, :meth:`DataSchema._flat_fields`) into
+    ``(nwords, k)`` 64-bit chunks in the array layout: each field's bits for every element at once, a lane
+    to a row, then OR-ed in at ``j * elem_bw + offset`` for lane ``j`` -- no Python ints.  ``None`` if a field
+    has no vectorized bits."""
+    elem_bw = elem.get_bitwidth()
+    rows = np.zeros((k, nwords), dtype=np.uint64)                # chunk-major while placing
+    for f, (off, width) in enumerate(elem._flat_fields()):
+        bits = elem._field_bits_numpy(flat, f)
+        if bits is None:
+            return None
+        if bits.size != nwords * pf:                             # the last word part-filled
+            bits = np.concatenate([bits, np.zeros(nwords * pf - bits.size, dtype=np.uint64)])
+        lanes = np.ascontiguousarray(bits.reshape(nwords, pf).T)  # (pf, nwords): a lane a row
+        for j in range(pf):
+            _put_field(rows, lanes[j], j * elem_bw + off, width)
+    return np.ascontiguousarray(rows.T)
+
+
+def _chunks_to_fields(elem, chunks: np.ndarray, pf: int, n_elem: int) -> np.ndarray | None:
+    """The inverse of :func:`_fields_to_chunks`: the first *n_elem* elements of ``(nwords, k)`` chunks (``None``
+    if a field has no vectorized values)."""
+    elem_bw = elem.get_bitwidth()
+    rows = np.ascontiguousarray(chunks.T)
+    fields = []
+    for off, width in elem._flat_fields():
+        lanes = np.empty((pf, rows.shape[1]), dtype=np.uint64)
+        for j in range(pf):
+            lanes[j] = _get_field(rows, j * elem_bw + off, width)
+        fields.append(lanes.T.reshape(-1)[:n_elem])
+    return elem._from_field_bits_numpy(fields)
 
 
 def _chunks_to_lanes(chunks: np.ndarray, pf: int, elem_bw: int, n_elem: int) -> np.ndarray:
     """The inverse of :func:`_lanes_to_chunks`: the first *n_elem* lanes as ``uint64``."""
-    mask = np.uint64((1 << elem_bw) - 1)
-    lanes = []
+    rows = np.ascontiguousarray(np.asarray(chunks, dtype=np.uint64).T)
+    lanes = np.empty((pf, rows.shape[1]), dtype=np.uint64)
     for j in range(pf):
-        c, s = divmod(j * elem_bw, 64)
-        v = chunks[:, c] >> np.uint64(s)
-        if s + elem_bw > 64:
-            v = v | (chunks[:, c + 1] << np.uint64(64 - s))
-        lanes.append(v & mask)
-    return np.stack(lanes, axis=1).reshape(-1)[:n_elem]
+        lanes[j] = _get_field(rows, j * elem_bw, elem_bw)
+    return lanes.T.reshape(-1)[:n_elem]
 
 
 def _unpack_lanes(words: list[int], pf: int, elem_bw: int, n_elem: int, word_bw: int) -> np.ndarray:
@@ -607,6 +654,23 @@ class DataSchema(ABC):
     @classmethod
     def _from_flat_bits_numpy(cls, bits: np.ndarray) -> np.ndarray | None:
         """The stored values of ``uint64`` flat bit patterns (1-D), or ``None``."""
+        return None
+
+    # An element wider than 64 bits declares its flat bits as fields of up to 64 bits each (a complex
+    # value: its two parts), and the array places every field of every lane itself.
+    @classmethod
+    def _flat_fields(cls) -> tuple[tuple[int, int], ...] | None:
+        """The flat bits as ``(offset, width)`` fields, each up to 64 bits, or ``None`` (no vectorized path)."""
+        return None
+
+    @classmethod
+    def _field_bits_numpy(cls, values: np.ndarray, field: int) -> np.ndarray | None:
+        """Field *field*'s bits of each value in *values* (1-D) as ``uint64``, or ``None``."""
+        return None
+
+    @classmethod
+    def _from_field_bits_numpy(cls, fields: list[np.ndarray]) -> np.ndarray | None:
+        """The stored values from every field's ``uint64`` bits (as :meth:`_flat_fields` orders them)."""
         return None
 
     # A step further: an element type whose array's words are its values' own bytes gives the words
@@ -4867,6 +4931,11 @@ class DataArray(DataSchema):
                 if word_bw > 64:
                     return chunks
                 return chunks[:, 0].astype(np.uint32) if word_bw <= 32 else chunks[:, 0]
+            if elem.get_bitwidth() > 64 and elem._flat_fields():    # whole elements: the word is above 64 bits
+                pf, nwords, k = layout
+                chunks = _fields_to_chunks(elem, data.reshape(-1), pf, max(nwords, 1), k)
+                if chunks is not None:
+                    return chunks
         return super().serialize(word_bw)
 
     def deserialize(self, packed: Words, word_bw: int = 32) -> DataSchema:
@@ -4889,6 +4958,8 @@ class DataArray(DataSchema):
                 if vals is None and elem.get_bitwidth() <= 64:      # the lanes are uint64
                     bits = _chunks_to_lanes(arr[:nwords], pf, elem.get_bitwidth(), data.size)
                     vals = elem._from_flat_bits_numpy(bits)
+                elif vals is None and elem._flat_fields():          # each lane its fields
+                    vals = _chunks_to_fields(elem, arr[:nwords], pf, data.size)
                 if vals is not None:
                     data[...] = vals.reshape(data.shape)
                     self._val = data

@@ -132,6 +132,9 @@ class MemInst:
     #: the address and the write enable it is the adaptation between the kernel's convention and the
     #: memory's — see :func:`_bram_addr_shift` and the module docstring.
     conns: tuple[tuple[str, str], ...]
+    #: The module's active-low reset port, tied to ``ap_rst_n`` (``RtlModule.reset``); ``None`` for a
+    #: module with none, which renders exactly as before.
+    reset: str | None = None
 
 
 @dataclass(frozen=True)
@@ -159,8 +162,39 @@ class WrapperSpec:
         return (f"{self.name}.v",)
 
 
+#: The width of each ``m_axi`` pin Vitis 2025.1 emits (``system_top.VITIS_MAXI_PINS``), at its
+#: defaults: a 64-bit address, ID and USER one bit; ``True`` is the data width, ``"strb"`` a bit per
+#: byte of it, 1 a single bit.  Read off a csynth'd ``aoa_srch_c12_2b_r4_o1``'s port list.
+_MAXI_WIDTHS = {"AWADDR": 64, "ARADDR": 64, "AWID": 1, "WID": 1, "ARID": 1, "RID": 1, "BID": 1,
+                "AWUSER": 1, "WUSER": 1, "ARUSER": 1, "RUSER": 1, "BUSER": 1, "AWLEN": 8, "ARLEN": 8,
+                "AWSIZE": 3, "ARSIZE": 3, "AWBURST": 2, "ARBURST": 2, "AWLOCK": 2, "ARLOCK": 2,
+                "AWCACHE": 4, "ARCACHE": 4, "AWPROT": 3, "ARPROT": 3, "AWQOS": 4, "ARQOS": 4,
+                "AWREGION": 4, "ARREGION": 4, "RRESP": 2, "BRESP": 2, "WDATA": True, "RDATA": True,
+                "WSTRB": "strb"}
+
+
+def _maxi_sigs(p) -> tuple[tuple[str, str, int], ...]:
+    """The ``m_axi`` pins of boundary port *p*, ``(pin, direction, width)``: passed straight through a
+    wrapper (``plans/systolic_core_v2.md``: the search unit with its array beside it).  An
+    ``offset=slave`` port (its ``s_axi_control`` slave) is not passed through."""
+    from waveflow.build.composite_gen import has_control_slave
+    from waveflow.build.system_top import VITIS_MAXI_PINS
+
+    if has_control_slave((p,)):
+        raise LoweringError(
+            f"wrapper_spec: boundary port {p.name!r} is an offset=slave m_axi port; its s_axi_control "
+            f"slave has no wrapper pass-through.")
+    out = []
+    for sig, is_input in VITIS_MAXI_PINS:
+        w = _MAXI_WIDTHS.get(sig, 1)
+        w = int(p.width) if w is True else (max(1, int(p.width) // 8) if w == "strb" else int(w))
+        out.append((f"{p.xsi_prefix}_{sig}", "input" if is_input else "output", w))
+    return tuple(out)
+
+
 def _axis_ports(spec) -> list[tuple[str, str, int]]:
-    """The wrapper's own ports: the clock, the reset, and every AXI-Stream pin of the kernel.
+    """The wrapper's own ports: the clock, the reset, every AXI-Stream pin of the kernel, and every
+    ``m_axi`` pin (passed straight through).
 
     Derived from the kernel's :class:`~waveflow.build.composite_gen.TopSpec`, which is the same spec
     the kernel's interface pragmas come from — so the wrapper cannot present a port set the kernel
@@ -168,6 +202,9 @@ def _axis_ports(spec) -> list[tuple[str, str, int]]:
     """
     ports: list[tuple[str, str, int]] = [("ap_clk", "input", 1), ("ap_rst_n", "input", 1)]
     for p in spec.pin_ports:
+        if p.kind in ("maxi_read", "maxi_write"):
+            ports.extend(_maxi_sigs(p))
+            continue
         sigs = _axis_sigs(p) if p.kind in _AXIS_SIGS else None
         if sigs is None:
             raise LoweringError(
@@ -204,7 +241,12 @@ def wrapper_spec(comp, spec) -> WrapperSpec:
             f"the generated kernel IS the design. A wrapper exists only to join the kernel to "
             f"hand-written RTL beside it.")
 
-    # kernel-side endpoint identity -> (memory module, its port map for that endpoint)
+    # kernel-side endpoint identity -> (memory module, its port map for that endpoint).  A memory
+    # (BramIF) is the slave of its wire; on a stream wire the RTL module is whichever side it is --
+    # the master of a stream into the kernel, the slave of one out of it.
+    from waveflow.hw.interface import StreamIF
+
+    rtl_ids = {id(m) for m in comp.rtl_mods.values()}
     joined: dict[int, tuple[object, dict]] = {}
     for iface in comp.rtl_ifs.values():
         master = iface.endpoints.get("master")
@@ -213,14 +255,17 @@ def wrapper_spec(comp, spec) -> WrapperSpec:
             raise LoweringError(
                 f"{type(comp).__name__}: rtl interface {iface.name!r} is not bound on both sides, "
                 f"so the wrapper cannot join anything to it.")
-        mem = slave.comp
+        kern, side = master, slave
+        if isinstance(iface, StreamIF) and id(getattr(master, "comp", None)) in rtl_ids:
+            kern, side = slave, master
+        mem = side.comp
         rtl = resolve_rtl_module(mem)
-        attr = next((a for a, v in vars(mem).items() if v is slave), None)
+        attr = next((a for a, v in vars(mem).items() if v is side), None)
         if attr is None or attr not in rtl.ports:
             raise LoweringError(
                 f"{type(mem).__name__}.rtl_module() has no port map for the endpoint bound to "
                 f"{iface.name!r}; the wrapper cannot name the Verilog ports to connect.")
-        joined[id(master)] = (mem, rtl.ports[attr])
+        joined[id(kern)] = (mem, rtl.ports[attr])
 
     ports = _axis_ports(spec)
     wires: list[tuple[str, int]] = []
@@ -228,7 +273,10 @@ def wrapper_spec(comp, spec) -> WrapperSpec:
     tieoffs: list[tuple[str, str]] = []
     mem_conns: dict[int, list[tuple[str, str]]] = {}
 
-    for p in spec.pin_ports:                      # AXIS: straight through, same names
+    for p in spec.pin_ports:                      # AXIS and m_axi: straight through, same names
+        if p.kind in ("maxi_read", "maxi_write"):
+            kconns.extend((pin, pin) for pin, _d, _w in _maxi_sigs(p))
+            continue
         for sig, _dir, _wide in _axis_sigs(p):
             kconns.append((f"{p.name}_{sig}", f"{p.name}_{sig}"))
 
@@ -294,6 +342,29 @@ def wrapper_spec(comp, spec) -> WrapperSpec:
             if b_half:
                 kconns.append((sigs[f"{sig}_B"], ""))
 
+    # A stream joined to an RTL module (plans/systolic_core_v2.md): its kernel pins meet the
+    # module's on three wrapper wires, named for the kernel's port; not a pin of the wrapper.
+    roles = {"tdata": "TDATA", "tvalid": "TVALID", "tready": "TREADY"}
+    for p in spec.ports:
+        if p.name not in spec.joined:
+            continue
+        if p.kind not in _AXIS_SIGS or getattr(p, "axi4s", False):
+            raise LoweringError(
+                f"{type(comp).__name__}: boundary port {p.name!r} is joined to RTL by a stream but is "
+                f"{p.kind!r}{' with side channels' if getattr(p, 'axi4s', False) else ''}; only an "
+                f"AXI-Stream port without TLAST can be joined.")
+        ep = ep_of_port[p.name]
+        if id(ep) not in joined:
+            raise LoweringError(
+                f"{type(comp).__name__}: boundary port {p.name!r} is on a stream wrapper wire whose "
+                f"other end is no RTL module.")
+        mem, pmap = joined[id(ep)]
+        for role, sig in roles.items():
+            wire = f"{p.name}_{sig}"
+            wires.append((wire, int(p.width) if sig == "TDATA" else 1))
+            kconns.append((wire, wire))
+            mem_conns.setdefault(id(mem), []).append((pmap[role], wire))
+
     mems: list[MemInst] = []
     for name, mem in comp.rtl_mods.items():
         rtl = resolve_rtl_module(mem)
@@ -304,7 +375,7 @@ def wrapper_spec(comp, spec) -> WrapperSpec:
                 f"rtl interface reaches it, so the wrapper would instantiate a memory nothing talks "
                 f"to.")
         mems.append(MemInst(inst=_inst_name(comp, mem), module=rtl.module, params=rtl.params,
-                            clock=rtl.clock, conns=tuple(conns)))
+                            clock=rtl.clock, conns=tuple(conns), reset=rtl.reset))
 
     return WrapperSpec(name=wrapper_name(spec.top_name), kernel=spec.top_name, ports=tuple(ports),
                        mems=tuple(mems), wires=tuple(wires), kernel_conns=tuple(kconns),
@@ -352,8 +423,12 @@ def bram_hazard_manifest(comp, spec) -> dict:
 
     ep_of_port = {name: ep for name, ep in (_unpack(e) for e in comp.boundary)}
     # memory identity -> {access: {role: wire}}, plus the geometry the memory itself indexes with.
+    from waveflow.hw.bram import BramIF
+
     per_mem: dict[int, dict] = {}
     for iface in comp.rtl_ifs.values():
+        if not isinstance(iface, BramIF):         # a stream wire joins no memory: no hazard
+            continue
         master, slave = iface.endpoints.get("master"), iface.endpoints.get("slave")
         if master is None or slave is None:
             continue
@@ -461,7 +536,8 @@ def render_wrapper(spec: WrapperSpec) -> str:
         params = ", ".join(f".{k}({v})" for k, v in m.params)
         head = f"    {m.module} #({params}) {m.inst} (" if params else f"    {m.module} {m.inst} ("
         lines += ["", head]
-        mc = [f"        .{m.clock}(ap_clk)"] + [f"        .{p}({w})" for p, w in m.conns]
+        mc = ([f"        .{m.clock}(ap_clk)"] + ([f"        .{m.reset}(ap_rst_n)"] if m.reset else [])
+              + [f"        .{p}({w})" for p, w in m.conns])
         lines.append(",\n".join(mc))
         lines.append("    );")
 

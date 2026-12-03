@@ -4,8 +4,8 @@ parent: Systolic Matrix Multiply
 grand_parent: DSP Blocks
 nav_order: 2
 audience: python
-api: [SystolicEngine]
-summary: "SystolicEngine computes C = q(A·B), q(Aᴴ·B) or the Gram matrix q(Aᴴ·A) (GRAM, its operand read once) on complex fixed-point matrices, streamed in and out: a command, then its operands; per output a Resp and C; a Status per command. Covers what it computes, its parameters, the command and its rules, a runnable check of what it accepts, its architecture -- two loaders writing banked stream-of-blocks buffers the array reads in place, an array continuous across a command's panels and outputs, a collector that turns the array's drain order into C -- a flat pysim (one process, the tasks passive, the same words and timing within 2%) -- its performance (Vitis 2025.1, centre: 171 cycles per 8×8×32 product with 64-bit words, 94 with 128-bit, 81 an output when a command carries four; measured in examples/systolic), feeding a large array (256- and 512-bit words, GRAM, Kmax up to 256: the emitter search at 16×16 in 612 cycles, 5,160 as built), and its limits."
+api: [SystolicEngine, SystolicArray, EngineFeed, EngineCollectAcc]
+summary: "SystolicEngine computes C = q(A·B), q(Aᴴ·B) or the Gram matrix q(Aᴴ·A) (GRAM, its operand read once) on complex fixed-point matrices, streamed in and out: a command, then its operands; per output a Resp and C; a Status per command. Covers what it computes, its parameters, the command and its rules, a runnable check of what it accepts, its architecture -- two loaders writing banked stream-of-blocks buffers the array reads in place, an array continuous across a command's panels and outputs, a collector that turns the array's drain order into C -- a flat pysim (one process, the tasks passive, the same words and timing within 2%) -- its performance (Vitis 2025.1, centre: 171 cycles per 8×8×32 product with 64-bit words, 94 with 128-bit, 81 an output when a command carries four; measured in examples/systolic), feeding a large array (256- and 512-bit words, GRAM, Kmax up to 256), the array as hand-written RTL at Pmax 1 (every control local: closes 4 ns from 4×4 to 32×32 with +0.31 to +0.41 ns, Vivado 2025.1; the emitter search at 16×16 in 566 cycles back to back, 5,160 as first built), and its limits."
 snippets: run
 ---
 
@@ -165,6 +165,8 @@ all `nb` outputs, the `A` loader repeating it.
 ![SystolicEngine's six tasks and the channels between them](images/engine_arch.svg)
 
 Six free-running tasks, one command per firing each, every loop at II 1 (`waveflow/build/systolic_engine_*_task.h`).
+This is the engine at `Pmax` > 1; at `Pmax` 1 the array is RTL, fed and collected by two tasks in the core's and
+the collector's places ([below](#the-array-as-rtl-pmax-1)).
 
 **The receiver** checks the command, sends the job to the loaders and the core and the reply to the
 store, and forwards the operand bursts -- `A` to one loader, `B` to the other, `GRAM`'s one burst to
@@ -287,7 +289,8 @@ print(eng.c_lane_bits, eng.out_format(3) == reg(24, 32), eng.out_format(1) == re
 The core takes the format's traits as one more template argument, appended only when the engine
 names one, so every other engine's top is the same.
 
-**At the emitter example's search** (`examples/systolic/aoa_points.py`, `r16c16l16_fed`: a 16 × 16 array
+**At the emitter example's search, on the HLS core** (before the array became RTL,
+[below](#the-array-as-rtl-pmax-1); `examples/systolic/aoa_points.py`, `r16c16l16_fed`: a 16 × 16 array
 at 16 lanes, 512-bit words, `Kmax` 256, `a = b`; Vitis HLS / xsim 2025.1), the Gram matrix of a 256 × 16
 block is one `GRAM` command of one panel and the scan one `MUL`. At RTL the Gram matrix alone takes
 **590 cycles** (4,246 as built), the scan alone 842 (2,436), and a search back to back **612** (5,160):
@@ -305,75 +308,87 @@ engine does **not** close -- WNS −0.847 ns (about 206 MHz), 85.9 k LUT, 149 k 
 its worst path the step loop's control fanning out to the partial-sum store, which at `Pmax` 1 is never
 written; the 8 × 8 fed engines close (+0.21 and +0.23 ns, 25 to 28 k LUT, 37 k FF, 276 DSP). csynth's LUT
 and FF are about twice the implemented. At 8 × 8 the search takes 2,118 cycles back to back (5,912 as built).
+With the array as RTL the 16 × 16 engine closes, +0.364 ns ([below](#the-array-as-rtl-pmax-1)).
 
-## Timing against the array's size
+## The array as RTL (`Pmax` 1)
 
-The array is systolic -- operands and flags move neighbour to neighbour -- but three things in the core are
-driven to all `R × C` elements at once, so their wires grow with the array, and at 16 × 16 they set the clock:
-the partial-sum store and its write control, the drain (one mux of every shadow register), and the step loop's
-stall and enable. Three options make each local (`CORE_OPTIONS`, `plans/aoa_devices_rtl.md`); each is **off by
-default** -- without them the engine is as it was: its tops byte-identical, its core's Verilog the same, its
-calibration records its own.
+At `Pmax` 1 -- one panel a product, so no partial sums to keep -- the array of processing elements is
+hand-written Verilog beside the HLS ([`waveflow/build/rtl/systolic_array.v`](../../../../waveflow/build/rtl/systolic_array.v),
+`SystolicArray`), the engine's default (`plans/systolic_core_v2.md`). The HLS core above is a pipelined loop:
+Vitis hands its state back to the calling module under one enable and stage-valid, and a 16 × 16 array's
+stall, clear and drain select reach all its elements from there, which failed 4 ns
+(`plans/aoa_timing_closure.md`). In the RTL every control is local:
 
-| Option | What changes | What it costs, a command |
-|---|---|---|
-| `no_store` | `Pmax` 1 only: no partial-sum store, no `S_STORE` path in the elements | the step loop one stage deeper: +1 cycle |
-| `systolic_drain` | a group drains from its own row: into the store, or into the row's hold register and down an output bus, a register a row | the run-out `R` steps longer (+16 cycles at 16 × 16); 9 to 42 k FF for the holds and the bus |
-| `free_run` | the step loop free-running (`PIPELINE style=frp`); a command zeroes only the control | −1 cycle |
+- **an element** is four DSP48E2 (`ai·bi` cascaded into `acc + ar·br − PCIN`, and the imaginary pair), its
+  enables registered in the element, a valid bit travelling with the operands (no global stall: an empty
+  step is a bubble that adds nothing);
+- **a tile starts** on a flag that rides with the row values, as in the HLS core, and the element latches
+  its sum into a shadow register; **the drain** is a shift chain down each row, two rows a step, into two
+  distributed-RAM FIFOs (even and odd rows) read in the drain order;
+- **back-pressure** is by credits: the array accepts an edge word only while its FIFOs can hold one more
+  tile's results (`NT` tiles: as many as fill a 32-deep FIFO, at least 4 --
+  `array_protocol.credits`), so nothing inside it ever stalls;
+- **the edges** are a register and two transport stages each way; the tile period is
+  `max(kp, G, L, C − L + 1)`, `G = R·C/L` groups (the last term keeps the drain's two-rows-a-step chain free
+  of collisions when `R < L`).
 
-An engine class with options, one class per set:
+The engine keeps its tasks' shape: the core's place is taken by **`EngineFeed`**, which reads the `X` and
+`B` blocks and sends an edge word a step (`R` lanes of `A`, `C` of `conj(B)`, the flag and the drain bit),
+and the collector by **`EngineCollectAcc`**, which takes the array's exact sums a group at a time and rounds
+each once. The wrapper joins the array to the two tasks inside the engine's top, so the engine's pins are
+unchanged ([Logic beside the kernel](../../comp_codegen/rtl_module.md#logic-beside-the-kernel-joined-by-streams)).
+The two words' lanes go in and out through the generated array utilities (`wf_systolic_traits<FID>::a_lanes`,
+`ba_lanes`, `acc_lanes`; in Python `write_array` / `read_array`), and the words pass ap_int's default 1,024
+bits (1,088 at 16 × 16), so every flow includes `wf_apint.h` first ([lane types](../linalg_common.md)).
+One protocol (`waveflow/linalg/array_protocol.py`: the edge and group words, the array's Python model and its
+schedule) ties the three representations together, bit for bit on shared vectors
+(`waveflow/linalg/array_gate.py`): `matmul_exact`, the Verilog under xsim and the Verilog's C++ model
+(`systolic_engine_array_task`) under C simulation -- the model is what C simulation of a whole engine runs
+(`with_core_options(SystolicEngine, "hls_array")`), since csim cannot run Verilog. pysim builds none of
+those words: the feeder hands the array each output whole (`FeedOutput`: its blocks and where its flags fall,
+in two bursts as long as the edge words they stand for, so the stream times them as it would the words), the
+array's model (`TileModel`) computes every tile's exact sums with one product an output -- a tile's sums are its
+`R × C` block of `X·B` -- puts the groups in the drain order by a reshape, and sends the collector each drained
+tile's lane sums at the RTL's schedule (`exit_cycles`). It drains the same tiles at the same flags as the
+word-level model (a fast test holds the two together), and it is as fast as the HLS core's pysim was (the fed
+workload at 16 × 16: 0.020 s; 200 searches back to back: 0.57 s). The feeder's panel phase is calibrated at
+RTL: **2 + 1.00·steps** at every calibrated point, exact.
 
-```python
-from waveflow.linalg.systolic_engine import SystolicEngine, with_core_options
-from waveflow.simulation.simulation import Simulation
-from waveflow.utils.fixputils import Format, OMode, QMode
+**Timing** (Vivado 2025.1 out of context at 4 ns, `examples/systolic/engine_scale.py` -> `core_v2.json`): the
+engine closes at every size with margin, and the margin does not shrink as the array grows:
 
+| array | WNS (Default placement) | worst of four placements | LUT | FF | DSP |
+|---|---|---|---|---|---|
+| 4 × 4, 128-bit | +0.363 ns | +0.263 ns | 5.1 k | 9.5 k | 87 |
+| 8 × 8, 256-bit | +0.408 ns | +0.389 ns | 9.7 k | 23.1 k | 274 |
+| 16 × 16, 512-bit | +0.364 ns | +0.287 ns | 21.2 k | 67.8 k | 1,042 |
+| 32 × 32, 512-bit | +0.307 ns | (Default only) | 59.7 k | 226 k | 4,114 |
 
-def reg(W, I):
-    return Format(W, I, True, QMode.AP_RND, OMode.AP_SAT)
+The four placements are Vivado's Default, `AltSpreadLogic_high`, `ExtraNetDelay_high` and `Explore`. The HLS
+core with its store compiled out (the retired option `no_store`) gave +0.150 / −0.116 ns at 16 × 16, with 3.3
+times the LUTs. The emitter search's unit closes the same way: +0.229 ns at 16 × 16 (−0.557 before) and +0.488 at
+8 × 8. An element is 4 DSPs and about 220 FFs and 50 LUTs at 16 × 16, 12-bit operands. Placement moves the
+margin: a later implementation of the 8 × 8 engine (Phase 2a, its credits at 8) gave +0.145 ns in the Default
+placement and in Explore -- the worst path the feed port's register slice, its state driving the edge word's 400
+data enables -- and +0.49 / +0.48 ns in the other two. Without that slice (`add_rtl_if(..., register_mode="off")`:
+the array registers its input) each command is 2 cycles shorter but timing is worse: +0.066 ns at 8 × 8, the B
+bank's read reaching the array's input register unregistered, and +0.143 / +0.284 ns for the units (+0.480 /
++0.406 with it), so the port keeps Vitis's slice (`FEED_REGISTER_MODE`). Vitis 2025.1 has no forward-only slice:
+it deprecates `register_mode=forward` and builds the two-way one.
 
+**Cycles** (xsim 2025.1): at the emitter search's 16 × 16 point the Gram matrix alone takes **604** cycles (590
+on the HLS core), the scan alone 856 (842), and a search back to back **566** (612): a command alone pays the
+array's latency (its transport stages and the drain, about 14 cycles), and back to back the next command's
+tiles overlap the last one's drain. At 8 × 8 (256-bit words) the Gram matrix alone takes 1,624 (1,615), the scan
+2,132 (2,123), a search back to back 2,086 (2,118).
 
-Scaled = with_core_options(SystolicEngine, "no_store", "systolic_drain", "free_run")
-eng = Scaled(name="eng", sim=Simulation(), Mmax=16, Kmax=256, Nmax=256, Pmax=1, R=16, C=16, L=16,
-             word_bits=512, a=reg(12, 4), b=reg(12, 4), c=reg(16, 5))
-print(Scaled.__name__, eng.core.core_options, eng.core.core_option_bits)
-print(eng.core.steps(16, 256, 16, last=True, run_out=True))
-```
-
-```text
-SystolicEngineFreeRunNoStoreSystolicDrain ('free_run', 'no_store', 'systolic_drain') 7
-304
-```
-
-The core takes them as one template argument (`OPT`, a bit each), named only when an option is on. The bit-exact
-model is the same; pysim adds the drain's run-out to a command's steps, and the stages come with the core's phase,
-calibrated per option set (`6 + 1.00·steps` for all three at the fed points). The emitter search's unit takes them
-too (`examples/aoa_detect/search_unit.py`: `search_device(R, A, opts)`).
-
-**What each buys** (Vivado 2025.1 out of context at 4 ns, the search's fed points; `examples/systolic/engine_scale.py`
--> `engine_scale.json`). At 16 × 16 the store is what fails: **`no_store` alone closes the engine (+0.096 ns, from
-−0.847) and the search unit (+0.089 ns, from −1.108)**, with fewer LUT and FF (77 k and 93 k against 86 k and
-149 k), at +2 cycles a search. The drain alone moves the worst path to the loop's enable (−0.276 ns), and the
-free-running loop alone changes nothing while the store is there (−0.866 ns). At 8 × 8 every set closes, +0.10 to
-+0.31 ns. All three together do **not** give a flat line:
-
-| array (all three options) | WNS | LUT | FF | DSP |
-|---|---|---|---|---|
-| 4 × 4, 128-bit | +0.362 ns | 7.1 k | 11.8 k | 89 |
-| 8 × 8, 256-bit | +0.307 ns | 29.2 k | 38.0 k | 276 |
-| 16 × 16, 512-bit | **−0.589 ns** | 92.5 k | 181 k | 1,043 |
-
-At 16 × 16 the free-running loop's stage valid, which reaches every state register, fails on the drain's 42 k hold
-and bus registers (its worst path into a hold register's enable). What stays global is that valid and Vitis's
-hand-off of the loop's state
-(it keeps a pipelined loop's state in the calling module, each register loaded under one enable): a pipeline style
-cannot reach it, and binding the products at DSP latency 0 only moves it (`plans/aoa_devices_rtl.md`). 32 × 32 was
-not measured: csynth's estimate exceeds the part's LUTs.
+`Pmax` > 1 engines keep the HLS core with its partial-sum store, unchanged (every module's resources and latency
+as before, its Verilog different only in names); the store goes into the RTL element as a second step.
 
 ## Limits
 
 - **One timed phase.** The core's pysim time is one phase per panel (`b_blk.first → b_blk.last`),
-  calibrated at RTL as `5 + 1.00·steps` cycles, exact on held-out panels
+  calibrated at RTL as `5 + 1.00·steps` cycles (at `Pmax` 1 the RTL array's feeder's, `2 + 1.00·steps`), exact on held-out panels
   ([the example](../../../examples/systolic/timing.md#the-cores-timed-phase-calibrated)); the receiver's
   command handling and the core's restart between commands are not phases yet, so pysim runs 5 to 12%
   fast.
@@ -384,10 +399,11 @@ not measured: csynth's estimate exceeds the part's LUTs.
   -- made csynth run out of memory (6.7 and 7.0 GB, against 0.4).
 - **`R ≤ L`.** The drain needs distinct diagonals; `R > L` is refused at construction, so a 16 × 16
   array takes 16 lanes (and no 24 × 24: `L` is a power of two).
-- **Larger than 16 × 16.** With the scaling options the store and the drain are local, but the step loop's
-  state is handed back to the calling module under one enable (Vitis 2025.1), and that enable is global: a
-  32 × 32 array's csynth took 3 h 54 min and estimated 2.4 times the part's LUTs ([timing against the
-  array's size](#timing-against-the-arrays-size)).
+- **Larger than 16 × 16 needs `Pmax` 1.** The RTL array closes at 32 × 32 (+0.307 ns, 4,114 DSPs:
+  [above](#the-array-as-rtl-pmax-1)). The HLS core, at `Pmax` > 1, hands its step loop's state back to the
+  calling module under one enable (Vitis 2025.1), and that enable is global: a 32 × 32 HLS core's csynth
+  took 3 h 54 min and estimated 2.4 times the part's LUTs. The partial-sum store goes into the RTL element
+  next (`plans/systolic_core_v2.md`, Phase 2b).
 - **Words up to 512 bits.** At 32 to 128 bits a large array's input, not its tiles, sets its pace
   (above); at 256 and 512 bits [it is fed](#feeding-a-large-array). `MUL`'s `A` loads a value a cycle
   at every width.

@@ -123,7 +123,9 @@ For the next block whose pysim is slow:
    of 8 s.
 2. **Move data as arrays.** Give a `DataArray` an `ndarray` value and its words are packed with
    numpy, wide words (over 64 bits) as 64-bit chunks; a new element type joins by defining
-   `_flat_bits_numpy` / `_from_flat_bits_numpy`. Never pack or unpack per element in a pysim body.
+   `_flat_bits_numpy` / `_from_flat_bits_numpy`, or, wider than 64 bits, by declaring its fields
+   (`_flat_fields` / `_field_bits_numpy` / `_from_field_bits_numpy`, as `ComplexField` does for parts of 33
+   to 64 bits). Never pack or unpack per element in a pysim body.
 3. **Count events per transaction**, not just time. Spawned processes, and resource requests that
    could not wait anyway, were most of them; the framework now avoids both. What is left should be
    the modelled delays and real waits.

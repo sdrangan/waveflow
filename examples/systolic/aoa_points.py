@@ -117,6 +117,9 @@ def measure(name: str, root: Path, workloads=WORKLOADS) -> dict:
         proj = run_root / f"{EH.KERNEL}_proj"
         if (proj / "solution1" / "syn" / "report" / "csynth.xml").exists():
             out["resources"] = _resources(proj)
+            if mod.array_kind == "rtl":      # Pmax 1: the array is RTL beside the kernel, not in csynth
+                out["resources_scope"] = ("csynth of the HLS part only: the RTL array (plans/systolic_core_v2.md) "
+                                          "is implemented, examples/systolic/core_v2.json")
         if not bad:
             work = run_root / EH.WORK_DIR / f"{kind}_{top(kind)}"
             vec = work / "xsi_run" / "vectors"

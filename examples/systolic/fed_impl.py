@@ -53,6 +53,12 @@ def run(name: str, root: Path, top: str = TOP) -> dict:
     out = Path(root) / name
     if not (out / f"{top}_proj" / "solution1" / "syn" / "report" / "csynth.xml").is_file():
         raise FileNotFoundError(f"{name}: no csynth under {out}")
+    vtop = out / f"{top}_proj" / "solution1" / "syn" / "verilog" / f"{top}.v"
+    if vtop.is_file() and "feed_TDATA" in vtop.read_text(encoding="utf-8", errors="replace"):
+        # Pmax 1 since plans/systolic_core_v2.md: the array is RTL beside this kernel, which export_design
+        # would implement alone
+        raise ValueError(f"{name}: {top} joins the RTL systolic array; implement its wrapper with it "
+                         "(examples/systolic/engine_scale.py impl3, examples/systolic/core_impl.py)")
     (out / "impl.tcl").write_text(_TCL.format(top=top), encoding="utf-8")
     t = time.perf_counter()
     try:

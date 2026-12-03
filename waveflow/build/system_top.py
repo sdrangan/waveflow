@@ -541,6 +541,16 @@ class SystemTopSpec:
         sub = self.sub_inst(k.group)
         return ".".join(p for p in (self.top, sub, k.inst) if p)
 
+    def kernel_scope(self, k: KernelRtl) -> str:
+        """Where *k*'s csynth'd module and its internal channels are: :meth:`scope_of`, or for a kernel
+        joined to hand-written RTL by streams (a wrapper with no memory hazards to scan,
+        ``plans/systolic_core_v2.md``) the kernel inside its wrapper, ``<scope>.kernel`` -- what a traced
+        run dumps for it (:meth:`trace_scopes`) and where the calibration reads its tasks.  A
+        BRAM-wrapped kernel stays at the wrapper's scope, whose wires its hazard scan reads."""
+        base = self.scope_of(k)
+        scan = bool((k.hazards or {}).get("memories"))
+        return f"{base}.kernel" if k.wrapper is not None and not scan else base
+
     def trace_scopes(self, bus: bool = False) -> list[str]:
         """The scopes a traced run dumps (each at level 1): every kernel's own -- its ports, and for
         a wrapped kernel the wrapper's wires to its memories -- or, with none, the top itself.
@@ -550,7 +560,7 @@ class SystemTopSpec:
         kernels.  A kernel inside a sub-top is then not dumped on its own: of two nested scopes, xsim
         (2025.1, measured) dumps only the outer one, so the kernel's ports are read as the sub-top's
         stream nets."""
-        kernels = [self.scope_of(k) for k in self.kernels]
+        kernels = [self.kernel_scope(k) for k in self.kernels]
         if not bus:
             # A device whose kernel holds a BRAM window's port B is dumped whole: the two ports'
             # nets are its own wires (hazard_manifests), and of two nested scopes xsim dumps the

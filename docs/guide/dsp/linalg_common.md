@@ -85,6 +85,21 @@ other in C-simulation.
 The values these functions handle are the **stored integers** of the register format: a 12-bit
 register holding 0.5 with 3 integer bits stores `0.5 · 2⁹ = 256`.
 
+**Lane types** (`LaneTraits`, a `Traits` with `lanes`). A word whose lanes are a register type of their own -- the RTL systolic
+array's edge and group words (`R` lanes of `a_t`, `C` of `ba_t`, `L` of the exact sums `acc_t`; the
+`SystolicEngine` page's [array as RTL](systolic/systolic_engine.md#the-array-as-rtl-pmax-1)) -- goes through
+the **generated array utilities**, not hand packing: a lane entry `(name, register format, word widths)`
+renders a struct `name` with `set<W>(word, k, value)` / `get<W>(word, k)` -- one lane, the element
+`mem_format(format, format.W)`'s generated `write_lane` / `run_lane` -- and `pack<W>` / `unpack<W>` for a whole
+word (`write_array_lane` / `read_array_lane`), and `LinalgStep` specializes that element's utilities at those
+widths (with any message widths the element also has). In a pipelined loop, set and get a lane at a time: an
+array of `std::complex` lanes can be split by csynth into pieces its partition does not cover (Vitis HLS
+2025.1 at 17-bit lanes: the systolic array's feeder fell to II 3). The Python side is the same utilities' twin,
+`waveflow.hw.arrayutils.write_array` / `read_array` (`waveflow.linalg.array_protocol.pack_lanes`). The layout
+is the lane groups' above. Words past ap_int's default 1,024 bits need `wf_apint.h` first in the translation
+unit: the generated top includes it ahead of `hls_task.h` when a module of the graph names it
+(`prelude_includes`), and a testbench includes it first itself.
+
 ## Messages
 
 A message is a header burst followed by a payload burst, on a framed stream (each burst ends with
@@ -129,7 +144,8 @@ task bodies to copy from `waveflow/build/`, and its command schemas. The functio
 | `gen_linalg_headers(root_dir, ...)` | runs that DAG under `root_dir` and returns the include directory |
 
 The DAG's own step is `LinalgStep`: it copies the helper headers (`wf_lanes.h`, `wf_matrix_io.h`,
-`wf_linalg_msg.h`) and the bodies, and renders `wf_linalg_traits.h` with the array utilities. Add it
+`wf_linalg_msg.h`) and the bodies, and renders `wf_linalg_traits.h` with the array utilities -- of every
+memory element at the message widths, and of every lane type at its own. Add it
 to a design's own `BuildDag` when that DAG already has the stream-utility and schema steps.
 
 The top of a design is then generated like that of any free-running composite

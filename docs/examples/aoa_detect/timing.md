@@ -187,7 +187,7 @@ a constant with its source, as at $C = 8$:
 | Capture, the end of the block | **67** cycles with catch-up, **53** without; +1 at 4 × 256, -1 at one credit; the sector gate adds none | 41, 38; +3 at 4 × 128, -2 | `capture.END_CYCLES_C12` (`end_cycles_of(..., C)`) |
 | Controller | a message 3 cycles, a result 4 more | 4, 2 | `controller.MSG_CYCLES_C12` |
 | Vector unit | its tail 40 cycles: a check alone 357 at 2 × 512, 661 at 4 × 256 | 39; 356 | `units.CHECK_TAIL_CYCLES_C12` |
-| Systolic unit (v4's: the fed engine, its store compiled out) | a search alone 2,036 (2 × 512, 16 × 16), 4,557 (2 × 512, 8 × 8), 2,340 (4 × 256, 16 × 16), 4,646 (4 × 256, 8 × 8) | 2,033, 4,554 | `units.FED_C12_EXTRA_CYCLES`; the device's `search_unit.SEQ_C12_EXTRA_CYCLES` |
+| Systolic unit (v4's: the fed engine, its array RTL since `plans/systolic_core_v2.md`) | a search alone 2,064 (2 × 512, 16 × 16), 4,575 (2 × 512, 8 × 8), 2,368 (4 × 256, 16 × 16), 4,664 (4 × 256, 8 × 8); on the store-less HLS core 2,036, 4,557, 2,340, 4,646 | 2,063, 4,574 (2,033, 4,554) | `units.FED_C12_EXTRA_CYCLES`; the device's `search_unit.SEQ_C12_EXTRA_CYCLES` |
 | The ring's window at 256 bits | the 512-bit fit: a read 2 cycles plus a cycle a word, a write 1 plus a cycle a word, 1 of turnaround; the crossbar 2 / 1 | -- | a platform record, `modules/full_rate_memory_mod-c957022b` |
 
 - **The end of the block grows with $C$**: the decide stage's loops over the channels take a cycle a

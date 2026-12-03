@@ -183,11 +183,12 @@ _ref_blocks: dict = {}
 
 
 def search_engine_kw(A: int, v4: bool = False) -> dict:
-    """How the search unit is timed at side *A*: as measured -- v3's as built (``fed``), v4's with the
-    engine's store compiled out (``fed:no_store``, which closes 4 ns at 16 x 16; ``space.SEARCH_UNIT_V4``)."""
+    """How the search unit is timed at side *A*: as measured (``fed``: ``units.ENGINE_FED_CYCLES``).  Since
+    ``plans/systolic_core_v2.md`` the fed engine's array is RTL and one unit serves v3 and v4 (v4's
+    ``fed:no_store`` and the option are retired; v3's HLS-core unit is no longer built)."""
     if A not in ENGINE_FED_CYCLES:
         raise ValueError(f"the fed search unit is measured at A in {sorted(ENGINE_FED_CYCLES)}, not {A}")
-    return {"engine": "fed:no_store" if v4 else "fed"}
+    return {"engine": "fed"}
 
 
 def system_kw(d: Design, model: str) -> dict:

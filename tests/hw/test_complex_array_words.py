@@ -1,5 +1,7 @@
 """A complex array whose components are machine numbers serializes as its (re, im) pairs' own bytes:
-the same words, padding, dtype and shape as the lanes' shifts, and the same values read back."""
+the same words, padding, dtype and shape as the lanes' shifts, and the same values read back.  One wider
+than 64 bits (parts of 33 to 64 bits) moves with numpy too, each part a field of its lane: the
+per-element serializer's words and values."""
 
 from __future__ import annotations
 
@@ -84,3 +86,49 @@ def test_reads_drop_bits_above_the_word():
     v = values(elem, 3, seed=1)
     words = arr_t(v).serialize(32).astype(np.uint64) | np.uint64(0xABCD << 40)
     assert arr_t().deserialize(words, 32).val.tobytes() == v.tobytes()
+
+
+WIDE = [
+    IntField.specialize(33),
+    IntField.specialize(34),
+    IntField.specialize(42, signed=False),
+    IntField.specialize(63),
+    FixedField.specialize(34, 9),
+    FixedField.specialize(48, 20, signed=False),
+    FloatField.specialize(64),
+]
+
+
+def _refuse(*_a, **_k):
+    raise AssertionError("an element went through the per-element serializer")
+
+
+@pytest.mark.parametrize("inner", WIDE, ids=lambda t: t.__name__)
+@pytest.mark.parametrize("pf,spare", [(1, 0), (2, 0), (3, 0), (16, 0), (2, 40)])
+@pytest.mark.parametrize("n", [1, 5, 64])
+def test_wide_elements_move_as_fields(monkeypatch, inner, pf, spare, n):
+    """A value wider than a ``uint64`` (the systolic array's exact sums: 34-bit parts and up) moves with
+    numpy, each part a field of its lane: the per-element serializer's words and values bit for bit, with
+    parts straddling chunks, a word's spare bits above its lanes, a last word part-filled -- and that
+    serializer never runs."""
+    elem = ComplexField.specialize(inner)
+    word_bw = pf * elem.get_bitwidth() + spare
+    arr_t = DataArray.specialize(elem, max_shape=(n,))
+    v = values(elem, n, seed=n + word_bw)
+    with monkeypatch.context() as m:
+        m.setattr(ComplexField, "_flat_fields", classmethod(lambda cls: None))
+        m.setattr(ComplexField, "_words_numpy", classmethod(lambda cls, *a: None))
+        m.setattr(ComplexField, "_from_words_numpy", classmethod(lambda cls, *a: None))
+        slow = arr_t(v).serialize(word_bw)
+        slow_back = arr_t().deserialize(slow, word_bw).val
+    with monkeypatch.context() as m:
+        m.setattr(ComplexField, "_words_numpy", classmethod(lambda cls, *a: None))  # the chunks, not the bytes
+        m.setattr(ComplexField, "_from_words_numpy", classmethod(lambda cls, *a: None))
+        for name in ("_serialize_recursive", "_deserialize_recursive", "_to_flat_bits", "_from_flat_bits"):
+            m.setattr(ComplexField, name, _refuse)
+        fast = arr_t(v).serialize(word_bw)
+        back = arr_t().deserialize(fast, word_bw).val
+    assert fast.dtype == slow.dtype == np.uint64 and fast.shape == slow.shape == (-(-n // pf), -(-word_bw // 64))
+    assert np.array_equal(fast, slow)
+    assert back.dtype == slow_back.dtype == v.dtype
+    assert back.tobytes() == slow_back.tobytes() == v.tobytes()   # bit for bit, NaN and -0.0 too

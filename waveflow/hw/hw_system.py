@@ -146,7 +146,11 @@ class HwSystem(ABC):
         self._golden = golden
         self._root = None
         self.clk = getattr(dut, "clk", None)
-        widths = [int(ep.bitwidth) for _n, ep in _boundary_eps(dut) if getattr(ep, "bitwidth", None)]
+        from waveflow.build.composite_gen import rtl_joined_eps
+
+        joined = rtl_joined_eps(dut)            # wrapper wires to RTL beside the kernel: no pin
+        widths = [int(ep.bitwidth) for _n, ep in _boundary_eps(dut)
+                  if getattr(ep, "bitwidth", None) and id(ep) not in joined]
         if widths:
             self.data_width = max(widths)
         self._validate()

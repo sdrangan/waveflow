@@ -42,7 +42,8 @@ HERE = Path(__file__).resolve().parent
 LOGS = HERE / "logs"
 C = 12
 FREQ = 250e6
-OPTS = ("no_store",)               # v4's search unit (``oracle.search_engine_kw``)
+OPTS = ()                          # the search unit's engine: the RTL array, its default at Pmax 1
+                                   # (plans/systolic_core_v2.md; v4's no_store, retired, was ("no_store",))
 SAMPLES_START = 400                # the thresholds go in before the first block
 CTL_LINK_DEPTH, POOL_LINK_DEPTH, STRAIGHT_LINK_DEPTH = 64, 4, 64
 XBAR = {"latency_init": 2.0, "latency_travel": 2.0, "latency_read_return": 1.0}

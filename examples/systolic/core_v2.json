@@ -1,0 +1,3183 @@
+{
+ "engine": {
+  "r4c4_rtl": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 4,
+    "C": 4,
+    "L": 4,
+    "word_bits": 128,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "rtl_array"
+    ]
+   },
+   "csynth": {
+    "bram": 243,
+    "dsp": 25,
+    "ff": 5513,
+    "lut": 9741,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     8304
+    ],
+    "aoa_scan": [
+     6250
+    ],
+    "aoa_pair": [
+     8304,
+     13375,
+     16526,
+     21597
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 8222,
+   "impl": {
+    "synth": {
+     "lut": 5256,
+     "ff": 9466,
+     "dsp": 87,
+     "bram_tiles": 121.5,
+     "uram": 0,
+     "top": "systolic_engine_top",
+     "ok": true,
+     "seconds": 132.6
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.363,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 38849,
+      "whs_ns": 0.004,
+      "lut": 5051,
+      "ff": 9454,
+      "dsp": 87,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.363,
+        "source": "kernel/b_1_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_1_1532/D",
+        "levels": 8,
+        "logic_ns": 2.623,
+        "route_ns": 0.948,
+        "fanout": 1
+       },
+       {
+        "slack": 0.371,
+        "source": "kernel/b_1_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_1_1532/D",
+        "levels": 8,
+        "logic_ns": 2.641,
+        "route_ns": 0.922,
+        "fanout": 1
+       },
+       {
+        "slack": 0.383,
+        "source": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_2_1542/D",
+        "levels": 8,
+        "logic_ns": 2.519,
+        "route_ns": 1.033,
+        "fanout": 1
+       },
+       {
+        "slack": 0.418,
+        "source": "kernel/b_1_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qi_1_1537/D",
+        "levels": 8,
+        "logic_ns": 2.538,
+        "route_ns": 0.978,
+        "fanout": 1
+       },
+       {
+        "slack": 0.42,
+        "source": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_2_1542/D",
+        "levels": 8,
+        "logic_ns": 2.545,
+        "route_ns": 0.97,
+        "fanout": 1
+       }
+      ],
+      "seconds": 277.2
+     },
+     "alt": {
+      "wns_ns": 0.264,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 38849,
+      "whs_ns": 0.023,
+      "lut": 5052,
+      "ff": 9454,
+      "dsp": 87,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.264,
+        "source": "kernel/b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_1522/D",
+        "levels": 8,
+        "logic_ns": 2.578,
+        "route_ns": 1.093,
+        "fanout": 1
+       },
+       {
+        "slack": 0.332,
+        "source": "kernel/b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_1522/D",
+        "levels": 8,
+        "logic_ns": 2.572,
+        "route_ns": 1.031,
+        "fanout": 1
+       },
+       {
+        "slack": 0.352,
+        "source": "kernel/b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_1522/D",
+        "levels": 8,
+        "logic_ns": 2.507,
+        "route_ns": 1.075,
+        "fanout": 1
+       },
+       {
+        "slack": 0.368,
+        "source": "kernel/b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_1522/D",
+        "levels": 8,
+        "logic_ns": 2.641,
+        "route_ns": 0.926,
+        "fanout": 1
+       },
+       {
+        "slack": 0.37,
+        "source": "kernel/b_3_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qi_3_1557/D",
+        "levels": 8,
+        "logic_ns": 2.576,
+        "route_ns": 0.988,
+        "fanout": 1
+       }
+      ],
+      "seconds": 380.5
+     },
+     "net": {
+      "wns_ns": 0.263,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 38849,
+      "whs_ns": 0.028,
+      "lut": 5041,
+      "ff": 9454,
+      "dsp": 87,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.263,
+        "source": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_2_1542/D",
+        "levels": 8,
+        "logic_ns": 2.575,
+        "route_ns": 1.096,
+        "fanout": 1
+       },
+       {
+        "slack": 0.274,
+        "source": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_2_1542/D",
+        "levels": 8,
+        "logic_ns": 2.641,
+        "route_ns": 1.019,
+        "fanout": 1
+       },
+       {
+        "slack": 0.281,
+        "source": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_2_1542/D",
+        "levels": 8,
+        "logic_ns": 2.626,
+        "route_ns": 1.027,
+        "fanout": 1
+       },
+       {
+        "slack": 0.297,
+        "source": "kernel/b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qi_1527/D",
+        "levels": 8,
+        "logic_ns": 2.598,
+        "route_ns": 1.039,
+        "fanout": 1
+       },
+       {
+        "slack": 0.307,
+        "source": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_2_1542/D",
+        "levels": 8,
+        "logic_ns": 2.595,
+        "route_ns": 1.032,
+        "fanout": 1
+       }
+      ],
+      "seconds": 362.0
+     },
+     "explore": {
+      "wns_ns": 0.363,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 38849,
+      "whs_ns": 0.004,
+      "lut": 5051,
+      "ff": 9454,
+      "dsp": 87,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.363,
+        "source": "kernel/b_1_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_1_1532/D",
+        "levels": 8,
+        "logic_ns": 2.623,
+        "route_ns": 0.948,
+        "fanout": 1
+       },
+       {
+        "slack": 0.371,
+        "source": "kernel/b_1_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_1_1532/D",
+        "levels": 8,
+        "logic_ns": 2.641,
+        "route_ns": 0.922,
+        "fanout": 1
+       },
+       {
+        "slack": 0.383,
+        "source": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_2_1542/D",
+        "levels": 8,
+        "logic_ns": 2.519,
+        "route_ns": 1.033,
+        "fanout": 1
+       },
+       {
+        "slack": 0.418,
+        "source": "kernel/b_1_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qi_1_1537/D",
+        "levels": 8,
+        "logic_ns": 2.538,
+        "route_ns": 0.978,
+        "fanout": 1
+       },
+       {
+        "slack": 0.42,
+        "source": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKARDCLK",
+        "dest": "kernel/systolic_engine_feed_task_16_256_256_1_4_4_4_4_2_4_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/qr_2_1542/D",
+        "levels": 8,
+        "logic_ns": 2.545,
+        "route_ns": 0.97,
+        "fanout": 1
+       }
+      ],
+      "seconds": 281.5
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "r4c4_hlsa": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 4,
+    "C": 4,
+    "L": 4,
+    "word_bits": 128,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "hls_array"
+    ]
+   },
+   "csynth": {
+    "bram": 275,
+    "dsp": 89,
+    "ff": 15970,
+    "lut": 13527,
+    "est_clock_ns": 3.479
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     8303
+    ],
+    "aoa_scan": [
+     6249
+    ],
+    "aoa_pair": [
+     8303,
+     13373,
+     16523,
+     21593
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 8220
+  },
+  "r4c4_hlsr": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 4,
+    "C": 4,
+    "L": 4,
+    "word_bits": 128,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "hls_rows"
+    ]
+   },
+   "csynth": {
+    "bram": 275,
+    "dsp": 89,
+    "ff": 19765,
+    "lut": 16679,
+    "est_clock_ns": 3.479
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     8307
+    ],
+    "aoa_scan": [
+     6253
+    ],
+    "aoa_pair": [
+     8307,
+     13377,
+     16527,
+     21597
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 8220
+  },
+  "r8c8_ns": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "no_store"
+    ]
+   },
+   "csynth": {
+    "bram": 277,
+    "dsp": 276,
+    "ff": 65025,
+    "lut": 64293,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 8,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     1616
+    ],
+    "aoa_scan": [
+     2124
+    ],
+    "aoa_pair": [
+     1616,
+     3156,
+     3736,
+     5276
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 2120,
+   "impl": {
+    "synth": {
+     "lut": 23702,
+     "ff": 29919,
+     "dsp": 275,
+     "bram_tiles": 121.5,
+     "uram": 0,
+     "top": "systolic_engine",
+     "ok": true,
+     "seconds": 241.7
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.308,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 126407,
+      "whs_ns": 0.039,
+      "lut": 22221,
+      "ff": 29969,
+      "dsp": 275,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.308,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_34593/D",
+        "levels": 10,
+        "logic_ns": 2.633,
+        "route_ns": 0.993,
+        "fanout": 9
+       },
+       {
+        "slack": 0.315,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_34593/D",
+        "levels": 10,
+        "logic_ns": 2.631,
+        "route_ns": 0.988,
+        "fanout": 9
+       },
+       {
+        "slack": 0.358,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_12s_12s_25s_25_4_1/systolic_engine_mac_muladd_12s_12s_25s_25_4_1_DSP48_0_U/p_i_22_psdsp/D",
+        "levels": 8,
+        "logic_ns": 2.565,
+        "route_ns": 1.012,
+        "fanout": 11
+       },
+       {
+        "slack": 0.369,
+        "source": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter3/C",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/mul_ln603_176_38238/DSP_A_B_DATA_INST/CEB2",
+        "levels": 1,
+        "logic_ns": 0.179,
+        "route_ns": 3.288,
+        "fanout": 3545
+       },
+       {
+        "slack": 0.384,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vr_8_34587/D",
+        "levels": 7,
+        "logic_ns": 2.439,
+        "route_ns": 1.112,
+        "fanout": 2
+       }
+      ],
+      "seconds": 532.2
+     },
+     "alt": {
+      "wns_ns": 0.218,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 126407,
+      "whs_ns": 0.03,
+      "lut": 22211,
+      "ff": 29969,
+      "dsp": 275,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.218,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_34593/D",
+        "levels": 10,
+        "logic_ns": 2.687,
+        "route_ns": 1.028,
+        "fanout": 9
+       },
+       {
+        "slack": 0.23,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_34593/D",
+        "levels": 10,
+        "logic_ns": 2.686,
+        "route_ns": 1.018,
+        "fanout": 9
+       },
+       {
+        "slack": 0.307,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/vi_1_34593[11]_i_1_psdsp_1/D",
+        "levels": 10,
+        "logic_ns": 2.686,
+        "route_ns": 0.941,
+        "fanout": 9
+       },
+       {
+        "slack": 0.308,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/vi_1_34593[11]_i_1_psdsp/D",
+        "levels": 10,
+        "logic_ns": 2.686,
+        "route_ns": 0.94,
+        "fanout": 9
+       },
+       {
+        "slack": 0.314,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/vi_1_34593[12]_i_1_psdsp/D",
+        "levels": 10,
+        "logic_ns": 2.687,
+        "route_ns": 0.933,
+        "fanout": 9
+       }
+      ],
+      "seconds": 523.7
+     },
+     "net": {
+      "wns_ns": 0.458,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 126421,
+      "whs_ns": 0.019,
+      "lut": 22226,
+      "ff": 29945,
+      "dsp": 275,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.458,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_34593/D",
+        "levels": 10,
+        "logic_ns": 2.63,
+        "route_ns": 0.847,
+        "fanout": 9
+       },
+       {
+        "slack": 0.473,
+        "source": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter3/C",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/ax_i_55/D",
+        "levels": 1,
+        "logic_ns": 0.229,
+        "route_ns": 3.278,
+        "fanout": 484
+       },
+       {
+        "slack": 0.476,
+        "source": "b_3_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vr_0_441364147_34582/D",
+        "levels": 7,
+        "logic_ns": 2.514,
+        "route_ns": 0.945,
+        "fanout": 1
+       },
+       {
+        "slack": 0.49,
+        "source": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/ct_rep/C",
+        "dest": "b_3_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_7/ADDRBWRADDR[7]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.12,
+        "fanout": 40
+       },
+       {
+        "slack": 0.499,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/p_i_18_psdsp/D",
+        "levels": 9,
+        "logic_ns": 2.666,
+        "route_ns": 0.769,
+        "fanout": 7
+       }
+      ],
+      "seconds": 531.6
+     },
+     "explore": {
+      "wns_ns": 0.308,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 126407,
+      "whs_ns": 0.039,
+      "lut": 22221,
+      "ff": 29969,
+      "dsp": 275,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.308,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_34593/D",
+        "levels": 10,
+        "logic_ns": 2.633,
+        "route_ns": 0.993,
+        "fanout": 9
+       },
+       {
+        "slack": 0.315,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_34593/D",
+        "levels": 10,
+        "logic_ns": 2.631,
+        "route_ns": 0.988,
+        "fanout": 9
+       },
+       {
+        "slack": 0.358,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_12s_12s_25s_25_4_1/systolic_engine_mac_muladd_12s_12s_25s_25_4_1_DSP48_0_U/p_i_22_psdsp/D",
+        "levels": 8,
+        "logic_ns": 2.565,
+        "route_ns": 1.012,
+        "fanout": 11
+       },
+       {
+        "slack": 0.369,
+        "source": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter3/C",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/mul_ln603_176_38238/DSP_A_B_DATA_INST/CEB2",
+        "levels": 1,
+        "logic_ns": 0.179,
+        "route_ns": 3.288,
+        "fanout": 3545
+       },
+       {
+        "slack": 0.384,
+        "source": "b_0_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_1/grp_systolic_engine_core_task_Pipeline_STEP/vr_8_34587/D",
+        "levels": 7,
+        "logic_ns": 2.439,
+        "route_ns": 1.112,
+        "fanout": 2
+       }
+      ],
+      "seconds": 578.8
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "r8c8_rtl": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "rtl_array"
+    ]
+   },
+   "csynth": {
+    "bram": 266,
+    "dsp": 20,
+    "ff": 6388,
+    "lut": 16217,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     1624
+    ],
+    "aoa_scan": [
+     2132
+    ],
+    "aoa_pair": [
+     1624,
+     3147,
+     3710,
+     5233
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 2086,
+   "impl": {
+    "synth": {
+     "lut": 9971,
+     "ff": 23180,
+     "dsp": 274,
+     "bram_tiles": 121.5,
+     "uram": 0,
+     "top": "systolic_engine_top",
+     "ok": true,
+     "seconds": 248.3
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.408,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 98254,
+      "whs_ns": 0.01,
+      "lut": 9691,
+      "ff": 23122,
+      "dsp": 274,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.408,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_7/ADDRBWRADDR[5]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.128,
+        "fanout": 31
+       },
+       {
+        "slack": 0.425,
+        "source": "array/g_row[3].g_col[1].u_pe/p_ii/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[1].u_pe/accr0/DSP_OUTPUT_INST/ALU_OUT[36]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.57,
+        "fanout": 24
+       },
+       {
+        "slack": 0.425,
+        "source": "array/g_row[3].g_col[1].u_pe/p_ii/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[1].u_pe/accr0/DSP_OUTPUT_INST/ALU_OUT[37]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.57,
+        "fanout": 24
+       },
+       {
+        "slack": 0.425,
+        "source": "array/g_row[3].g_col[1].u_pe/p_ii/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[1].u_pe/accr0/DSP_OUTPUT_INST/ALU_OUT[38]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.57,
+        "fanout": 24
+       },
+       {
+        "slack": 0.425,
+        "source": "array/g_row[3].g_col[1].u_pe/p_ii/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[1].u_pe/accr0/DSP_OUTPUT_INST/ALU_OUT[39]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.57,
+        "fanout": 24
+       }
+      ],
+      "seconds": 486.2
+     },
+     "alt": {
+      "wns_ns": 0.496,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 98258,
+      "whs_ns": 0.01,
+      "lut": 9683,
+      "ff": 23124,
+      "dsp": 274,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.496,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_9/ADDRBWRADDR[8]",
+        "levels": 1,
+        "logic_ns": 0.176,
+        "route_ns": 2.998,
+        "fanout": 88
+       },
+       {
+        "slack": 0.538,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/ADDRBWRADDR[8]",
+        "levels": 1,
+        "logic_ns": 0.176,
+        "route_ns": 2.956,
+        "fanout": 88
+       },
+       {
+        "slack": 0.553,
+        "source": "kernel/systolic_engine_load_b_task/grp_systolic_engine_load_b_task_Pipeline_MATS_WORDS/icmp_ln142_2084_pp0_iter2/C",
+        "dest": "kernel/b_3_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_7/ENARDEN",
+        "levels": 4,
+        "logic_ns": 0.536,
+        "route_ns": 2.542,
+        "fanout": 89
+       },
+       {
+        "slack": 0.564,
+        "source": "array/g_row[0].g_col[1].u_pe/br_o/C",
+        "dest": "array/g_row[1].g_col[1].u_pe/accr0/DSP_A_B_DATA_INST/A[23]",
+        "levels": 0,
+        "logic_ns": 0.076,
+        "route_ns": 3.052,
+        "fanout": 39
+       },
+       {
+        "slack": 0.573,
+        "source": "array/g_row[3].g_col[5].u_pe/p_ir/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[5].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[41]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.423,
+        "fanout": 24
+       }
+      ],
+      "seconds": 485.1
+     },
+     "net": {
+      "wns_ns": 0.389,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 98258,
+      "whs_ns": 0.007,
+      "lut": 9685,
+      "ff": 23124,
+      "dsp": 274,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.389,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct_rep/C",
+        "dest": "kernel/b_7_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/ADDRBWRADDR[7]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.221,
+        "fanout": 24
+       },
+       {
+        "slack": 0.448,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct_rep/C",
+        "dest": "kernel/b_7_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_1/ADDRBWRADDR[7]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.162,
+        "fanout": 24
+       },
+       {
+        "slack": 0.482,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct_rep/C",
+        "dest": "kernel/b_7_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_6/ADDRBWRADDR[8]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.107,
+        "fanout": 24
+       },
+       {
+        "slack": 0.525,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/b_7_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_6/ADDRBWRADDR[5]",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.009,
+        "fanout": 40
+       },
+       {
+        "slack": 0.556,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct_rep/C",
+        "dest": "kernel/b_7_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_2/ADDRBWRADDR[7]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.054,
+        "fanout": 24
+       }
+      ],
+      "seconds": 481.8
+     },
+     "explore": {
+      "wns_ns": 0.408,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 98254,
+      "whs_ns": 0.01,
+      "lut": 9691,
+      "ff": 23122,
+      "dsp": 274,
+      "bram_tiles": 121.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.408,
+        "source": "kernel/systolic_engine_feed_task_16_256_256_1_8_8_8_4_2_8_1849521906_0_8/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/b_2_U/systolic_engine_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_7/ADDRBWRADDR[5]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.128,
+        "fanout": 31
+       },
+       {
+        "slack": 0.425,
+        "source": "array/g_row[3].g_col[1].u_pe/p_ii/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[1].u_pe/accr0/DSP_OUTPUT_INST/ALU_OUT[36]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.57,
+        "fanout": 24
+       },
+       {
+        "slack": 0.425,
+        "source": "array/g_row[3].g_col[1].u_pe/p_ii/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[1].u_pe/accr0/DSP_OUTPUT_INST/ALU_OUT[37]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.57,
+        "fanout": 24
+       },
+       {
+        "slack": 0.425,
+        "source": "array/g_row[3].g_col[1].u_pe/p_ii/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[1].u_pe/accr0/DSP_OUTPUT_INST/ALU_OUT[38]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.57,
+        "fanout": 24
+       },
+       {
+        "slack": 0.425,
+        "source": "array/g_row[3].g_col[1].u_pe/p_ii/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[3].g_col[1].u_pe/accr0/DSP_OUTPUT_INST/ALU_OUT[39]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.57,
+        "fanout": 24
+       }
+      ],
+      "seconds": 502.5
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "r16c16_ns": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "no_store"
+    ]
+   },
+   "csynth": {
+    "bram": 329,
+    "dsp": 1044,
+    "ff": 193905,
+    "lut": 196667,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 7,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     591
+    ],
+    "aoa_scan": [
+     843
+    ],
+    "aoa_pair": [
+     591,
+     1138,
+     1205,
+     1752
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 614,
+   "impl": {
+    "synth": {
+     "lut": 72491,
+     "ff": 93231,
+     "dsp": 1043,
+     "bram_tiles": 125.0,
+     "uram": 0,
+     "top": "systolic_engine",
+     "ok": true,
+     "seconds": 409.5
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.15,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 389422,
+      "whs_ns": 0.007,
+      "lut": 69447,
+      "ff": 93231,
+      "dsp": 1043,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.15,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/bd_i_146_116009/CE",
+        "levels": 2,
+        "logic_ns": 0.285,
+        "route_ns": 3.461,
+        "fanout": 7394
+       },
+       {
+        "slack": 0.152,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/bd_i_146_116009/CE",
+        "levels": 2,
+        "logic_ns": 0.285,
+        "route_ns": 3.459,
+        "fanout": 7394
+       },
+       {
+        "slack": 0.153,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_mulsub_13s_12s_25s_25_4_1/systolic_engine_mac_mulsub_13s_12s_25s_25_4_1_DSP48_0_U/m/DSP_A_B_DATA_INST/CEA1",
+        "levels": 2,
+        "logic_ns": 0.227,
+        "route_ns": 3.443,
+        "fanout": 7982
+       },
+       {
+        "slack": 0.155,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_mulsub_13s_12s_25s_25_4_1/systolic_engine_mac_mulsub_13s_12s_25s_25_4_1_DSP48_0_U/m/DSP_A_B_DATA_INST/CEA1",
+        "levels": 2,
+        "logic_ns": 0.227,
+        "route_ns": 3.441,
+        "fanout": 7982
+       },
+       {
+        "slack": 0.157,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/vr_24_114185/CE",
+        "levels": 2,
+        "logic_ns": 0.285,
+        "route_ns": 3.455,
+        "fanout": 7394
+       }
+      ],
+      "seconds": 1583.9
+     },
+     "alt": {
+      "wns_ns": -0.007,
+      "tns_ns": -0.055,
+      "failing": 19,
+      "endpoints": 389962,
+      "whs_ns": 0.038,
+      "lut": 69612,
+      "ff": 93573,
+      "dsp": 1043,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": -0.007,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/acc_r_1/CE",
+        "levels": 3,
+        "logic_ns": 0.306,
+        "route_ns": 3.598,
+        "fanout": 29900
+       },
+       {
+        "slack": -0.006,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/acc_r_177/CE",
+        "levels": 3,
+        "logic_ns": 0.306,
+        "route_ns": 3.597,
+        "fanout": 29900
+       },
+       {
+        "slack": -0.006,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/acc_r_177/CE",
+        "levels": 3,
+        "logic_ns": 0.306,
+        "route_ns": 3.597,
+        "fanout": 29900
+       },
+       {
+        "slack": -0.006,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/acc_r_1/CE",
+        "levels": 3,
+        "logic_ns": 0.306,
+        "route_ns": 3.598,
+        "fanout": 29900
+       },
+       {
+        "slack": -0.005,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/acc_r_177/CE",
+        "levels": 3,
+        "logic_ns": 0.306,
+        "route_ns": 3.597,
+        "fanout": 29900
+       }
+      ],
+      "seconds": 2374.0
+     },
+     "net": {
+      "wns_ns": -0.116,
+      "tns_ns": -57.409,
+      "failing": 921,
+      "endpoints": 391685,
+      "whs_ns": 0.025,
+      "lut": 69458,
+      "ff": 94363,
+      "dsp": 1043,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": -0.116,
+        "source": "cg_U/full_n_replica/C",
+        "dest": "systolic_engine_core_task/acc_r_23/CE",
+        "levels": 3,
+        "logic_ns": 0.287,
+        "route_ns": 3.724,
+        "fanout": 29900
+       },
+       {
+        "slack": -0.116,
+        "source": "cg_U/full_n_replica/C",
+        "dest": "systolic_engine_core_task/sh_r_151/CE",
+        "levels": 3,
+        "logic_ns": 0.287,
+        "route_ns": 3.724,
+        "fanout": 29900
+       },
+       {
+        "slack": -0.116,
+        "source": "cg_U/full_n_replica/C",
+        "dest": "systolic_engine_core_task/sh_r_183/CE",
+        "levels": 3,
+        "logic_ns": 0.287,
+        "route_ns": 3.724,
+        "fanout": 29900
+       },
+       {
+        "slack": -0.116,
+        "source": "cg_U/full_n_replica/C",
+        "dest": "systolic_engine_core_task/sh_r_215/CE",
+        "levels": 3,
+        "logic_ns": 0.287,
+        "route_ns": 3.724,
+        "fanout": 29900
+       },
+       {
+        "slack": -0.115,
+        "source": "cg_U/full_n_replica/C",
+        "dest": "systolic_engine_core_task/acc_r_23/CE",
+        "levels": 3,
+        "logic_ns": 0.287,
+        "route_ns": 3.724,
+        "fanout": 29900
+       }
+      ],
+      "seconds": 1911.5
+     },
+     "explore": {
+      "wns_ns": 0.15,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 389422,
+      "whs_ns": 0.007,
+      "lut": 69447,
+      "ff": 93231,
+      "dsp": 1043,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.15,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/bd_i_146_116009/CE",
+        "levels": 2,
+        "logic_ns": 0.285,
+        "route_ns": 3.461,
+        "fanout": 7394
+       },
+       {
+        "slack": 0.152,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/bd_i_146_116009/CE",
+        "levels": 2,
+        "logic_ns": 0.285,
+        "route_ns": 3.459,
+        "fanout": 7394
+       },
+       {
+        "slack": 0.153,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_mulsub_13s_12s_25s_25_4_1/systolic_engine_mac_mulsub_13s_12s_25s_25_4_1_DSP48_0_U/m/DSP_A_B_DATA_INST/CEA1",
+        "levels": 2,
+        "logic_ns": 0.227,
+        "route_ns": 3.443,
+        "fanout": 7982
+       },
+       {
+        "slack": 0.155,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_mulsub_13s_12s_25s_25_4_1/systolic_engine_mac_mulsub_13s_12s_25s_25_4_1_DSP48_0_U/m/DSP_A_B_DATA_INST/CEA1",
+        "levels": 2,
+        "logic_ns": 0.227,
+        "route_ns": 3.441,
+        "fanout": 7982
+       },
+       {
+        "slack": 0.157,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ac_on_24668_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/vr_24_114185/CE",
+        "levels": 2,
+        "logic_ns": 0.285,
+        "route_ns": 3.455,
+        "fanout": 7394
+       }
+      ],
+      "seconds": 1454.0
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "r16c16_rtl": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "rtl_array"
+    ]
+   },
+   "csynth": {
+    "bram": 307,
+    "dsp": 20,
+    "ff": 7896,
+    "lut": 20985,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     604
+    ],
+    "aoa_scan": [
+     856
+    ],
+    "aoa_pair": [
+     604,
+     1127,
+     1170,
+     1693
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 566,
+   "impl": {
+    "synth": {
+     "lut": 21758,
+     "ff": 68020,
+     "dsp": 1042,
+     "bram_tiles": 125.0,
+     "uram": 0,
+     "top": "systolic_engine_top",
+     "ok": true,
+     "seconds": 285.8
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.364,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 314089,
+      "whs_ns": 0.023,
+      "lut": 21158,
+      "ff": 67780,
+      "dsp": 1042,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.364,
+        "source": "kernel/systolic_engine_feed_task/regslice_both_feed_U/FSM_sequential_state/C",
+        "dest": "kernel/systolic_engine_feed_task/regslice_both_feed_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.227,
+        "route_ns": 3.391,
+        "fanout": 792
+       },
+       {
+        "slack": 0.369,
+        "source": "array/g_row[4].g_col[2].u_pe/xi_o_srl2/CLK",
+        "dest": "array/g_row[4].g_col[4].u_pe/p_ir/DSP_A_B_DATA_INST/B[16]",
+        "levels": 0,
+        "logic_ns": 0.373,
+        "route_ns": 2.954,
+        "fanout": 15
+       },
+       {
+        "slack": 0.388,
+        "source": "kernel/systolic_engine_feed_task/regslice_both_feed_U/FSM_sequential_state/C",
+        "dest": "kernel/systolic_engine_feed_task/regslice_both_feed_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.17,
+        "route_ns": 3.425,
+        "fanout": 792
+       },
+       {
+        "slack": 0.392,
+        "source": "kernel/systolic_engine_feed_task/regslice_both_feed_U/FSM_sequential_state/C",
+        "dest": "kernel/systolic_engine_feed_task/regslice_both_feed_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.171,
+        "route_ns": 3.42,
+        "fanout": 792
+       },
+       {
+        "slack": 0.395,
+        "source": "array/g_odd.u_fo/wp_rep/C",
+        "dest": "array/g_odd.u_fo/mem_0_31_854_867/RAMA/WADR3",
+        "levels": 0,
+        "logic_ns": 0.081,
+        "route_ns": 3.391,
+        "fanout": 416
+       }
+      ],
+      "seconds": 1178.6
+     },
+     "alt": {
+      "wns_ns": 0.357,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 314089,
+      "whs_ns": 0.019,
+      "lut": 21173,
+      "ff": 67780,
+      "dsp": 1042,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.357,
+        "source": "kernel/systolic_engine_feed_task/regslice_both_feed_U/FSM_sequential_state/C",
+        "dest": "kernel/systolic_engine_feed_task/regslice_both_feed_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.201,
+        "route_ns": 3.422,
+        "fanout": 792
+       },
+       {
+        "slack": 0.37,
+        "source": "kernel/systolic_engine_collect_acc_task/regslice_both_sums_U/FSM_sequential_state_rep__2/C",
+        "dest": "kernel/systolic_engine_collect_acc_task/regslice_both_sums_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.113,
+        "route_ns": 3.498,
+        "fanout": 122
+       },
+       {
+        "slack": 0.383,
+        "source": "kernel/systolic_engine_feed_task/regslice_both_feed_U/FSM_sequential_state/C",
+        "dest": "kernel/systolic_engine_feed_task/regslice_both_feed_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.227,
+        "route_ns": 3.37,
+        "fanout": 792
+       },
+       {
+        "slack": 0.386,
+        "source": "array/g_odd.u_fo/wp/C",
+        "dest": "array/g_odd.u_fo/mem_0_31_126_139/RAMA/WADR2",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.4,
+        "fanout": 416
+       },
+       {
+        "slack": 0.386,
+        "source": "array/g_odd.u_fo/wp/C",
+        "dest": "array/g_odd.u_fo/mem_0_31_126_139/RAMA_D1/WADR2",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.4,
+        "fanout": 416
+       }
+      ],
+      "seconds": 1192.2
+     },
+     "net": {
+      "wns_ns": 0.287,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 314089,
+      "whs_ns": 0.004,
+      "lut": 21136,
+      "ff": 67780,
+      "dsp": 1042,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.287,
+        "source": "array/g_row[0].g_col[2].u_pe/p_ir/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[0].g_col[2].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[33]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.709,
+        "fanout": 24
+       },
+       {
+        "slack": 0.287,
+        "source": "array/g_row[0].g_col[2].u_pe/p_ir/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[0].g_col[2].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[34]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.709,
+        "fanout": 24
+       },
+       {
+        "slack": 0.287,
+        "source": "array/g_row[0].g_col[2].u_pe/p_ir/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[0].g_col[2].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[35]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.709,
+        "fanout": 24
+       },
+       {
+        "slack": 0.287,
+        "source": "array/g_row[0].g_col[2].u_pe/p_ir/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[0].g_col[2].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[36]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.709,
+        "fanout": 24
+       },
+       {
+        "slack": 0.287,
+        "source": "array/g_row[0].g_col[2].u_pe/p_ir/DSP_OUTPUT_INST/CLK",
+        "dest": "array/g_row[0].g_col[2].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[37]",
+        "levels": 2,
+        "logic_ns": 0.967,
+        "route_ns": 2.709,
+        "fanout": 24
+       }
+      ],
+      "seconds": 1076.4
+     },
+     "explore": {
+      "wns_ns": 0.364,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 314089,
+      "whs_ns": 0.023,
+      "lut": 21158,
+      "ff": 67780,
+      "dsp": 1042,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.364,
+        "source": "kernel/systolic_engine_feed_task/regslice_both_feed_U/FSM_sequential_state/C",
+        "dest": "kernel/systolic_engine_feed_task/regslice_both_feed_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.227,
+        "route_ns": 3.391,
+        "fanout": 792
+       },
+       {
+        "slack": 0.369,
+        "source": "array/g_row[4].g_col[2].u_pe/xi_o_srl2/CLK",
+        "dest": "array/g_row[4].g_col[4].u_pe/p_ir/DSP_A_B_DATA_INST/B[16]",
+        "levels": 0,
+        "logic_ns": 0.373,
+        "route_ns": 2.954,
+        "fanout": 15
+       },
+       {
+        "slack": 0.388,
+        "source": "kernel/systolic_engine_feed_task/regslice_both_feed_U/FSM_sequential_state/C",
+        "dest": "kernel/systolic_engine_feed_task/regslice_both_feed_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.17,
+        "route_ns": 3.425,
+        "fanout": 792
+       },
+       {
+        "slack": 0.392,
+        "source": "kernel/systolic_engine_feed_task/regslice_both_feed_U/FSM_sequential_state/C",
+        "dest": "kernel/systolic_engine_feed_task/regslice_both_feed_U/data_p1/D",
+        "levels": 1,
+        "logic_ns": 0.171,
+        "route_ns": 3.42,
+        "fanout": 792
+       },
+       {
+        "slack": 0.395,
+        "source": "array/g_odd.u_fo/wp_rep/C",
+        "dest": "array/g_odd.u_fo/mem_0_31_854_867/RAMA/WADR3",
+        "levels": 0,
+        "logic_ns": 0.081,
+        "route_ns": 3.391,
+        "fanout": 416
+       }
+      ],
+      "seconds": 1081.8
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "r16c16_hlsr": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "hls_rows"
+    ]
+   },
+   "csynth": {
+    "bram": 429,
+    "dsp": 1044,
+    "ff": 255463,
+    "lut": 143552,
+    "est_clock_ns": 3.646
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     631
+    ],
+    "aoa_scan": [
+     979
+    ],
+    "aoa_pair": [
+     631,
+     1249,
+     1307,
+     1925
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 676,
+   "impl": {
+    "synth": {
+     "lut": 71371,
+     "ff": 130438,
+     "dsp": 1042,
+     "bram_tiles": 125.0,
+     "uram": 0,
+     "top": "systolic_engine",
+     "ok": true,
+     "seconds": 329.9
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.193,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 472746,
+      "whs_ns": 0.019,
+      "lut": 62397,
+      "ff": 130633,
+      "dsp": 1042,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.193,
+        "source": "systolic_engine_rows_task_16_16_16_1849521906_5_2/any_10652_pp0_iter3__0/C",
+        "dest": "link5_U/U_systolic_engine_fifo_w2984_d2_S_ShiftReg/SRL_SIG[1932]/D",
+        "levels": 1,
+        "logic_ns": 0.174,
+        "route_ns": 3.612,
+        "fanout": 1089
+       },
+       {
+        "slack": 0.201,
+        "source": "systolic_engine_rows_task_16_16_16_1849521906_5_2/any_10652_pp0_iter3__0/C",
+        "dest": "link5_U/U_systolic_engine_fifo_w2984_d2_S_ShiftReg/SRL_SIG[1898]/D",
+        "levels": 1,
+        "logic_ns": 0.128,
+        "route_ns": 3.65,
+        "fanout": 1089
+       },
+       {
+        "slack": 0.204,
+        "source": "systolic_engine_rows_task_16_16_16_1849521906_5_2/any_10652_pp0_iter3__0/C",
+        "dest": "link5_U/U_systolic_engine_fifo_w2984_d2_S_ShiftReg/SRL_SIG[1928]/D",
+        "levels": 1,
+        "logic_ns": 0.128,
+        "route_ns": 3.648,
+        "fanout": 1089
+       },
+       {
+        "slack": 0.206,
+        "source": "systolic_engine_rows_task_16_16_16_1849521906_5_2/any_10652_pp0_iter3__0/C",
+        "dest": "link5_U/U_systolic_engine_fifo_w2984_d2_S_ShiftReg/SRL_SIG[1902]/D",
+        "levels": 1,
+        "logic_ns": 0.128,
+        "route_ns": 3.646,
+        "fanout": 1089
+       },
+       {
+        "slack": 0.209,
+        "source": "systolic_engine_rows_task_16_16_16_1849521906_5_2/any_10652_pp0_iter3__0/C",
+        "dest": "link5_U/U_systolic_engine_fifo_w2984_d2_S_ShiftReg/SRL_SIG[2000]/D",
+        "levels": 1,
+        "logic_ns": 0.202,
+        "route_ns": 3.569,
+        "fanout": 1089
+       }
+      ],
+      "seconds": 815.4
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "r32c32_rtl": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 32,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 32,
+    "C": 32,
+    "L": 32,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "rtl_array"
+    ]
+   },
+   "csynth": {
+    "bram": 392,
+    "dsp": 18,
+    "ff": 10872,
+    "lut": 34087,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "ends": {
+    "fed": [
+     1457,
+     11902,
+     11980,
+     12058,
+     12129,
+     12207,
+     12278,
+     12992,
+     13511,
+     14037
+    ]
+   },
+   "compare_ok": true,
+   "impl": {
+    "synth": {
+     "lut": 60934,
+     "ff": 227739,
+     "dsp": 4114,
+     "bram_tiles": 162.5,
+     "uram": 0,
+     "top": "systolic_engine_top",
+     "ok": true,
+     "seconds": 886.3
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.307,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 1116291,
+      "whs_ns": 0.003,
+      "lut": 59745,
+      "ff": 226493,
+      "dsp": 4114,
+      "bram_tiles": 162.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.307,
+        "source": "array/g_row[16].g_col[31].u_pe/f3/C",
+        "dest": "array/g_row[16].g_col[31].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[0]",
+        "levels": 2,
+        "logic_ns": 0.92,
+        "route_ns": 2.766,
+        "fanout": 103
+       },
+       {
+        "slack": 0.307,
+        "source": "array/g_row[16].g_col[31].u_pe/f3/C",
+        "dest": "array/g_row[16].g_col[31].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[10]",
+        "levels": 2,
+        "logic_ns": 0.92,
+        "route_ns": 2.766,
+        "fanout": 103
+       },
+       {
+        "slack": 0.307,
+        "source": "array/g_row[16].g_col[31].u_pe/f3/C",
+        "dest": "array/g_row[16].g_col[31].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[11]",
+        "levels": 2,
+        "logic_ns": 0.92,
+        "route_ns": 2.766,
+        "fanout": 103
+       },
+       {
+        "slack": 0.307,
+        "source": "array/g_row[16].g_col[31].u_pe/f3/C",
+        "dest": "array/g_row[16].g_col[31].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[12]",
+        "levels": 2,
+        "logic_ns": 0.92,
+        "route_ns": 2.766,
+        "fanout": 103
+       },
+       {
+        "slack": 0.307,
+        "source": "array/g_row[16].g_col[31].u_pe/f3/C",
+        "dest": "array/g_row[16].g_col[31].u_pe/acci0/DSP_OUTPUT_INST/ALU_OUT[13]",
+        "levels": 2,
+        "logic_ns": 0.92,
+        "route_ns": 2.766,
+        "fanout": 103
+       }
+      ],
+      "seconds": 3359.9
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "r16c16_hlsa": {
+   "top": "systolic_engine",
+   "params": {
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "a": [
+     12,
+     4
+    ],
+    "b": [
+     12,
+     4
+    ],
+    "opts": [
+     "hls_array"
+    ]
+   },
+   "csynth": {
+    "bram": 429,
+    "dsp": 1044,
+    "ff": 161483,
+    "lut": 72486,
+    "est_clock_ns": 3.646
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "ends": {
+    "aoa_gram": [
+     603
+    ],
+    "aoa_scan": [
+     915
+    ],
+    "aoa_pair": [
+     603,
+     1185,
+     1215,
+     1797
+    ]
+   },
+   "compare_ok": true,
+   "search_b2b": 612,
+   "impl": {
+    "synth": {
+     "lut": 36308,
+     "ff": 80451,
+     "dsp": 1042,
+     "bram_tiles": 125.0,
+     "uram": 0,
+     "top": "systolic_engine",
+     "ok": true,
+     "seconds": 351.4
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.105,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 298176,
+      "whs_ns": 0.019,
+      "lut": 35862,
+      "ff": 80529,
+      "dsp": 1042,
+      "bram_tiles": 125.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.105,
+        "source": "systolic_engine_array_task_16_16_16_1849521906_4/f_110_87141_pp0_iter2/C",
+        "dest": "systolic_engine_array_task_16_16_16_1849521906_4/p_ZZL26systolic_engine_array_taskILi16ELi16ELi16ELi1849521906ELi4EEvRN3hls6stream_6321/D",
+        "levels": 5,
+        "logic_ns": 0.504,
+        "route_ns": 3.372,
+        "fanout": 749
+       },
+       {
+        "slack": 0.105,
+        "source": "systolic_engine_array_task_16_16_16_1849521906_4/f_110_87141_pp0_iter2/C",
+        "dest": "systolic_engine_array_task_16_16_16_1849521906_4/p_ZZL26systolic_engine_array_taskILi16ELi16ELi16ELi1849521906ELi4EEvRN3hls6stream_6321/D",
+        "levels": 6,
+        "logic_ns": 0.479,
+        "route_ns": 3.397,
+        "fanout": 749
+       },
+       {
+        "slack": 0.106,
+        "source": "systolic_engine_array_task_16_16_16_1849521906_4/f_110_87141_pp0_iter2/C",
+        "dest": "systolic_engine_array_task_16_16_16_1849521906_4/p_ZZL26systolic_engine_array_taskILi16ELi16ELi16ELi1849521906ELi4EEvRN3hls6stream_6321/D",
+        "levels": 5,
+        "logic_ns": 0.504,
+        "route_ns": 3.371,
+        "fanout": 749
+       },
+       {
+        "slack": 0.118,
+        "source": "systolic_engine_array_task_16_16_16_1849521906_4/f_110_87141_pp0_iter2/C",
+        "dest": "systolic_engine_array_task_16_16_16_1849521906_4/p_ZZL26systolic_engine_array_taskILi16ELi16ELi16ELi1849521906ELi4EEvRN3hls6stream_6321/D",
+        "levels": 5,
+        "logic_ns": 0.491,
+        "route_ns": 3.372,
+        "fanout": 749
+       },
+       {
+        "slack": 0.123,
+        "source": "systolic_engine_array_task_16_16_16_1849521906_4/f_158_87621_pp0_iter2/C",
+        "dest": "systolic_engine_array_task_16_16_16_1849521906_4/p_ZZL26systolic_engine_array_taskILi16ELi16ELi16ELi1849521906ELi4EEvRN3hls6stream_5617/D",
+        "levels": 5,
+        "logic_ns": 0.51,
+        "route_ns": 3.348,
+        "fanout": 545
+       }
+      ],
+      "seconds": 739.5
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  }
+ },
+ "unit": {
+  "unit_a8_ns": {
+   "top": "aoa_srch_a8_o1",
+   "params": {
+    "A": 8,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "form": 4,
+    "opts": [
+     "no_store"
+    ]
+   },
+   "csynth": {
+    "bram": 450,
+    "dsp": 291,
+    "ff": 83522,
+    "lut": 77046,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 8,
+    "ii": 1
+   },
+   "alone": 4556,
+   "after_block": 3982,
+   "back_to_back": 4556.0,
+   "compare_ok": true,
+   "impl": {
+    "synth": {
+     "lut": 32470,
+     "ff": 43279,
+     "dsp": 290,
+     "bram_tiles": 171.0,
+     "uram": 0,
+     "top": "aoa_srch_a8_o1",
+     "ok": true,
+     "seconds": 261.2
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.122,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 173212,
+      "whs_ns": 0.027,
+      "lut": 29961,
+      "ff": 43342,
+      "dsp": 290,
+      "bram_tiles": 171.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.122,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[10]_i_1_psdsp_1/D",
+        "levels": 10,
+        "logic_ns": 2.648,
+        "route_ns": 1.165,
+        "fanout": 7
+       },
+       {
+        "slack": 0.148,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[16]_i_1_psdsp_1/D",
+        "levels": 11,
+        "logic_ns": 2.64,
+        "route_ns": 1.147,
+        "fanout": 7
+       },
+       {
+        "slack": 0.17,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_37904/D",
+        "levels": 11,
+        "logic_ns": 2.689,
+        "route_ns": 1.075,
+        "fanout": 7
+       },
+       {
+        "slack": 0.193,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[15]_i_1_psdsp_1/D",
+        "levels": 11,
+        "logic_ns": 2.64,
+        "route_ns": 1.102,
+        "fanout": 7
+       },
+       {
+        "slack": 0.197,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[15]_i_1_psdsp/D",
+        "levels": 11,
+        "logic_ns": 2.64,
+        "route_ns": 1.098,
+        "fanout": 7
+       }
+      ],
+      "seconds": 707.6
+     },
+     "alt": {
+      "wns_ns": -0.008,
+      "tns_ns": -0.015,
+      "failing": 2,
+      "endpoints": 173218,
+      "whs_ns": 0.019,
+      "lut": 29974,
+      "ff": 43345,
+      "dsp": 290,
+      "bram_tiles": 171.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": -0.008,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[9]_i_1_psdsp/D",
+        "levels": 10,
+        "logic_ns": 2.641,
+        "route_ns": 1.3,
+        "fanout": 8
+       },
+       {
+        "slack": -0.008,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_37904/D",
+        "levels": 10,
+        "logic_ns": 2.641,
+        "route_ns": 1.3,
+        "fanout": 8
+       },
+       {
+        "slack": 0.001,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_37904/D",
+        "levels": 9,
+        "logic_ns": 2.678,
+        "route_ns": 1.255,
+        "fanout": 8
+       },
+       {
+        "slack": 0.057,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/vi_1_37904[12]_i_1_psdsp/D",
+        "levels": 10,
+        "logic_ns": 2.625,
+        "route_ns": 1.252,
+        "fanout": 8
+       },
+       {
+        "slack": 0.06,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[15]_i_1_psdsp/D",
+        "levels": 10,
+        "logic_ns": 2.625,
+        "route_ns": 1.249,
+        "fanout": 8
+       }
+      ],
+      "seconds": 948.6
+     },
+     "net": {
+      "wns_ns": 0.076,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 173216,
+      "whs_ns": 0.027,
+      "lut": 29959,
+      "ff": 43344,
+      "dsp": 290,
+      "bram_tiles": 171.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.076,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[16]_i_1_psdsp_1/D",
+        "levels": 11,
+        "logic_ns": 2.603,
+        "route_ns": 1.254,
+        "fanout": 6
+       },
+       {
+        "slack": 0.082,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[15]_i_1_psdsp_1/D",
+        "levels": 11,
+        "logic_ns": 2.602,
+        "route_ns": 1.249,
+        "fanout": 6
+       },
+       {
+        "slack": 0.098,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_37904/D",
+        "levels": 11,
+        "logic_ns": 2.603,
+        "route_ns": 1.233,
+        "fanout": 6
+       },
+       {
+        "slack": 0.103,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_37904/D",
+        "levels": 11,
+        "logic_ns": 2.602,
+        "route_ns": 1.229,
+        "fanout": 6
+       },
+       {
+        "slack": 0.108,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[14]_i_1_psdsp/D",
+        "levels": 11,
+        "logic_ns": 2.589,
+        "route_ns": 1.237,
+        "fanout": 6
+       }
+      ],
+      "seconds": 944.5
+     },
+     "explore": {
+      "wns_ns": 0.122,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 173212,
+      "whs_ns": 0.027,
+      "lut": 29961,
+      "ff": 43342,
+      "dsp": 290,
+      "bram_tiles": 171.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.122,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[10]_i_1_psdsp_1/D",
+        "levels": 10,
+        "logic_ns": 2.648,
+        "route_ns": 1.165,
+        "fanout": 7
+       },
+       {
+        "slack": 0.148,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[16]_i_1_psdsp_1/D",
+        "levels": 11,
+        "logic_ns": 2.64,
+        "route_ns": 1.147,
+        "fanout": 7
+       },
+       {
+        "slack": 0.17,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/vi_1_37904/D",
+        "levels": 11,
+        "logic_ns": 2.689,
+        "route_ns": 1.075,
+        "fanout": 7
+       },
+       {
+        "slack": 0.193,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[15]_i_1_psdsp_1/D",
+        "levels": 11,
+        "logic_ns": 2.64,
+        "route_ns": 1.102,
+        "fanout": 7
+       },
+       {
+        "slack": 0.197,
+        "source": "eng_b_0_U/aoa_srch_a8_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/mac_muladd_16s_16s_33s_33_4_1/aoa_srch_a8_o1_mac_muladd_16s_16s_33s_33_4_1_DSP48_0_U/vi_1_37904[15]_i_1_psdsp/D",
+        "levels": 11,
+        "logic_ns": 2.64,
+        "route_ns": 1.098,
+        "fanout": 7
+       }
+      ],
+      "seconds": 570.5
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "unit_a8_rtl": {
+   "top": "aoa_srch_a8_o8",
+   "params": {
+    "A": 8,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "word_bits": 256,
+    "form": 4,
+    "opts": [
+     "rtl_array"
+    ]
+   },
+   "csynth": {
+    "bram": 428,
+    "dsp": 35,
+    "ff": 16373,
+    "lut": 26026,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "alone": 4574,
+   "after_block": 4000,
+   "back_to_back": 4574.0,
+   "compare_ok": true,
+   "impl": {
+    "synth": {
+     "lut": 14460,
+     "ff": 33385,
+     "dsp": 289,
+     "bram_tiles": 166.0,
+     "uram": 0,
+     "top": "aoa_srch_a8_o8_top",
+     "ok": true,
+     "seconds": 241.4
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.488,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 130699,
+      "whs_ns": 0.006,
+      "lut": 14051,
+      "ff": 33329,
+      "dsp": 289,
+      "bram_tiles": 166.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.488,
+        "source": "kernel/eng_b_2_U/iptr/C",
+        "dest": "kernel/eng_b_2_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_11/ADDRARDADDR[3]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.069,
+        "fanout": 16
+       },
+       {
+        "slack": 0.545,
+        "source": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/wp/C",
+        "dest": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/mem_0_15_14_27/RAMA/WADR2",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.242,
+        "fanout": 384
+       },
+       {
+        "slack": 0.545,
+        "source": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/wp/C",
+        "dest": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/mem_0_15_14_27/RAMA_D1/WADR2",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.242,
+        "fanout": 384
+       },
+       {
+        "slack": 0.545,
+        "source": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/wp/C",
+        "dest": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/mem_0_15_14_27/RAMB/WADR2",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.242,
+        "fanout": 384
+       },
+       {
+        "slack": 0.545,
+        "source": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/wp/C",
+        "dest": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/mem_0_15_14_27/RAMB_D1/WADR2",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.242,
+        "fanout": 384
+       }
+      ],
+      "seconds": 459.7
+     },
+     "alt": {
+      "wns_ns": 0.513,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 130699,
+      "whs_ns": 0.021,
+      "lut": 14052,
+      "ff": 33329,
+      "dsp": 289,
+      "bram_tiles": 166.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.513,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct_rep__2/C",
+        "dest": "kernel/eng_b_0_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_13/ADDRBWRADDR[4]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.042,
+        "fanout": 19
+       },
+       {
+        "slack": 0.542,
+        "source": "kernel/systolic_engine_load_b_task/grp_systolic_engine_load_b_task_Pipeline_MATS_WORDS/icmp_ln142_704/C",
+        "dest": "kernel/eng_b_7_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_13/ADDRARDADDR[5]",
+        "levels": 1,
+        "logic_ns": 0.226,
+        "route_ns": 2.854,
+        "fanout": 106
+       },
+       {
+        "slack": 0.554,
+        "source": "kernel/aoa_search_seq_task/ap_CS_fsm/C",
+        "dest": "kernel/aoa_search_seq_task/mul_34ns_24s_58_2_1/buff0/DSP_OUTPUT_INST/ALU_OUT[0]",
+        "levels": 8,
+        "logic_ns": 2.355,
+        "route_ns": 1.085,
+        "fanout": 47
+       },
+       {
+        "slack": 0.554,
+        "source": "kernel/aoa_search_seq_task/ap_CS_fsm/C",
+        "dest": "kernel/aoa_search_seq_task/mul_34ns_24s_58_2_1/buff0/DSP_OUTPUT_INST/ALU_OUT[10]",
+        "levels": 8,
+        "logic_ns": 2.355,
+        "route_ns": 1.085,
+        "fanout": 47
+       },
+       {
+        "slack": 0.554,
+        "source": "kernel/aoa_search_seq_task/ap_CS_fsm/C",
+        "dest": "kernel/aoa_search_seq_task/mul_34ns_24s_58_2_1/buff0/DSP_OUTPUT_INST/ALU_OUT[11]",
+        "levels": 8,
+        "logic_ns": 2.355,
+        "route_ns": 1.085,
+        "fanout": 47
+       }
+      ],
+      "seconds": 531.7
+     },
+     "net": {
+      "wns_ns": 0.362,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 130699,
+      "whs_ns": 0.007,
+      "lut": 14056,
+      "ff": 33329,
+      "dsp": 289,
+      "bram_tiles": 166.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.362,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_6_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/ADDRBWRADDR[8]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.227,
+        "fanout": 30
+       },
+       {
+        "slack": 0.397,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_6_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_1/ADDRBWRADDR[8]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.191,
+        "fanout": 30
+       },
+       {
+        "slack": 0.415,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_0_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_7/ADDRBWRADDR[9]",
+        "levels": 1,
+        "logic_ns": 0.146,
+        "route_ns": 3.11,
+        "fanout": 120
+       },
+       {
+        "slack": 0.444,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_0_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_8/ADDRBWRADDR[8]",
+        "levels": 1,
+        "logic_ns": 0.146,
+        "route_ns": 3.081,
+        "fanout": 120
+       },
+       {
+        "slack": 0.457,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_6_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_7/ADDRBWRADDR[8]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.132,
+        "fanout": 30
+       }
+      ],
+      "seconds": 591.1
+     },
+     "explore": {
+      "wns_ns": 0.488,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 130699,
+      "whs_ns": 0.006,
+      "lut": 14051,
+      "ff": 33329,
+      "dsp": 289,
+      "bram_tiles": 166.0,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.488,
+        "source": "kernel/eng_b_2_U/iptr/C",
+        "dest": "kernel/eng_b_2_U/aoa_srch_a8_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_11/ADDRARDADDR[3]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.069,
+        "fanout": 16
+       },
+       {
+        "slack": 0.545,
+        "source": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/wp/C",
+        "dest": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/mem_0_15_14_27/RAMA/WADR2",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.242,
+        "fanout": 384
+       },
+       {
+        "slack": 0.545,
+        "source": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/wp/C",
+        "dest": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/mem_0_15_14_27/RAMA_D1/WADR2",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.242,
+        "fanout": 384
+       },
+       {
+        "slack": 0.545,
+        "source": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/wp/C",
+        "dest": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/mem_0_15_14_27/RAMB/WADR2",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.242,
+        "fanout": 384
+       },
+       {
+        "slack": 0.545,
+        "source": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/wp/C",
+        "dest": "aoa_srch_a8_o8_eng_array/g_odd.u_fo/mem_0_15_14_27/RAMB_D1/WADR2",
+        "levels": 0,
+        "logic_ns": 0.078,
+        "route_ns": 3.242,
+        "fanout": 384
+       }
+      ],
+      "seconds": 500.3
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "unit_a16_ns": {
+   "top": "aoa_srch_o1",
+   "params": {
+    "A": 16,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "form": 4,
+    "opts": [
+     "no_store"
+    ]
+   },
+   "csynth": {
+    "bram": 534,
+    "dsp": 1067,
+    "ff": 247391,
+    "lut": 226282,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 7,
+    "ii": 1
+   },
+   "alone": 2035,
+   "after_block": 1717,
+   "back_to_back": 2035.0,
+   "compare_ok": true,
+   "impl": {
+    "synth": {
+     "lut": 92751,
+     "ff": 127995,
+     "dsp": 1066,
+     "bram_tiles": 178.5,
+     "uram": 0,
+     "top": "aoa_srch_o1",
+     "ok": true,
+     "seconds": 502.7
+    },
+    "runs": {
+     "default": {
+      "wns_ns": -0.557,
+      "tns_ns": -3098.209,
+      "failing": 18457,
+      "endpoints": 524652,
+      "whs_ns": 0.019,
+      "lut": 87881,
+      "ff": 129423,
+      "dsp": 1066,
+      "bram_tiles": 178.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": -0.557,
+        "source": "eng_cg_U/full_n/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/re_41_134162/S",
+        "levels": 2,
+        "logic_ns": 0.295,
+        "route_ns": 4.144,
+        "fanout": 365
+       },
+       {
+        "slack": -0.557,
+        "source": "eng_cg_U/full_n/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/re_41_134162/S",
+        "levels": 2,
+        "logic_ns": 0.295,
+        "route_ns": 4.144,
+        "fanout": 365
+       },
+       {
+        "slack": -0.557,
+        "source": "eng_cg_U/full_n/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/re_41_134162/S",
+        "levels": 2,
+        "logic_ns": 0.295,
+        "route_ns": 4.144,
+        "fanout": 365
+       },
+       {
+        "slack": -0.557,
+        "source": "eng_cg_U/full_n/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/re_41_134162/S",
+        "levels": 2,
+        "logic_ns": 0.295,
+        "route_ns": 4.144,
+        "fanout": 365
+       },
+       {
+        "slack": -0.557,
+        "source": "eng_cg_U/full_n/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/re_41_134162/S",
+        "levels": 2,
+        "logic_ns": 0.295,
+        "route_ns": 4.144,
+        "fanout": 365
+       }
+      ],
+      "seconds": 2332.8
+     },
+     "alt": {
+      "wns_ns": -0.445,
+      "tns_ns": -3263.049,
+      "failing": 22621,
+      "endpoints": 522689,
+      "whs_ns": 0.021,
+      "lut": 87912,
+      "ff": 127974,
+      "dsp": 1066,
+      "bram_tiles": 178.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": -0.445,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter5/C",
+        "dest": "systolic_engine_core_task/acc_i_32/CE",
+        "levels": 4,
+        "logic_ns": 0.234,
+        "route_ns": 4.106,
+        "fanout": 26358
+       },
+       {
+        "slack": -0.445,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter5/C",
+        "dest": "systolic_engine_core_task/acc_i_32/CE",
+        "levels": 4,
+        "logic_ns": 0.234,
+        "route_ns": 4.107,
+        "fanout": 26358
+       },
+       {
+        "slack": -0.445,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter5/C",
+        "dest": "systolic_engine_core_task/acc_i_32/CE",
+        "levels": 4,
+        "logic_ns": 0.234,
+        "route_ns": 4.106,
+        "fanout": 26358
+       },
+       {
+        "slack": -0.445,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter5/C",
+        "dest": "systolic_engine_core_task/acc_i_32/CE",
+        "levels": 4,
+        "logic_ns": 0.234,
+        "route_ns": 4.107,
+        "fanout": 26358
+       },
+       {
+        "slack": -0.445,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter5/C",
+        "dest": "systolic_engine_core_task/acc_i_32/CE",
+        "levels": 4,
+        "logic_ns": 0.234,
+        "route_ns": 4.106,
+        "fanout": 26358
+       }
+      ],
+      "seconds": 2313.7
+     },
+     "net": {
+      "wns_ns": 0.076,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 524154,
+      "whs_ns": 0.025,
+      "lut": 87925,
+      "ff": 129042,
+      "dsp": 1066,
+      "bram_tiles": 178.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.076,
+        "source": "eng_b_10_U/aoa_srch_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/bd_i_45/D",
+        "levels": 7,
+        "logic_ns": 1.936,
+        "route_ns": 1.921,
+        "fanout": 7
+       },
+       {
+        "slack": 0.079,
+        "source": "eng_b_10_U/aoa_srch_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/bd_i_45/D",
+        "levels": 7,
+        "logic_ns": 1.935,
+        "route_ns": 1.919,
+        "fanout": 7
+       },
+       {
+        "slack": 0.082,
+        "source": "eng_b_10_U/aoa_srch_o1_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/CLKBWRCLK",
+        "dest": "systolic_engine_core_task/bd_i_45/D",
+        "levels": 7,
+        "logic_ns": 2.03,
+        "route_ns": 1.821,
+        "fanout": 7
+       },
+       {
+        "slack": 0.122,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/f_180_24003/C",
+        "dest": "systolic_engine_core_task/acc_i_63/D",
+        "levels": 7,
+        "logic_ns": 0.631,
+        "route_ns": 3.229,
+        "fanout": 175
+       },
+       {
+        "slack": 0.124,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/icmp_ln603_3_131908_pp0_iter6/C",
+        "dest": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/v_15_133977/CE",
+        "levels": 2,
+        "logic_ns": 0.234,
+        "route_ns": 3.538,
+        "fanout": 1224
+       }
+      ],
+      "seconds": 2663.1
+     },
+     "explore": {
+      "wns_ns": -0.132,
+      "tns_ns": -196.317,
+      "failing": 5556,
+      "endpoints": 524660,
+      "whs_ns": 0.02,
+      "lut": 87882,
+      "ff": 129427,
+      "dsp": 1066,
+      "bram_tiles": 178.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": -0.132,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter7/C",
+        "dest": "systolic_engine_core_task/acc_i_253/CE",
+        "levels": 3,
+        "logic_ns": 0.249,
+        "route_ns": 3.779,
+        "fanout": 26358
+       },
+       {
+        "slack": -0.132,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter7/C",
+        "dest": "systolic_engine_core_task/acc_i_253/CE",
+        "levels": 3,
+        "logic_ns": 0.249,
+        "route_ns": 3.778,
+        "fanout": 26358
+       },
+       {
+        "slack": -0.132,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter7/C",
+        "dest": "systolic_engine_core_task/acc_i_253/CE",
+        "levels": 3,
+        "logic_ns": 0.249,
+        "route_ns": 3.779,
+        "fanout": 26358
+       },
+       {
+        "slack": -0.131,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter7/C",
+        "dest": "systolic_engine_core_task/acc_i_253/CE",
+        "levels": 3,
+        "logic_ns": 0.249,
+        "route_ns": 3.778,
+        "fanout": 26358
+       },
+       {
+        "slack": -0.131,
+        "source": "systolic_engine_core_task/grp_systolic_engine_core_task_Pipeline_STEP/ap_enable_pp0_iter7/C",
+        "dest": "systolic_engine_core_task/acc_i_253/CE",
+        "levels": 3,
+        "logic_ns": 0.249,
+        "route_ns": 3.778,
+        "fanout": 26358
+       }
+      ],
+      "seconds": 2641.2
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  },
+  "unit_a16_rtl": {
+   "top": "aoa_srch_o8",
+   "params": {
+    "A": 16,
+    "Mmax": 16,
+    "Kmax": 256,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "word_bits": 512,
+    "form": 4,
+    "opts": [
+     "rtl_array"
+    ]
+   },
+   "csynth": {
+    "bram": 491,
+    "dsp": 43,
+    "ff": 20130,
+    "lut": 35208,
+    "est_clock_ns": 2.92
+   },
+   "step_loop": {
+    "loop": "STEP",
+    "depth": 3,
+    "ii": 1
+   },
+   "alone": 2063,
+   "after_block": 1745,
+   "back_to_back": 2063.0,
+   "compare_ok": true,
+   "impl": {
+    "synth": {
+     "lut": 29674,
+     "ff": 90738,
+     "dsp": 1065,
+     "bram_tiles": 173.5,
+     "uram": 0,
+     "top": "aoa_srch_o8_top",
+     "ok": true,
+     "seconds": 313.5
+    },
+    "runs": {
+     "default": {
+      "wns_ns": 0.229,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 370879,
+      "whs_ns": 0.004,
+      "lut": 28252,
+      "ff": 90285,
+      "dsp": 1065,
+      "bram_tiles": 173.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.229,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_8_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_4/ADDRBWRADDR[4]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.324,
+        "fanout": 136
+       },
+       {
+        "slack": 0.41,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_15_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/ADDRBWRADDR[5]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.124,
+        "fanout": 136
+       },
+       {
+        "slack": 0.421,
+        "source": "kernel/systolic_engine_collect_acc_task/ap_CS_fsm/C",
+        "dest": "kernel/systolic_engine_collect_acc_task/adj_293_rep__3/CE",
+        "levels": 0,
+        "logic_ns": 0.076,
+        "route_ns": 3.398,
+        "fanout": 75
+       },
+       {
+        "slack": 0.425,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_9_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/ADDRBWRADDR[5]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.109,
+        "fanout": 136
+       },
+       {
+        "slack": 0.444,
+        "source": "kernel/systolic_engine_collect_acc_task/grp_systolic_engine_collect_acc_task_Pipeline_OUTS_GROUPS/icmp_ln742_14687/C",
+        "dest": "kernel/systolic_engine_collect_acc_task/grp_systolic_engine_collect_acc_task_Pipeline_OUTS_GROUPS/re_50_14932/D",
+        "levels": 2,
+        "logic_ns": 0.377,
+        "route_ns": 3.16,
+        "fanout": 162
+       }
+      ],
+      "seconds": 1238.3
+     },
+     "alt": {
+      "wns_ns": 0.343,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 370775,
+      "whs_ns": 0.004,
+      "lut": 28266,
+      "ff": 90198,
+      "dsp": 1065,
+      "bram_tiles": 173.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.343,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_11_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_6/ADDRBWRADDR[4]",
+        "levels": 0,
+        "logic_ns": 0.076,
+        "route_ns": 3.213,
+        "fanout": 135
+       },
+       {
+        "slack": 0.403,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_13_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_2/ADDRBWRADDR[7]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.208,
+        "fanout": 134
+       },
+       {
+        "slack": 0.404,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/kk/C",
+        "dest": "kernel/eng_b_6_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_3/ENBWREN",
+        "levels": 4,
+        "logic_ns": 0.481,
+        "route_ns": 2.747,
+        "fanout": 42
+       },
+       {
+        "slack": 0.407,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_14_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_2/ADDRBWRADDR[6]",
+        "levels": 0,
+        "logic_ns": 0.076,
+        "route_ns": 3.205,
+        "fanout": 135
+       },
+       {
+        "slack": 0.442,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_13_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_3/ADDRBWRADDR[7]",
+        "levels": 0,
+        "logic_ns": 0.079,
+        "route_ns": 3.169,
+        "fanout": 134
+       }
+      ],
+      "seconds": 1203.1
+     },
+     "net": {
+      "wns_ns": 0.343,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 370883,
+      "whs_ns": 0.007,
+      "lut": 28216,
+      "ff": 90287,
+      "dsp": 1065,
+      "bram_tiles": 173.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.343,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_10_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_7/ADDRBWRADDR[2]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.22,
+        "fanout": 136
+       },
+       {
+        "slack": 0.378,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_4_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_7/ADDRBWRADDR[2]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.184,
+        "fanout": 136
+       },
+       {
+        "slack": 0.38,
+        "source": "kernel/systolic_engine_feed_task/ap_CS_fsm/C",
+        "dest": "kernel/systolic_engine_feed_task/feed_TDATA/CE",
+        "levels": 3,
+        "logic_ns": 0.205,
+        "route_ns": 3.312,
+        "fanout": 1042
+       },
+       {
+        "slack": 0.38,
+        "source": "kernel/systolic_engine_feed_task/ap_CS_fsm/C",
+        "dest": "kernel/systolic_engine_feed_task/feed_TDATA/CE",
+        "levels": 3,
+        "logic_ns": 0.205,
+        "route_ns": 3.312,
+        "fanout": 1042
+       },
+       {
+        "slack": 0.382,
+        "source": "kernel/systolic_engine_feed_task/ap_CS_fsm/C",
+        "dest": "kernel/systolic_engine_feed_task/feed_TDATA/CE",
+        "levels": 3,
+        "logic_ns": 0.205,
+        "route_ns": 3.31,
+        "fanout": 1042
+       }
+      ],
+      "seconds": 1518.7
+     },
+     "explore": {
+      "wns_ns": 0.229,
+      "tns_ns": 0.0,
+      "failing": 0,
+      "endpoints": 370879,
+      "whs_ns": 0.004,
+      "lut": 28252,
+      "ff": 90285,
+      "dsp": 1065,
+      "bram_tiles": 173.5,
+      "uram": 0,
+      "worst": [
+       {
+        "slack": 0.229,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_8_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_4/ADDRBWRADDR[4]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.324,
+        "fanout": 136
+       },
+       {
+        "slack": 0.41,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_15_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/ADDRBWRADDR[5]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.124,
+        "fanout": 136
+       },
+       {
+        "slack": 0.421,
+        "source": "kernel/systolic_engine_collect_acc_task/ap_CS_fsm/C",
+        "dest": "kernel/systolic_engine_collect_acc_task/adj_293_rep__3/CE",
+        "levels": 0,
+        "logic_ns": 0.076,
+        "route_ns": 3.398,
+        "fanout": 75
+       },
+       {
+        "slack": 0.425,
+        "source": "kernel/systolic_engine_feed_task/grp_systolic_engine_feed_task_Pipeline_STEP/ct/C",
+        "dest": "kernel/eng_b_9_U/aoa_srch_o8_eng_b_0_RAM_AUTO_1R1W_memcore_U/ram_bram_0/ADDRBWRADDR[5]",
+        "levels": 0,
+        "logic_ns": 0.08,
+        "route_ns": 3.109,
+        "fanout": 136
+       },
+       {
+        "slack": 0.444,
+        "source": "kernel/systolic_engine_collect_acc_task/grp_systolic_engine_collect_acc_task_Pipeline_OUTS_GROUPS/icmp_ln742_14687/C",
+        "dest": "kernel/systolic_engine_collect_acc_task/grp_systolic_engine_collect_acc_task_Pipeline_OUTS_GROUPS/re_50_14932/D",
+        "levels": 2,
+        "logic_ns": 0.377,
+        "route_ns": 3.16,
+        "fanout": 162
+       }
+      ],
+      "seconds": 1208.7
+     }
+    },
+    "tool": "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
+   }
+  }
+ },
+ "tool": "Vitis HLS / Vivado / xsim 2025.1, xczu48dr-ffvg1517-2-e at 4 ns",
+ "date": "2026-12-03"
+}

@@ -1,0 +1,48 @@
+{
+  "terms": [
+    "pe_acc",
+    "skew_bits",
+    "fifo_bits"
+  ],
+  "ranges": {
+    "pe_acc": [
+      544.0,
+      10752.0
+    ],
+    "skew_bits": [
+      300.0,
+      7920.0
+    ],
+    "fifo_bits": [
+      272.0,
+      1344.0
+    ]
+  },
+  "lut": {
+    "intercept": -528.2827134286147,
+    "pe_acc": 1.7009815604710032,
+    "skew_bits": -0.8091079492776724,
+    "fifo_bits": 2.5851290065240877
+  },
+  "ff": {
+    "intercept": -267.8545641597643,
+    "pe_acc": 4.4732731968844055,
+    "skew_bits": 1.444833543457333,
+    "fifo_bits": 8.268738703151094
+  },
+  "model": "systolic_array",
+  "provenance": {
+    "plan": "plans/systolic_core_v2.md, Phase 2a (the cost model)",
+    "tool": "Vitis HLS / Vivado xsim 2025.1",
+    "part": "xczu48dr-ffvg1517-2-e",
+    "date": "2026-12-03",
+    "source": "Vivado 2025.1 out of context, default placement: the systolic_array instance",
+    "fit_points": [
+      "r4c4",
+      "r8c8",
+      "r16c16",
+      "unit_a8",
+      "unit_a16"
+    ]
+  }
+}

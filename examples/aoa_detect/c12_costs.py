@@ -7,8 +7,9 @@ each number with its source, and the user re-prices from it.
 **Blocks** (csynth and out-of-context implementation, each in a root of its own, every step's wall time):
 
 * ``search16`` / ``search8``: the search unit (the sequencer, its ``SystolicEngine``, its reader) at 16 x 16 and
-  8 x 8, two banks of 512 bits, R = 4, the ring (the paper's ring), ``no_store`` -- csynth, then
-  ``export_design -flow impl`` (``examples/systolic/fed_impl.py``, as ``search_impl.py`` at C = 8);
+  8 x 8, two banks of 512 bits, R = 4, the ring (the paper's ring), ``no_store`` as recorded in ``c12_costs.json``
+  (since ``plans/systolic_core_v2.md`` the engine's array is RTL and the option retired: to be re-measured) --
+  csynth, then ``export_design -flow impl`` (``examples/systolic/fed_impl.py``, as ``search_impl.py`` at C = 8);
 * ``check``: the check unit, the same bank shape and R;
 * ``controller11`` / ``controller21``: the controller's device with its pools at (1, 1) and (2, 1) search and check
   units (the dispatcher and the arbiter inside it at (2, 1));
@@ -59,10 +60,30 @@ def _vitis(tcl: Path, work: Path) -> None:
         raise RuntimeError(f"csynth {tcl}: {(r.stdout or '')[-2000:]}")
 
 
-def _impl(root: Path, top: str, params: dict) -> dict:
-    """``export_design -flow impl`` in the csynth project under *root*, and its report."""
+def _impl(root: Path, top: str, params: dict, module=None) -> dict:
+    """``export_design -flow impl`` in the csynth project under *root*, and its report.  A *module* with
+    hand-written RTL beside its kernel (the search unit's array, ``plans/systolic_core_v2.md``) is implemented
+    with it instead -- its wrapper and the RTL's sources, synthesized then placed and routed out of context
+    (``examples/systolic/core_impl.py``, Default placement) -- since ``export_design`` sees the kernel alone."""
     from examples.systolic import fed_impl as FI
 
+    if module is not None and getattr(module, "rtl_mods", None):
+        from examples.systolic import core_impl as CI
+        from examples.systolic.systolic_measure import _resources
+
+        def flow():
+            CI.write_wrapper(root, module)
+            s = CI.synth(root, top, threads=4)
+            if not s["ok"]:
+                raise RuntimeError(f"synth {top}: see {root / 'impl' / 'synth.log'}")
+            return CI.run(root, "default", 4)
+
+        _r, secs = _timed(flow)
+        run = CI.report(root)["runs"]["default"]
+        impl = {k: run.get(k) for k in ("lut", "ff", "dsp", "bram_tiles", "wns_ns", "tns_ns")}
+        impl["timing_met"] = (run.get("wns_ns") or -1) >= 0
+        impl["flow"] = "core_impl (the wrapper and its RTL), default placement"
+        return {"impl_s": secs, "csynth_estimate": _resources(root / f"{top}_proj"), "impl": impl}
     r, secs = _timed(FI.run, "", root, top)
     if not r["ok"]:
         raise RuntimeError(f"impl {top}: see {root / 'impl.log'}")
@@ -70,21 +91,26 @@ def _impl(root: Path, top: str, params: dict) -> dict:
     return {"impl_s": secs, "csynth_estimate": rep["csynth"], "impl": rep["impl"]}
 
 
-def _block(root: Path, gen, csynth_tcl: Path, top: str, params: dict) -> dict:
+def _block(root: Path, gen, csynth_tcl: Path, top: str, params: dict, module=None) -> dict:
     _r, gen_s = _timed(gen)
     _r, syn_s = _timed(_vitis, csynth_tcl, root)
-    out = {"top": top, "params": params, "codegen_s": gen_s, "csynth_s": syn_s, **_impl(root, top, params)}
+    out = {"top": top, "params": params, "codegen_s": gen_s, "csynth_s": syn_s,
+           **_impl(root, top, params, module)}
     out["total_s"] = round(out["codegen_s"] + out["csynth_s"] + out["impl_s"], 1)
     return out
 
 
 def search(root: Path, A: int) -> dict:
     from examples.aoa_detect import search_build as sb
+    from examples.aoa_detect.search_unit import search_device
+    from waveflow.simulation.simulation import Simulation
 
-    opts = ("no_store",)
+    opts = ()                 # the RTL array, the engine's default at Pmax 1 (no_store retired)
     top = sb.top_spec(R, A, opts, NB, C).top_name
+    module = search_device(R, A, opts, NB, C)(name=top, sim=Simulation())
     return _block(root, lambda: sb.generate(root, R=R, A=A, opts=opts, n_banks=NB, C=C),
-                  sb.tcl_path(root, top), top, {"A": A, "n_banks": NB, "R": R, "store": "ring", "opts": list(opts)})
+                  sb.tcl_path(root, top), top, {"A": A, "n_banks": NB, "R": R, "store": "ring", "opts": list(opts)},
+                  module)
 
 
 def check(root: Path) -> dict:
@@ -205,7 +231,7 @@ def cal_search(root: Path) -> dict:
 
     out = {}
     for nb, A in ((2, 16), (2, 8), (4, 16), (4, 8)):
-        dag, prefixes = build_dag(RUNS_C12, A=A, opts=("no_store",), n_banks=nb, C=C)
+        dag, prefixes = build_dag(RUNS_C12, A=A, opts=(), n_banks=nb, C=C)
         out[f"{nb} banks, {A} x {A}"] = _run(dag, root / f"b{nb}_a{A}", [f"{prefixes[s]}compare" for s in RUNS_C12])
     return out
 

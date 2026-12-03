@@ -810,6 +810,12 @@ class HwModule(SimObj):
         """
         return self._collect_rtl("_rtl_ifs")
 
+    @property
+    def rtl_if_register_modes(self) -> dict:
+        """The Vitis ``register_mode`` of the kernel-side port of a wrapper wire, by interface name, where
+        :meth:`add_rtl_if` named one; aggregated over composite children as :attr:`rtl_ifs` is."""
+        return self._collect_rtl("_rtl_if_modes")
+
     def _collect_rtl(self, key: str) -> dict:
         """*key*'s registry on this module, plus every composite child's, recursively.
 
@@ -824,8 +830,20 @@ class HwModule(SimObj):
                 out.update(child._collect_rtl(key))
         return out
 
-    def add_rtl_if(self, interface: "Interface") -> None:
+    #: The register slices Vitis puts on an AXI-Stream port (``#pragma HLS INTERFACE axis register_mode=``):
+    #: both directions (its default), or none.  Not ``forward`` / ``reverse``: Vitis HLS 2025.1 deprecates
+    #: them and builds the two-way slice anyway (HLS 207-5563, "using the register option instead").
+    RTL_IF_REGISTER_MODES: ClassVar[tuple[str, ...]] = ("both", "off")
+
+    def add_rtl_if(self, interface: "Interface", *, register_mode: str | None = None) -> None:
         """Register *interface* as a **wrapper wire** — a task's port joined to an RTL module's port.
+
+        *register_mode* (a **stream** wire only): the register slice Vitis puts on the kernel's port of
+        the wire, one of :data:`RTL_IF_REGISTER_MODES` -- ``None`` (the default) leaves the pragma as it
+        was, Vitis's ``both``.  ``off`` when the RTL end registers what the slice would: the systolic
+        array registers its input and its ``TREADY``, so the engine's ``feed`` port needs no slice
+        (``plans/systolic_core_v2.md``).  Kept in a registry of its own, created on first use, so a
+        design that names none keeps its key (the trap described above).
 
         The peer of :meth:`add_if`, and separate from it for the reason
         :class:`~waveflow.hw.bram.BramIF` states: an ``add_if`` edge is an *internal channel*, and
@@ -840,6 +858,16 @@ class HwModule(SimObj):
         from where the plan guessed it would live.  The wrapper emitter reads this registry to know
         which kernel port joins which memory port.
         """
+        if register_mode is not None:
+            if register_mode not in self.RTL_IF_REGISTER_MODES:
+                raise ValueError(f"add_rtl_if({interface.name!r}): register_mode {register_mode!r} is not "
+                                 f"one of {self.RTL_IF_REGISTER_MODES}")
+            from waveflow.hw.interface import StreamIF
+
+            if not isinstance(interface, StreamIF):
+                raise ValueError(f"add_rtl_if({interface.name!r}): a register mode is for a stream wire, "
+                                 f"not a {type(interface).__name__}")
+            self.__dict__.setdefault("_rtl_if_modes", {})[interface.name] = register_mode
         self.__dict__.setdefault("_rtl_ifs", {})[interface.name] = interface
 
     def add_if(self, interface: "Interface") -> None:

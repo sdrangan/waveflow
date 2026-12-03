@@ -1,6 +1,6 @@
 {
-  "key": "engine_core-eb8584fc",
-  "cls_name": "EngineCore",
+  "key": "engine_feed-f4dd139f",
+  "cls_name": "EngineFeed",
   "cls_module": "waveflow.linalg.systolic_engine",
   "params": {
     "C": 8,
@@ -15,5 +15,5 @@
     "sob_depth": 2,
     "word_bits": 256
   },
-  "signature": "eb8584fc304c778e37b7a2d2673a8f11abb292513f19717b8c4b550157766f34"
+  "signature": "f4dd139f52f7bc7441804ca4ebb1ab59a22921f781dcf6e60cc1336f3a8ef4d2"
 }

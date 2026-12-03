@@ -33,7 +33,7 @@ def test_the_designs_are_the_plans_table():
     got = {k: (d.n_banks, d.A, d.n_search, d.n_check, d.R, d.n_cred, d.catch_up) for k, d in V.DESIGNS.items()}
     assert got == want
     assert all(d.wpc == 2 for d in V.DESIGNS.values())
-    assert (V.WORKLOAD, V.SEED, V.N_BLOCKS, V.OPTS) == ("siteg", 1, 500, ("no_store",))
+    assert (V.WORKLOAD, V.SEED, V.N_BLOCKS, V.OPTS) == ("siteg", 1, 500, ())     # the RTL array, the default
 
 
 @pytest.mark.parametrize("k", sorted(V.DESIGNS))
@@ -49,10 +49,13 @@ def test_each_design_assembles(k):
 
 #: The study's model on the workload (``AoaSystem``, ``oracle.system_kw(d, "pysim")``), recorded
 #: 2026-11-30, with the late search's measured time: ``(notified, dropped, late, results)``.  At RTL (xsim
-#: 2025.1): 1 to 3 and 5 the same; 4 (444, 0, -, 439), the device's pysim parting from the RTL under three
-#: concurrent readers.
+#: 2025.1, the ``no_store`` unit): 1 to 3 and 5 the same; 4 (444, 0, -, 439), the device's pysim parting from
+#: the RTL under three concurrent readers.  Since the engine's array is RTL (``plans/systolic_core_v2.md``,
+#: Phase 2a, 2026-12-03) the unit's times moved (a search +28 to +30 cycles, a late one +10 to +16): 1 to 4
+#: the same, 5 (474, 3, 87, 383) -> (476, 5, 91, 383), its one search unit at R = 2 the most sensitive.  The
+#: RTL runs (``dut_v4.py run``, by hand) are to be repeated on the new unit.
 STUDY = {1: (498, 0, 0, 491), 2: (490, 3, 0, 483), 3: (468, 0, 1, 460), 4: (440, 0, 0, 435),
-         5: (474, 3, 87, 383)}
+         5: (476, 5, 91, 383)}
 
 
 @pytest.mark.parametrize("k", sorted(V.DESIGNS))

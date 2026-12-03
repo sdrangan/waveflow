@@ -221,15 +221,15 @@
    ]
   },
   "tool": "2025.1",
-  "date": "2026-11-28",
+  "date": "2026-12-03",
   "runs": {
    "aoa_gram": {
     "ok": true,
     "failed": null,
     "ends": [
-     590
+     604
     ],
-    "pysim_cycles": 571.0000000000002,
+    "pysim_cycles": 586.0000000000003,
     "commands": [
      {
       "op": 3,
@@ -245,9 +245,9 @@
     "ok": true,
     "failed": null,
     "ends": [
-     842
+     856
     ],
-    "pysim_cycles": 826.0000000000002,
+    "pysim_cycles": 841.0000000000003,
     "commands": [
      {
       "op": 1,
@@ -262,12 +262,12 @@
     "ok": true,
     "failed": null,
     "ends": [
-     590,
-     1136,
-     1202,
-     1748
+     604,
+     1127,
+     1170,
+     1693
     ],
-    "pysim_cycles": 1696.000000000001,
+    "pysim_cycles": 1654.0000000000007,
     "commands": [
      {
       "op": 3,
@@ -303,12 +303,13 @@
    }
   },
   "resources": {
-   "bram": 329,
-   "dsp": 1044,
-   "ff": 218410,
-   "lut": 174264,
+   "bram": 307,
+   "dsp": 20,
+   "ff": 7896,
+   "lut": 20985,
    "est_clock_ns": 2.92
-  }
+  },
+  "resources_scope": "csynth of the HLS part only: the RTL array (plans/systolic_core_v2.md) is implemented, examples/systolic/core_v2.json"
  },
  "r8c8l8_fed": {
   "params": {
@@ -330,15 +331,15 @@
    ]
   },
   "tool": "2025.1",
-  "date": "2026-11-28",
+  "date": "2026-12-03",
   "runs": {
    "aoa_gram": {
     "ok": true,
     "failed": null,
     "ends": [
-     1615
+     1624
     ],
-    "pysim_cycles": 1592.0000000000002,
+    "pysim_cycles": 1606.0,
     "commands": [
      {
       "op": 3,
@@ -354,9 +355,9 @@
     "ok": true,
     "failed": null,
     "ends": [
-     2123
+     2132
     ],
-    "pysim_cycles": 2103.0000000000005,
+    "pysim_cycles": 2117.0,
     "commands": [
      {
       "op": 1,
@@ -371,12 +372,12 @@
     "ok": true,
     "failed": null,
     "ends": [
-     1615,
-     3154,
-     3733,
-     5272
+     1624,
+     3147,
+     3710,
+     5233
     ],
-    "pysim_cycles": 5204.0,
+    "pysim_cycles": 5193.999999999999,
     "commands": [
      {
       "op": 3,
@@ -412,11 +413,12 @@
    }
   },
   "resources": {
-   "bram": 277,
-   "dsp": 276,
-   "ff": 68160,
-   "lut": 63331,
+   "bram": 266,
+   "dsp": 20,
+   "ff": 6388,
+   "lut": 16217,
    "est_clock_ns": 2.92
-  }
+  },
+  "resources_scope": "csynth of the HLS part only: the RTL array (plans/systolic_core_v2.md) is implemented, examples/systolic/core_v2.json"
  }
 }
