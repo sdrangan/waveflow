@@ -7,86 +7,126 @@ nav_order: 1
 
 # Motivation
 
-## The problem
+Waveflow is written for wireless and signal-processing researchers who want to know what their algorithm
+costs in hardware, and to explore that cost the way they already explore an algorithm: by simulation, over
+many designs and long traces. This page says what problem it addresses, what it does about it, and what has
+been measured so far.
 
-Designing hardware for large, complex systems is enormously challenging: it requires keeping one coherent
-specification aligned across algorithm, architecture, simulation, and software. Every design change ripples
-through all of those layers.
+## How hardware is designed today
 
-Two forces now strain that flow even further. **Reconfigurability** — chips are increasingly expected to run
-a widening range of tasks on shared, programmable compute, so timing and resource contention become *dynamic*
-and *data-dependent*; the static analysis that worked for a fixed pipeline no longer answers the question, and
-the only way to see the behavior is to **simulate** it — fast, bit-exact, *and* timing-aware. And **AI**,
-which could cut that effort dramatically, but only with a structured substrate to compose against.
+A wireless algorithm reaches a chip in five steps, usually split between two teams:
 
-Both point to the same missing piece — a single executable model that is fast, bit-exact, timing-aware, and
-structured. Five gaps in today's flow stand in the way:
+![The five steps from algorithm to chip, split between a systems team and a hardware team, with the number each step gives: performance from the bit-exact model, resources from synthesis, timing from RTL simulation](figures/talk_flow.png)
 
-- **AI doesn't scale to whole systems.** Large language models are excellent at generating small, local code
-  fragments, but they degrade on large projects that demand consistent structure, architecture, and
-  cross-cutting interfaces. Without a structured substrate to anchor them, their output doesn't compose into a
-  coherent design.
+*Times from the [emitter-detection example](../examples/aoa_detect/index.md): Vitis HLS, Vivado and xsim
+2025.1, AMD xczu48dr RFSoC at 250 MHz.*
 
-- **Performance exploration falls into a gap.** Teams already build fast, *bit-exact* models — but those are typically
-  *functional* models: they carry no notion of timing or resource cost, and are often scoped to a limited sub-system. The model that *does* capture timing is RTL, far too slow to sweep architecture — bit widths,
-  buffering, memory organization, scheduling. So early performance questions land in a gap: the fast model
-  can't answer them, and the timing-accurate model is too slow to explore.
+- **Performance** (rate, SNR, BLER, MSE, ...) comes from the floating-point model and then the **bit-exact**
+  model: the hardware's exact arithmetic, fast enough for long traces. This is where tools such as
+  [Sionna](https://nvlabs.github.io/sionna/) live.
+- **Resources** (does it fit the chip?) come from **synthesis**: minutes to an hour a block.
+- **Timing** (is every answer on time?) comes from **RTL simulation**, every clock cycle of the whole design:
+  about 40 minutes for 17 ms of signal in the example.
 
-- **The system is fragmented.** The description is spread across algorithm notebooks, architecture
-  spreadsheets, simulation harnesses, ad-hoc interface code, HLS or RTL, software bindings, tests, and build
-  scripts. The algorithm and hardware teams typically keep *separate* simulations and exchange test vectors by
-  hand — and every design change has to be re-translated across these layers, where much of the original
-  intent is lost.
+## What AI changed, and what it did not
 
-- **Iteration is hard to trace — especially with AI in the loop.** A deterministic build is reproducible, but
-  when the design is fragmented across separate models, a timing or resource number is hard to trace back to
-  the specific design choice that produced it. AI-assisted iteration sharpens this: a variant that worked once
-  is hard to reproduce and compare against the next.
+AI agents now write a large part of this: the models, and the hardware code itself (HLS C++ or Verilog). In
+our experience they are good at it, and we do not claim they fail on large designs. But the vendor tools
+still take as long as they did. An agent can write a design in minutes and then waits hours to learn what it
+costs and whether it is on time.
 
-- **Verification is rigorous but manual and fragmented.** Checking generated or hand-written hardware against
-  the algorithm model bit-for-bit is standard practice — but today it is painstaking: the algorithm and
-  hardware teams maintain separate models and exchange vectors by hand, and the testbench is rebuilt per module.
-  Because the golden and the hardware are not derived from one source, keeping them aligned is ongoing manual
-  work. (For AI-generated code specifically, an *automatic* check is what separates *plausible* from *verified*.)
+![An AI agent writes the algorithm, the bit-exact model and the RTL, then calls the vendor tools and waits: design is much faster with AI, synthesis and RTL simulation are no faster](figures/talk_ai.png)
 
-These problems compound: fragmentation makes tracing and verification manual, the functional/timing split
-discourages early exploration, and the lack of structure is exactly what keeps AI from scaling past local
-fragments.
+So the step that limits design is no longer writing hardware. It is **evaluating** it. The faster agents
+write designs, the more designs there are to evaluate.
 
-## Waveflow's approach: a single, executable source of truth
+## The usual shortcut, and when it fails
 
-Waveflow attacks these together. It describes the key elements of a hardware system — **data
-schemas, interfaces, modules, behavior, and build relationships** — as structured Python, so
-that simulation, downstream implementation, software integration, and tooling all stay aligned
-around one executable model. That one move addresses each problem directly:
+Teams avoid simulating every design at RTL with a shortcut: take each number from its cheapest source.
+Performance from the bit-exact model on the long trace; resources by synthesizing each block once; timing
+from a short RTL run, reading off each block's latency and assuming it holds. That is right when the latency
+is fixed: an FFT, a FIR filter, a matrix multiply of fixed size.
 
-- **structure for AI** — typed schemas and explicit interfaces let generation stay *local* and
-  contract-guided, so an agent fills in one well-bounded module at a time instead of a whole
-  system at once;
-- **fast, bit-exact simulation with timing** — event-level, vectorized models run orders of magnitude
-  faster than RTL while staying value-exact, *and* carry calibrated timing/resource estimates — at
-  system scale, where static analysis breaks down;
-- **one source, no drift** — the model *is* the system; the golden and the hardware are derived from it
-  together, so there is no second copy to keep in sync;
-- **deterministic, traceable builds** — a `BuildDag` makes every `gen → simulate → synthesize → verify`
-  run explicit and repeatable, so a timing or resource number traces back to the design that produced it;
-- **automatic bit-exact verification** — the hardware is checked against the Python golden,
-  bit-for-bit, on the real toolchain — each module in a [harness](../guide/systems/pysim.md#the-cut)
-  generated from its ports, not a separate hand-built testbench.
+It fails when **timing depends on the data**. The [emitter detector](../examples/aoa_detect/index.md) watches
+twelve streams of a three-sector site, traced with Sionna RT, and runs an angle-of-arrival search only when a
+block's energy crosses a threshold: the work follows the emitters.
 
-The core thesis is that for many systems — especially domain-specific accelerators — the hardest
-problem is **not generating RTL**. It is keeping a coherent, executable specification across
-algorithms, architecture, interfaces, simulation, software, implementation, and documentation.
-Waveflow is aimed at that broader problem.
+![The detector's blocks with its three sources of timing: buffer overflow in the capture memory, contention for the shared search units and memory port, and the computation delay of a search](figures/talk_timing.png)
+
+Twelve streams share one to four search units. A block that waits too long for one is overwritten in memory,
+and its answer is lost. How often that happens depends on where the emitters are, how long they stay and how
+many sectors one lights up at once. No short run, and no per-block latency, answers it: the only way to know
+is to simulate the whole design on long, realistic traces. For hardware that answers in real time, a late
+answer is a wrong answer.
+
+## Waveflow: a calibrated simulator in the loop
+
+Waveflow adds one model the usual flow lacks: **pysim**, a discrete-event simulation of the whole design
+that is bit-exact *and* timed. Each block's timing and resource model is **calibrated** against its own
+synthesis and RTL, in short runs, once per block. pysim then simulates every design on long traces in
+seconds.
+
+![The AI agent writes the bit-exact model and RTL and explores every design in pysim; timing and resource models, calibrated once per block from short RTL runs in the vendor tools, feed pysim](figures/talk_waveflow2.png)
+
+This pays because the two tool costs grow differently. Synthesis and calibration are paid **once per block
+configuration**: every design reuses them. RTL simulation is paid **once per design**, and the number of
+designs is the product of the choices.
+
+![67 block configurations against 516 designs: to evaluate every design takes about 360 hours with the traditional flow and about 18 hours with Waveflow](figures/talk_costs.png)
+
+Three things make the simulator practical rather than one more model to maintain:
+
+- **It is checked, not trusted.** pysim, the bit-exact golden and the RTL are compared word for word, and
+  pysim's timing against the RTL's ([Functional verification](../guide/systems/verification.md)).
+- **Calibration is automatic.** Each block is measured in a harness generated from its ports, and a system's
+  timing is composed from its blocks' records, with nothing fitted to the system
+  ([Timing and resources](../guide/systems/calibration.md)).
+- **It comes from the same source as the hardware.** One Python description of each block, its messages and
+  how blocks connect (pipelines, shared units, crossbars, memories) gives pysim, the generated HLS around the
+  kernel, and the RTL testbench. There is no second model to keep in step.
+
+## What has been measured
+
+On the emitter detector ([Agentic design-space exploration](../evaluation/agentic_dse/index.md), preliminary):
+
+- **pysim gives the RTL's answers.** On 5 of 7 whole designs at full load, every detection, every decision and
+  the block-error rate are identical to the RTL's, and the block delay p99 is within 10 cycles.
+- **Evaluating every design** costs about 18 tool-hours against about 360 (computed from measured per-run
+  costs, Vitis HLS, Vivado and xsim 2025.1).
+- **A search is cheaper, by less.** A black-box optimizer that simulates only some designs finds the best one
+  with 2.1 to 3.1 times less tool time. Synthesis, the same in both arms, caps the gain.
+- **Agents use it.** In 44 pilot runs every agent found the optimum; those with pysim used 1.1 to 3.5 times
+  less tool time, for under a dollar a run.
+
+The agent results are pilots, one run per arm per objective, on a design space small enough that both arms
+reach the optimum. The [evaluation page](../evaluation/agentic_dse/index.md#what-this-does-not-show-yet) lists
+what they do not show yet. There is also a [15-minute talk](https://sdrangan.github.io/waveflow/presentations/agentic_dse/)
+that walks through this page for a wireless audience.
+
+## What else Waveflow offers, not yet measured
+
+These are built, but their value has not been measured. We state them as hypotheses:
+
+- **Composing complex topologies.** Shared units, arbiters, credit loops and memories are blocks with
+  tested models and HLS, so a design is assembled rather than written. Whether that shortens design time
+  against writing HLS directly is an open question.
+- **One source for the systems and hardware teams.** The golden, pysim, the HLS around each kernel and the
+  testbench come from one Python description, instead of two teams exchanging test vectors.
+- **Simulation with the rest of the system.** pysim runs the hardware beside a ray-traced channel
+  ([the RF environment](../guide/rf/rfenv/index.md)), a host and a [processor model](../guide/cpu/index.md),
+  so a question about the whole radio can be asked in one simulation.
+- **AI tooling.** An [MCP server](../guide/ai_tooling/index.md) and skills give an agent the guide, the
+  reference examples and a process for each kind of design. In our tests, agents did well without them
+  too ([Agent skills](../evaluation/agent_skills/index.md)); their effect was mostly on cost and on a
+  weaker model.
 
 ## Who it is for
 
-- **Hardware architects** exploring system structure and interfaces before RTL lock-in.
-- **Researchers in wireless, DSP, and ML** studying algorithm–hardware co-design — a more
-  realistic model than a notebook, a faster workflow than RTL-first.
-- **Accelerator teams** who need architecture, simulation, software interfaces, and
-  implementation flows to stay aligned.
-- **Tool builders** who want a structured, machine-readable hardware representation for automation
-  and AI-assisted workflows.
+- **Wireless and DSP researchers** who want the hardware cost of an algorithm (resources, latency, lost
+  blocks) measured on realistic traffic, not estimated.
+- **Hardware architects** exploring the structure of a design (buffering, sharing, scheduling) before
+  committing to one.
+- **Researchers in AI for hardware design**, who need an evaluation fast enough to put inside an agent's
+  loop.
 
-Next: [the harness for AI](./aiharness.md).
+Next: [the AI loop](./aiharness.md).

@@ -7,24 +7,26 @@ has_children: true
 
 # Overview
 
-Waveflow is a **Python-native framework for algorithm, hardware, and software co-design**.
-Instead of fragmenting a hardware system across algorithm notebooks, architecture spreadsheets,
-simulation harnesses, HDL, software bindings, and build scripts, Waveflow describes it once as
-**structured, executable Python** — so simulation, generated implementation, software, and
-tooling all stay aligned around a single model.
+Waveflow is a **Python-native framework for algorithm and hardware co-design**, written first for wireless.
+AI now writes hardware quickly, but synthesis and RTL simulation, which say what a design costs and whether it
+is on time, are as slow as ever. Waveflow adds a **fast, calibrated simulation of the whole design**,
+bit-exact and checked against the RTL, so many designs can be evaluated on long, realistic traces. The
+simulation and the hardware are generated from one Python description of each block and how the blocks
+connect.
 
 This section covers the *why*, the *what*, and the *how* — plus the concrete system that motivates
 Waveflow and an honest status:
 
-- **[Motivation](./motivation.md)** — the problem, Waveflow's single-source approach, and who it's for.
+- **[Motivation](./motivation.md)** — the problem (AI writes hardware fast, the tools that evaluate it are
+  slow), Waveflow's calibrated simulator, what has been measured, and who it's for.
 - **[The Python model](./pymodel.md)** — what a Waveflow module *is*: schemas, interfaces,
   parameters, and a behavior.
 - **[The Waveflow flow](./flow.md)** — the two levels of simulation and the two-loop design
   methodology, end to end.
-- **[The harness for AI](./aiharness.md)** — why Waveflow is the substrate that makes AI effective
-  for hardware design.
+- **[The AI loop](./aiharness.md)** — what an agent gains from a fast evaluation, what the pilots
+  measured, and what we no longer claim.
 - **[SALSA](./salsa.md)** — the reconfigurable wireless system Waveflow was built for.
-- **[Project status](./status.md)** — what works today, what's next, and the first integrated milestone.
+- **[Project status](./status.md)** — what works today, what's next, and the current milestone.
 
 New to the project? The guide's [Waveflow Architecture](../guide/systems/index.md) says what is built,
 and its [Flow Overview](../guide/systems/flow.md) walks one design — the
