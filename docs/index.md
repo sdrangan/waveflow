@@ -23,13 +23,15 @@ One structured Python representation is the **single source of truth** — simul
 software bindings, and documentation all derive from it, instead of drifting apart across
 notebooks, HDL fragments, and build glue.
 
-> *Waveflow is the substrate that makes AI effective for hardware — fast to simulate, structured
-> so generation stays local and contract-guided, reproducible to build, and bit-exact to verify.*
+> *AI now writes hardware quickly, but synthesis and RTL simulation are as slow as ever, and timing that
+> depends on the data needs long simulations of every design. Waveflow adds a fast, calibrated simulation of
+> the whole design, checked against the RTL, so a person or an agent can evaluate many designs on long traces
+> ([Motivation](./overview/motivation.md)).*
 
 ## Start here
 
 - **[Overview](./overview/)** — the motivation, what makes Waveflow different, and the flow
-- **[Project status](./overview/status.md)** — what works today, what's next, and the first integrated milestone
+- **[Project status](./overview/status.md)** — what works today, what's next, and the current milestone
 - **[Installation](./guide/installation/)** — install Waveflow from source
 - **[Guide](./guide/)** — systems first: [Waveflow Architecture](./guide/systems/index.md) says what is built, and the [Flow Overview](./guide/systems/flow.md) builds one system a page per step (the DUT, pysim, RTL simulation, verification, calibration, exploration), module by module, with the references beneath it
 - **[Examples](./examples/)** — worked designs, starting with [a free-running polynomial](./examples/stream_kernel/): the command-response kernel, its harness, its calibrated timing, and then [the same kernel on a bus](./examples/stream_kernel_mm/)

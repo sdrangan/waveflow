@@ -94,11 +94,11 @@ in one executable, checkable place. Waveflow makes you write the spec once.
 parameters for design-space exploration, **composition** with other modules, and a **golden** to check
 the hardware against. A bare HLS function gives you none of these.
 
-**4. It is the substrate AI needs.** An agent asked to "write the polynomial kernel" against a blank HLS
+**4. It gives an agent something to check against.** An agent asked to "write the polynomial kernel" against a blank HLS
 file produces something *plausible*. An agent asked to write the kernel's body against generated message
 structs and ports, with `run_iter` as its specification and a bit-exact golden to check against, produces
 something *verifiable*. Structure is
-what turns AI output from a guess into a checkable artifact — see [the harness for AI](./aiharness.md).
+what turns AI output from a guess into a checkable artifact — see [the AI loop](./aiharness.md).
 
 ## The real tradeoff
 

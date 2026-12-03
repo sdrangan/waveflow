@@ -54,3 +54,14 @@ automatically:
 
 `../salsa.md` embeds `./figures/<name>.svg`. The `standalone` class crops each page to the figure, so the
 SVG drops straight into the page at its natural size.
+
+## Figures from the talk (`talk_*.png`)
+
+`talk_flow.png`, `talk_ai.png`, `talk_timing.png`, `talk_waveflow2.png` and `talk_costs.png`, embedded in
+`../motivation.md`, are slides of the agentic DSE talk (`presentations/agentic_dse/`) with their titles cut
+off. Their source is the slide's HTML; after changing a slide, regenerate them:
+
+```bash
+python presentations/agentic_dse/build_static.py
+node presentations/agentic_dse/export_figures.js
+```
