@@ -1,6 +1,7 @@
 ---
 title: Waveflow
 nav_order: 1
+summary: "Waveflow, a Python framework for wireless and DSP hardware design on AMD FPGAs and RFSoCs: AI writes hardware quickly but synthesis and RTL simulation are slow, so Waveflow adds a fast, bit-exact simulation of the whole design, calibrated per block against RTL and checked against it. Preliminary results on a Sionna-traced emitter detector; built to be used through an AI coding agent."
 has_children: true
 ---
 
