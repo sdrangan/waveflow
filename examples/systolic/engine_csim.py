@@ -209,7 +209,8 @@ def prepare(cfg: dict, kind: str, root: Path) -> tuple[Path, dict]:
     spec = composite_top_spec(mod, width=w)
     (d / "csim_tb.cpp").write_text(render_tb(spec, w, mod=mod), encoding="utf-8")
     top = spec.top_name
-    inc = f"-I{(root / INCLUDE_DIR).as_posix()} -std=c++14"
+    # AP_INT_MAX_W: the RTL array's words pass 1,024 bits at 16 x 16 (1,088-bit groups), the C model's default
+    inc = f"-I{(root / INCLUDE_DIR).as_posix()} -std=c++14 -DAP_INT_MAX_W=4096"
     (d / "csim.tcl").write_text("\n".join([
         "open_project -reset csim_proj", f"set_top {top}",
         f'add_files {(root / GEN_DIR / f"{top}.cpp").as_posix()} -cflags "{inc}"',
