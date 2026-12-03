@@ -370,7 +370,11 @@ times the LUTs. The emitter search's unit closes the same way: +0.229 ns at 16 �
 8 × 8. An element is 4 DSPs and about 220 FFs and 50 LUTs at 16 × 16, 12-bit operands. Placement moves the
 margin: a later implementation of the 8 × 8 engine (Phase 2a, its credits at 8) gave +0.145 ns in the Default
 placement and in Explore -- the worst path the feed port's register slice, its state driving the edge word's 400
-data enables -- and +0.49 / +0.48 ns in the other two.
+data enables -- and +0.49 / +0.48 ns in the other two. Without that slice (`add_rtl_if(..., register_mode="off")`:
+the array registers its input) each command is 2 cycles shorter but timing is worse: +0.066 ns at 8 × 8, the B
+bank's read reaching the array's input register unregistered, and +0.143 / +0.284 ns for the units (+0.480 /
++0.406 with it), so the port keeps Vitis's slice (`FEED_REGISTER_MODE`). Vitis 2025.1 has no forward-only slice:
+it deprecates `register_mode=forward` and builds the two-way one.
 
 **Cycles** (xsim 2025.1): at the emitter search's 16 × 16 point the Gram matrix alone takes **604** cycles (590
 on the HLS core), the scan alone 856 (842), and a search back to back **566** (612): a command alone pays the

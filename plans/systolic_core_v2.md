@@ -750,8 +750,168 @@ scaling record).
 
 **Open, for the user:** (1) the 8 x 8 engine's Default placement +0.145 ns, 0.005 under the +0.15 target, on the
 feed port's register slice (Explore the same; Alt +0.490, Net +0.482; Phase 1's Default +0.408) -- a forward-only or no
-register slice on the joined `feed` port, or the slice's state replicated, would address it; (2) the fed points'
+register slice on the joined `feed` port, or the slice's state replicated, would address it (*Phase 2a fixes* 1: forward-only
+is not available in Vitis 2025.1, none is worse; still open); (2) the fed points'
 LUT score 14.3 % (the A loader at 256 / 512-bit words, fitted on the sweep's 64 / 128: a wide-word term would
 refit it and move every `Pmax` > 1 prediction); (3) the A, B and C blocks' lane groups (`wf_lanes.h`, hand
 packing, shared with `Pmax` > 1) not yet on the generated utils; (4) `waveflow.linalg.lanes.pack_groups` drops bits
-for `W` > 32 (pre-existing, unused that wide); (5) the pool check unit's stale timing test (above).
+for `W` > 32 (pre-existing, unused that wide; resolved, *Phase 2a fixes* 2); (5) the pool check unit's stale timing test
+(above; resolved, *Phase 2a fixes* 3).
+
+## Phase 2a fixes (2026-12-03)
+
+The user's four fixes before merging, and their revision of the second.  Vitis HLS / Vivado / xsim 2025.1,
+`xczu48dr-ffvg1517-2-e`, 4 ns.
+
+### 1. The feed port's register slice: measured; Vitis's default kept
+
+`HwModule.add_rtl_if(interface, register_mode=)` names a joined port's register slice (`#pragma HLS INTERFACE
+axis port=<p> register_mode=<m>`; `composite_gen.ExtPort.register_mode`), and `systolic_engine.FEED_REGISTER_MODE`
+the engine's `feed` port.
+
+- **Forward-only is not on offer.** Vitis HLS 2025.1 deprecates it -- "WARNING: [HLS 207-5563] The register mode
+  'forward' is deprecated, using the register option instead" -- and builds the two-way slice (`regslice_both`)
+  anyway: the 8 x 8 engine implemented identical (+0.145 ns, 9,671 LUT, 23,153 FF).  So
+  `HwModule.RTL_IF_REGISTER_MODES` is `both` and `off` only.
+- **None (`off`).** The feeder task has no slice, and each command is 2 cycles shorter at RTL (the 8 x 8 search
+  pair's ends [1,622, 3,143, 3,704, 5,225] against [1,624, 3,147, 3,710, 5,233]).  Default placement:
+
+  | build | two-way slice (Vitis's default; 2a) | none (`off`) |
+  |---|---|---|
+  | engine 8 x 8, 256-bit | **+0.145** (9,671 LUT, 23,153 FF) | +0.066 (9,271, 22,327) |
+  | unit 8 x 8 | **+0.480** (14,042, 33,362) | +0.143 (13,493, 32,266) |
+  | unit 16 x 16 | **+0.406** (28,239, 90,179) | +0.284 (27,244, 88,084) |
+
+  With no slice, the engine's and the 8 x 8 unit's worst path is the B bank's BRAM read (`..._memcore_U/ram_bram_0`)
+  through 10 / 11 levels into the array's input register (`array/e_q0`) -- the slice was what registered it on the
+  HLS side -- and the 16 x 16 unit's the feeder's tile counter (`ct`, fanout 136) into the B banks' BRAM addresses.
+  Smaller (400 to 1,000 LUT, 800 to 2,100 FF less) and worse on all three.
+- **Kept: Vitis's default** (`FEED_REGISTER_MODE = None`): the top renders as before, so every cycle, gate and
+  calibration record stands.  The 8 x 8 engine stays at +0.145 ns, 0.005 under the +0.15 target.  **Open, for the
+  user:** the slice's state replicated in implementation (`phys_opt_design -force_replication_on_nets` on its
+  fanout-400 net), a forward register on the RTL side (a stage ahead of `systolic_array.v`'s `e_q0`; its cycles to
+  measure), or narrower edge words.  The `register_mode` mechanism stays (tested with `off`), so the next
+  experiment is a one-line change.
+
+### 2. Lane groups through the array utils (the user's revision)
+
+`waveflow.linalg.lanes.pack_groups` / `unpack_groups` are `waveflow.hw.arrayutils.write_array` / `read_array` of
+`lanes.lane_elem(W)` -- the lane's complex element at `W` bits, a word of `L` lanes, the generated C++ utils' layout
+-- so Python has one packing path; `array_protocol.pack_lanes` / `unpack_lanes` fold into them.  The first fix (each
+part its own `W`-bit field, by hand) is gone.
+
+The array utils had no vectorized path for an element wider than 64 bits: a lane of two 34- or 42-bit parts went
+through the per-element serializer, 1,000 to 3,000 times slower than the hand shifts (5,000 groups of 8 at
+`W` 34: 1.09 s against 0.4 ms).  Now an element wider than 64 bits declares its bits as fields of up to 64 bits
+(`DataSchema._flat_fields` / `_field_bits_numpy` / `_from_field_bits_numpy`; `ComplexField`: its two parts, 33 to 64
+bits each), and `DataArray` places each field's bits for every element at once, a lane a contiguous row
+(`dataschema._fields_to_chunks` / `_chunks_to_fields`).  The narrow-lane path (`_lanes_to_chunks` /
+`_chunks_to_lanes`, lanes up to 64 bits) is placed the same way, chunk-major, which took it from 0.75x to parity
+with the hand shifts at 12 bits.
+
+Before (the hand shifts) and after (the array utils), interleaved in one process, best of 25, `L` 16; pack / unpack:
+
+| `W` | 50,000 groups | 64 groups (a pysim output) |
+|---|---|---|
+| 12 (24-bit lanes) | 13.7 -> 13.0 / 21.2 -> 20.3 ms | 0.103 -> 0.107 / 0.131 -> 0.115 ms |
+| 16 (the parts' own bytes) | 16.6 -> 6.5 / 23.4 -> 10.0 ms | 0.098 -> 0.059 / 0.126 -> 0.053 ms |
+| 34 (a lane over 64 bits) | 31.7 -> 21.5 / 35.9 -> 25.3 ms | 0.124 -> 0.159 / 0.153 -> 0.175 ms |
+| 42 | 29.6 -> 21.4 / 37.6 -> 26.5 ms | 0.130 -> 0.164 / 0.157 -> 0.179 ms |
+
+Words identical throughout; at 34 and 42 bits a small call pays about 0.03 ms of the utils' fixed cost (no
+per-element work).  pysim unchanged: the fed workloads 0.0134 / 0.0200 s (tasks) on both trees, every cycle the
+same.  Tests: `pack_groups` at `W` 12, 16, 34 and 42 gives the hand shifts' words (digests pinned from the old code)
+and `write_array`'s, with no lane through the per-element serializer (`test_lanes`); `DataArray` of `ComplexField`
+with 33- to 64-bit parts (signed, unsigned, fixed, `float64`), 1 to 16 lanes a word, spare bits and part-filled last
+words: the per-element serializer's words and values bit for bit, and that serializer never runs
+(`test_complex_array_words`).
+
+### 3. The pool's check unit test
+
+`test_aoa_units_pool.test_each_pool_job_saves_its_header_read`: pysim charges the check unit's measured tails
+(`units.POOL_CHECK_SAVED_CYCLES`, the cloud session's v7 change), so for the check unit the test now expects pysim's
+ends to be the RTL's (`PYSIM_CHARGES`); the search unit's pysim keeps the ring's tails, as before.  Re-run at RTL:
+all 12 cases pass (the check unit's 4, which failed in 2a, and the search unit's 8; `test_aoa_units_pool` 30 of 30, xsim / Vitis HLS 2025.1).
+
+### 4. pysim at the level of outputs
+
+`SystolicEngine(pysim="tasks")` -- the default at `Pmax` 1 -- no longer builds the array's words.  `EngineFeed` hands
+the array each output whole (`array_protocol.FeedOutput`, in two bursts as long as the edge words they stand for, so
+the stream times them as it did the words); `TileModel` computes every tile's exact sums with one product an output
+(a tile's sums are its `R x C` block of `X B`, `conj(B)` for the adjoint), groups them in the drain order by a
+reshape, drains them at `ArrayModel`'s flags, times them with `exit_cycles`, and hands the collector `(G, 2, L)`
+lane sums -- no word packed or unpacked.  The edge and group words stay for `array_gate`'s vectors.  Best of 7
+(`run()` seconds; `main` is the HLS core):
+
+| workload | `main` | 2a | now | now / `main` | end cycle |
+|---|---|---|---|---|---|
+| fed r8c8_256 | 0.0131 | 0.154 | 0.0137 | 1.05x | 9,804, unchanged |
+| fed r16c16_512 | 0.0197 | 0.587 | 0.0202 | 1.03x | 10,526, unchanged |
+| 200 searches back to back, 16 x 16 | 0.584 | 27.7 | 0.565 | 0.97x | 110,950, unchanged |
+
+All exact against the golden; `pysim="flat"` unchanged (0.0076 / 0.0134 s).  Tests: `TileModel` drains what
+`ArrayModel` does over random jobs at every shape (`test_systolic_array_vectors`); the fed workload exact with the
+word packing out of reach (`test_systolic_fed`).
+
+### Gates on the merged code (`origin/main` c269c714 merged)
+
+| gate | on the merge (`66ece217`) | after the lanes rework (`078913e9`) |
+|---|---|---|
+| `tests/linalg/test_systolic_array_vectors.py` (`-m vitis` / `xsi`) | 12 pass | 12 pass |
+| `tests/examples/test_systolic_scale.py` | 5 pass | 5 pass |
+| `tests/examples/test_systolic_fed.py` (the fed search at its exact ends) | 6 pass | 6 pass |
+| `tests/examples/test_systolic.py` (`Pmax` > 1) | 4 pass | 4 pass |
+| `tests/linalg/test_foundation_csim.py` | 7 pass | -- |
+| `tests/examples/test_aoa_search_unit.py` | 14 pass | -- |
+| `tests/examples/test_aoa_readers_c12.py`, the search unit (12-bit lanes) | 8 pass | 8 pass |
+| `tests/examples/test_aoa_units_pool.py` | **30 pass** (2a: 26, and 4 stale) | -- |
+| `tests/examples/test_aoa_dut_real_xsi.py` | 4 pass, the strict xfail still xfails | -- |
+| the fast suite | 6,910 pass, 142 skip, 8 xfail, 1 xpass; 12 fail | 7,021 pass, 142 skip, 7 xfail, 2 xpass; 12 fail |
+
+None of the fast-suite failures is from this branch.  Eleven fail identically on a clean `origin/main` (c269c714) on
+this machine: `tests/mcp/test_init_project.py` 4, `test_retrieval_eval.py::test_generated_code_is_excluded_by_default`,
+`tests/examples/test_dse_cg_run_agent.py` 3, `test_markov_figures.py` 2, `tests/build/test_xsi_workspace_copies.py` 1, and
+`test_usage_index.py::test_generated_files_are_excluded_from_usage_by_default` (it passed in the final run only because the
+gates' build roots were linked into `examples/aoa_detect/`, and fails again without them).  The twelfth in the final run,
+`test_knowledge_corpus.py::test_index_builds_in_under_three_seconds`, was those links too: the index walked them (3.06 s);
+removed, it builds in 2.46 s (`main` 2.43 s) and passes.  The
+xfail / xpass are the knowledge search's non-strict paraphrase cases, which moved with the merged docs.  After
+the lanes rework only the gates whose stimulus goes through the changed packing were re-run (the array's
+vectors, the engines, and the 12-bit-lane unit).
+
+### Summary of the fixes (to paste into the cloud session)
+
+Branch `lab/systolic-core`, pushed; record `plans/systolic_core_v2.md` (*Phase 2a fixes*).  Vitis HLS / Vivado / xsim
+2025.1, `xczu48dr-ffvg1517-2-e`, 4 ns.  `origin/main` (c269c714) merged.  **The four fixes done; stopped; no pull
+request.**
+
+1. **The feed port's register slice** -- measured, Vitis's default kept.  New: `HwModule.add_rtl_if(...,
+   register_mode=)` (`both` / `off`; the joined port's `#pragma HLS INTERFACE axis register_mode=`) and
+   `systolic_engine.FEED_REGISTER_MODE` (`None`).  Forward-only is not available: Vitis HLS 2025.1 deprecates it
+   (HLS 207-5563) and builds the two-way slice -- identical implementation.  None (`off`) is worse, Default
+   placement: engine 8 x 8 +0.066 ns (+0.145 with the slice), unit 8 x 8 +0.143 (+0.480), unit 16 x 16 +0.284
+   (+0.406); each command 2 cycles shorter; the B bank's BRAM read then reaches the array's input register
+   unregistered.  So nothing moved: every cycle, gate and calibration record stands, and **the 8 x 8 engine stays
+   at +0.145 ns** (open: replicate the slice's state in implementation, a forward register on the RTL side, or
+   narrower edge words).
+2. **`lanes.pack_groups` / `unpack_groups` are `write_array` / `read_array`** of `lanes.lane_elem(W)`;
+   `array_protocol.pack_lanes` / `unpack_lanes` folded into them.  The array utils gained a vectorized path for
+   elements wider than 64 bits (`DataSchema._flat_fields` / `_field_bits_numpy` / `_from_field_bits_numpy`;
+   `ComplexField` with 33- to 64-bit parts), without which `W` 34 / 42 went element by element (1,000-3,000x
+   slower); the narrow-lane path is placed chunk-major too.  Words identical (digests of the old code's output
+   pinned at `W` 12, 16, 34, 42); before -> after, 50,000 groups of 16, pack / unpack: W 12 13.7 -> 13.0 / 21.2 ->
+   20.3 ms, W 16 16.6 -> 6.5 / 23.4 -> 10.0, W 34 31.7 -> 21.5 / 35.9 -> 25.3, W 42 29.6 -> 21.4 / 37.6 -> 26.5;
+   at 64 groups W 34 / 42 cost 0.03 ms more a call, W 12 / 16 the same or less.
+3. **`test_aoa_units_pool.test_each_pool_job_saves_its_header_read`** expects the check unit's pysim to charge
+   `units.POOL_CHECK_SAVED_CYCLES` (`PYSIM_CHARGES`): all 12 cases pass at RTL; the pool's file 30 of 30.
+4. **pysim of the new core** at the level of outputs (`array_protocol.FeedOutput`, `feed_burst`, `TileModel`; the
+   edge and group words only in `array_gate`).  `run()` seconds, best of 7, `main` -> 2a -> now: fed r8c8_256
+   0.0131 -> 0.154 -> 0.0137 (1.05x main); fed r16c16_512 0.0197 -> 0.587 -> 0.0202 (1.03x); 200 searches back to
+   back at 16 x 16 0.584 -> 27.7 -> 0.565 (0.97x).  End cycles unchanged (9,804; 10,526; 110,950), all exact;
+   `flat` unchanged.
+
+**Constants and gates moved by the fixes: none.**  New tests: `test_systolic_array_vectors` (`TileModel` against
+`ArrayModel` at every shape), `test_systolic_fed::test_pysim_builds_no_word_of_the_array`,
+`test_wrapper_streams::test_a_joined_stream_can_name_its_ports_register_slice`,
+`test_lanes::test_the_groups_are_the_array_utils_words_as_before`, `test_complex_array_words::test_wide_elements_move_as_fields`.
+Gates: all pass (table above); the fast suite's failures are this machine's, not the branch's (they fail on `main` here).
