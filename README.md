@@ -8,7 +8,7 @@ nav_exclude: true
 
 ## Why Waveflow exists
 
-Modern AI models can generate individual hardware modules, but they struggle to maintain a consistent system‑level architecture. Real hardware development requires reproducibility, deterministic simulation, stable interfaces, and unified firmware—not just isolated RTL fragments. Waveflow provides the missing foundation: a disciplined, Python‑first environment where hardware objects, transactional semantics, simulation, synthesis, and firmware all come from one architectural model. This turns AI from a code generator into a reliable, end‑to‑end engineering toolchain.
+AI agents now write hardware quickly, but the vendor tools that say what a design costs are as slow as ever: hours to synthesize a block, hours to simulate a design at RTL. When timing depends on the data (shared units, queues, bursts of traffic), the only way to know whether a design keeps up is to simulate all of it on long traces, and every design needs its own run. Waveflow adds a fast, bit-exact and calibrated discrete-event simulation of the whole design, checked against the RTL, and generated with the hardware from one Python source. On a wireless emitter detector it gives the RTL's answers for about a two-hundredth of the cost ([preliminary results](docs/evaluation/agentic_dse/index.md)). See [Motivation](docs/overview/motivation.md).
 
 ## Documentation
 

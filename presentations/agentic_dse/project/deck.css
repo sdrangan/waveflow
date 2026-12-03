@@ -1,0 +1,53 @@
+section{background:#F7F5FA;color:#2A0D45;font-family:'IBM Plex Sans',Arial,sans-serif;padding:112px 128px 160px;display:flex;flex-direction:column;gap:28px}
+section.dark{background:#330662;color:#F7F5FA;padding:128px}
+.kick{font-size:24px;letter-spacing:3px;text-transform:uppercase;color:#57068C;font-weight:600}
+.dark .kick{color:#C9A8E6}
+h1{font-family:'Source Serif 4',Georgia,serif;font-size:96px;font-weight:600;line-height:1.08;color:#F7F5FA}
+h2{font-family:'Source Serif 4',Georgia,serif;font-size:64px;font-weight:600;line-height:1.1;color:#2A0D45;width:1420px}
+h3{font-size:28px;font-weight:600;line-height:1.2}
+.lead{font-size:36px;line-height:1.35;color:#423A4F}
+.dark .lead{color:#D9CCE5}
+.txt{font-size:28px;line-height:1.4;color:#2A0D45}
+.sm{font-size:24px;line-height:1.35;color:#5E5468}
+.foot{position:absolute;left:128px;bottom:64px;width:1400px;font-size:24px;color:#6E6478}
+.logo{position:absolute;left:1592px;top:44px;width:200px;height:55px;object-fit:contain}
+.row{display:flex;gap:28px;align-items:stretch}
+.card{flex:1;background:#FFFFFF;border:3px solid #DCD2E6;border-radius:16px;padding:24px 26px;display:flex;flex-direction:column;gap:12px}
+.slow{border-color:#B4570F}
+.cost{font-size:28px;font-weight:600;color:#2A0D45;margin-top:auto}
+.slow .cost{color:#8A430B}
+.perf{color:#57068C}.res{color:#0F7A71}.time{color:#1F5FA8}
+.bperf{border-top:12px solid #57068C}.bres{border-top:12px solid #138A80}.btime{border-top:12px solid #1F5FA8}
+.arrow{width:30px;height:30px;align-self:center;flex:none}
+.big{font-family:'Source Serif 4',Georgia,serif;font-size:36px;font-weight:600;line-height:1.3;color:#2A0D45}
+.callout{background:#330662;color:#F7F5FA;border-radius:16px;padding:28px 32px;display:flex;flex-direction:column;gap:12px}
+.callout .big{color:#F7F5FA}.callout .txt{color:#D9CCE5}
+.note{background:#FBF0E4;border-left:8px solid #B4570F;border-radius:8px;padding:18px 24px;font-size:24px;line-height:1.35;color:#5A2E08}
+.bar{display:flex;gap:6px;height:72px}
+.seg{border-radius:8px;display:flex;align-items:center;padding:0 14px;font-size:24px;font-weight:600;color:#FFFFFF}
+.s-model{background:#9A8DA8}.s-rtl{background:#57068C}.s-syn{background:#138A80}.s-sim{background:#1F5FA8}
+.barrow{display:flex;gap:24px;align-items:center}
+.barlab{width:200px;flex:none;font-size:28px;font-weight:600}
+.rise{animation:rise .5s ease-out both}
+.d1{animation-delay:.08s}.d2{animation-delay:.18s}.d3{animation-delay:.28s}.d4{animation-delay:.38s}.d5{animation-delay:.48s}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+.fragment{opacity:0;transition:opacity .4s}
+.fragment.visible{opacity:1}
+.flowgrid{display:grid;grid-template-columns:1fr 30px 1fr 80px 1fr 30px 1fr 30px 1fr;column-gap:12px;row-gap:14px;align-items:stretch}
+.team{border-radius:10px;padding:10px 18px;font-size:28px;font-weight:600}
+.t-sys{background:#EEE6F3;color:#57068C}.t-hw{background:#E4E7EC;color:#2F3B47}
+.c-sys{border-color:#D3BFE6}
+.out{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.out .word{font-size:36px;font-weight:600;line-height:1.1}
+.downarrow{width:34px;height:40px;margin-left:8px}
+.tbl{border-collapse:collapse;width:100%}
+.tbl th{font-size:24px;font-weight:600;color:#5E5468;text-align:left;padding:10px 16px;border-bottom:3px solid #2A0D45}
+.tbl td{font-size:28px;padding:14px 16px;border-bottom:2px solid #DCD2E6;color:#2A0D45}
+.tbl .num{text-align:right;white-space:nowrap}
+.tbl .tot td{font-weight:600;background:#EEE6F3;border-bottom:none}
+.chip{font-size:24px;font-weight:600;padding:4px 16px;border-radius:99px;align-self:flex-start}
+.c-m{background:#EEE6F3;color:#57068C}.c-p{background:#FBF0E4;color:#8A430B}
+.stat{font-family:'Source Serif 4',Georgia,serif;font-size:96px;font-weight:600;line-height:1;color:#57068C}
+.lst{font-size:28px;line-height:1.4;color:#2A0D45;padding-left:32px;display:flex;flex-direction:column;gap:14px}
+.callout.lightc{background:#FFFFFF;color:#2A0D45;border:3px solid #DCD2E6}
+.callout.lightc .big{color:#2A0D45}.callout.lightc .txt{color:#423A4F}

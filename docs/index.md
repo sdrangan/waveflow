@@ -8,10 +8,14 @@ has_children: true
 
 **From waveform to silicon — in Python.**
 
-Waveflow is a Python-native framework for **algorithm–hardware co-design**: describe your
-datapath once in Python, simulate it *fast* and *bit-exact*, and generate its hardware
-implementation from the same source. Its flagship domain is **wireless**, but it fits any
-project for efficiently realizing complex signal-processing algorithms in hardware (FPGA or
+AI now writes hardware quickly, but synthesis and RTL simulation, which say what a design costs and
+whether it is on time, are as slow as ever. When timing depends on the data (shared units, queues, bursts of
+traffic), the only way to know is to simulate the whole design on long traces, and every design needs its own
+run. **Waveflow adds a fast, calibrated simulation of the whole design**, bit-exact and checked against the
+RTL, so a person or an agent can evaluate many designs ([Motivation](./overview/motivation.md)).
+
+Waveflow is a Python-native framework for **algorithm–hardware co-design**. Its flagship domain is
+**wireless**, but it fits any project that realizes complex signal-processing algorithms in hardware (FPGA or
 ASIC).
 
 <p align="center">
@@ -19,20 +23,30 @@ ASIC).
        alt="Waveflow flow: Python model to Python sim to HLS codegen to RTL synth/sim, with a Design, verify, calibrate, iterate loop and AI assisting codegen and iteration">
 </p>
 
-One structured Python representation is the **single source of truth** — simulation, synthesis,
-software bindings, and documentation all derive from it, instead of drifting apart across
-notebooks, HDL fragments, and build glue.
+How it does it: one Python description of each block, its messages and how the blocks connect is the
+**single source of truth**. The simulation, the generated HLS, the RTL testbench and the documentation all
+derive from it, instead of drifting apart across notebooks, HDL fragments and build glue.
 
-> *Waveflow is the substrate that makes AI effective for hardware — fast to simulate, structured
-> so generation stays local and contract-guided, reproducible to build, and bit-exact to verify.*
+## Results so far (preliminary)
+
+On an [emitter detector](./examples/aoa_detect/index.md) for a three-sector site traced with NVIDIA Sionna RT
+(Vitis HLS, Vivado and xsim 2025.1):
+
+- the simulator gives the RTL's answers on 5 of 7 whole designs at full load, for about a two-hundredth of the
+  cost per design;
+- AI agents using it reached the best design with 1.1 to 3.5 times less tool time, in 44 pilot runs.
+
+The details and the caveats are in [Agentic design-space exploration](./evaluation/agentic_dse/index.md), and
+a 15-minute version for a wireless audience is [the talk](https://sdrangan.github.io/waveflow/presentations/agentic_dse/)
+([PDF](https://github.com/sdrangan/waveflow/blob/main/presentations/agentic_dse/deck.pdf)).
 
 ## Start here
 
-- **[Overview](./overview/)** — the motivation, what makes Waveflow different, and the flow
-- **[Project status](./overview/status.md)** — what works today, what's next, and the first integrated milestone
+- **[Overview](./overview/)** — why Waveflow, how it works, the results so far, and [how to build with an agent](./overview/agents.md)
+- **[Project status](./overview/status.md)** — what works today, what's next, and the current milestone
 - **[Installation](./guide/installation/)** — install Waveflow from source
 - **[Guide](./guide/)** — systems first: [Waveflow Architecture](./guide/systems/index.md) says what is built, and the [Flow Overview](./guide/systems/flow.md) builds one system a page per step (the DUT, pysim, RTL simulation, verification, calibration, exploration), module by module, with the references beneath it
-- **[Examples](./examples/)** — worked designs, starting with [a free-running polynomial](./examples/stream_kernel/): the command-response kernel, its harness, its calibrated timing, and then [the same kernel on a bus](./examples/stream_kernel_mm/)
+- **[Examples](./examples/)** — worked designs. To learn the API, start with [a free-running polynomial](./examples/stream_kernel/): the command-response kernel, its harness, its calibrated timing, and then [the same kernel on a bus](./examples/stream_kernel_mm/). The flagship design is the [emitter detector](./examples/aoa_detect/index.md): a Sionna-traced site, shared search units, and its design space explored by agents
 
 ## People
 

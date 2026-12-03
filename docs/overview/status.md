@@ -1,72 +1,91 @@
 ---
-title: Project status
+title: Results and status
 parent: Overview
 grand_parent: Waveflow
-nav_order: 7
+nav_order: 3
+summary: "What Waveflow has measured and what it has not. Preliminary, on an emitter detector for a Sionna-traced three-sector site (Vitis HLS, Vivado and xsim 2025.1): pysim gives the RTL's answers on 5 of 7 whole designs for about a two-hundredth of the cost; evaluating all 516 designs takes about 18 against 360 tool-hours; an optimizer finds the best design with 2.1 to 3.1 times less tool time; in 44 pilot runs every agent found the optimum, with pysim using 1.1 to 3.5 times less tool time. Agents did well without Waveflow's skills too. What is built but unmeasured, what is next (the scored agent study, the board), and the long-term target, the SALSA array processor."
 ---
 
-# Project status
+# Results and status
 
-Waveflow is **early-stage research software**. The foundation — the type system, the simulator, the build graph, and the codegen path to Vitis HLS — is built and works end to end, and is validated **bit-for-bit
-against the real toolchain** on a growing set of modules and on the first multi-module systems. What does
-*not* exist yet is a design on a board or a head-to-head comparison against existing frameworks. This page is an
-honest snapshot of where that line currently sits.
+Waveflow is **early-stage research software**. The flow from Python to RTL is built and checked bit for bit
+against the real toolchain on a growing set of designs. The results below are **preliminary**: they come from
+one design, and the agent results from pilots.
 
-## What works today
+## What has been measured
 
-While the project is early, the **core of the Waveflow framework is developed and validated end to end**:
+The test design is the [emitter detector](../examples/aoa_detect/index.md): twelve streams of a three-sector
+site, ray-traced with NVIDIA Sionna RT, searched for arrivals and departures with an angle-of-arrival
+estimate, on an AMD `xczu48dr` RFSoC at 250 MHz. Its timing depends on the data: the search units are shared,
+and a block that waits too long is lost. Eight parameters give 648 designs, 516 of which fit the chip. All
+numbers are from Vitis HLS, Vivado and xsim 2025.1
+([Agentic design-space exploration](../evaluation/agentic_dse/index.md)).
 
-- A rich set of [data schemas](../guide/schema/)
-are already supported.  These schemas 
-include fixed and floating point [fields](../guide/schema/python/fields.md), and [data lists](../guide/schema/python/datalists.md), [data unions](../guide/schema/python/dataunion.md), [data arrays](../guide/schema/python/dataarrays.md) with full numpy [vectorization](../guide/vectorization/).
-Users can auto-generate the corresponding Vitis code, verified to match the Python model bit-exact.
-- Core [interfaces](../guide/interface/) such as HLS stream, AXI memory-mapped, and other memory interfaces are also in place.  Users can create [hardware modules](../guide/flows/modules.md) with the interfaces, auto-generate Vitis HLS code implementing core transactions including block and pipelined reads of raw data and schemas.  These have also been verified as functionally correct and cycle approximate.  Hardware modules support [parameterization](../guide/flows/parametrization.md).
-- A SimPy-based discrete-event simulator (DES) has also been developed, enabling cycle-approximate timing of processing and interface transactions of the hardware modules.
-- A [build DAG](../guide/build/)
-has been developed that provides pre-built steps for the [system flow](../guide/systems/flow.md): DES simulation, code generation, csynth, RTL simulation under Vivado's simulator (XSI), and the comparison of the RTL against the DES.  Tools are available for timing and resource extraction, [calibration](../guide/systems/calibration.md) and visualization enabling closed-loop functional and timing verification.  (The older Vitis C-simulation / co-simulation path is kept under [Legacy flows](../guide/legacy/index.md).)
-- The framework has been validated **end to end**
-on a set of [examples](../examples/), from individual kernels over a variety of interfaces to multi-module systems: a three-stage pipeline ([block_eq](../examples/block_eq/index.md)), two kernels, a memory and a host on a bus ([markov](../examples/markov/index.md)), and a CG detector composed from two linear-algebra modules ([mimo_cg](../examples/mimo_cg/detector.md)).  The validation demonstrated bit-exact match and near exact timing match with proper calibration ([Timing and resources](../guide/systems/calibration.md)).
-- An [MCP server](../guide/ai_tooling/index.md) gives an AI assistant the guide, the reference examples and a process per system shape (experimental).
+- **pysim gives the RTL's answers.** On 5 of 7 whole designs at full load (1,000 blocks), every detection,
+  every decision and the block-error rate are identical to the RTL's, and the block delay p99 is within 10
+  cycles. The other 2 differ by 1 or 2 notifications in 900, on a cycle-level knife edge.
+- **For about a two-hundredth of the cost.** About 12 s of pysim against about 0.7 hours of RTL simulation
+  per design for 2,000 blocks. Evaluating all 516 designs takes about 18 tool-hours against about 360,
+  computed from measured per-run costs.
+- **A search gains less.** The same black-box optimizer finds the best design with 2.1 to 3.1 times less tool
+  time with pysim (16 to 19 hours against 34 to 59). Synthesis, about 9 hours in both arms, caps the gain. A
+  cheaper RTL proxy, 200-block runs, misleads: it found the best design in only 3% and 7% of runs at two of
+  the three resource levels.
+- **Agents use it.** In 44 pilot runs (Claude Opus 5.5 in Claude Code), every agent found the optimum. With
+  pysim they needed 1.1 to 3.5 times less tool time, for $0.26 to $0.79 a run.
 
+**What this does not show yet.** The agent results are one run per arm per objective, on a space small enough
+that both arms reach the optimum: the traditional agent reasoned its way there from the units' costs. Whether
+pysim changes *what* an agent finds, on larger spaces and tighter budgets, is the next study. The replay that
+answers an agent's tool calls from measured tables makes that study cheap: no FPGA tools, minutes and under
+a dollar a run.
 
+## Do agents need Waveflow's structure?
 
+Less than we expected. The [agent-skills evaluation](../evaluation/agent_skills/index.md) gave agents design
+tasks with and without Waveflow's skills, and most tasks were at or near the ceiling in both arms: the guide
+and the worked examples already carry a capable model. The skills helped most on a weaker model, on details
+no example shows, and on cost (up to 55% fewer turns). In a held-out test, an agent went from an empty folder
+to a passing simulation of a shared-kernel design in 14 minutes, and found four gaps in the framework, since
+fixed ([Shared kernels](../evaluation/agent_skills/shared_kernel.md)).
 
-## What is coming next?
+So we do not claim Waveflow is what makes AI work for hardware. The claim is narrower: whatever writes the
+design, it needs a fast and trustworthy evaluation, and that is what Waveflow provides.
 
-Several new core modules and capabilities are on the horizon.
+## Built, but not yet measured
 
-- **More complex modules**.  The Vitis L1 SSR FFT is already wrapped as a module ([vitis_fft](../examples/vitis_fft/index.md), with Waveflow's own [SSR FFT](../examples/ssr_fft/index.md) beside it); more Vitis L1 DSP blocks will follow.
-- **Larger integrated systems.** Composing the individually-verified modules into working subsystems — [block_eq](../examples/block_eq/index.md), [markov](../examples/markov/index.md) and the conjugate-gradient demonstrator below are the first.
-- **AI integration.** The structured framework is the substrate AI needs; the [MCP developer tooling](../guide/ai_tooling/index.md) is built (experimental), while agentic DSE — the exploration loop as a framework tool ([Design-space exploration](../guide/systems/dse.md)) — is still being built out.
-- **Model calibration tools.** Timing and resource models are already fitted from measured data, per module, and composed ([Model calibration](../guide/calib/index.md)); more of the system — such as memory traffic under contention — remains to be modeled.
-- **Comparative benchmarks.** Measuring Waveflow against PyMTL / Chisel / HLS on design productivity and result quality (simulation speed is measured first, in [Evaluation](../evaluation/index.md)).
-- **The board.** IP packaging and a validated block design are built; the processor in the block design, the board and the bitstream come next ([Toward the board](../guide/flows/bitstream_ipi.md)).
-- **The full [SALSA](./salsa.md) machine** — the long-term target the whole foundation is building toward.
+These exist and are tested, but their value has not been measured. We state them as hypotheses:
 
-## The first system-level milestone: a conjugate-gradient demonstrator
+- **Assembling designs with complex topologies.** Shared units, arbiters, credit loops and memories are
+  library blocks with models and HLS, so a design is assembled rather than written. Whether that shortens
+  design time against writing HLS directly is open.
+- **One source for the systems and hardware teams.** The golden, pysim, the HLS around each kernel and the
+  testbench come from one Python description, instead of two teams exchanging test vectors.
+- **The whole radio in one simulation.** pysim runs the hardware beside a ray-traced channel, a host program
+  and a calibrated [processor model](../guide/cpu/index.md) (a Cortex-A53 measured on gem5).
+- **AI tooling.** An [MCP server](../guide/ai_tooling/index.md), skills and a process per kind of design
+  ([Build with an agent](./agents.md)).
 
-The first *system-level* result is **conjugate gradient (CG)** — a real linear-solve kernel, as an
-MMSE detector for the massive-MIMO uplink ([mimo_cg](../examples/mimo_cg/detector.md)) — built from
-Waveflow's two [linear-algebra modules](../guide/dsp/linalg_common.md):
+## What is next
 
-- a **systolic array** (matrix–matrix product), and
-- a **CG vector unit** (the per-iteration vector work).
+- **The scored agent study**, pre-registered, then a scaled one: many runs, larger spaces, tighter budgets.
+- **The board.** IP packaging and a validated block design are built; the processor in the block design, the
+  board and the bitstream come next ([Toward the board](../guide/flows/bitstream_ipi.md)).
+- **More of the system modelled**, such as memory traffic under contention
+  ([Model calibration](../guide/calib/index.md)).
+- **Comparisons with other flows** on design time and result quality.
 
-Composed as one free-running detector, it matches its bit-exact Python model at RTL at K = 4, 8 and 16
-users and every iteration count, and its design-space study priced points with calibrated cost models and
-checked its exploration against a 1,440-build brute force (Vitis 2024.1). The goal is to show that
-Waveflow's **fast, bit-exact, timing-aware simulation** — paired with **agentic design-space exploration** —
-finds good parameterizations *much faster* than an RTL-first flow. That is a concrete, publishable
-validation of the central claim, and the first design that exercises the platform as an integrated whole
-rather than a set of verified parts. Still to come: a **general-purpose processor** (control and scalar
-work) in the same system — modelled and calibrated today as the
-[processor model](../guide/cpu/index.md), a Cortex-A53 measured on gem5 — and the exploration loop as a
-framework tool rather than the example's own.
+**Earlier work.** Before the detector, a [conjugate-gradient MIMO detector](../examples/mimo_cg/detector.md)
+built from the [linear-algebra modules](../guide/dsp/linalg_common.md) matched its bit-exact model at RTL and
+was explored with calibrated cost models against a 1,440-build brute force (Vitis 2024.1).
 
-## Trajectory
+## The long-term target
 
-> verified foundation → the CG demonstrator **(here)** → additional SALSA tiles → the full
-> reconfigurable system
+Waveflow was started for [SALSA](./salsa.md) (Spectrally Agile Large-Scale Arrays), an NTIA-funded NYU
+project building 1,000-plus-element arrays for the FR3 band (6 to 24 GHz). Its processor is an array of tiles
+whose processing elements are shared by several concurrent, reconfigurable flows (communication, sensing,
+angle of arrival, nulling), so its timing depends on the workload everywhere. The emitter detector is a
+small instance of that problem.
 
-The bet is that getting the *foundation* right is the hard part; with a correct, verified substrate, the
-convincing examples follow.
+> verified foundation → the CG detector → the emitter detector and its agent pilots **(here)** → the scored
+> and scaled studies → SALSA tiles → the full reconfigurable system
