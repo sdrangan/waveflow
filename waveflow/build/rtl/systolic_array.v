@@ -64,6 +64,31 @@ module systolic_delay #(
     endgenerate
 endmodule
 
+// N transport registers (N = 0: a wire).  No reset, no enable, and kept as flip-flops (not an SRL):
+// the point is that the placer can put each stage somewhere else.
+module systolic_pipe #(
+    parameter integer W = 1,
+    parameter integer N = 0
+) (
+    input  wire         clk,
+    input  wire [W-1:0] d,
+    output wire [W-1:0] q
+);
+    generate
+        if (N == 0) begin : g_wire
+            assign q = d;
+        end else begin : g_ff
+            (* shreg_extract = "no" *) reg [W-1:0] sr [0:N-1];
+            integer k;
+            always @(posedge clk) begin
+                sr[0] <= d;
+                for (k = 1; k < N; k = k + 1) sr[k] <= sr[k - 1];
+            end
+            assign q = sr[N - 1];
+        end
+    endgenerate
+endmodule
+
 // One processing element: x moves right, b moves down, a register each; the four products, the
 // accumulator and the shadow.
 module systolic_pe #(
@@ -193,7 +218,16 @@ module systolic_array #(
     parameter integer ACCW = 34,       // acc_t (the exact sums)
     parameter integer EW   = 208,      // the edge word: 2 AW R + 2 BW C + 2 bits, to a whole byte
     parameter integer OW   = 272,      // the group word: 2 ACCW L bits, to a whole byte
-    parameter integer NT   = 4         // tiles of results the output FIFOs hold (the credits)
+    parameter integer NT   = 4,        // tiles of results the output FIFOs hold (the credits)
+    // Transport stages: free-running registers (no enable, no reset) between the HLS side and the
+    // array, IPIPE after the input register and OPIPE between the chains' ends and the FIFOs.  The
+    // words are wide and the array's edges far apart, while what drives them on the HLS side (Vitis's
+    // register slice, the feeder's block RAM addresses) is control with an enable: the stages let the
+    // placer keep that compact and cover the distance with registers that have none.  (At 16 x 16 with
+    // none, the slice's 792-bit select and a B bank's address were the worst paths, 3.4 to 3.7 ns of
+    // route.)  Each adds a cycle of latency, nothing to the throughput.
+    parameter integer IPIPE = 2,
+    parameter integer OPIPE = 2
 ) (
     input  wire          ap_clk,
     input  wire          ap_rst_n,
@@ -230,13 +264,18 @@ module systolic_array #(
     wire           give;
     assign s_in_TREADY = in_rdy;
 
-    reg [EW-1:0] e_q;                  // the edge word, every cycle (no enable)
-    reg          v_q, f_q;             // it was accepted; and it starts a tile
+    reg [EW-1:0] e_q0;                 // the edge word, every cycle (no enable)
+    reg          v_q0, f_q0;           // it was accepted; and it starts a tile
     always @(posedge clk) begin
-        e_q <= s_in_TDATA;
-        v_q <= acc_w;
-        f_q <= acc_w & s_in_TDATA[FB];
+        e_q0 <= s_in_TDATA;
+        v_q0 <= acc_w;
+        f_q0 <= acc_w & s_in_TDATA[FB];
     end
+    // the input's transport stages
+    wire [EW-1:0] e_q;
+    wire          v_q, f_q;
+    systolic_pipe #(.W(EW + 2), .N(IPIPE)) u_ipipe (
+        .clk(clk), .d({f_q0, v_q0, e_q0}), .q({f_q, v_q, e_q}));
 
     wire [KW-1:0] cred_n = cred - (take ? 1'b1 : 1'b0) + (give ? 1'b1 : 1'b0);
     always @(posedge clk) begin
@@ -370,13 +409,20 @@ module systolic_array #(
     wire          odd   = (R >= 2) && prow[0];
     wire          ovld  = odd ? !o_empty : !e_empty;
     wire          pop   = ovld & m_out_TREADY;
+    // the chains' ends through the output's transport stages
+    wire [GW-1:0] te_h, to_h;
+    wire          te_v, to_v;
+    systolic_pipe #(.W(GW + 1), .N(OPIPE)) u_opipe_e (
+        .clk(clk), .d({g_chain[LE].hv, g_chain[LE].h}), .q({te_v, te_h}));
     systolic_fifo #(.W(GW), .DEPTH(DE)) u_fe (
-        .clk(clk), .rst_n(ap_rst_n), .push(g_chain[LE].hv & live), .din(g_chain[LE].h),
+        .clk(clk), .rst_n(ap_rst_n), .push(te_v & live), .din(te_h),
         .pop(pop & !odd), .dout(e_dout), .empty(e_empty));
     generate
         if (R >= 2) begin : g_odd
+            systolic_pipe #(.W(GW + 1), .N(OPIPE)) u_opipe_o (
+                .clk(clk), .d({g_chain[LO].hv, g_chain[LO].h}), .q({to_v, to_h}));
             systolic_fifo #(.W(GW), .DEPTH(DO)) u_fo (
-                .clk(clk), .rst_n(ap_rst_n), .push(g_chain[LO].hv & live), .din(g_chain[LO].h),
+                .clk(clk), .rst_n(ap_rst_n), .push(to_v & live), .din(to_h),
                 .pop(pop & odd), .dout(o_dout), .empty(o_empty));
         end else begin : g_noodd
             assign o_dout  = {GW{1'b0}};

@@ -243,6 +243,52 @@ def unit_module(A: int, tag: str):
     return search_device(8, A, TAGS[tag])(name=unit_top(8, A, TAGS[tag]), sim=Simulation())
 
 
+V2_OUT = HERE / "core_v2.json"
+
+
+def report_v2(root: Path) -> dict:
+    """``plans/systolic_core_v2.md``'s record: per build (the engine at each point, the unit at each
+    side, each option set built), its csynth, its step loop, its cycles at RTL (the engine's command
+    ends on the search's workloads; the unit's job alone and back to back) and ``core_impl``'s three
+    placements (WNS, failing endpoints, WHS, LUT / FF / DSP / BRAM, the worst paths) ->
+    ``examples/systolic/core_v2.json``."""
+    from examples.aoa_detect.search_unit import ENGINES, unit_top
+    from examples.systolic.systolic_measure import _resources
+
+    root = Path(root)
+    data = json.loads(V2_OUT.read_text(encoding="utf-8")) if V2_OUT.exists() else {}
+    for kind, names in (("engine", [(build_dir(p, t), EH.KERNEL, _params(POINTS[p], t))
+                                    for p in POINTS for t in TAGS]),
+                        ("unit", [(unit_dir(A, t), unit_top(8, A, TAGS[t]),
+                                   {"A": A, **{k: v for k, v in ENGINES[A].items()}, "opts": list(TAGS[t])})
+                                  for A in UNIT_SIDES for t in TAGS])):
+        sect = data.setdefault(kind, {})
+        for name, top, params in names:
+            d = root / name
+            proj = d / f"{top}_proj"
+            if not (proj / _CSYNTH).is_file():
+                continue
+            rec = {"top": top, "params": params, "csynth": _resources(proj), "step_loop": _step_loop(proj)}
+            if (d / "build.json").is_file():
+                b = json.loads((d / "build.json").read_text(encoding="utf-8"))
+                if kind == "engine":
+                    rec["ends"] = {w: r.get("ends") for w, r in b.get("runs", {}).items()}
+                    rec["compare_ok"] = all(r.get("ok") for r in b.get("runs", {}).values())
+                    pair = rec["ends"].get("aoa_pair")
+                    if pair and len(pair) == 4:
+                        rec["search_b2b"] = pair[3] - pair[1]
+                else:
+                    rec.update({k: b.get(k) for k in ("alone", "after_block", "back_to_back")})
+                    rec["compare_ok"] = all(r.get("ok") for r in b.get("scenarios", {}).values())
+            if (d / "impl.json").is_file():
+                rec["impl"] = json.loads((d / "impl.json").read_text(encoding="utf-8"))
+            sect[name] = rec
+    data["tool"] = "Vitis HLS / Vivado / xsim 2025.1, xczu48dr-ffvg1517-2-e at 4 ns"
+    data["date"] = date.today().isoformat()
+    V2_OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return data
+
+
 def impl(name: str, root: Path, top: str) -> dict:
     from examples.systolic import fed_impl as FI
 
@@ -303,7 +349,7 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     from examples.aoa_detect.search_unit import unit_top
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("what", choices=("build", "units", "impl", "impl3", "report"))
+    ap.add_argument("what", choices=("build", "units", "impl", "impl3", "report", "report_v2"))
     ap.add_argument("--root", required=True)
     ap.add_argument("--points", nargs="*", default=[])
     ap.add_argument("--sides", nargs="*", type=int, default=[])
@@ -336,6 +382,9 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
         for A in a.sides:
             for tag in a.opts:
                 print(impl(unit_dir(A, tag), root, unit_top(8, A, TAGS[tag])), flush=True)
+    elif a.what == "report_v2":
+        d = report_v2(root)
+        print(len(d.get("engine", {})), "engine builds,", len(d.get("unit", {})), "unit builds", flush=True)
     else:
         d = report(root)
         print(len(d["engine"]), "engine builds,", len(d["unit"]), "unit builds", flush=True)

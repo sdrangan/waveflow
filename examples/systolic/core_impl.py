@@ -16,8 +16,9 @@ design.  Every build, the baseline included, goes through this one flow (Vivado 
 * ``run``: ``opt_design``, ``place_design`` with the run's directive, ``phys_opt_design``,
   ``route_design``, all at their defaults otherwise.  The runs: ``default`` (no directive),
   ``explore`` (``-directive Explore``), ``alt`` (``-directive AltSpreadLogic_high``: a placement driven
-  by spreading, not timing -- Vivado 2025.1's placer has no seed, and this is the placement that differs
-  most from the other two without being a timing directive);
+  by spreading, not timing -- Vivado 2025.1's placer has no seed), ``net`` (``-directive
+  ExtraNetDelay_high``); where two land on one placement (the 16 x 16 engine: Default and Explore), the
+  others still give three;
 * ``report``: per run WNS / TNS / WHS, failing endpoints, the worst path (its source and destination,
   levels, route share, the largest fanout on it), LUT / FF / DSP / BRAM, into ``BUILD/impl.json``.
 """
@@ -33,8 +34,10 @@ from pathlib import Path
 PART = "xczu48dr-ffvg1517-2-e"
 VIVADO = "/tools/Xilinx/2025.1/Vivado/bin/vivado"
 RTL_DIR = Path(__file__).resolve().parents[2] / "waveflow" / "build" / "rtl"
-#: The placement of each run (``place_design -directive``); ``None`` is the default.
-RUNS = {"default": None, "explore": "Explore", "alt": "AltSpreadLogic_high"}
+#: The placement of each run (``place_design -directive``); ``None`` is the default.  ``net``
+#: (``ExtraNetDelay_high``: long and high-fanout nets weighted pessimistically) because Explore placed the
+#: 16 x 16 engine exactly as the default did -- three runs must be three placements.
+RUNS = {"default": None, "alt": "AltSpreadLogic_high", "net": "ExtraNetDelay_high", "explore": "Explore"}
 
 _SYNTH = """\
 set_param general.maxThreads {threads}
