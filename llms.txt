@@ -12,7 +12,7 @@ To use it: clone https://github.com/sdrangan/waveflow, `pip install -e ".[dev]"`
 - [How it works](https://sdrangan.github.io/waveflow/docs/overview/how_it_works.html): the calibrated simulator, why it pays, why its numbers can be trusted, what is built
 - [Results and status](https://sdrangan.github.io/waveflow/docs/overview/status.html): what is measured, what is not, what is next
 - [Build with an agent](https://sdrangan.github.io/waveflow/docs/overview/agents.html): setup, what the agent does, what you get back
-- [Waveflow and other tools](https://sdrangan.github.io/waveflow/docs/overview/compare.html): Sionna, MATLAB HDL Coder, Vitis HLS, SystemC, Chisel and PyMTL, gem5, GNU Radio and RFNoC
+- [Waveflow and other tools](https://sdrangan.github.io/waveflow/docs/overview/compare.html): the tools by level (algorithm models, generators to RTL, timed models above RTL, cycle-accurate simulation, runtimes), and where Waveflow differs: timing calibrated against RTL and checked against it
 
 ## Evidence
 
