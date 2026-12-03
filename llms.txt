@@ -1,0 +1,36 @@
+# Waveflow
+
+> Waveflow is an open Python framework for wireless and DSP hardware design on AMD FPGAs and RFSoCs (Vitis HLS and Vivado 2025.1), from NYU Wireless. AI agents now write hardware quickly, but synthesis and RTL simulation are as slow as ever, and when timing depends on the data (shared units, queues, bursty traffic) only a simulation of the whole design on long traces says whether it keeps up. Waveflow adds pysim, a bit-exact discrete-event simulation of the whole design, timed by models calibrated once per block against its RTL and checked against the RTL of whole designs. It is meant to be used through an AI coding agent. Early-stage research software; results so far are preliminary.
+
+Preliminary results, on an emitter detector for a three-sector site ray-traced with NVIDIA Sionna RT (Vitis HLS, Vivado and xsim 2025.1): pysim gives the RTL's answers on 5 of 7 whole designs for about a two-hundredth of the cost per design; evaluating all 516 designs takes about 18 tool-hours against about 360 at RTL; an optimizer finds the best design with 2.1 to 3.1 times less tool time; in 44 pilot runs every AI agent found the optimum, those with pysim using 1.1 to 3.5 times less tool time.
+
+To use it: clone https://github.com/sdrangan/waveflow, `pip install -e ".[dev]"`, then run `waveflow init` in your own project folder. That gives an agent (Claude Code, VS Code chat) the Waveflow MCP server, skills and an AGENTS.md. Waveflow is recent: look every API name up (`waveflow kb --text search "<query>"`) rather than guessing.
+
+## Overview
+
+- [Why Waveflow](https://sdrangan.github.io/waveflow/docs/overview/motivation.html): the hardware flow, what AI changed, and why the usual shortcut fails when timing depends on the data
+- [How it works](https://sdrangan.github.io/waveflow/docs/overview/how_it_works.html): the calibrated simulator, why it pays, why its numbers can be trusted, what is built
+- [Results and status](https://sdrangan.github.io/waveflow/docs/overview/status.html): what is measured, what is not, what is next
+- [Build with an agent](https://sdrangan.github.io/waveflow/docs/overview/agents.html): setup, what the agent does, what you get back
+- [Waveflow and other tools](https://sdrangan.github.io/waveflow/docs/overview/compare.html): Sionna, MATLAB HDL Coder, Vitis HLS, SystemC, Chisel and PyMTL, gem5, GNU Radio and RFNoC
+
+## Evidence
+
+- [Agentic design-space exploration](https://sdrangan.github.io/waveflow/docs/evaluation/agentic_dse/): the simulator against RTL, the optimizer replay, the agent pilots, and what they do not show yet
+- [Agent skills](https://sdrangan.github.io/waveflow/docs/evaluation/agent_skills/): agents designing with and without Waveflow's skills
+- [Emitter detection and AoA](https://sdrangan.github.io/waveflow/docs/examples/aoa_detect/): the flagship design
+- [The talk](https://sdrangan.github.io/waveflow/presentations/agentic_dse/): a 15-minute version for a wireless audience, with speaker notes
+
+## Building a design
+
+- [Waveflow Architecture](https://sdrangan.github.io/waveflow/docs/guide/systems/): what a design is made of (kernels, devices, adaptors, systems)
+- [Flow Overview](https://sdrangan.github.io/waveflow/docs/guide/systems/flow.html): one design through every step, a page per step
+- [Command-response protocol](https://sdrangan.github.io/waveflow/docs/guide/systems/command_response.html): the default shape of a kernel's messages
+- [Examples](https://sdrangan.github.io/waveflow/docs/examples/): the reference designs
+- [Installing the MCP server](https://sdrangan.github.io/waveflow/docs/guide/ai_tooling/mcp_setup.html)
+
+## Optional
+
+- [Source code](https://github.com/sdrangan/waveflow)
+- [AGENTS.md](https://github.com/sdrangan/waveflow/blob/main/AGENTS.md): instructions for a coding agent working in the repository
+- [SALSA](https://sdrangan.github.io/waveflow/docs/overview/salsa.html): the large reconfigurable array processor Waveflow is built toward

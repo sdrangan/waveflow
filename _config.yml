@@ -1,6 +1,15 @@
 title: "Waveflow"
-description: "Python-based framework for hardware design and verification"
-remote_theme: just-the-docs/just-the-docs
+description: "Waveflow is a Python framework for wireless and DSP hardware design on FPGAs. AI agents write hardware quickly, but synthesis and RTL simulation are slow. Waveflow adds a fast, bit-exact simulation of the whole design, calibrated per block against RTL and checked against it, so people and agents can explore many designs on long traces."
+# Pinned: _includes/head.html overrides this version's head.html (see the comment there).
+remote_theme: just-the-docs/just-the-docs@v0.12.0
+
+# All on GitHub Pages' plugin allow-list. jekyll-seo-tag writes each page's title, description and
+# Open Graph tags (the description from the page's summary, see _includes/head.html);
+# jekyll-sitemap writes /sitemap.xml for search engines.
+plugins:
+  - jekyll-remote-theme
+  - jekyll-seo-tag
+  - jekyll-sitemap
 baseurl: "/waveflow" # Only needed if using a project page
 url: "https://sdrangan.github.io"
 
