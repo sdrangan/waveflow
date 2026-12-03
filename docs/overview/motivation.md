@@ -1,16 +1,16 @@
 ---
-title: Motivation
+title: Why Waveflow
 parent: Overview
 grand_parent: Waveflow
 nav_order: 1
+summary: "The problem Waveflow addresses, for wireless and DSP hardware: AI agents now write the models and the hardware code quickly, but synthesis and RTL simulation are no faster, and when timing depends on the data (shared units, queues, bursts of traffic) the usual shortcut of a bit-exact model plus a short RTL run cannot say whether a design keeps up. Illustrated on an emitter detector for a Sionna-traced three-sector site."
 ---
 
-# Motivation
+# Why Waveflow
 
-Waveflow is written for wireless and signal-processing researchers who want to know what their algorithm
-costs in hardware, and to explore that cost the way they already explore an algorithm: by simulation, over
-many designs and long traces. This page says what problem it addresses, what it does about it, and what has
-been measured so far.
+Waveflow is for wireless and signal-processing researchers who want to know what their algorithm costs in
+hardware, and to explore that cost the way they already explore an algorithm: by simulation, over many
+designs and long traces. This page is the problem; [How it works](./how_it_works.md) is Waveflow's answer.
 
 ## How hardware is designed today
 
@@ -48,77 +48,27 @@ from a short RTL run, reading off each block's latency and assuming it holds. Th
 is fixed: an FFT, a FIR filter, a matrix multiply of fixed size.
 
 It fails when **timing depends on the data**. The [emitter detector](../examples/aoa_detect/index.md) watches
-twelve streams of a three-sector site, traced with Sionna RT, and runs an angle-of-arrival search only when a
-block's energy crosses a threshold: the work follows the emitters.
+twelve streams of a three-sector site, traced with NVIDIA Sionna RT, and runs an angle-of-arrival search only
+when a block's energy crosses a threshold: the work follows the emitters.
 
 ![The detector's blocks with its three sources of timing: buffer overflow in the capture memory, contention for the shared search units and memory port, and the computation delay of a search](figures/talk_timing.png)
 
 Twelve streams share one to four search units. A block that waits too long for one is overwritten in memory,
 and its answer is lost. How often that happens depends on where the emitters are, how long they stay and how
 many sectors one lights up at once. No short run, and no per-block latency, answers it: the only way to know
-is to simulate the whole design on long, realistic traces. For hardware that answers in real time, a late
-answer is a wrong answer.
+is to simulate the whole design on long, realistic traces, and every design needs its own run. For hardware
+that answers in real time, a late answer is a wrong answer.
 
-## Waveflow: a calibrated simulator in the loop
+The same holds for most of what makes modern radios interesting: shared accelerators, schedulers, queues,
+reconfigurable dataflows, bursty traffic.
 
-Waveflow adds one model the usual flow lacks: **pysim**, a discrete-event simulation of the whole design
-that is bit-exact *and* timed. Each block's timing and resource model is **calibrated** against its own
-synthesis and RTL, in short runs, once per block. pysim then simulates every design on long traces in
-seconds.
+## Waveflow's answer
 
-![The AI agent writes the bit-exact model and RTL and explores every design in pysim; timing and resource models, calibrated once per block from short RTL runs in the vendor tools, feed pysim](figures/talk_waveflow2.png)
-
-This pays because the two tool costs grow differently. Synthesis and calibration are paid **once per block
-configuration**: every design reuses them. RTL simulation is paid **once per design**, and the number of
-designs is the product of the choices.
-
-![67 block configurations against 516 designs: to evaluate every design takes about 360 hours with the traditional flow and about 18 hours with Waveflow](figures/talk_costs.png)
-
-Three things make the simulator practical rather than one more model to maintain:
-
-- **It is checked, not trusted.** pysim, the bit-exact golden and the RTL are compared word for word, and
-  pysim's timing against the RTL's ([Functional verification](../guide/systems/verification.md)).
-- **Calibration is automatic.** Each block is measured in a harness generated from its ports, and a system's
-  timing is composed from its blocks' records, with nothing fitted to the system
-  ([Timing and resources](../guide/systems/calibration.md)).
-- **It comes from the same source as the hardware.** One Python description of each block, its messages and
-  how blocks connect (pipelines, shared units, crossbars, memories) gives pysim, the generated HLS around the
-  kernel, and the RTL testbench. There is no second model to keep in step.
-
-## What has been measured
-
-On the emitter detector ([Agentic design-space exploration](../evaluation/agentic_dse/index.md), preliminary):
-
-- **pysim gives the RTL's answers.** On 5 of 7 whole designs at full load, every detection, every decision and
-  the block-error rate are identical to the RTL's, and the block delay p99 is within 10 cycles.
-- **Evaluating every design** costs about 18 tool-hours against about 360 (computed from measured per-run
-  costs, Vitis HLS, Vivado and xsim 2025.1).
-- **A search is cheaper, by less.** A black-box optimizer that simulates only some designs finds the best one
-  with 2.1 to 3.1 times less tool time. Synthesis, the same in both arms, caps the gain.
-- **Agents use it.** In 44 pilot runs every agent found the optimum; those with pysim used 1.1 to 3.5 times
-  less tool time, for under a dollar a run.
-
-The agent results are pilots, one run per arm per objective, on a design space small enough that both arms
-reach the optimum. The [evaluation page](../evaluation/agentic_dse/index.md#what-this-does-not-show-yet) lists
-what they do not show yet. There is also a [15-minute talk](https://sdrangan.github.io/waveflow/presentations/agentic_dse/)
-that walks through this page for a wireless audience.
-
-## What else Waveflow offers, not yet measured
-
-These are built, but their value has not been measured. We state them as hypotheses:
-
-- **Composing complex topologies.** Shared units, arbiters, credit loops and memories are blocks with
-  tested models and HLS, so a design is assembled rather than written. Whether that shortens design time
-  against writing HLS directly is an open question.
-- **One source for the systems and hardware teams.** The golden, pysim, the HLS around each kernel and the
-  testbench come from one Python description, instead of two teams exchanging test vectors.
-- **Simulation with the rest of the system.** pysim runs the hardware beside a ray-traced channel
-  ([the RF environment](../guide/rf/rfenv/index.md)), a host and a [processor model](../guide/cpu/index.md),
-  so a question about the whole radio can be asked in one simulation.
-- **AI tooling.** An [MCP server](../guide/ai_tooling/index.md) and skills give an agent the guide, the
-  reference examples and a process for each kind of design. In our tests, agents did well without them
-  too ([Agent skills](../evaluation/agent_skills/index.md)); their effect was mostly on cost and on a
-  weaker model.
+A fast, **calibrated** simulation of the whole design: bit-exact, timed by models measured on each block's
+own RTL, and checked against the RTL of whole designs. It runs every design on long traces in seconds, and the
+vendor tools are needed once per block rather than once per design.
+[How it works](./how_it_works.md) explains it; [Results and status](./status.md) says what has been measured;
+[Build with an agent](./agents.md) is how to use it.
 
 ## Who it is for
 
@@ -128,5 +78,3 @@ These are built, but their value has not been measured. We state them as hypothe
   committing to one.
 - **Researchers in AI for hardware design**, who need an evaluation fast enough to put inside an agent's
   loop.
-
-Next: [the AI loop](./aiharness.md).
