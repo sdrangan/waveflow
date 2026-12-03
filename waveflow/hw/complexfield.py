@@ -207,15 +207,41 @@ class ComplexField(DataField):
             return None
         re = inner._from_flat_bits_numpy(bits & np.uint64((1 << bw) - 1))
         im = inner._from_flat_bits_numpy(bits >> np.uint64(bw))
+        return cls._pairs_numpy(re, im)
+
+    @classmethod
+    def _pairs_numpy(cls, re, im) -> np.ndarray | None:
+        """The values of the parts *re*, *im* (``None`` when the inner has no vectorized path)."""
         if re is None or im is None:
             return None
         if cls.kind == "float":
-            out = np.empty(bits.shape, dtype=cls._np_complex_type())
+            out = np.empty(re.shape, dtype=cls._np_complex_type())
             out.real, out.imag = re, im
             return out
-        out = np.empty(bits.shape, dtype=complex_dtype(cls.inner_format()))
+        out = np.empty(re.shape, dtype=complex_dtype(cls.inner_format()))
         out["re"], out["im"] = re, im
         return out
+
+    # --- wider than 64 bits (parts of 33 to 64 bits): the two parts as fields, the array places them ---
+    @classmethod
+    def _flat_fields(cls) -> tuple[tuple[int, int], ...] | None:
+        bw = cls.inner_type.get_bitwidth()
+        return ((0, bw), (bw, bw)) if bw <= 64 else None
+
+    @classmethod
+    def _field_bits_numpy(cls, values: np.ndarray, field: int) -> np.ndarray | None:
+        if cls.kind == "float":
+            part = values.imag if field else values.real
+        elif values.dtype.names:
+            part = values["im" if field else "re"]
+        else:
+            return None
+        return cls.inner_type._flat_bits_numpy(part)
+
+    @classmethod
+    def _from_field_bits_numpy(cls, fields: list[np.ndarray]) -> np.ndarray | None:
+        inner = cls.inner_type
+        return cls._pairs_numpy(inner._from_flat_bits_numpy(fields[0]), inner._from_flat_bits_numpy(fields[1]))
 
     # --- the whole array's words as its (re, im) pairs' bytes ---------------------------------
     @classmethod

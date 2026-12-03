@@ -184,15 +184,16 @@ def test_the_lane_utils_are_specialized_at_the_words_widths(tmp_path):
 
 
 def test_the_python_lanes_are_the_array_utils_and_round_trip_wide_sums():
-    """``pack_lanes`` / ``unpack_lanes`` (``write_array`` / ``read_array``) round-trip 34-bit lanes -- a lane's
+    """``pack_groups`` / ``unpack_groups`` (``write_array`` / ``read_array``) round-trip 34-bit lanes -- a lane's
     two parts wider than a ``uint64`` -- and a group word's sums come back exact."""
     import numpy as np
 
-    from waveflow.linalg.array_protocol import ArrayModel, group_sums, pack_lanes, unpack_lanes
+    from waveflow.linalg.array_protocol import ArrayModel, group_sums
+    from waveflow.linalg.lanes import pack_groups, unpack_groups
 
     rng = np.random.default_rng(3)
     re, im = (rng.integers(-(1 << 33), 1 << 33, (5, 16)) for _ in range(2))
-    back = unpack_lanes(pack_lanes(re, im, 34), 34, 16)
+    back = unpack_groups(pack_groups(re, im, 34), 34, 16)
     assert (back[0] == re).all() and (back[1] == im).all()
     s = EH.engine(**EC.FED_POINTS["r16c16_512"]).array_shape
     sums = rng.integers(-(1 << 33), 1 << 33, (2, s.R, s.C))

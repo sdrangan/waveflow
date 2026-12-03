@@ -58,6 +58,44 @@ def test_many_groups_are_the_single_group_bits(W, L):
         LN.pack_groups(re, im, 65)
 
 
+#: ``pack_groups``' words when it shifted the lanes itself (2026-12-03, before it went through the array
+#: utils): a digest of each, at the part widths the engines use -- 12 (lanes of 24 bits), 16 (the parts' own
+#: bytes), 34 and 42 (a lane wider than 64 bits) -- for ``n`` 37 groups from a seed.
+BEFORE = {(12, 16): "556f0e296489a8a0", (16, 16): "812f18f82788629f", (34, 16): "602a13c2ca35d878",
+          (42, 5): "0f2576d3a6e95fd5", (12, 3): "093bbf0fb4fb6c1e", (34, 3): "a2f9b21dc155e614"}
+
+
+@pytest.mark.parametrize("W,L", list(BEFORE))
+def test_the_groups_are_the_array_utils_words_as_before(monkeypatch, W, L):
+    """``pack_groups`` / ``unpack_groups`` are the array utils (``write_array`` / ``read_array`` of
+    ``lane_elem(W)``): the words the hand-written shifts gave, and vectorized at every width -- no lane goes
+    through the per-element serializer."""
+    import hashlib
+
+    from waveflow.hw.arrayutils import write_array
+
+    n = 37
+    rng = np.random.default_rng(W * 100 + L)
+    lo, hi = -(1 << (W - 1)), 1 << (W - 1)
+    re, im = rng.integers(lo, hi, (n, L)), rng.integers(lo, hi, (n, L))
+
+    def refuse(*_a, **_k):
+        raise AssertionError("a lane went through the per-element serializer")
+
+    for name in ("_serialize_recursive", "_deserialize_recursive", "_to_flat_bits", "_from_flat_bits"):
+        monkeypatch.setattr(ComplexField, name, refuse)
+    words = np.ascontiguousarray(LN.pack_groups(re, im, W), np.uint64)
+    assert hashlib.sha256(words.tobytes()).hexdigest()[:16] == BEFORE[(W, L)]
+    vals = np.empty(n * L, dtype=[("re", "<i8"), ("im", "<i8")])
+    vals["re"], vals["im"] = re.reshape(-1), im.reshape(-1)
+    direct = np.asarray(write_array(vals, LN.lane_elem(W), word_bw=2 * W * L), np.uint64)
+    assert np.array_equal(words.reshape(direct.shape), direct)
+    back = LN.unpack_groups(words, W, L)
+    assert (back[0] == re).all() and (back[1] == im).all()
+    assert LN.pack_groups(re[:0], im[:0], W).shape[0] == 0
+    assert LN.unpack_groups(words[:0], W, L)[0].shape == (0, L)
+
+
 def test_block_type_holds_the_groups():
     blk = LN.block_type(12, 8, 4)
     assert blk.max_shape == (8,)

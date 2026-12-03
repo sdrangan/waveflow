@@ -94,8 +94,12 @@ def test_pysim_builds_no_word_of_the_array(monkeypatch):
     def refuse(*_a, **_k):
         raise AssertionError("pysim built an array word")
 
-    for name in ("pack_lanes", "unpack_lanes", "edge_words", "decode_edge", "feed_steps", "group_sums"):
+    from waveflow.linalg import systolic_engine as SE
+
+    for name in ("pack_groups", "unpack_groups", "edge_words", "decode_edge", "feed_steps", "group_sums"):
         monkeypatch.setattr(AP, name, refuse)
+    for name in ("pack_groups", "unpack_groups"):
+        monkeypatch.setattr(SE, name, refuse)
     root = Path(tempfile.mkdtemp())
     s = harness(EH.engine(**EC.FED_POINTS["r8c8_256"]), workload="fed", n_cycles=400_000)
     s.write_scenario(root)

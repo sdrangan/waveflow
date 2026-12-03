@@ -6,7 +6,9 @@ Two layouts, each with a C++ twin:
   complex values, row-major, so ``L`` columns are touched per cycle.  Lane ``l`` of a group sits
   at bits ``[2W·l, 2W·l + 2W)``: the real part in the low ``W`` bits and the imaginary part in the
   high ``W`` bits, the :class:`~waveflow.hw.complexfield.ComplexField` order.  The conversion is a
-  reinterpretation of stored bits, never arithmetic.
+  reinterpretation of stored bits, never arithmetic.  :func:`pack_groups` / :func:`unpack_groups` move many
+  groups through the array utils (``write_array`` / ``read_array`` of :func:`lane_elem`, the generated C++
+  utils' layout); :func:`pack_group` / :func:`unpack_group` are one group's bits as a Python ``int``.
 * **Message words** (``wf_matrix_io.h``): between components, a matrix travels row-major as
   memory elements (:func:`~waveflow.linalg.formats.mem_format`), as many to a word as fit.
 
@@ -74,48 +76,46 @@ def _check_part_bits(W: int) -> int:
     return W
 
 
+def lane_elem(W: int) -> type[ComplexField]:
+    """A lane: a complex value of ``W``-bit stored integers, real low -- the element the generated array
+    utils move (``mem_format(f, f.W)``; the C++ side's ``wf_systolic_traits<FID>::*_lanes``)."""
+    return mem_elem_type(Format(int(W), int(W), True), lane_bits=int(W))
+
+
 def pack_groups(re, im, W: int) -> np.ndarray:
-    """:func:`pack_group` over many groups at once: *re*, *im* of shape ``(n, L)`` -> the groups as
-    stream words, ``(n,)`` ``uint64`` up to 64 bits, else ``(n, k)`` chunks, chunk 0 low.  Each part is
-    placed as its own ``W``-bit field (``W`` up to 64: a part spans at most two chunks), whole arrays at a
-    time (a loop over lanes, none over groups)."""
+    """:func:`pack_group` over many groups at once, through the array utils
+    (:func:`waveflow.hw.arrayutils.write_array` of :func:`lane_elem`, a word of ``L`` lanes -- the generated
+    C++ utils' layout): *re*, *im* of shape ``(n, L)`` -> the groups as stream words, ``(n,)`` ``uint64`` up to
+    64 bits, else ``(n, k)`` chunks, chunk 0 low.  ``W`` up to 64: vectorized at every width (a lane wider
+    than 64 bits as its two parts' fields, ``ComplexField._flat_fields``)."""
+    from waveflow.hw.arrayutils import write_array
+
     W = _check_part_bits(W)
-    re = np.asarray(re, np.int64)
-    im = np.asarray(im, np.int64)
+    re, im = np.asarray(re, np.int64), np.asarray(im, np.int64)
     n, L = re.shape
-    mask = np.uint64((1 << W) - 1)
     k = -(-2 * W * L // 64)
-    out = np.zeros((n, k), np.uint64)
-    for lane in range(L):
-        for part, v in ((0, re[:, lane]), (1, im[:, lane])):
-            f = v.astype(np.uint64) & mask
-            off = 2 * W * lane + W * part
-            c, sh = off // 64, off % 64
-            out[:, c] |= f << np.uint64(sh)
-            if sh + W > 64:                     # the part straddles two chunks (sh > 0 here)
-                out[:, c + 1] |= f >> np.uint64(64 - sh)
-    return out[:, 0] if k == 1 else out
+    if n == 0:
+        return np.zeros((0,) if k == 1 else (0, k), np.uint64)
+    vals = np.empty(n * L, dtype=[("re", "<i8"), ("im", "<i8")])
+    vals["re"], vals["im"] = re.reshape(-1), im.reshape(-1)
+    words = np.asarray(write_array(vals, lane_elem(W), word_bw=2 * W * L), np.uint64)
+    return words.reshape(n) if k == 1 else words.reshape(n, k)
 
 
 def unpack_groups(words, W: int, L: int) -> tuple[np.ndarray, np.ndarray]:
-    """:func:`unpack_group` over many groups: stream words (``(n,)`` or ``(n, k)``) -> the signed stored
+    """:func:`unpack_group` over many groups, through the array utils
+    (:func:`waveflow.hw.arrayutils.read_array`): stream words (``(n,)`` or ``(n, k)``) -> the signed stored
     integers ``(re, im)``, each ``(n, L)``.  ``W`` up to 64, as :func:`pack_groups`."""
+    from waveflow.hw.arrayutils import read_array
+
     W, L = _check_part_bits(W), int(L)
     w = np.asarray(words, np.uint64)
-    if w.ndim == 1:
-        w = w[:, None]
-    up = np.uint64(64 - W)
-    parts = np.zeros((2, w.shape[0], L), np.int64)
-    for lane in range(L):
-        for part in (0, 1):
-            off = 2 * W * lane + W * part
-            c, sh = off // 64, off % 64
-            f = w[:, c] >> np.uint64(sh)
-            if sh + W > 64:
-                f = f | (w[:, c + 1] << np.uint64(64 - sh))
-            # the part's W bits to the top, then an arithmetic shift back: masked and sign-extended at once
-            parts[part, :, lane] = (f << up).view(np.int64) >> up.astype(np.int64)
-    return parts[0], parts[1]
+    n = w.shape[0]
+    if n == 0:
+        return np.zeros((0, L), np.int64), np.zeros((0, L), np.int64)
+    w = w.reshape(n, -1)
+    v = np.asarray(read_array(w[:, 0] if w.shape[1] == 1 else w, lane_elem(W), 2 * W * L, n * L).val)
+    return v["re"].astype(np.int64).reshape(n, L), v["im"].astype(np.int64).reshape(n, L)
 
 
 def n_groups(n_elems: int, L: int) -> int:
