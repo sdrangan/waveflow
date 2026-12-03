@@ -1,0 +1,15 @@
+<section id="agenttest">
+<p class="kick">The evidence · Question 3</p>
+<h2>The agentic test: the same agent, one tool apart</h2>
+<table class="tbl rise d1">
+<tr><th style="width:22%"></th><th style="width:39%">Traditional</th><th style="width:39%">Waveflow</th></tr>
+<tr><td style="font-weight:600">The agent</td><td>Claude Opus 5.5 in Claude Code</td><td>the same</td></tr>
+<tr><td style="font-weight:600">The task</td><td>lowest p99 delay with block error at most 5%, at 3 resource levels</td><td>the same</td></tr>
+<tr><td style="font-weight:600">Its tools</td><td>bit-exact model, synthesis, RTL simulation</td><td>the same, <b>and pysim</b></td></tr>
+<tr><td style="font-weight:600">Its budget</td><td>48 tool-hours</td><td>the same</td></tr>
+<tr><td style="font-weight:600">Scored by</td><td colspan="2">the submitted design against the best, and the tool time it spent</td></tr>
+</table>
+<div class="note rise d2"><b>The replay.</b> Every tool answers from tables measured once, and charges its measured time on a simulated clock. A run takes minutes and costs under $1, with no FPGA licence.</div>
+<img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
+<aside>The agentic comparison. Two arms that differ in one tool. Same model, same brief, same budget of 48 tool-hours on 4 worker slots, same scoring. The agent sees a sandbox with the brief and a skill; no repository, no web. To make it cheap and repeatable, every tool call is answered from measured tables and charged its measured tool time, so a run that spends 48 tool-hours takes minutes of wall time. pysim stands in for RTL's numbers in those tables, which question 1 justifies.</aside>
+</section>

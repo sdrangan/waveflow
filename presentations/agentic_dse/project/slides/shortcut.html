@@ -1,0 +1,14 @@
+<section id="shortcut">
+<p class="kick">Hardware basics · The usual shortcut</p>
+<h2>The usual shortcut: each number from its cheapest source</h2>
+<div class="row" style="gap:48px">
+<div style="flex:1.25;display:flex;flex-direction:column;gap:20px">
+<div class="card bperf rise d1" style="flex:none"><h3 class="perf">Performance</h3><p class="txt">the bit-exact model on the long trace: fast</p></div>
+<div class="card bres rise d2" style="flex:none"><h3 class="res">Resources</h3><p class="txt">synthesize each block once</p></div>
+<div class="card btime rise d3" style="flex:none"><h3 class="time">Timing</h3><p class="txt">a short RTL run: read off the latency, assume it holds</p></div>
+</div>
+<div class="callout rise d4" style="flex:1"><p class="kick" style="color:#C9A8E6">Works when the latency is fixed</p><p class="big">An FFT, a FIR filter, a matrix multiply of fixed size</p><p class="txt">Our search unit, a 16 × 16 systolic array, takes 2,036 cycles, every time. One short run, one number, done.</p></div>
+</div>
+<img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
+<aside>This is how most designs are done, and it is a good method. You never simulate the whole design on the whole trace at RTL. Performance from the fast bit-exact model, resources from synthesizing each block, timing from a short RTL run. It works because for a pipeline like an FFT the latency does not depend on the data.</aside>
+</section>

@@ -1,0 +1,14 @@
+<section id="site">
+<p class="kick">The example · The workload</p>
+<h2 style="width:1060px">The workload: a ray-traced cell site</h2>
+<ul class="lst rise d1" style="width:1000px">
+<li>A site in Denver, traced with <b>NVIDIA Sionna RT</b>: 6,422 emitter positions out to 2 km</li>
+<li>Three sectors, each a 16-element array 40 m up, four frequency channels: <b>12 streams</b></li>
+<li>Emitters appear, stay, then stop; some pulse on and off</li>
+<li>For every block of 256 samples (8.33 µs): which channels are occupied, and from what azimuth</li>
+<li>Built for an AMD RFSoC (xczu48dr) at 250 MHz: <b>a block every 2,083 cycles</b></li>
+</ul>
+<img class="rise d2" src="/_blob/392c409dd8fbf987e81cd0746aad075a" alt="Map of the traced site: emitter positions coloured by the sector that hears each best, with the buildings" style="position:absolute;left:1240px;top:150px;width:552px;height:736px;object-fit:contain">
+<p class="sm" style="position:absolute;left:128px;top:850px;width:1040px">Map: each dot a traced emitter position, coloured by the sector that hears it best; grey shapes are buildings. Gaps have no path.</p>
+<aside>The design we study. Point out the map: these are real ray-traced positions from Sionna RT on the Denver scene, 6,422 of them, each traced to the three sectors. 95% have line of sight to their home sector. One emitter is heard by about 2.1 sectors on average, which matters for the timing. 27.5% of candidate positions had no path at all, most in the third sector's wedge, which terrain blocks. The hardware target: an RFSoC at 250 MHz, so a block of 256 samples at 30.72 MHz arrives every 2,083 clock cycles.</aside>
+</section>
