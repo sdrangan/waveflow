@@ -181,40 +181,87 @@ Both are bit-exact through the compare at 4 x 4 (`aoa_gram`, `aoa_scan`, `aoa_pa
 
 ## Cycles at RTL (xsim 2025.1)
 
+The final RTL (with its transport stages); every run through `compare`, every output the golden's.
+
 **The engine** on the search's workloads (`aoa_points`: `Kmax` 256 in one panel, `GRAM`, `Nmax` 256, 12-bit
-operands); each command's end, and the search back to back (`aoa_pair`'s last scan's end less its first
-scan's):
+operands): each command's end, and the search back to back (`aoa_pair`'s last scan's end less its first
+scan's, as `plans/aoa_devices_rtl.md` measured it):
 
 | engine | `aoa_gram` | `aoa_scan` | `aoa_pair` | search back to back |
 |---|---|---|---|---|
 | 8 x 8, `no_store` | 1,616 | 2,124 | 1,616 / 3,156 / 3,736 / 5,276 | 2,120 |
-| **8 x 8, (e) RTL array** | 1,620 | 2,128 | 1,620 / 3,143 / 3,706 / 5,229 | **2,086** (-34) |
+| **8 x 8, (e)** | 1,624 | 2,132 | 1,624 / 3,147 / 3,710 / 5,233 | **2,086** (-34) |
 | 16 x 16, `no_store` | 591 | 843 | 591 / 1,138 / 1,205 / 1,752 | 614 |
-| **16 x 16, (e) RTL array** | 600 | (see record) | 600 / 1,123 / 1,166 / 1,689 | **566** (-48) |
-| 16 x 16, (b) `hls_array` | 603 | | | |
-| 16 x 16, (a) `hls_rows` | 631 | | | |
-| 4 x 4, (e) | 8,300 | 6,246 | 8,300 / 13,371 / 16,522 / 21,593 | 8,222 |
+| **16 x 16, (e)** | 604 | 856 | 604 / 1,127 / 1,170 / 1,693 | **566** (-48) |
+| 16 x 16, (b) `hls_array` | 603 | 915 | 603 / 1,185 / 1,215 / 1,797 | 612 |
+| 16 x 16, (a) `hls_rows` | 631 | 979 | 631 / 1,249 / 1,307 / 1,925 | 676 |
+| 4 x 4, (e) | 8,304 | 6,250 | 8,304 / 13,375 / 16,526 / 21,597 | 8,222 |
 
-A command alone takes about 4 to 9 cycles longer with the RTL array (its input and output register
-slices, the PE's 4-stage pipeline, the chain and its FIFO), and commands back to back run faster: the
-run-out is L steps instead of L + R C / L, because the array drains the last tile on its own.
+A command alone is 8 to 13 cycles longer with the RTL array (the HLS ports' register slices, the
+transport stages, the element's 4-stage pipeline, the chain and its FIFO); commands back to back run
+faster, because the run-out is L steps instead of L + R C / L: the array drains the last tile on its own.
+(b) and (a) were measured before the transport stages and keep the HLS merge's per-tile firing, whose
+credit round trip slows short tiles (the scan): they are probes, not tuned.
 
-**The systolic unit** (`SearchDevice`, its five scenarios through `compare`, every result the golden's): a
-job alone (`late`'s first) and back to back (`values0`'s period):
+**The systolic unit** (`SearchDevice`, its five scenarios through `compare`): a job alone (`late`'s first)
+and back to back (`values0`'s period):
 
 | unit | alone | back to back | compare |
 |---|---|---|---|
 | 8 x 8, `no_store` | 4,556 | 4,556 | clean |
-| **8 x 8, (e) RTL array** | **4,566** (+10) | 4,566 | clean |
-| 16 x 16, `no_store` | 2,035 | 2,036 | clean |
-| **16 x 16, (e) RTL array** | **2,055** (+20) | 2,055 | clean |
+| **8 x 8, (e)** | **4,574** (+18) | 4,574 | clean |
+| 16 x 16, `no_store` | 2,035 | 2,035 | clean |
+| **16 x 16, (e)** | **2,063** (+28) | 2,063 | clean |
 
-The unit's job is latency-bound (the Gram matrix, Q read back, the scan, W folded), so it sees the
-array's extra latency twice (two commands) and none of the back-to-back gain.
+The unit's job is latency-bound (the Gram matrix, `Q` read back, the scan, `W` folded), so it sees the
+array's extra latency on both commands and none of the back-to-back gain: +28 cycles at 16 x 16 is +1.4 %
+of the job (`units.ENGINE_FED_CYCLES[16]` would move 1,715 -> about 1,743; measured in Phase 2).
 
-**32 x 32** (`r32c32`: `Mmax` 32, `Kmax` 256, `Nmax` 256, 512-bit words): the engine with the RTL array is
-**bit-exact through compare** on the `fed` workload (10 commands) -- the HLS core's 32 x 32 was csynth'd
-only (3 h 54 min, 1.0 M LUT estimated against the part's 425 K) and could not be implemented.
+**32 x 32** (`r32c32`: `Mmax` 32, `Kmax` 256, `Nmax` 256, 512-bit words, 12-bit operands): the engine with
+the RTL array is **bit-exact through compare** on the `fed` workload (10 commands; ends 1,457 / 11,902 /
+11,980 / 12,058 / 12,129 / 12,207 / 12,278 / 12,992 / 13,511 / 14,037). The HLS core's 32 x 32 was csynth'd only
+(3 h 54 min; 1.0 M LUT estimated against the part's 425 K) and could not be implemented.
+
+## Implementation (Vivado 2025.1, out of context, 4 ns)
+
+One flow for every build, the baseline included (`examples/systolic/core_impl.py`, driven by
+`engine_scale impl3`): `synth_design -mode out_of_context` (defaults) and a 4 ns clock on `ap_clk`, the
+checkpoint kept; then `opt_design`, `place_design` with the run's directive, `phys_opt_design`,
+`route_design`, all otherwise default. The placements: **Default**, **AltSpreadLogic_high**,
+**ExtraNetDelay_high**, **Explore** (Vivado 2025.1's placer has no seed; Explore placed every (e) build
+exactly as Default did, so the other two directives are what make three placements). A top with RTL
+beside it is implemented as its wrapper (the csynth'd kernel, `systolic_array.v`, the wrapper
+`wrapper_gen` renders), so the array is inside the measured scope. LUT / FF / DSP / BRAM are the routed
+design's (block RAM in RAMB36 tiles).
+
+**The engine with (e)** (the final RTL: local control registers, transport stages):
+
+| engine (e) | Default | AltSpread | ExtraNetDelay | Explore | LUT | FF | DSP | BRAM tiles |
+|---|---|---|---|---|---|---|---|---|
+| 8 x 8, 256-bit | **+0.408** | +0.496 | +0.389 | +0.408 | 9,691 | 23,122 | 274 | 121.5 |
+| 16 x 16, 512-bit | **+0.364** | +0.357 | +0.287 | +0.364 | 21,158 | 67,780 | 1,042 | 125 |
+
+WNS in ns, 0 failing endpoints in every run; WHS +0.004 to +0.023. The worst paths: at 8 x 8 the feeder's
+column-tile counter into a B bank's block-RAM address (fanout 24 to 88, the route); at 16 x 16 Vitis's
+register slice on the `feed` port (its state into the 792-bit select, 3.4 ns of route) in three
+placements, and in ExtraNetDelay an element's own DSP-to-DSP path (+0.287). **No path through the array's
+control** in any run.
+
+**The systolic unit with (e)**:
+
+| unit (e) | Default | AltSpread | ExtraNetDelay | Explore | LUT | FF | DSP | BRAM tiles |
+|---|---|---|---|---|---|---|---|---|
+| 8 x 8 | **+0.488** | +0.513 | +0.362 | +0.488 | 14,051 | 33,329 | 289 | 166 |
+| 16 x 16 | **+0.229** | +0.343 | +0.343 | +0.229 | 28,252 | 90,285 | 1,065 | 173.5 |
+
+The unit's worst path in every placement but one is the feeder's column-tile counter into the B banks'
+block-RAM addresses (fanout 136 at 16 x 16, 31 at 8 x 8): HLS, outside the array -- the next limit.
+
+**Where the resources go** (the 16 x 16 engine with (e), after synthesis, `report_utilization
+-hierarchical`): the RTL array 12,665 LUT (1,248 of them LUTRAM: the output FIFOs; 878 SRL: the skew
+lines), 56,567 FF, 1,024 DSP; the HLS part 9,093 LUT, 11,453 FF, 18 DSP, 108 RAMB36 + 34 RAMB18. About 221 FF
+an element: its shadow (2 x 34), its share of the row's chain register (68), the x / b pass-through
+registers (53) and its kept control bits.
 
 ## Results (in progress)
 
