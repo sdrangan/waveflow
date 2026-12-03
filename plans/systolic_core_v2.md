@@ -6,8 +6,9 @@ infrastructure, even if every downstream result is re-run. The brief: `plans/pro
 Every number here is Vitis HLS / Vivado / xsim **2025.1**, `xczu48dr-ffvg1517-2-e`, 4 ns (250 MHz),
 unless it says otherwise.
 
-**Status: Phase 1 in progress** (candidates built and measured; no default changed). Phase 2 waits for
-the user's choice.
+**Status: Phase 1 done (2026-12-03); stopped for the user's choice of design.** No default changed: every
+candidate is a core option, off by default, and every existing engine top builds as before. The
+recommendation is (e), the array as RTL; see *Recommendation* and *Summary* at the end.
 
 ## The plan, as changed by the user (2026-12-02, mid-session)
 
@@ -157,7 +158,8 @@ needed both, additively (every existing design's generated output unchanged; `te
 * The engine through the existing compare (`engine_scale build --opts rtl`: csynth, pysim (flat), XSI,
   `compare` on the search's three workloads `aoa_gram`, `aoa_scan`, `aoa_pair`): **clean at 4 x 4, 8 x 8
   and 16 x 16**.
-* The systolic unit (`engine_scale units --opts rtl`, its five scenarios): see the tables (in progress).
+* The systolic unit (`engine_scale units --opts rtl`, its five scenarios `late`, `values0`-`2`, `edges`):
+  **clean at 8 x 8 and 16 x 16**; and the engine at 32 x 32 on `fed`. Every run re-made with the final RTL.
 
 ## (b) and (a): the same design with the array in HLS (probes)
 
@@ -176,8 +178,9 @@ credits and two-row drain chain, the same rounding collector; the RTL module rep
   last row used, its last two rows' chain registers). A link delays everything crossing it alike, so row
   i of group g is delayed i - g steps locally, not i, and the chain still moves two rows a step.
 
-Both are bit-exact through the compare at 4 x 4 (`aoa_gram`, `aoa_scan`, `aoa_pair`) and at 16 x 16 on
-`aoa_gram` so far.
+Both are bit-exact through the compare at 4 x 4 and at 16 x 16 (`aoa_gram`, `aoa_scan`, `aoa_pair`). They
+were built and implemented once each at 16 x 16, without (e)'s transport stages (those came after), as the
+user's plan asked: enough to say whether either is competitive.
 
 ## Cycles at RTL (xsim 2025.1)
 
@@ -276,8 +279,8 @@ engine +0.096 there). Cycles from the tables above.
 |---|---|---|---|---|---|---|---|---|---|---|
 | engine, `no_store` | +0.150 | **-0.007** (19) | **-0.116** (921) | +0.150 | -0.116 | 69,447 | 93,231 | 1,043 | 125 | search b2b 614 |
 | **engine, (e)** | **+0.364** | +0.357 | +0.287 | +0.364 | **+0.287** | **21,158** | **67,780** | 1,042 | 125 | **566** |
-| engine, (b) `hls_array` | (pending) | | | | | | | | | 612 |
-| engine, (a) `hls_rows` | (pending) | | | | | | | | | 676 |
+| engine, (b) `hls_array` (probe) | +0.105 | -- | -- | -- | (one run) | 35,862 | 80,529 | 1,042 | 125 | 612 |
+| engine, (a) `hls_rows` (probe) | +0.193 | -- | -- | -- | (one run) | 62,397 | 130,633 | 1,042 | 125 | 676 |
 | unit, `no_store` | **-0.557** (18,457) | **-0.445** (22,621) | +0.076 | **-0.132** (5,556) | -0.557 | 87,881 | 129,423 | 1,066 | 178.5 | alone 2,035 |
 | **unit, (e)** | **+0.229** | +0.343 | +0.343 | +0.229 | **+0.229** | **28,252** | **90,285** | 1,065 | 173.5 | alone 2,063 |
 
@@ -302,12 +305,138 @@ placements of one netlist: the engine passes two placements and fails two, the u
 | 4 x 4 | +0.363 | +0.264 | +0.263 | +0.263 | 5,051 | 9,454 | 87 | 121.5 | a B bank's block-RAM output into the feeder (fanout 1) |
 | 8 x 8 | +0.408 | +0.496 | +0.389 | +0.389 | 9,691 | 23,122 | 274 | 121.5 | the feeder's tile counter into the B banks' addresses |
 | 16 x 16 | +0.364 | +0.357 | +0.287 | +0.287 | 21,158 | 67,780 | 1,042 | 125 | the `feed` port's register slice; an element's DSP to DSP |
-| 32 x 32 | (pending) | | | | | | | | |
+| 32 x 32 | +0.307 | -- | -- | (one run) | 59,745 | 226,493 | 4,114 | 162.5 | an element's own flag into its own DSP (fanout 103) |
 
-**Flat**: Default +0.36 to +0.41 ns from 4 x 4 to 16 x 16, the worst of three placements +0.26 to +0.39, and
-at no size is the worst path in the array's control. The HLS core's WNS fell from +0.36 (4 x 4, all three
-options) to -0.59 ns (16 x 16) in the earlier study, and `no_store` here to -0.116 at 16 x 16.
+**Flat**: Default +0.36 to +0.41 ns from 4 x 4 to 16 x 16 and +0.307 at 32 x 32, the worst of three placements
++0.26 to +0.39, and at no size is the worst path in the array's control. The HLS core's WNS fell from +0.36
+(4 x 4, all three options) to -0.59 ns (16 x 16) in the earlier study, and `no_store` here to -0.116 at
+16 x 16. **32 x 32 fits the part and closes 4 ns** (one placement; 4,114 of the part's 4,272 DSPs, 14 % of its
+LUTs, 27 % of its FFs; 56 min of implementation) -- the HLS core's 32 x 32 was estimated at 1.0 M LUT by
+csynth (3 h 54 min) and never implemented. (32 x 32 at 4 DSPs an element leaves the part 158 DSPs, so it is a
+scaling result, not a configuration for the study.)
 
-## Results (in progress)
+**The probes**, against (e) at 16 x 16 (Default placement):
 
-(The probes (a), (b) and 32 x 32 are filled in as their runs finish.)
+* **(b) `hls_array`, +0.105 ns**: it closes, with a third of (e)'s margin, and the diagnosis predicts why --
+  the one free-running task's stage registers still load everything they hold; the worst path is one of
+  its stage flags into a 749-wide select (5 levels, 3.37 ns of route). 35,862 LUT, 80,529 FF: Vitis's
+  datapath for the same array is 70 % more LUT and 19 % more FF than the hand-written one.
+* **(a) `hls_rows`, +0.193 ns**: local control does help (more margin than (b)), but the row-group links
+  are 2,984-bit FIFOs (Vitis puts two words of shift register on each): 62,397 LUT and 130,633 FF, three
+  and two times (e)'s. Its worst path is a group's chain-load select into its link FIFO (fanout 1,089).
+* Both could be tuned (transport stages, wider row groups, a leaner link), but neither can lose its
+  per-task enable, and both cost more than (e) for less margin. **Neither is competitive with (e)**; per the
+  user's plan they stop here.
+
+## Recommendation
+
+**Make (e), the array as RTL beside the HLS, Waveflow's systolic core.**
+
+1. **It meets every Phase 1 target.** At 8 x 8 and 16 x 16, engine and systolic unit: Default WNS +0.229 to
+   +0.488 ns (target +0.15) and the worst of three distinct placements +0.229 to +0.389 (target +0.10). The
+   baseline, re-measured through the same flow, fails at 16 x 16 in two placements of four (engine, -0.116)
+   and three of four (unit, -0.557), and the 8 x 8 unit in one (-0.008).
+2. **Its timing is flat**: +0.36 / +0.41 / +0.36 / +0.31 ns from 4 x 4 to 32 x 32, never limited by the array.
+   What limits it now is HLS at the boundary -- the feeder's B-bank addresses, the `feed` port's register
+   slice -- small, known, and independent of R x C beyond their widths.
+3. **It is smaller**: at 16 x 16 the engine is 70 % fewer LUTs (21 K against 69 K) and 27 % fewer FFs (68 K
+   against 93 K), the unit 68 % and 30 % fewer, at the same DSPs and block RAM.
+4. **Cycles**: an engine command alone +8 to +13; back to back faster (the search 566 against 614 at
+   16 x 16, 2,086 against 2,120 at 8 x 8); the systolic unit's job alone +28 at 16 x 16 (2,063 against 2,035,
+   +1.4 %) and +18 at 8 x 8.
+5. **Bit-exact**, through the existing compare, at 4 x 4, 8 x 8, 16 x 16 and 32 x 32 (engine) and 8 x 8 and
+   16 x 16 (unit, five scenarios each); the model, `matmul.py`, unchanged.
+
+The cost is a second source for the array: hand-written Verilog beside a C++ model. That is the
+`rtl_module` hook's purpose (`plans/rtl_module.md`), and the vector gates are the answer it already names.
+
+## Phase 2, if (e) is chosen
+
+What (e) does not do yet, and what making it *the* core takes:
+
+* **The partial-sum store** (`Pmax` > 1: the centre, the LTBF points, `fed_measure`, `mimo_cg`): the
+  `S_STORE` / `S_KEEP` / `D_ACC` paths in the RTL element -- a LUTRAM a element addressed by the tile index
+  that rides with the flag, written as the shadow latches and read as the tile restarts, so the store stays
+  local (today's central store write was the default core's worst path). Until then (e) is `Pmax` 1 only.
+  (`form` 3 is only a sweep axis; a PE variant if wanted.)
+* **C simulation**: a C++ model of the array for the engine's csim gate (`engine_csim.py`) -- (b)'s
+  `systolic_engine_array_task` is that model already (the same protocol, bit-exact at RTL); the csim
+  harness then steps it until its input is drained.
+* **pysim**: the tasks' models (`EngineFeed`, `EngineCollectAcc`, the array as a timed latency) instead of
+  `pysim="flat"` only; the core's phase re-fitted and calibrated at every calibrated point.
+* **The cost model** (`cost.py`): the array priced per element (4 DSP, about 221 FF, 49 LUT at 16 x 16) and
+  the HLS part per task, re-fitted on the implemented points.
+* **The framework extension** (below) with its own tests and guide (`docs/guide/comp_codegen/rtl_module.md`:
+  stream joins, the `m_axi` pass-through).
+* **The gates and constants** re-measured: the engine's exact-cycle gates, `units.ENGINE_FED_CYCLES`
+  (16: 1,717 -> 1,745 after the block, measured here; 8: 3,982 -> 4,000), `SEQ_FIXED_CYCLES` /
+  `SEQ_TAIL_CYCLES` re-fitted, the C = 12 search constants; the guide's numbers; the whole DUTs at 4 ns.
+* **The next limits**, if margin is wanted beyond +0.23: the feeder's column-tile counter into the B banks'
+  addresses (fanout 136 at the unit: an address register a bank, or the banks' reads one step earlier), and
+  the `feed` port's register slice (fanout 792: `register_mode` on joined ports, or narrower ports).
+
+## For the user to decide
+
+1. **The design**: (e) as recommended, or another.
+2. **The framework extension** (e) needs, made additively here (outside the systolic files, so flagged):
+   stream joins between an HLS top and hand-written RTL in the `rtl_module` wrapper, an `m_axi`
+   pass-through in that wrapper, and joined ports skipped by the harness and the testbench. Keep it (it is
+   what (e) is built on), or ask for another route.
+3. **`Pmax` > 1**: build the store in the RTL element (recommended: one core for every configuration), or
+   keep the HLS core for `Pmax` > 1 engines.
+4. **The old options and the probes**: retire `no_store`, `systolic_drain`, `free_run` and the probes
+   `hls_array` / `hls_rows` once (e) is the core (recommended: keep `hls_array`'s task as the csim model and
+   remove the rest), or keep them as options.
+
+## Where everything is
+
+* Branch `lab/systolic-core` (from `origin/main` a65aa302), no pull request.
+* The RTL: `waveflow/build/rtl/systolic_array.v`. The HLS: `waveflow/build/systolic_engine_core_task.h`
+  (`systolic_engine_feed_task`, `systolic_engine_collect_acc_task`; the probes' tasks). The options:
+  `waveflow/linalg/systolic_engine.py` (`rtl_array` 8, `hls_array` 16, `hls_rows` 32; `EngineFeed`,
+  `EngineCollectAcc`, `SystolicArray`, `EngineArrayHls`, `EngineMergeHls`, `EngineRowsHls`).
+* The framework: `waveflow/build/rtl_gen.py`, `wrapper_gen.py`, `composite_gen.py`, `waveflow/hw/harness.py`,
+  `hw_system.py`; the unit: `examples/aoa_detect/search_unit.py`.
+* The tools: `examples/systolic/engine_scale.py` (`build`, `units`, `impl3`, `report_v2`; tags `rtl`, `hlsa`,
+  `hlsr`), `examples/systolic/core_impl.py` (the one implementation flow).
+* The record: `examples/systolic/core_v2.json` (every build's csynth, cycles, and per placement WNS / TNS /
+  failing / WHS / LUT / FF / DSP / BRAM and its five worst paths). The builds and checkpoints:
+  `/tmp/claude-1000/wf/systolic/build/<point>_<tag>/` and `unit_a<A>_<tag>/` (`impl/<run>/` each).
+* The RTL array's own test: `/tmp/claude-1000/wf/systolic/rtltest/` (a Python model of the feeder's protocol,
+  xsim) -- to become a gate in Phase 2.
+
+## Summary (to paste into the cloud session)
+
+Branch `lab/systolic-core` (from `origin/main` a65aa302); record `plans/systolic_core_v2.md`,
+`examples/systolic/core_v2.json`. Vitis HLS / Vivado / xsim 2025.1, `xczu48dr-ffvg1517-2-e`, out of context, 4 ns.
+**Phase 1 done; no default changed; waiting for the user's choice.**
+
+* **Diagnosis**: in HLS, a never-exiting free-running task removes the stall and the parent's hand-off, but
+  every register of the array is still loaded under its pipeline stage's valid flip-flop -- one enable to the
+  whole array. Only hand-written RTL gives the array's registers no enable.
+* **(e), the array as RTL** (`waveflow/build/rtl/systolic_array.v`, core option `rtl_array`): R x C elements, 4 DSP
+  each; valid bits travel with the data (a bubble adds 0), back-pressure stops at the input (credits), no
+  reset in the array, the drain a register a row moving two rows a step (collision-free at the scan's P = C
+  = L), each element's control kept its own, free-running transport stages at both ends. The feeder and the
+  rounding collector stay in HLS. Bit-exact through the existing compare at 4 x 4, 8 x 8, 16 x 16, 32 x 32
+  (engine) and 8 x 8, 16 x 16 (unit).
+* **WNS (Default / AltSpreadLogic_high / ExtraNetDelay_high)**, against `no_store` through the same flow:
+  engine 16 x 16 **+0.364 / +0.357 / +0.287** (no_store +0.150 / -0.007 / -0.116); unit 16 x 16 **+0.229 / +0.343 /
+  +0.343** (no_store -0.557 / -0.445 / +0.076); engine 8 x 8 **+0.408 / +0.496 / +0.389** (+0.308 / +0.218 / +0.458);
+  unit 8 x 8 **+0.488 / +0.513 / +0.362** (+0.122 / -0.008 / +0.076). Explore placed as Default throughout.
+* **Flat**: engine Default +0.363 (4 x 4), +0.408 (8 x 8), +0.364 (16 x 16), **+0.307 (32 x 32, which now fits:
+  4,114 DSP, 60 K LUT, 226 K FF)**; the worst path never in the array.
+* **Resources (16 x 16)**: engine 21 K LUT / 68 K FF (no_store 69 K / 93 K), unit 28 K / 90 K (88 K / 129 K);
+  DSP and block RAM unchanged.
+* **Cycles**: engine search back to back 566 (614) at 16 x 16, 2,086 (2,120) at 8 x 8; unit alone 2,063 (2,035)
+  and 4,574 (4,556); after the block 1,745 (1,717) and 4,000 (3,982).
+* **Probes** (16 x 16, Default): (b) one free-running HLS task +0.105 ns, 36 K LUT / 81 K FF; (a) row-group
+  tasks +0.193, 62 K / 131 K. (d) Vitis BLAS's systolic GEMM is (a)'s shape (DATAFLOW of row units, local
+  stalls, tags with the data, per-row outputs merged): nothing (e) lacks.
+* **Recommendation**: (e) as the core. Phase 2: the partial-sum store in the RTL element (`Pmax` > 1), the csim
+  model ((b)'s task), pysim and calibration, the cost model, the framework extension's tests and guide, every
+  gate and constant re-measured, the whole DUTs. Framework change made for (e), flagged: stream joins and an
+  `m_axi` pass-through in the `rtl_module` wrapper.
+* **No downstream constant has moved yet** (nothing is default). If (e) becomes the core, the 16 x 16 unit's
+  `ENGINE_FED_CYCLES[16]` 1,717 -> 1,745 (+28) and `[8]` 3,982 -> 4,000 (+18) as measured here (from today's
+  `no_store` values; the default core's are 1,715 / 3,980), to be re-measured in Phase 2 with the C = 12 constants.
