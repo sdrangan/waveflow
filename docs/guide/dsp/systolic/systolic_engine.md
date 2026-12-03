@@ -361,7 +361,10 @@ engine closes at every size with margin, and the margin does not shrink as the a
 The four placements are Vivado's Default, `AltSpreadLogic_high`, `ExtraNetDelay_high` and `Explore`. The HLS
 core with its store compiled out (the retired option `no_store`) gave +0.150 / −0.116 ns at 16 × 16, with 3.3
 times the LUTs. The emitter search's unit closes the same way: +0.229 ns at 16 × 16 (−0.557 before) and +0.488 at
-8 × 8. An element is 4 DSPs and about 220 FFs and 50 LUTs at 16 × 16, 12-bit operands.
+8 × 8. An element is 4 DSPs and about 220 FFs and 50 LUTs at 16 × 16, 12-bit operands. Placement moves the
+margin: a later implementation of the 8 × 8 engine (Phase 2a, its credits at 8) gave +0.145 ns in the Default
+placement and in Explore -- the worst path the feed port's register slice, its state driving the edge word's 400
+data enables -- and +0.49 / +0.48 ns in the other two.
 
 **Cycles** (xsim 2025.1): at the emitter search's 16 × 16 point the Gram matrix alone takes **604** cycles (590
 on the HLS core), the scan alone 856 (842), and a search back to back **566** (612): a command alone pays the

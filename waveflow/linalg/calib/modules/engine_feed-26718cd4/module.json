@@ -1,19 +1,19 @@
 {
-  "key": "engine_feed-ff7b0e50",
+  "key": "engine_feed-26718cd4",
   "cls_name": "EngineFeed",
   "cls_module": "waveflow.linalg.systolic_engine",
   "params": {
-    "C": 8,
+    "C": 16,
     "Kmax": 256,
-    "L": 8,
+    "L": 16,
     "Mmax": 16,
     "Nmax": 256,
     "Pmax": 1,
-    "R": 8,
+    "R": 16,
     "form": 4,
     "lane_bits": 16,
     "sob_depth": 2,
-    "word_bits": 256
+    "word_bits": 512
   },
-  "signature": "ff7b0e504e55e2fab5e95a8fb0ec93524293ef25cc3017d07844c0a32b147f11"
+  "signature": "26718cd41620799755885e51527faf127364a1ea7200193ab356e7e7c40c5982"
 }

@@ -85,10 +85,10 @@ other in C-simulation.
 The values these functions handle are the **stored integers** of the register format: a 12-bit
 register holding 0.5 with 3 integer bits stores `0.5 · 2⁹ = 256`.
 
-**Lane types** (`Traits.lanes`). A word whose lanes are a register type of their own -- the RTL systolic
+**Lane types** (`LaneTraits`, a `Traits` with `lanes`). A word whose lanes are a register type of their own -- the RTL systolic
 array's edge and group words (`R` lanes of `a_t`, `C` of `ba_t`, `L` of the exact sums `acc_t`; the
 `SystolicEngine` page's [array as RTL](systolic/systolic_engine.md#the-array-as-rtl-pmax-1)) -- goes through
-the **generated array utilities**, not hand packing: a traits entry `(name, register format, word widths)`
+the **generated array utilities**, not hand packing: a lane entry `(name, register format, word widths)`
 renders a struct `name` with `set<W>(word, k, value)` / `get<W>(word, k)` -- one lane, the element
 `mem_format(format, format.W)`'s generated `write_lane` / `run_lane` -- and `pack<W>` / `unpack<W>` for a whole
 word (`write_array_lane` / `read_array_lane`), and `LinalgStep` specializes that element's utilities at those

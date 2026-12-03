@@ -33,6 +33,7 @@ from __future__ import annotations
 import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import ClassVar
 
 from waveflow.hw.arrayutils import _array_utils_filename, _array_utils_namespace
 from waveflow.hw.complexfield import ComplexField
@@ -104,18 +105,16 @@ class Traits:
         ``(name, register format, lanes)``, an element of its own lane width.
     lane_bits
         The width of each part of a memory element.
-    lanes
-        ``(name, register format, word widths)``: a lane type rendered as a struct ``name`` that packs
-        and unpacks one word of complex register values (``value_type``, the register's bits) through
-        the generated array utils of the element ``mem_format(format, format.W)``, specialized at
-        those word widths -- the RTL systolic array's words (``systolic_traits`` at ``Pmax`` 1).
+    The lane types of :class:`LaneTraits` are not a field here: a module's identity reads its attributes,
+    so a field -- even empty -- would move every component's identity and orphan its calibration records.
     """
 
     family: str
     types: tuple[tuple[str, Format], ...]
     mems: tuple[tuple[str, Format], ...] = ()
     lane_bits: int = DEFAULT_LANE_BITS
-    lanes: tuple[tuple[str, Format, tuple[int, ...]], ...] = ()
+    #: None here; :class:`LaneTraits` names them.
+    lanes: ClassVar[tuple] = ()
 
     @property
     def id(self) -> int:
@@ -156,6 +155,16 @@ class Traits:
             lines.append(_LANE_STRUCT.format(name=name, ns=_array_utils_namespace(elem)))
         lines.append("};")
         return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class LaneTraits(Traits):
+    """:class:`Traits` with lane types: ``(name, register format, word widths)``, each rendered as a struct
+    ``name`` that sets and gets a lane of a word of complex register values (``value_type``, the register's
+    bits) through the generated array utils of the element ``mem_format(format, format.W)``, specialized at
+    those word widths -- the RTL systolic array's words (``systolic_traits`` at ``Pmax`` 1)."""
+
+    lanes: tuple[tuple[str, Format, tuple[int, ...]], ...] = ()
 
 
 _MEM_STRUCT = """\
@@ -242,18 +251,15 @@ def systolic_traits(a: Format, b: Format, c: Format, Kmax: int, rtl_array: tuple
         R, C, L = (int(v) for v in rtl_array)
         lanes = (("a_lanes", a, (2 * int(a.W) * R,)), ("ba_lanes", ba, (2 * int(ba.W) * C,)),
                  ("acc_lanes", acc, (2 * int(acc.W) * L,)))
-    return Traits(
-        SYSTOLIC_TRAITS,
-        (
-            ("a_t", a),
-            ("b_t", b),
-            ("c_t", c),
-            ("ba_t", ba),
-            ("p_t", cx.cmult_format(a, ba)),
-            ("acc_t", acc),
-        ),
-        lanes=lanes,
+    types = (
+        ("a_t", a),
+        ("b_t", b),
+        ("c_t", c),
+        ("ba_t", ba),
+        ("p_t", cx.cmult_format(a, ba)),
+        ("acc_t", acc),
     )
+    return LaneTraits(SYSTOLIC_TRAITS, types, lanes=lanes) if lanes else Traits(SYSTOLIC_TRAITS, types)
 
 
 def systolic_io_traits(

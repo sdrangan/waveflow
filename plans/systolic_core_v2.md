@@ -505,10 +505,10 @@ exact** (290 cycles at 288 steps; residual 0 on all 18 panels):
 
 | point | record | was (the HLS core) |
 |---|---|---|
-| `r16c16_512` (16 x 16, 512-bit, fed) | `engine_feed-6bb1f0b8` | `engine_core-f2ad9941`, 5 + 1.00 steps (293) |
-| `r8c8_256` (8 x 8, 256-bit, fed) | `engine_feed-aa9e2d42` | `engine_core-eb8584fc`, 6 + 1.00 steps (294) |
-| `unit16` (the search unit's 16 x 16 engine, `c_gram`, 16-bit) | `engine_feed-18bef97b` | `engine_core-c2782dd4`, 5 + 1.00 steps |
-| `unit8` (its 8 x 8 engine) | `engine_feed-ff7b0e50` | none (the default model) |
+| `r16c16_512` (16 x 16, 512-bit, fed) | `engine_feed-16fd2daa` | `engine_core-f2ad9941`, 5 + 1.00 steps (293) |
+| `r8c8_256` (8 x 8, 256-bit, fed) | `engine_feed-f4dd139f` | `engine_core-eb8584fc`, 6 + 1.00 steps (294) |
+| `unit16` (the search unit's 16 x 16 engine, `c_gram`, 16-bit) | `engine_feed-26718cd4` | `engine_core-c2782dd4`, 5 + 1.00 steps |
+| `unit8` (its 8 x 8 engine) | `engine_feed-c95f80a6` | none (the default model) |
 
 Retired records: `engine_core-725709b9` and `-bfe3696a` (the retired option sets), `-c2782dd4`, `-eb8584fc`,
 `-f2ad9941` (`Pmax`-1 HLS cores). Calibrating a stream-wrapped kernel needed its tasks traced inside the
@@ -601,62 +601,6 @@ At `Pmax` 1 the engine is priced in two halves (`waveflow/linalg/cost.py`, fitte
 * The builds: `/tmp/claude-1000/wf/systolic/` (`c2a/` the engines and units, `calib/` the calibrations and fed
   points, `c12/` the C = 12 units, `aoa_pts/`, `gates/`), deleted once recorded.
 
-### Summary of Phase 2a (to paste into the cloud session)
-
-Branch `lab/systolic-core`; record `plans/systolic_core_v2.md` (*Phase 2a*). Vitis HLS / Vivado / xsim 2025.1,
-`xczu48dr-ffvg1517-2-e`, 4 ns. **Phase 2a done; stopped before 2b; no pull request.**
-
-**What changed.** At `Pmax` 1 every `SystolicEngine` is the RTL array (`waveflow/build/rtl/systolic_array.v`) with
-the HLS feeder (`EngineFeed`, task `systolic_engine_array_feed_task`) and collector (`EngineCollectAcc`) -- the
-default, no option. `Pmax` > 1 keeps the HLS core, unchanged (the centre's 13 modules identical in resources and
-latency). Retired: `no_store`, `systolic_drain`, `free_run`, `hls_rows` (`CORE_OPTIONS = {"hls_array": 16}`, the
-C++ model of the array for C simulation). Module identities of every `Pmax`-1 engine and of every unit on one are
-new (the array is a child); search-unit tops lose `_o1` (`aoa_srch_c12_<n>b[_a8]`, `..._r2_pool`).
-
-**Constants that moved (old -> new):**
-
-| constant | old | new |
-|---|---|---|
-| `examples/aoa_detect/units.ENGINE_FED_CYCLES` | {16: 1,715, 8: 3,980} | {16: 1,745, 8: 4,000} |
-| `units.ENGINE_FED_OPT_CYCLES` | {no_store: {16: 1,717, 8: 3,982}, ...} | removed |
-| `units.SearchUnit.LATE_CYCLES` | (1,16) 670, (1,8) 1,668, (4,16) 670, (4,8) 1,668, (2,16,2) 670, (2,8,2) 1,686, (4,16,2) 974, (4,8,2) 1,758 | 685, 1,678, 685, 1,678, 686, 1,679, 990, 1,768 |
-| `units.FED_C12_EXTRA_CYCLES` | {1, 1, 1, 42} | unchanged |
-| `search_unit.SEQ_TAIL_CYCLES` | {16: 282, 8: 254} | {16: 282, 8: 246} |
-| `search_unit.SEQ_FIXED_CYCLES` | {16: 21, 8: 0} | unchanged |
-| `search_unit.SEQ_C12_EXTRA_CYCLES` | (2,16) (3,6), (4,16) (3,6), (2,8) (0,3), (4,8) (24,20) | (-1,2), (-1,2), (0,1), (20,22) |
-| `dse/space.SEARCH_UNIT_V4` | 16: 1,066 DSP / 88,150 LUT / 128,415 FF / 183 BRAM; 8: 291 / 27,888 / 43,326 / 173 | 16: 1,065 / 28,239 / 90,179 / 173.5; 8: 289 / 14,042 / 33,362 / 166 |
-| `dse/oracle.search_engine_kw` (v4) | `{"engine": "fed:no_store"}` | `{"engine": "fed"}` |
-| `dut_v4.OPTS`, `dut_rtl.OPTS`, `c12_costs` opts | `("no_store",)` | `()` |
-| `dut_v4` record's `search_unit` | `"fed:no_store"` | `"fed"` |
-| the array's credits (`array_protocol.credits`, new) | 4 | 16 at 4 x 4, 8 at 8 x 8, 4 at 16 x 16 / 32 x 32 |
-| calibration records | `engine_core-725709b9, -bfe3696a, -c2782dd4, -eb8584fc, -f2ad9941` | `engine_feed-6bb1f0b8, -aa9e2d42, -18bef97b, -ff7b0e50` (2 + 1.00 steps, on the final code) |
-| cost models (new) | -- | `systolic_engine_array_feed_task`, `systolic_engine_collect_acc_task`, `systolic_array` |
-
-**Gates re-pinned:**
-
-| gate | old | new |
-|---|---|---|
-| `tests/conftest.WANT_XSI_GATES` | 624 | 628 |
-| `test_aoa_search_unit.WANT_ALONE` | {16: 2,033, 8: 4,554} | {16: 2,063, 8: 4,574} |
-| `test_aoa_search_unit.LATE_WITHIN[8]` | 37 | 45 |
-| `test_aoa_search_unit` pricing | {16: 1,715, 8: 3,980} | {16: 1,745, 8: 4,000} |
-| `test_aoa_readers_c12.SEARCH_ALONE` | (2,16) 2,036, (2,8) 4,557, (4,16) 2,340, (4,8) 4,646 | 2,064, 4,575, 2,368, 4,664 |
-| `test_aoa_readers_c12.SEARCH_LATE_WITHIN[(2,8)]` | 37 | 43 |
-| `test_aoa_units_pool.RING_ALONE` (search) | as `SEARCH_ALONE` | as `SEARCH_ALONE` |
-| `test_aoa_dut_v4.STUDY[5]` | (474, 3, 87, 383) | (476, 5, 91, 383) |
-| `test_aoa_dut_real_xsi.WANT_LAST` | (305, 419,675) | PENDING_LAST |
-| `test_systolic_fed.FED_SEARCH_ENDS` | [590, 1,136, 1,202, 1,748] | [604, 1,127, 1,170, 1,693] |
-| `test_systolic_fed` the search back to back | in 600..1,200 (612) | 566 |
-| `test_systolic_fed` the calibrated panel at 288 steps | r8c8_256 294, r16c16_512 293 | 290, 290 (the feeder) |
-| `test_systolic_fed` the fed points' score | LUT/FF met | DSP/BRAM exact, FF 3.8 %, LUT 14.3 % (missed: the A loader at wide words) |
-| `test_engine_resources` | 23 points | `p1` retired (the HLS core it measured) |
-| new | -- | `test_systolic_array_vectors` (23), `test_wrapper_streams` (9), `test_systolic_scale` (rewritten) |
-
-**For the cloud session to re-run** (their records are the `no_store` / HLS-core unit's): the v4 study (designs'
-RTL runs, `dut_v4.py run`, and the study's caches with the constants above), `c12_costs.py` (now implementing the
-unit with its array), and any record built from `search_impl.json` / `fed_impl.json` (whose `export_design` flow
-now refuses a kernel with the array beside it: `engine_scale.py impl3` implements the units).
-
 ### The array's words: one width limit, lanes through the generated utils, the group word's slice
 
 The user's requests on the 1,088-bit group word (2026-12-03, mid-2a): fine as a container, but (1) set
@@ -671,7 +615,10 @@ port's, and report before narrowing it.
    simulation's testbench (`engine_csim.py`) puts the spec's prelude first, and the array's C++-model test
    (`array_gate.py`) includes it first; the per-flow `-DAP_INT_MAX_W=4096` flags are gone. The word types
    `static_assert` against the limit. (csynth accepted the wide words without it; C simulation did not.)
-2. **Lane types** (`Traits.lanes`, `waveflow/linalg/formats.py`): at `Pmax` 1 the core traits name `a_lanes`
+2. **Lane types** (`LaneTraits`, a `Traits` with `lanes`, `waveflow/linalg/formats.py`; not a field of `Traits`
+   itself: a module's identity reads its attributes, and an empty `lanes` field moved every engine's identity,
+   `Pmax` > 1 included, orphaning its calibration records -- found by `test_systolic_engine`): at `Pmax` 1 the core
+   traits name `a_lanes`
    (`R` x `a_t`), `ba_lanes` (`C` x `ba_t`) and `acc_lanes` (`L` x `acc_t`), each a struct whose `pack<W>` /
    `unpack<W>` call the generated `write_array_lane` / `read_array_lane` of the element `mem_format(f, f.W)`;
    `LinalgStep` specializes each element's utils at its word's width (384 / 416 / 1,088 at 16 x 16) beside any
@@ -703,4 +650,108 @@ port's, and report before narrowing it.
    (the user, 2026-12-03: 2a covers the sizes in use, 4 x 4 to 16 x 16; Phase 1's one run, +0.307 ns, is the
    scaling record), so its slice is unmeasured: the first place to look if 32 x 32 is taken up.
 
-PENDING_REST
+### Implementation in 2a (Vivado 2025.1, out of context, 4 ns)
+
+The sizes in use, at the credits as sized (8 at 8 x 8, 16 at 4 x 4, 4 at 16 x 16), Default placement (8 x 8: all four):
+
+| build | WNS Default | other placements | LUT | FF | DSP | BRAM tiles | the array (LUT / FF) | worst path |
+|---|---|---|---|---|---|---|---|---|
+| engine 4 x 4, 128-bit | +0.331 | -- | 5,068 | 9,490 | 87 | 121.5 | 845 / 4,840 | a B bank's read into the feeder |
+| engine 8 x 8, 256-bit | **+0.145** | Explore +0.145, Alt +0.490, Net +0.482 | 9,671 | 23,153 | 274 | 121.5 | 3,488 / 16,014 | the **feed** port's register slice (FSM state, fanout 400) |
+| engine 16 x 16, 512-bit | +0.308 | -- | 21,131 | 67,780 | 1,042 | 125.0 | 12,226 / 56,327 | inside the array (a DSP's cascade) |
+| unit 8 x 8 | +0.480 | -- | 14,042 | 33,362 | 289 | 166.0 | 4,260 / 19,966 | a B bank's address |
+| unit 16 x 16 | +0.406 | -- | 28,239 | 90,179 | 1,065 | 173.5 | 14,833 / 70,389 | the collector's `adj` broadcast |
+
+**A target missed, for the user**: the 8 x 8 engine's Default placement is +0.145 ns, 0.005 below the +0.15 target
+(every placement is above +0.10). Its worst path is the feed port's register slice -- the limit Phase 1 named --
+whose state register drives the 400 data enables of the 408-bit edge word; Phase 1's Default on the same RTL was
++0.408 and this phase's 4-credit run +0.311, so it is placement spread on that one net. Not changed. The options:
+the joined `feed` port's register slice forward-only or none (the array registers its input), or the slice's state
+replicated in implementation (`phys_opt_design -force_replication_on_nets`); or narrower edge words.
+
+### Gates re-run on the final code (xsim / Vitis HLS 2025.1)
+
+| gate | result |
+|---|---|
+| `tests/linalg/test_systolic_array_vectors.py` (`-m vitis` 5, `-m xsi` 7) | 12 pass |
+| `tests/examples/test_systolic_scale.py` (`-m vitis` 3, `-m xsi` 2) | 5 pass |
+| `tests/examples/test_systolic_fed.py` (`-m vitis` 3, `-m xsi` 3; the fed search at its exact ends) | 6 pass |
+| `tests/examples/test_systolic.py` (`-m xsi` 4; `Pmax` > 1, a check) | 4 pass |
+| `tests/linalg/test_foundation_csim.py` (`-m vitis`) | pass |
+| `tests/examples/test_aoa_search_unit.py` (`-m vitis` 4, `-m xsi` 10) | 14 pass |
+| `tests/examples/test_aoa_readers_c12.py`, the search unit (`-m xsi` 8) | 8 pass |
+| `tests/examples/test_aoa_units_pool.py` (`-m vitis` 6, `-m xsi` 24) | 26 pass; **4 fail, pre-existing**: the check unit's `test_each_pool_job_saves_its_header_read` -- its pysim already saves the header read on `origin/main` (alone 333, the RTL's), so the test's "pysim keeps the ring's tails" is stale; the check unit is untouched here |
+| `tests/examples/test_aoa_dut_real_xsi.py` (`-m xsi` 5) | 4 pass, `WANT_LAST` re-pinned; the strict xfail (the pool's departures) still xfails |
+| the fast suite (`-m "not vitis and not xsi and not gem5 and not sionna"`) | 6,893 pass, 142 skip, 7 xfail, 2 xpass; 13 fail, none from this branch: 11 fail identically on `main` on this machine (`tests/mcp/test_init_project.py` 4, `test_retrieval_eval.py` 1, `tests/examples/test_dse_cg_run_agent.py` 3, `test_markov_figures.py` 2, `tests/build/test_xsi_workspace_copies.py` 1), the knowledge index's 3-second timing passes alone (the machine's load), and `test_no_example_imports` passes once the re-filed feeder records are committed (it reads the gained files from git) |
+
+### Summary of Phase 2a (to paste into the cloud session)
+
+Branch `lab/systolic-core`; record `plans/systolic_core_v2.md` (*Phase 2a*). Vitis HLS / Vivado / xsim 2025.1,
+`xczu48dr-ffvg1517-2-e`, 4 ns. **Phase 2a done; stopped before 2b; no pull request.**
+
+**What changed.** At `Pmax` 1 every `SystolicEngine` is the RTL array (`waveflow/build/rtl/systolic_array.v`) with
+the HLS feeder (`EngineFeed`, task `systolic_engine_array_feed_task`) and collector (`EngineCollectAcc`) -- the
+default, no option. `Pmax` > 1 keeps the HLS core, unchanged (the centre's 13 modules identical in resources and
+latency). Retired: `no_store`, `systolic_drain`, `free_run`, `hls_rows` (`CORE_OPTIONS = {"hls_array": 16}`, the
+C++ model of the array for C simulation). Module identities of every `Pmax`-1 engine and of every unit on one are
+new (the array is a child); every other module's identity, `Pmax` > 1 engines included, is `main`'s (so their
+calibration records stand); search-unit tops lose `_o1` (`aoa_srch_c12_<n>b[_a8]`, `..._r2_pool`).
+
+**Constants that moved (old -> new):**
+
+| constant | old | new |
+|---|---|---|
+| `examples/aoa_detect/units.ENGINE_FED_CYCLES` | {16: 1,715, 8: 3,980} | {16: 1,745, 8: 4,000} |
+| `units.ENGINE_FED_OPT_CYCLES` | {no_store: {16: 1,717, 8: 3,982}, ...} | removed |
+| `units.SearchUnit.LATE_CYCLES` | (1,16) 670, (1,8) 1,668, (4,16) 670, (4,8) 1,668, (2,16,2) 670, (2,8,2) 1,686, (4,16,2) 974, (4,8,2) 1,758 | 685, 1,678, 685, 1,678, 686, 1,679, 990, 1,768 |
+| `units.FED_C12_EXTRA_CYCLES` | {1, 1, 1, 42} | unchanged |
+| `search_unit.SEQ_TAIL_CYCLES` | {16: 282, 8: 254} | {16: 282, 8: 246} |
+| `search_unit.SEQ_FIXED_CYCLES` | {16: 21, 8: 0} | unchanged |
+| `search_unit.SEQ_C12_EXTRA_CYCLES` | (2,16) (3,6), (4,16) (3,6), (2,8) (0,3), (4,8) (24,20) | (-1,2), (-1,2), (0,1), (20,22) |
+| `dse/space.SEARCH_UNIT_V4` | 16: 1,066 DSP / 88,150 LUT / 128,415 FF / 183 BRAM; 8: 291 / 27,888 / 43,326 / 173 | 16: 1,065 / 28,239 / 90,179 / 173.5; 8: 289 / 14,042 / 33,362 / 166 |
+| `dse/oracle.search_engine_kw` (v4) | `{"engine": "fed:no_store"}` | `{"engine": "fed"}` |
+| `dut_v4.OPTS`, `dut_rtl.OPTS`, `c12_costs` opts | `("no_store",)` | `()` |
+| `dut_v4` record's `search_unit` | `"fed:no_store"` | `"fed"` |
+| the array's credits (`array_protocol.credits`, new) | 4 | 16 at 4 x 4, 8 at 8 x 8, 4 at 16 x 16 / 32 x 32 |
+| calibration records | `engine_core-725709b9, -bfe3696a, -c2782dd4, -eb8584fc, -f2ad9941` | `engine_feed-16fd2daa, -f4dd139f, -26718cd4, -c95f80a6` (2 + 1.00 steps, on the final code) |
+| cost models (new) | -- | `systolic_engine_array_feed_task`, `systolic_engine_collect_acc_task`, `systolic_array` |
+
+**Gates re-pinned:**
+
+| gate | old | new |
+|---|---|---|
+| `tests/conftest.WANT_XSI_GATES` | 624 | 628 |
+| `test_aoa_search_unit.WANT_ALONE` | {16: 2,033, 8: 4,554} | {16: 2,063, 8: 4,574} |
+| `test_aoa_search_unit.LATE_WITHIN[8]` | 37 | 45 |
+| `test_aoa_search_unit` pricing | {16: 1,715, 8: 3,980} | {16: 1,745, 8: 4,000} |
+| `test_aoa_readers_c12.SEARCH_ALONE` | (2,16) 2,036, (2,8) 4,557, (4,16) 2,340, (4,8) 4,646 | 2,064, 4,575, 2,368, 4,664 |
+| `test_aoa_readers_c12.SEARCH_LATE_WITHIN[(2,8)]` | 37 | 43 |
+| `test_aoa_units_pool.RING_ALONE` (search) | as `SEARCH_ALONE` | as `SEARCH_ALONE` |
+| `test_aoa_dut_v4.STUDY[5]` | (474, 3, 87, 383) | (476, 5, 91, 383) |
+| `test_aoa_dut_real_xsi.WANT_LAST` | (305, 419,675) | (305, 419,705) |
+| `test_systolic_fed.FED_SEARCH_ENDS` | [590, 1,136, 1,202, 1,748] | [604, 1,127, 1,170, 1,693] |
+| `test_systolic_fed` the search back to back | in 600..1,200 (612) | 566 |
+| `test_systolic_fed` the calibrated panel at 288 steps | r8c8_256 294, r16c16_512 293 | 290, 290 (the feeder) |
+| `test_systolic_fed` the fed points' score | LUT/FF met | DSP/BRAM exact, FF 3.8 %, LUT 14.3 % (missed: the A loader at wide words) |
+| `test_engine_resources` | 23 points | `p1` retired (the HLS core it measured) |
+| new | -- | `test_systolic_array_vectors` (23), `test_wrapper_streams` (9), `test_systolic_scale` (rewritten) |
+
+**For the cloud session to re-run** (their records are the `no_store` / HLS-core unit's): the v4 study (designs'
+RTL runs, `dut_v4.py run`, and the study's caches with the constants above), `c12_costs.py` (now implementing the
+unit with its array), and any record built from `search_impl.json` / `fed_impl.json` (whose `export_design` flow
+now refuses a kernel with the array beside it: `engine_scale.py impl3` implements the units).
+
+**Also in 2a, at the user's request (2026-12-03):** `AP_INT_MAX_W` set once (`waveflow/build/wf_apint.h`, first in
+every flow: the generated top's new `prelude_includes`, the csim testbenches, the array's C++-model test); the array
+words' lanes through the generated array utils (`LaneTraits`; C++ a lane at a time, Python `write_array` /
+`read_array`; csynth identical to the hand-packed version); the group word's register slice measured and not
+limiting (the unit's 16 x 16 second at +0.428 ns; not narrowed); **32 x 32 out of 2a** (Phase 1's run is the
+scaling record).
+
+**Open, for the user:** (1) the 8 x 8 engine's Default placement +0.145 ns, 0.005 under the +0.15 target, on the
+feed port's register slice (Explore the same; Alt +0.490, Net +0.482; Phase 1's Default +0.408) -- a forward-only or no
+register slice on the joined `feed` port, or the slice's state replicated, would address it; (2) the fed points'
+LUT score 14.3 % (the A loader at 256 / 512-bit words, fitted on the sweep's 64 / 128: a wide-word term would
+refit it and move every `Pmax` > 1 prediction); (3) the A, B and C blocks' lane groups (`wf_lanes.h`, hand
+packing, shared with `Pmax` > 1) not yet on the generated utils; (4) `waveflow.linalg.lanes.pack_groups` drops bits
+for `W` > 32 (pre-existing, unused that wide); (5) the pool check unit's stale timing test (above).
