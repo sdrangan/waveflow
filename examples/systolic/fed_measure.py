@@ -76,14 +76,10 @@ def predict(name: str) -> dict:
     from waveflow.linalg import cost
 
     k = EH.engine(**POINTS[name])
-    model = type(k).get_rm(cost.platform())
-    tot = {c: 0 for c in COUNTERS}
-    for _path, comp, m in model.parts(k):
-        if getattr(comp, "rtl_module", None) and type(comp).__name__ == "SystolicArray":
-            continue
-        pred = m.predict(comp)
-        tot = {c: tot[c] + int(pred.get(c, 0)) for c in COUNTERS}
-    return {c: round(tot[c]) for c in ("dsp", "lut", "ff", "bram")}
+    pred = dict(type(k).get_rm(cost.platform()).predict(k))
+    arr = cost.engine_array_of(k)            # in the engine's own share; not in csynth
+    less = cost.array_resource_model().predict(arr) if arr is not None else {}
+    return {c: round(pred[c] - less.get(c, 0)) for c in ("dsp", "lut", "ff", "bram")}
 
 
 def _csynth_log(r: Path) -> dict:
@@ -112,12 +108,15 @@ def tasks(name: str, proj: Path) -> dict:
     rows = {n: normalize_resources(r) for n, r in parser.module_info.items()}
     top = normalize_resources(parser.total_resources)
     out, used = {}, {c: 0 for c in COUNTERS}
+    arr = cost.engine_array_of(k)
+    apred = {c: int(cost.array_resource_model().predict(arr).get(c, 0)) for c in COUNTERS} if arr is not None \
+        else None
     for path, comp, model in type(k).get_rm(cost.platform()).parts(k):
         pred = {c: int(model.predict(comp).get(c, 0)) for c in COUNTERS}
-        if type(comp).__name__ == "SystolicArray":     # beside the kernel: no csynth row
-            out["array"] = {"model": pred}
-            continue
         if getattr(comp, "sub_comps", None):
+            if comp is k and apred is not None:      # the array is in the share; csynth has none of it
+                out["array"] = {"model": apred}
+                pred = {c: pred[c] - apred[c] for c in COUNTERS}
             out["share"] = {"model": pred}
             continue
         kt = comp.kernel_task()

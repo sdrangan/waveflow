@@ -363,10 +363,11 @@ times the LUTs. The emitter search's unit closes the same way: +0.229 ns at 16 �
 **Cycles** (xsim 2025.1): at the emitter search's 16 × 16 point the Gram matrix alone takes **604** cycles (590
 on the HLS core), the scan alone 856 (842), and a search back to back **566** (612): a command alone pays the
 array's latency (its transport stages and the drain, about 14 cycles), and back to back the next command's
-tiles overlap the last one's drain.
+tiles overlap the last one's drain. At 8 × 8 (256-bit words) the Gram matrix alone takes 1,624 (1,615), the scan
+2,132 (2,123), a search back to back 2,086 (2,118).
 
-`Pmax` > 1 engines keep the HLS core with its partial-sum store, unchanged (the same Verilog, resources and
-latency as before); the store goes into the RTL element as a second step.
+`Pmax` > 1 engines keep the HLS core with its partial-sum store, unchanged (every module's resources and latency
+as before, its Verilog different only in names); the store goes into the RTL element as a second step.
 
 ## Limits
 

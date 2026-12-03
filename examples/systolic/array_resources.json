@@ -1,0 +1,634 @@
+{
+ "plan": "plans/systolic_core_v2.md, Phase 2a (the cost model)",
+ "tool": "Vitis HLS / Vivado xsim 2025.1",
+ "part": "xczu48dr-ffvg1517-2-e",
+ "points": {
+  "r4c4": {
+   "role": "fit",
+   "csynth_top": {
+    "lut": 9741,
+    "ff": 5513,
+    "dsp": 25,
+    "bram": 243
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 1893,
+      "ff": 789,
+      "dsp": 3,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 1872,
+      "ff": 815,
+      "dsp": 3,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 2113,
+      "ff": 739,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 2149,
+      "ff": 773,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 4,
+    "C": 4,
+    "L": 4,
+    "AW": 12,
+    "BW": 13,
+    "ACCW": 34
+   },
+   "kernel_predicted": {
+    "lut": 9933,
+    "ff": 5576,
+    "dsp": 89,
+    "bram": 259
+   }
+  },
+  "r8c8": {
+   "role": "fit",
+   "csynth_top": {
+    "lut": 16217,
+    "ff": 6388,
+    "dsp": 20,
+    "bram": 266
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 2393,
+      "ff": 1106,
+      "dsp": 3,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 2252,
+      "ff": 1093,
+      "dsp": 3,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 3462,
+      "ff": 868,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 3493,
+      "ff": 879,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "AW": 12,
+    "BW": 13,
+    "ACCW": 34
+   },
+   "kernel_predicted": {
+    "lut": 11908,
+    "ff": 6365,
+    "dsp": 276,
+    "bram": 282
+   }
+  },
+  "r16c16": {
+   "role": "fit",
+   "csynth_top": {
+    "lut": 20985,
+    "ff": 7896,
+    "dsp": 20,
+    "bram": 307
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 2886,
+      "ff": 1678,
+      "dsp": 3,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 3034,
+      "ff": 1671,
+      "dsp": 3,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 6172,
+      "ff": 1084,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 6180,
+      "ff": 1091,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "AW": 12,
+    "BW": 13,
+    "ACCW": 34
+   },
+   "kernel_predicted": {
+    "lut": 15887,
+    "ff": 7971,
+    "dsp": 1044,
+    "bram": 307
+   }
+  },
+  "r32c32": {
+   "role": "fit",
+   "csynth_top": {
+    "lut": 34087,
+    "ff": 10872,
+    "dsp": 18,
+    "bram": 392
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 4860,
+      "ff": 2837,
+      "dsp": 2,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 4621,
+      "ff": 2849,
+      "dsp": 2,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 11564,
+      "ff": 1519,
+      "dsp": 4,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 11556,
+      "ff": 1514,
+      "dsp": 4,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 32,
+    "C": 32,
+    "L": 32,
+    "AW": 12,
+    "BW": 13,
+    "ACCW": 34
+   },
+   "kernel_predicted": {
+    "lut": 24058,
+    "ff": 10178,
+    "dsp": 4114,
+    "bram": 392
+   }
+  },
+  "p1": {
+   "role": "fit",
+   "csynth_top": {
+    "lut": 9584,
+    "ff": 6044,
+    "dsp": 24,
+    "bram": 26
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 1888,
+      "ff": 767,
+      "dsp": 2,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 1882,
+      "ff": 769,
+      "dsp": 2,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 2025,
+      "ff": 806,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 1951,
+      "ff": 758,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 4,
+    "C": 8,
+    "L": 4,
+    "AW": 12,
+    "BW": 13,
+    "ACCW": 29
+   },
+   "kernel_predicted": {
+    "lut": 9412,
+    "ff": 5904,
+    "dsp": 152,
+    "bram": 26
+   }
+  },
+  "r8c8_256": {
+   "role": "held",
+   "csynth_top": {
+    "lut": 16215,
+    "ff": 6380,
+    "dsp": 20,
+    "bram": 138
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 2391,
+      "ff": 1106,
+      "dsp": 3,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 2208,
+      "ff": 1048,
+      "dsp": 3,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 3462,
+      "ff": 860,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 3493,
+      "ff": 879,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "AW": 12,
+    "BW": 13,
+    "ACCW": 34
+   },
+   "kernel_predicted": {
+    "lut": 11717,
+    "ff": 6253,
+    "dsp": 276,
+    "bram": 138
+   }
+  },
+  "r16c16_512": {
+   "role": "held",
+   "csynth_top": {
+    "lut": 20985,
+    "ff": 7896,
+    "dsp": 20,
+    "bram": 307
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 2886,
+      "ff": 1678,
+      "dsp": 3,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 3034,
+      "ff": 1671,
+      "dsp": 3,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 6172,
+      "ff": 1084,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 6180,
+      "ff": 1091,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "AW": 12,
+    "BW": 13,
+    "ACCW": 34
+   },
+   "kernel_predicted": {
+    "lut": 15887,
+    "ff": 7971,
+    "dsp": 1044,
+    "bram": 307
+   }
+  },
+  "long128": {
+   "role": "held",
+   "csynth_top": {
+    "lut": 15353,
+    "ff": 7107,
+    "dsp": 25,
+    "bram": 270
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 2872,
+      "ff": 1669,
+      "dsp": 3,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 3034,
+      "ff": 1671,
+      "dsp": 3,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 6059,
+      "ff": 1092,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 6180,
+      "ff": 1091,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "AW": 12,
+    "BW": 13,
+    "ACCW": 34
+   },
+   "kernel_predicted": {
+    "lut": 15699,
+    "ff": 7073,
+    "dsp": 1049,
+    "bram": 270
+   }
+  },
+  "unit_a8": {
+   "role": "fit",
+   "csynth_top": {
+    "lut": 26026,
+    "ff": 16373,
+    "dsp": 35,
+    "bram": 428
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 2609,
+      "ff": 1298,
+      "dsp": 3,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 2509,
+      "ff": 1285,
+      "dsp": 3,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 6845,
+      "ff": 1893,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 6860,
+      "ff": 1896,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 8,
+    "C": 8,
+    "L": 8,
+    "AW": 16,
+    "BW": 17,
+    "ACCW": 42
+   }
+  },
+  "unit_a16": {
+   "role": "fit",
+   "csynth_top": {
+    "lut": 35208,
+    "ff": 20130,
+    "dsp": 43,
+    "bram": 491
+   },
+   "tasks": {
+    "systolic_engine_array_feed_task": {
+     "measured": {
+      "lut": 3190,
+      "ff": 2062,
+      "dsp": 3,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 3549,
+      "ff": 2055,
+      "dsp": 3,
+      "bram": 0
+     }
+    },
+    "systolic_engine_collect_acc_task": {
+     "measured": {
+      "lut": 12923,
+      "ff": 3125,
+      "dsp": 5,
+      "bram": 0
+     },
+     "predicted": {
+      "lut": 12915,
+      "ff": 3124,
+      "dsp": 5,
+      "bram": 0
+     }
+    }
+   },
+   "shape": {
+    "R": 16,
+    "C": 16,
+    "L": 16,
+    "AW": 16,
+    "BW": 17,
+    "ACCW": 42
+   }
+  }
+ },
+ "errors": {
+  "systolic_engine_array_feed_task": {
+   "r4c4": {
+    "lut": -0.011093502377179081,
+    "ff": 0.032953105196451206,
+    "dsp": 0.0
+   },
+   "r8c8": {
+    "lut": -0.058921855411617215,
+    "ff": -0.011754068716094032,
+    "dsp": 0.0
+   },
+   "r16c16": {
+    "lut": 0.05128205128205128,
+    "ff": -0.004171632896305125,
+    "dsp": 0.0
+   },
+   "r32c32": {
+    "lut": -0.04917695473251029,
+    "ff": 0.0042298202326401125,
+    "dsp": 0.0
+   },
+   "p1": {
+    "lut": -0.0031779661016949155,
+    "ff": 0.002607561929595828,
+    "dsp": 0.0
+   },
+   "r8c8_256": {
+    "lut": -0.07653701380175659,
+    "ff": -0.05244122965641953,
+    "dsp": 0.0
+   },
+   "r16c16_512": {
+    "lut": 0.05128205128205128,
+    "ff": -0.004171632896305125,
+    "dsp": 0.0
+   },
+   "long128": {
+    "lut": 0.056406685236768804,
+    "ff": 0.0011983223487118035,
+    "dsp": 0.0
+   },
+   "unit_a8": {
+    "lut": -0.038328861632809505,
+    "ff": -0.010015408320493066,
+    "dsp": 0.0
+   },
+   "unit_a16": {
+    "lut": 0.11253918495297806,
+    "ff": -0.0033947623666343357,
+    "dsp": 0.0
+   }
+  },
+  "systolic_engine_collect_acc_task": {
+   "r4c4": {
+    "lut": 0.017037387600567912,
+    "ff": 0.046008119079837616,
+    "dsp": 0.0
+   },
+   "r8c8": {
+    "lut": 0.008954361640670132,
+    "ff": 0.012672811059907835,
+    "dsp": 0.0
+   },
+   "r16c16": {
+    "lut": 0.0012961762799740765,
+    "ff": 0.006457564575645757,
+    "dsp": 0.0
+   },
+   "r32c32": {
+    "lut": -0.0006918021445866483,
+    "ff": -0.0032916392363396972,
+    "dsp": 0.0
+   },
+   "p1": {
+    "lut": -0.03654320987654321,
+    "ff": -0.05955334987593052,
+    "dsp": 0.0
+   },
+   "r8c8_256": {
+    "lut": 0.008954361640670132,
+    "ff": 0.022093023255813953,
+    "dsp": 0.0
+   },
+   "r16c16_512": {
+    "lut": 0.0012961762799740765,
+    "ff": 0.006457564575645757,
+    "dsp": 0.0
+   },
+   "long128": {
+    "lut": 0.019970292127413764,
+    "ff": -0.0009157509157509158,
+    "dsp": 0.0
+   },
+   "unit_a8": {
+    "lut": 0.002191380569758948,
+    "ff": 0.001584786053882726,
+    "dsp": 0.0
+   },
+   "unit_a16": {
+    "lut": -0.0006190513038768088,
+    "ff": -0.00032,
+    "dsp": 0.0
+   }
+  }
+ },
+ "coefficients": {
+  "systolic_array": null
+ }
+}

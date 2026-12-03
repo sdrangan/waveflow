@@ -19,6 +19,7 @@ import pytest
 
 from examples.systolic import engine_csim as EC
 from examples.systolic import engine_harness as EH
+from examples.systolic import engine_scale as ES
 from waveflow.linalg.systolic_engine import (
     CORE_OPTIONS,
     EngineArrayHls,
@@ -133,6 +134,56 @@ def test_the_timing_is_flat_from_4x4_to_32x32():
     default = [eng[f"r{n}c{n}_rtl"]["impl"]["runs"]["default"]["wns_ns"] for n in (4, 8, 16, 32)]
     assert default == [0.363, 0.408, 0.364, 0.307]
     assert eng["r32c32_rtl"]["impl"]["runs"]["default"]["dsp"] == 4114     # 32 x 32 fits the part
+
+
+# -- the cost model (examples/systolic/array_resources.json; csynth / Vivado 2025.1) ----------------------
+def _res():
+    from examples.systolic import array_resources as AR
+
+    return AR, json.loads(AR.RECORD.read_text(encoding="utf-8"))
+
+
+def test_the_array_tasks_models_price_what_the_record_holds():
+    """The feeder and the collector, each point's csynth against the filed models (recomputed): DSPs exact
+    everywhere, LUT and FF within the engine's 10 % on the mean, the fed points held out."""
+    import statistics
+
+    from waveflow.calib.module_key import walk_modules
+    from waveflow.linalg import cost
+
+    AR, rec = _res()
+    roles = {n: p["role"] for n, p in rec["points"].items()}
+    assert {n for n, r in roles.items() if r == "held"} == set(AR.FED_POINTS)
+    mods = {"r4c4": lambda: ES.engine_module("r4c4", "none"), "r16c16": lambda: ES.engine_module("r16c16", "none"),
+            "r32c32": lambda: ES.engine_module("r32c32", "none")}
+    for n, make in mods.items():
+        comps = {type(c).__name__: c for _p, c, _i in walk_modules(make())}
+        for task, cls in (("systolic_engine_array_feed_task", "EngineFeed"),
+                          ("systolic_engine_collect_acc_task", "EngineCollectAcc")):
+            pred = type(comps[cls]).get_rm(cost.platform()).predict(comps[cls])
+            want = rec["points"][n]["tasks"][task]["predicted"]
+            assert {c: int(pred.get(c, 0)) for c in want} == want, (n, task)
+    for task in cost.ARRAY_TASKS:
+        errs = rec["errors"][task]
+        assert all(e["dsp"] == 0 for e in errs.values()), task
+        for c in ("lut", "ff"):
+            assert statistics.mean(abs(e[c]) for e in errs.values()) <= 0.10, (task, c)
+
+
+def test_a_composed_estimate_of_an_rtl_engine_is_its_kernel_price():
+    """``add_rm`` then ``compose`` counts the RTL array once, in the engine's own share (``compose`` walks
+    ``sub_comps``, which the array is not), as the kernel's class model does."""
+    from waveflow.calib.resource_model import compose
+    from waveflow.hw.hw_module import HwModule
+    from waveflow.linalg import cost
+
+    e = EH.engine(**EC.FED_POINTS["r16c16_512"])
+    kernel = dict(type(e).get_rm(cost.platform()).predict(e))
+    HwModule._RM_CACHE.clear()
+    e.add_rm(cost.platform())
+    est = compose(e)
+    assert {c: est.total[c] for c in ("lut", "ff", "dsp", "bram")} == {c: kernel[c] for c in ("lut", "ff", "dsp", "bram")}
+    assert kernel["dsp"] == 20 + 4 * 16 * 16                     # the HLS part's 20 and four an element
 
 
 # -- the toolchain gates ------------------------------------------------------------------------------

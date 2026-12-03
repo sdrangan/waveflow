@@ -1,0 +1,49 @@
+{
+  "model": "systolic_engine_array_feed_task",
+  "part": "xczu48dr-ffvg1517-2-e",
+  "counters": {
+    "lut": {
+      "basis": [
+        "edge_bits",
+        "bank_log"
+      ],
+      "params": {
+        "coeffs": [
+          2.0110731532472728,
+          22.142358197509303
+        ],
+        "intercept": 1143.552239220677
+      }
+    },
+    "ff": {
+      "basis": [
+        "edge_bits",
+        "bank_log"
+      ],
+      "params": {
+        "coeffs": [
+          1.500977349389556,
+          22.47157003851046
+        ],
+        "intercept": 188.348911648171
+      }
+    }
+  },
+  "provenance": {
+    "plan": "plans/systolic_core_v2.md, Phase 2a (the cost model)",
+    "tool": "Vitis HLS / Vivado xsim 2025.1",
+    "part": "xczu48dr-ffvg1517-2-e",
+    "date": "2026-12-03",
+    "source": "csynth of the Pmax-1 engines (array_resources.py)",
+    "fit_points": [
+      "r4c4",
+      "r8c8",
+      "r16c16",
+      "r32c32",
+      "p1",
+      "unit_a8",
+      "unit_a16"
+    ],
+    "builds": 7
+  }
+}

@@ -120,7 +120,9 @@ def implemented(impl: Path) -> dict | None:
     return {"rows": rows, "top": top, "array": rows.get(inst) if inst else None, "array_inst": inst}
 
 
-def fit(c2a: Path, calib: Path) -> dict:
+def fit(c2a: Path, calib: Path, array: bool = True) -> dict:
+    """Fit and file the two tasks' models and, with *array*, the array's (which needs the implementations);
+    write :data:`RECORD`."""
     from waveflow.calib.module_key import walk_modules
     from waveflow.linalg import cost
 
@@ -151,12 +153,15 @@ def fit(c2a: Path, calib: Path) -> dict:
     # the array, on implementation
     rows = [{"name": n, "array": engine_of(pts[n][0]).array, **{k: impls[n]["array"][k] for k in ("lut", "ff")}}
             for n in impls]
-    coef = cost.fit_array(rows)
-    coef["model"], coef["provenance"] = cost.SYSTOLIC_ARRAY, {
-        **prov, "source": "Vivado 2025.1 out of context, default placement: the systolic_array instance",
-        "fit_points": [r["name"] for r in rows]}
-    (pdir / cost.SYSTOLIC_ARRAY).mkdir(parents=True, exist_ok=True)
-    (pdir / cost.SYSTOLIC_ARRAY / "params.json").write_text(json.dumps(coef, indent=2) + "\n", encoding="utf-8")
+    coef = None
+    if array:
+        coef = cost.fit_array(rows)
+        coef["model"], coef["provenance"] = cost.SYSTOLIC_ARRAY, {
+            **prov, "source": "Vivado 2025.1 out of context, default placement: the systolic_array instance",
+            "fit_points": [r["name"] for r in rows]}
+        (pdir / cost.SYSTOLIC_ARRAY).mkdir(parents=True, exist_ok=True)
+        (pdir / cost.SYSTOLIC_ARRAY / "params.json").write_text(json.dumps(coef, indent=2) + "\n",
+                                                                  encoding="utf-8")
     cost.array_model_params.cache_clear()
     cost.engine_channel_model.cache_clear()
     # the errors: each task against csynth, the array against implementation, the HLS part's sum
@@ -173,7 +178,7 @@ def fit(c2a: Path, calib: Path) -> dict:
         e = engine_of(m)
         entry = {"role": "held" if n in FED_POINTS else "fit", "csynth_top": measured[n]["top"], "tasks": tasks,
                  "shape": {k: int(getattr(e.array, k)) for k in ("R", "C", "L", "AW", "BW", "ACCW")}}
-        if n in impls:
+        if n in impls and array:
             ap = cost.array_resource_model().predict(e.array)
             entry["impl"] = {"array": {**impls[n]["array"], "predicted": ap,
                                        "per_element": {k: impls[n]["array"][k] / (e.array.R * e.array.C)
@@ -190,9 +195,10 @@ def fit(c2a: Path, calib: Path) -> dict:
                 meas, pred = v["tasks"][task]["measured"], v["tasks"][task]["predicted"]
                 errs.setdefault(task, {})[n] = {c: (pred[c] - meas[c]) / meas[c] if meas[c] else 0.0
                                                 for c in ("lut", "ff", "dsp")}
-    errs["systolic_array"] = {n: {c: (v["impl"]["array"]["predicted"][c] - v["impl"]["array"][c])
-                                  / v["impl"]["array"][c] for c in ("lut", "ff", "dsp")}
-                              for n, v in rec["points"].items() if "impl" in v}
+    if array:
+        errs["systolic_array"] = {n: {c: (v["impl"]["array"]["predicted"][c] - v["impl"]["array"][c])
+                                      / v["impl"]["array"][c] for c in ("lut", "ff", "dsp")}
+                                  for n, v in rec["points"].items() if "impl" in v}
     rec["errors"] = errs
     rec["coefficients"] = {"systolic_array": coef}
     RECORD.write_text(json.dumps(rec, indent=1, default=float) + "\n", encoding="utf-8")
@@ -201,11 +207,11 @@ def fit(c2a: Path, calib: Path) -> dict:
 
 def main(argv=None) -> None:     # pragma: no cover - by hand, after the builds
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("what", choices=("fit",))
+    ap.add_argument("what", choices=("fit", "fit_tasks"))
     ap.add_argument("--c2a", required=True)
     ap.add_argument("--calib", required=True)
     a = ap.parse_args(argv)
-    print(json.dumps(fit(Path(a.c2a).resolve(), Path(a.calib).resolve()), indent=1))
+    print(json.dumps(fit(Path(a.c2a).resolve(), Path(a.calib).resolve(), array=a.what == "fit"), indent=1))
 
 
 if __name__ == "__main__":

@@ -539,4 +539,116 @@ Measured on the unit's own gates (`tests/examples/test_aoa_search_unit.py` at C 
   (474, 3, 87, 383) -> (476, 5, 91, 383). Its RTL record (`dut_v4.json`, by hand: about 1.5 h of xsim a design) was
   run on the `no_store` unit: **to be re-run**.
 
+### The cost model (2a.4)
+
+At `Pmax` 1 the engine is priced in two halves (`waveflow/linalg/cost.py`, fitted by
+`examples/systolic/array_resources.py`, record `examples/systolic/array_resources.json`):
+
+* **The HLS part per task, on csynth** (Vitis HLS 2025.1), as every engine task is. The two new tasks' models
+  (`models/systolic_engine_array_feed_task`, `models/systolic_engine_collect_acc_task`), fitted on the engines
+  built here -- `engine_scale`'s at 4, 8, 16, 32 a side, the resource sweep's `p1` (4 x 8, `Mmax` 8, rebuilt
+  with the array) and the search unit's engines at 8 and 16 -- with the three `Pmax`-1 fed points held out.
+  DSPs counted, **exact at all ten points**: the feeder's two index products (`T = (m/R)(n/C)` and `T*P`, the
+  latter two slices past the 27-bit port: 3, and 2 at 32 x 32 and at `p1`, where csynth narrows `m/R`), the
+  collector's four or five (`m*(n/L)` two slices past the port: 5, and 4 at 32 x 32). LUT / FF: the feeder on
+  its edge word's bits and the blocks' depth (mean 5.1 % / 1.3 %, worst 11.3 % at the unit's 16 x 16); the
+  collector on its lanes' exact sums, `L*ACCW`, and the same again for an engine with `c_gram` (two roundings)
+  (mean 1.0 % / 1.6 %, worst 6.0 %). The other tasks keep their sweep-fitted models; the engine's own share
+  drops the core -> collect FIFO (the sums travel the wrapper's wires).
+* **The array per element, on implementation** (Vivado 2025.1, out of context, Default placement, the
+  `systolic_array` instance's own utilization): `models/systolic_array`, `ArrayResourceModel` -- 4 DSPs an
+  element, no block RAM, LUT and FF fitted on the elements' sums (`R*C*ACCW`), the edges' skew bits and the
+  output FIFOs' group width. PENDING_ARRAY
+* **Where the array is counted**: in the engine's own share (`EngineShareModel`), so the kernel's class model
+  (`estimate_system`) and a composed estimate (`add_rm` then `compose`, which walks `sub_comps` only) agree --
+  1,044 DSPs at 16 x 16 (20 in the HLS part).
+* **The fed points, scored once** (`fed_measure csynth`, the HLS part against csynth): DSP and BRAM exact at all
+  five, FF 3.8 % on the mean -- and **LUT 14.4 %, missing the 10 % target**: not the new tasks (within 8 % there)
+  but the A loader at 256 and 512-bit words, which the sweep (64 and 128 bits) fitted at a third of csynth's
+  (1,948 against 6,138 at `r8c8_256`) -- as it was before, hidden then by the HLS core's 150 k LUT. Refitting it
+  on these points would be refitting on a miss (`plans/calib_2025_1.md`, rule 2) and would move every `Pmax` > 1
+  engine's prediction: **for the user to decide** (a wide-word term for the A loader, on the engines built
+  here). csynth's LUT are about twice the implemented in any case (the 16 x 16 engine: 21.0 k csynth for the
+  HLS part, 8.9 k implemented).
+
+### Where Phase 2a is
+
+* The core: `waveflow/build/rtl/systolic_array.v` (the array), `waveflow/build/systolic_engine_core_task.h`
+  (`systolic_engine_array_feed_task`, `systolic_engine_collect_acc_task`, the C++ model
+  `systolic_engine_array_task` / `systolic_engine_merge_task`, and the HLS core for `Pmax` > 1),
+  `waveflow/linalg/systolic_engine.py` (`EngineFeed`, `EngineCollectAcc`, `SystolicArray`, `EngineArrayHls`,
+  `EngineMergeHls`; `CORE_OPTIONS = {"hls_array": 16}`), `waveflow/linalg/array_protocol.py` (the words, the
+  Python array, the schedule, the credits), `waveflow/linalg/array_gate.py` (the three-way vectors).
+* The cost model: `waveflow/linalg/cost.py` (`engine_feed_dsps`, `engine_array_feed_structure`,
+  `engine_collect_acc_structure`, `ArrayResourceModel`, the array in `EngineShareModel`); the filed models
+  `waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/{systolic_engine_array_feed_task,
+  systolic_engine_collect_acc_task, systolic_array}/params.json`; the fit `examples/systolic/array_resources.py`
+  -> `array_resources.json`.
+* The calibration: `waveflow/linalg/calib/modules/engine_feed-*` (four records); `examples/systolic/fed_measure.py`
+  (`calibrate`, `calib_points()`) -> `fed_points.json`'s `calibrations`.
+* The framework: `waveflow/build/system_top.py` (`kernel_scope`), `waveflow/build/phase_calib.py`; tests
+  `tests/build/test_wrapper_streams.py`; guide `docs/guide/comp_codegen/rtl_module.md` (*Logic beside the kernel,
+  joined by streams*).
+* The gates: `tests/linalg/test_systolic_array_vectors.py`, `tests/examples/test_systolic_scale.py`,
+  `test_systolic_fed.py`, `test_aoa_search_unit.py`, `test_aoa_readers_c12.py`, `test_aoa_units_pool.py`.
+* The guide: `docs/guide/dsp/systolic/systolic_engine.md` (*The array as RTL (`Pmax` 1)*).
+* The builds: `/tmp/claude-1000/wf/systolic/` (`c2a/` the engines and units, `calib/` the calibrations and fed
+  points, `c12/` the C = 12 units, `aoa_pts/`, `gates/`), deleted once recorded.
+
+### Summary of Phase 2a (to paste into the cloud session)
+
+Branch `lab/systolic-core`; record `plans/systolic_core_v2.md` (*Phase 2a*). Vitis HLS / Vivado / xsim 2025.1,
+`xczu48dr-ffvg1517-2-e`, 4 ns. **Phase 2a done; stopped before 2b; no pull request.**
+
+**What changed.** At `Pmax` 1 every `SystolicEngine` is the RTL array (`waveflow/build/rtl/systolic_array.v`) with
+the HLS feeder (`EngineFeed`, task `systolic_engine_array_feed_task`) and collector (`EngineCollectAcc`) -- the
+default, no option. `Pmax` > 1 keeps the HLS core, unchanged (the centre's 13 modules identical in resources and
+latency). Retired: `no_store`, `systolic_drain`, `free_run`, `hls_rows` (`CORE_OPTIONS = {"hls_array": 16}`, the
+C++ model of the array for C simulation). Module identities of every `Pmax`-1 engine and of every unit on one are
+new (the array is a child); search-unit tops lose `_o1` (`aoa_srch_c12_<n>b[_a8]`, `..._r2_pool`).
+
+**Constants that moved (old -> new):**
+
+| constant | old | new |
+|---|---|---|
+| `examples/aoa_detect/units.ENGINE_FED_CYCLES` | {16: 1,715, 8: 3,980} | {16: 1,745, 8: 4,000} |
+| `units.ENGINE_FED_OPT_CYCLES` | {no_store: {16: 1,717, 8: 3,982}, ...} | removed |
+| `units.SearchUnit.LATE_CYCLES` | (1,16) 670, (1,8) 1,668, (4,16) 670, (4,8) 1,668, (2,16,2) 670, (2,8,2) 1,686, (4,16,2) 974, (4,8,2) 1,758 | 685, 1,678, 685, 1,678, 686, 1,679, 990, 1,768 |
+| `units.FED_C12_EXTRA_CYCLES` | {1, 1, 1, 42} | unchanged |
+| `search_unit.SEQ_TAIL_CYCLES` | {16: 282, 8: 254} | {16: 282, 8: 246} |
+| `search_unit.SEQ_FIXED_CYCLES` | {16: 21, 8: 0} | unchanged |
+| `search_unit.SEQ_C12_EXTRA_CYCLES` | (2,16) (3,6), (4,16) (3,6), (2,8) (0,3), (4,8) (24,20) | (-1,2), (-1,2), (0,1), (20,22) |
+| `dse/space.SEARCH_UNIT_V4` | 16: 1,066 DSP / 88,150 LUT / 128,415 FF / 183 BRAM; 8: 291 / 27,888 / 43,326 / 173 | 16: 1,065 / 28,239 / 90,179 / 173.5; 8: PENDING_U8 |
+| `dse/oracle.search_engine_kw` (v4) | `{"engine": "fed:no_store"}` | `{"engine": "fed"}` |
+| `dut_v4.OPTS`, `dut_rtl.OPTS`, `c12_costs` opts | `("no_store",)` | `()` |
+| `dut_v4` record's `search_unit` | `"fed:no_store"` | `"fed"` |
+| the array's credits (`array_protocol.credits`, new) | 4 | 16 at 4 x 4, 8 at 8 x 8, 4 at 16 x 16 / 32 x 32 |
+| calibration records | `engine_core-725709b9, -bfe3696a, -c2782dd4, -eb8584fc, -f2ad9941` | `engine_feed-b66cf4ae, -8d3239a2, -fa534799, -9bbbfad8` (2 + 1.00 steps) |
+| cost models (new) | -- | `systolic_engine_array_feed_task`, `systolic_engine_collect_acc_task`, `systolic_array` |
+
+**Gates re-pinned:**
+
+| gate | old | new |
+|---|---|---|
+| `tests/conftest.WANT_XSI_GATES` | 624 | 628 |
+| `test_aoa_search_unit.WANT_ALONE` | {16: 2,033, 8: 4,554} | {16: 2,063, 8: 4,574} |
+| `test_aoa_search_unit.LATE_WITHIN[8]` | 37 | 45 |
+| `test_aoa_search_unit` pricing | {16: 1,715, 8: 3,980} | {16: 1,745, 8: 4,000} |
+| `test_aoa_readers_c12.SEARCH_ALONE` | (2,16) 2,036, (2,8) 4,557, (4,16) 2,340, (4,8) 4,646 | 2,064, 4,575, 2,368, 4,664 |
+| `test_aoa_readers_c12.SEARCH_LATE_WITHIN[(2,8)]` | 37 | 43 |
+| `test_aoa_units_pool.RING_ALONE` (search) | as `SEARCH_ALONE` | as `SEARCH_ALONE` |
+| `test_aoa_dut_v4.STUDY[5]` | (474, 3, 87, 383) | (476, 5, 91, 383) |
+| `test_aoa_dut_real_xsi.WANT_LAST` | (305, 419,675) | PENDING_LAST |
+| `test_systolic_fed.FED_SEARCH_ENDS` | [590, 1,136, 1,202, 1,748] | [604, 1,127, 1,170, 1,693] |
+| `test_systolic_fed` the search back to back | in 600..1,200 (612) | 566 |
+| `test_systolic_fed` the calibrated panel at 288 steps | r8c8_256 294, r16c16_512 293 | 290, 290 (the feeder) |
+| `test_systolic_fed` the fed points' score | LUT/FF met | DSP/BRAM exact, FF 3.8 %, LUT 14.4 % (missed: the A loader at wide words) |
+| `test_engine_resources` | 23 points | `p1` retired (the HLS core it measured) |
+| new | -- | `test_systolic_array_vectors` (23), `test_wrapper_streams` (9), `test_systolic_scale` (rewritten) |
+
+**For the cloud session to re-run** (their records are the `no_store` / HLS-core unit's): the v4 study (designs'
+RTL runs, `dut_v4.py run`, and the study's caches with the constants above), `c12_costs.py` (now implementing the
+unit with its array), and any record built from `search_impl.json` / `fed_impl.json` (whose `export_design` flow
+now refuses a kernel with the array beside it: `engine_scale.py impl3` implements the units).
+
 PENDING_REST

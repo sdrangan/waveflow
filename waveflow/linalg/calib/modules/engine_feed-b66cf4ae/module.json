@@ -1,0 +1,19 @@
+{
+  "key": "engine_feed-b66cf4ae",
+  "cls_name": "EngineFeed",
+  "cls_module": "waveflow.linalg.systolic_engine",
+  "params": {
+    "C": 16,
+    "Kmax": 256,
+    "L": 16,
+    "Mmax": 16,
+    "Nmax": 256,
+    "Pmax": 1,
+    "R": 16,
+    "form": 4,
+    "lane_bits": 16,
+    "sob_depth": 2,
+    "word_bits": 512
+  },
+  "signature": "b66cf4aee6133d502315dd2126852d695c65c5b3a7eb15b915164b8fe25ff407"
+}
