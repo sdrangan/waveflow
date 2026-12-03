@@ -1,0 +1,16 @@
+<section id="fidelity">
+<p class="kick">The evidence · Question 1</p>
+<h2>pysim against RTL: 5 of 7 designs exact</h2>
+<div class="row" style="gap:48px;align-items:flex-start">
+<img class="rise d1" src="/_blob/e6690088d3d8193f5ce1b835d6ce6f06" alt="Block delay p99, RTL minus pysim, for five whole designs: within 10 cycles; block error identical" style="width:1040px;height:448px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<div style="flex:1;display:flex;flex-direction:column;gap:20px">
+<div class="rise d2"><p class="txt" style="font-weight:600">5 of 7 whole designs</p><p class="sm">Every decision and block-error rate identical; p99 delay within 10 cycles of 4,674 to 12,837</p></div>
+<div class="rise d3"><p class="txt" style="font-weight:600">2 of 7 on a knife edge</p><p class="sm">1 or 2 notifications in 900 differ: a few cycles either side of a read</p></div>
+<div class="rise d4"><p class="txt" style="font-weight:600">The ranking holds</p><p class="sm">Five designs ranked the same at RTL and in pysim</p></div>
+</div>
+</div>
+<p class="big rise d5">Each RTL run: 1.6 to 2.9 hours. pysim: seconds.</p>
+<p class="foot">Whole designs, 1,000 blocks at full load (about 2.1 million cycles each); Vitis HLS, Vivado and xsim 2025.1</p>
+<img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
+<aside>Seven whole designs, each run at RTL and in pysim on 1,000 blocks at full load. Where they agree, they agree on everything the metric reads: the same notifications, the same decisions, the same block-error rates, and the 99th-percentile delay within 10 cycles. Where they part, it is a knife edge: one answer arrives a cycle after a block ends at RTL and 12 cycles after in pysim, either side of the moment the capture reads its answers. pysim is right on average, not cycle-exact. Five ring designs on 500 blocks gave the same ranking, Spearman 1.0.</aside>
+</section>

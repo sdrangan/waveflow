@@ -1,0 +1,9 @@
+{
+  "_note": "Slides reference images as /_blob/<id>, which resolve only inside the published deck. This maps each id to its source file here, so a new deck can re-upload them. site_map.png is drawn by make_site_map.py; the two timelines on the ringpool slide are inline SVG from make_timelines.py; the other charts are the docs' own figures.",
+  "b0f1d9e61f99665db28153d2997d9232": "nyu_wireless_white.png",
+  "557b9e4f3f79d5048a7f8d16a7dc3a49": "nyu_wireless_violet.png",
+  "392c409dd8fbf987e81cd0746aad075a": "site_map.png",
+  "e6690088d3d8193f5ce1b835d6ce6f06": "fidelity_p99.png",
+  "cc405b793a22dee2a7e2cfc42e8a8b70": "replay_site_v8.png",
+  "6666c006fa22d7f904e6137e78b69dff": "site_pilots.png"
+}

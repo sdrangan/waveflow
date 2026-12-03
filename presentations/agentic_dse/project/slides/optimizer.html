@@ -1,0 +1,12 @@
+<section id="optimizer">
+<p class="kick">The evidence · Question 2</p>
+<h2>The same optimizer: 2 to 3 times less tool time</h2>
+<img class="rise d1" src="/_blob/cc405b793a22dee2a7e2cfc42e8a8b70" alt="Share of optimizer runs whose pick is within 5% of the best, against tool hours, at three resource levels" style="width:1664px;height:420px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<div class="row">
+<div class="card rise d2"><h3>pysim: 16 to 19 tool-hours</h3><p class="sm">against 34 to 59 at RTL, to find the best design (TPE, 30 runs an arm)</p></div>
+<div class="card rise d3"><h3>Why not 20 times?</h3><p class="sm">The optimizer simulates only some designs, and synthesis (about 9 h) is the same in both</p></div>
+<div class="card slow rise d4"><h3>Short RTL runs mislead</h3><p class="sm">200-block traces found the best in only 7% and 3% of runs</p></div>
+</div>
+<img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
+<aside>Optuna's TPE, the same black-box optimizer, searching the space at each of three resource levels, 30 runs per arm, every step charged its measured tool time. Green is pysim: it reaches the best design with 2.1 to 3.1 times less tool time than RTL on the full trace, blue. Its simulation is only 0.2 of those hours; the rest is synthesis, about 9 hours in every arm, calibration and confirming five designs at RTL. Orange dashed is the cheap RTL proxy, 200-block traces: it picks designs without catch-up, whose short-trace error looks fine, and they fail the full trace.</aside>
+</section>

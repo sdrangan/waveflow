@@ -1,0 +1,30 @@
+<section id="aoa">
+<p class="kick">Hardware basics · When it breaks: an example</p>
+<h2>An example: find an emitter and its angle</h2>
+<div class="row" style="gap:40px;align-items:center">
+<svg class="rise d1" aria-label="An emitter sends a burst; its wavefront reaches a 16-element array at angle theta" width="780" height="330" viewBox="0 0 780 330"><rect x="0" y="0" width="780" height="330" rx="16" fill="#EEE6F3"/>
+<g transform="translate(70 70)"><line x1="0" y1="0" x2="0" y2="60" stroke="#2A0D45" stroke-width="5"/><path d="M-12 0L0 -18L12 0Z" fill="#2A0D45"/><path d="M18 -18 a26 26 0 0 1 0 36 M30 -30 a42 42 0 0 1 0 60" fill="none" stroke="#B4570F" stroke-width="4"/></g>
+<text x="40" y="170" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" font-weight="600" fill="#2A0D45">an emitter</text>
+<g transform="translate(40 200)"><line x1="0" y1="40" x2="260" y2="40" stroke="#9A8DA8" stroke-width="2"/><path d="M0 40 H40 V8 H150 V40 H260" fill="none" stroke="#B4570F" stroke-width="4"/><text x="95" y="0" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" fill="#8A430B">burst</text><text x="0" y="74" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" fill="#5E5468">it appears, stays, then stops</text></g>
+<g stroke="#57068C" stroke-width="3" stroke-dasharray="8 7" fill="none"><line x1="360" y1="40" x2="600" y2="270"/><line x1="430" y1="20" x2="690" y2="268"/><line x1="290" y1="90" x2="510" y2="296"/></g>
+
+<circle cx="560" cy="300" r="5" fill="#2A0D45"/><circle cx="573" cy="300" r="5" fill="#2A0D45"/><circle cx="586" cy="300" r="5" fill="#2A0D45"/><circle cx="599" cy="300" r="5" fill="#2A0D45"/><circle cx="612" cy="300" r="5" fill="#2A0D45"/><circle cx="625" cy="300" r="5" fill="#2A0D45"/><circle cx="638" cy="300" r="5" fill="#2A0D45"/><circle cx="651" cy="300" r="5" fill="#2A0D45"/><circle cx="664" cy="300" r="5" fill="#2A0D45"/><circle cx="677" cy="300" r="5" fill="#2A0D45"/><circle cx="690" cy="300" r="5" fill="#2A0D45"/><circle cx="703" cy="300" r="5" fill="#2A0D45"/><circle cx="716" cy="300" r="5" fill="#2A0D45"/><circle cx="729" cy="300" r="5" fill="#2A0D45"/><circle cx="742" cy="300" r="5" fill="#2A0D45"/><circle cx="755" cy="300" r="5" fill="#2A0D45"/><text x="658" y="322" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" fill="#2A0D45">16-element array</text>
+<line x1="655" y1="300" x2="655" y2="200" stroke="#6E6478" stroke-width="2" stroke-dasharray="4 4"/><path d="M655 236 A64 64 0 0 0 610 254" fill="none" stroke="#B4570F" stroke-width="3"/><text x="606" y="226" font-family="IBM Plex Sans, Arial, sans-serif" font-size="30" font-weight="600" font-style="italic" fill="#8A430B">θ</text>
+</svg>
+<div class="rise d2" style="flex:1;display:flex;flex-direction:column;gap:18px"><p class="big">Every block of 256 samples (8.33 µs): is an emitter there, and from what angle?</p><p class="txt">For 12 streams at once: 3 sectors × 4 frequency channels</p></div>
+</div>
+<div class="row" style="gap:12px;align-items:center;margin-top:8px">
+<div class="card c-sys rise d2" style="flex:1"><h3>Capture a block</h3><p class="sm">X: 16 antennas × 256 samples</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#9A8DA8"></x-shape>
+<div class="card slow rise d3" style="flex:1"><h3>Energy crossed?</h3><p class="sm">if not, the block is done</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#9A8DA8"></x-shape>
+<div class="card c-sys rise d3" style="flex:1"><h3>Gram matrix</h3><p class="sm">Q = X Xᴴ / B</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#9A8DA8"></x-shape>
+<div class="card c-sys rise d4" style="flex:1"><h3>AoA scan</h3><p class="sm">p(θ) = u(θ)ᴴ Q u(θ), the peak θ̂</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#9A8DA8"></x-shape>
+<div class="callout rise d5" style="flex:1;padding:24px 26px;gap:8px"><p class="txt" style="color:#F7F5FA;font-weight:600">angle θ̂, SNR</p><p class="sm" style="color:#D9CCE5">γ̂ = p(θ̂) − 1</p></div>
+</div>
+<p class="big rise d5" style="margin-top:12px">Simple in floating point. But the search runs only when the energy crosses: the work follows the emitters.</p>
+<img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
+<aside>A concrete example everyone in the room knows: angle-of-arrival estimation. An emitter sends a burst; it appears, stays a while, then stops. Its wavefront reaches a 16-element array at angle theta. For every block of 256 samples, the receiver checks the energy; only if it crossed a threshold does it compute the block's Gram matrix, the spatial covariance, and scan the candidate directions for the peak, which gives the angle and the SNR. In floating point this is a few lines of code and a few matrix products. The catch is the second box: the expensive search runs only when the energy crosses, so how much work arrives depends on the emitters. A search is about 25 times the cost of a tracking check. Now put twelve streams of this on shared hardware.</aside>
+</section>

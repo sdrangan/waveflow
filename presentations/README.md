@@ -15,6 +15,7 @@ new artifact, re-uploading the figures it uses.
 | Deck | Content |
 |---|---|
 | [waveflow_umb](waveflow_umb/) | The upper mid-band, the SALSA reconfigurable array, distributed processing for massive arrays, Waveflow, and project ideas |
+| [agentic_dse](agentic_dse/) | Wireless hardware design-space exploration with Waveflow, for a wireless audience (15 minutes): the hardware flow and what AI changed, where the usual shortcut fails on an AoA detector, the calibrated simulator, and the preliminary evidence of [Agentic design-space exploration](../docs/evaluation/agentic_dse/index.md). `figures/make_site_map.py` draws the Sionna RT site map; `figures/make_timelines.py` the ring and pool timelines |
 
 Visual style (shared by the decks): NYU Violet `#57068C` on a light violet-white `#F7F5FA`, dark
 violet `#330662` for statement slides, amber `#B4570F` for anything partial or unproven; Source

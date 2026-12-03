@@ -12,6 +12,9 @@ summary: "Whether an agent explores a hardware design space better with Waveflow
 > **pilots**, one run per arm per objective, and on this design space both arms reach the optimum. The
 > pre-registered study, and the scaled one it calls for, are next.
 
+**The talk.** A 15-minute version of this page for a wireless audience, from the hardware flow to the agent
+pilots, is the slide deck [`presentations/agentic_dse/`](https://github.com/sdrangan/waveflow/tree/main/presentations/agentic_dse).
+
 **The claim.** With Waveflow an agent explores a hardware design space faster. It can ask pysim, Waveflow's
 Python model of the whole design, what each design does, instead of building and simulating each at RTL. The
 test sets the same agent loose on a real FPGA design problem twice: once with the traditional tools (the
