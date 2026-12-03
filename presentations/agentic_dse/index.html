@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Waveflow: hardware timing for wireless design</title><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Source+Serif+4:wght@400;600&display=swap" rel="stylesheet"><style>section{background:#F7F5FA;color:#2A0D45;font-family:'IBM Plex Sans',Arial,sans-serif;padding:112px 128px 160px;display:flex;flex-direction:column;gap:28px}
+section.dark{background:#330662;color:#F7F5FA;padding:128px}
+.kick{font-size:24px;letter-spacing:3px;text-transform:uppercase;color:#57068C;font-weight:600}
+.dark .kick{color:#C9A8E6}
+h1{font-family:'Source Serif 4',Georgia,serif;font-size:96px;font-weight:600;line-height:1.08;color:#F7F5FA}
+h2{font-family:'Source Serif 4',Georgia,serif;font-size:64px;font-weight:600;line-height:1.1;color:#2A0D45;width:1420px}
+h3{font-size:28px;font-weight:600;line-height:1.2}
+.lead{font-size:36px;line-height:1.35;color:#423A4F}
+.dark .lead{color:#D9CCE5}
+.txt{font-size:28px;line-height:1.4;color:#2A0D45}
+.sm{font-size:24px;line-height:1.35;color:#5E5468}
+.foot{position:absolute;left:128px;bottom:64px;width:1400px;font-size:24px;color:#6E6478}
+.logo{position:absolute;left:1592px;top:44px;width:200px;height:55px;object-fit:contain}
+.row{display:flex;gap:28px;align-items:stretch}
+.card{flex:1;background:#FFFFFF;border:3px solid #DCD2E6;border-radius:16px;padding:24px 26px;display:flex;flex-direction:column;gap:12px}
+.slow{border-color:#B4570F}
+.cost{font-size:28px;font-weight:600;color:#2A0D45;margin-top:auto}
+.slow .cost{color:#8A430B}
+.perf{color:#57068C}.res{color:#0F7A71}.time{color:#1F5FA8}
+.bperf{border-top:12px solid #57068C}.bres{border-top:12px solid #138A80}.btime{border-top:12px solid #1F5FA8}
+.arrow{width:30px;height:30px;align-self:center;flex:none}
+.big{font-family:'Source Serif 4',Georgia,serif;font-size:36px;font-weight:600;line-height:1.3;color:#2A0D45}
+.callout{background:#330662;color:#F7F5FA;border-radius:16px;padding:28px 32px;display:flex;flex-direction:column;gap:12px}
+.callout .big{color:#F7F5FA}.callout .txt{color:#D9CCE5}
+.note{background:#FBF0E4;border-left:8px solid #B4570F;border-radius:8px;padding:18px 24px;font-size:24px;line-height:1.35;color:#5A2E08}
+.bar{display:flex;gap:6px;height:72px}
+.seg{border-radius:8px;display:flex;align-items:center;padding:0 14px;font-size:24px;font-weight:600;color:#FFFFFF}
+.s-model{background:#9A8DA8}.s-rtl{background:#57068C}.s-syn{background:#138A80}.s-sim{background:#1F5FA8}
+.barrow{display:flex;gap:24px;align-items:center}
+.barlab{width:200px;flex:none;font-size:28px;font-weight:600}
+.rise{animation:rise .5s ease-out both}
+.d1{animation-delay:.08s}.d2{animation-delay:.18s}.d3{animation-delay:.28s}.d4{animation-delay:.38s}.d5{animation-delay:.48s}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+.fragment{opacity:0;transition:opacity .4s}
+.fragment.visible{opacity:1}
+.flowgrid{display:grid;grid-template-columns:1fr 30px 1fr 80px 1fr 30px 1fr 30px 1fr;column-gap:12px;row-gap:14px;align-items:stretch}
+.team{border-radius:10px;padding:10px 18px;font-size:28px;font-weight:600}
+.t-sys{background:#EEE6F3;color:#57068C}.t-hw{background:#E4E7EC;color:#2F3B47}
+.c-sys{border-color:#D3BFE6}
+.out{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.out .word{font-size:36px;font-weight:600;line-height:1.1}
+.downarrow{width:34px;height:40px;margin-left:8px}
+.tbl{border-collapse:collapse;width:100%}
+.tbl th{font-size:24px;font-weight:600;color:#5E5468;text-align:left;padding:10px 16px;border-bottom:3px solid #2A0D45}
+.tbl td{font-size:28px;padding:14px 16px;border-bottom:2px solid #DCD2E6;color:#2A0D45}
+.tbl .num{text-align:right;white-space:nowrap}
+.tbl .tot td{font-weight:600;background:#EEE6F3;border-bottom:none}
+.chip{font-size:24px;font-weight:600;padding:4px 16px;border-radius:99px;align-self:flex-start}
+.c-m{background:#EEE6F3;color:#57068C}.c-p{background:#FBF0E4;color:#8A430B}
+.stat{font-family:'Source Serif 4',Georgia,serif;font-size:96px;font-weight:600;line-height:1;color:#57068C}
+.lst{font-size:28px;line-height:1.4;color:#2A0D45;padding-left:32px;display:flex;flex-direction:column;gap:14px}
+.callout.lightc{background:#FFFFFF;color:#2A0D45;border:3px solid #DCD2E6}
+.callout.lightc .big{color:#2A0D45}.callout.lightc .txt{color:#423A4F}
+
+section{position:relative;width:1920px;height:1080px;box-sizing:border-box;overflow:hidden}
+section *{margin:0;box-sizing:border-box}
+section .rise,section .fragment{animation:none!important;opacity:1!important;transform:none!important}
+x-shape{display:block}
+x-shape[kind=arrow-right]{clip-path:polygon(0 30%,58% 30%,58% 0,100% 50%,58% 100%,58% 70%,0 70%)}
+x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%,0 58%,30% 58%)}
+
+body{margin:0;background:#E9E4EF;font-family:'IBM Plex Sans',Arial,sans-serif;color:#2A0D45}
+.top{max-width:1100px;margin:0 auto;padding:20px 16px 4px;font-size:15px;color:#5E5468}
+.frame{max-width:1100px;margin:14px auto 0;aspect-ratio:16/9;overflow:hidden;position:relative;
+  box-shadow:0 2px 10px rgba(42,13,69,.18);background:#F7F5FA}
+.scaler{width:1920px;height:1080px;transform-origin:0 0;position:absolute;left:0;top:0}
+.notes{max-width:1100px;margin:6px auto 0;padding:0 16px;font-size:15px;line-height:1.5;color:#423A4F}
+.notes summary{cursor:pointer;color:#57068C;font-weight:600;padding:6px 0}
+.end{height:40px}
+</style></head><body>
+<p class="top">Waveflow: hardware timing for wireless design · 18 slides · the deck as a page; each slide's speaker notes
+are under it. Also as a <a href="deck.pdf">PDF</a>.</p>
+<div class="frame" id="slide-1" aria-label="Slide 1: Wireless Hardware Design Space Exploration with Waveflow"><div class="scaler"><section id="cover" class="dark" style="justify-content:space-between">
+<div style="position:absolute;left:0;top:0;width:24px;height:1080px;background:#8900E1"></div>
+<p class="kick">NYU Wireless</p>
+<div style="display:flex;flex-direction:column;gap:36px">
+<h1 style="width:1500px">Wireless Hardware Design Space Exploration with Waveflow</h1>
+<p style="font-size:36px;font-weight:600;color:#C9A8E6">(Preliminary results)</p>
+<p class="lead" style="width:1400px">A calibrated simulator, an emitter detector on a Sionna RT site, and AI agents exploring its design space</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<p style="font-size:28px;font-weight:600">Sundeep Rangan</p>
+<p style="font-size:24px;color:#D9CCE5">NYU Tandon · NYU Wireless</p>
+</div>
+<img class="logo" src="figures/nyu_wireless_white.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 1 notes</summary><p>Audience: wireless researchers, little hardware background. Plan: five minutes of hardware basics, then the idea, the example and the evidence. Everything here is preliminary: the scored agent study has not run yet.</p></details><div class="frame" id="slide-2" aria-label="Slide 2: AI can now write hardware. The bottleneck has moved to evaluating it."><div class="scaler"><section id="question" style="justify-content:center;gap:40px">
+<p class="kick">The question</p>
+<h2 style="width:1500px">AI can now write hardware. The bottleneck has moved to evaluating it.</h2>
+<p class="lead" style="width:1400px">An agent exploring designs needs three numbers for each one: how well it performs, what it costs in silicon, and how fast it answers. Where do those numbers come from, and how fast can we get them?</p>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 2 notes</summary><p>The pitch in one slide. Writing hardware used to be the slow part. With high-level synthesis and AI agents it is getting cheap. What is still slow is finding out whether a design is any good. That is what this talk is about.</p></details><div class="frame" id="slide-3" aria-label="Slide 3: From algorithm to chip: five steps, two teams"><div class="scaler"><section id="flow">
+<p class="kick">Hardware basics · The flow</p>
+<h2>From algorithm to chip: five steps, two teams</h2>
+<div class="flowgrid" style="margin-top:8px">
+<div class="team t-sys rise d1" style="grid-column:1 / 4">Systems team</div>
+<div class="team t-hw rise d1" style="grid-column:5 / 10">Hardware team</div>
+<div class="card c-sys rise d1" style="grid-column:1"><h3>Algorithm design</h3><p class="sm">Floating point: does the idea work?</p><p class="cost">seconds to simulate</p></div>
+<x-shape kind="arrow-right" class="arrow" style="grid-column:2;background:#9A8DA8"></x-shape>
+<div class="card c-sys rise d2" style="grid-column:3"><h3>Bit-exact model</h3><p class="sm">The hardware's exact arithmetic, every bit</p><p class="cost">seconds to minutes a simulation</p></div>
+<x-shape kind="arrow-right" class="arrow" style="grid-column:4;width:56px;height:44px;background:#B4570F"></x-shape>
+<div class="card rise d3" style="grid-column:5"><h3>RTL design</h3><p class="sm">The hardware itself: every register, every clock cycle</p><p class="cost">weeks by hand; much faster with AI</p></div>
+<x-shape kind="arrow-right" class="arrow" style="grid-column:6;background:#9A8DA8"></x-shape>
+<div class="card slow rise d4" style="grid-column:7"><h3>Synthesis</h3><p class="sm">Maps the design onto the chip</p><p class="cost">3 min to 1 hour per block</p></div>
+<x-shape kind="arrow-right" class="arrow" style="grid-column:8;background:#9A8DA8"></x-shape>
+<div class="card slow rise d5" style="grid-column:9"><h3>RTL simulation</h3><p class="sm">Every clock cycle of the whole design</p><p class="cost">about 40 min for 17 ms of signal</p></div>
+<div class="out rise" style="grid-column:3;animation-delay:.6s"><x-shape kind="arrow-down" class="downarrow" style="background:#57068C"></x-shape><p class="word perf">Performance</p><p class="sm">Rate, SNR, BLER, MSE, …</p></div>
+<div class="out rise" style="grid-column:7;animation-delay:.7s"><x-shape kind="arrow-down" class="downarrow" style="background:#138A80"></x-shape><p class="word res">Resources</p><p class="sm">Does it fit? Our chip has 4,272 multipliers.</p></div>
+<div class="out rise" style="grid-column:9;animation-delay:.8s"><x-shape kind="arrow-down" class="downarrow" style="background:#1F5FA8"></x-shape><p class="word time">Timing</p><p class="sm">Is it on time? Counted in 4 ns clock cycles.</p></div>
+</div>
+<p class="foot">Times from this talk's example: Vitis HLS, Vivado and xsim 2025.1, AMD xczu48dr RFSoC at 250 MHz</p>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 3 notes</summary><p>Two teams, and the split matters. The systems team owns the algorithm: a floating-point model, then a bit-exact fixed-point model, both fast to simulate. The bit-exact model gives performance: rate, SNR, BLER, MSE, whatever the system is judged by. Then a hand-off (the amber arrow) to the hardware team, which writes RTL, the hardware description register by register; synthesizes it onto the chip, which gives resources (this chip has 4,272 multipliers); and simulates it cycle by cycle, which gives timing, counted in 4 ns clock cycles at 250 MHz. A design is good only if all three are: it performs, it fits, it is on time. The punchline is the last card: about 40 minutes of simulation for 17 milliseconds of signal, 2,000 blocks of 256 samples. Synthesis: a search unit 1.0 hour, a capture variant 8.5 to 14 minutes, the small blocks 3 to 8 minutes.</p></details><div class="frame" id="slide-4" aria-label="Slide 4: AI sped up the design, not the tools"><div class="scaler"><section id="ai">
+<p class="kick">Hardware basics · What AI changed</p>
+<h2>AI sped up the design, not the tools</h2>
+<svg aria-label="The agent writes the algorithm, the bit-exact model and the RTL, and runs the vendor tools" class="rise d4" style="position:absolute;left:0;top:0;width:1920px;height:1080px" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="av" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#57068C"/></marker><marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6E6478"/></marker></defs><g fill="none" stroke-width="5" stroke-linecap="round"><path d="M800 410 C800 450 268 430 268 490" stroke="#57068C" marker-end="url(#av)"/><path d="M890 410 C890 455 601 440 601 490" stroke="#57068C" marker-end="url(#av)"/><path d="M985 410 V490" stroke="#57068C" marker-end="url(#av)"/><path d="M1180 372 C1485 372 1485 390 1485 436" stroke="#6E6478" stroke-dasharray="12 10" marker-end="url(#ag)"/></g><text x="680" y="478" font-family="IBM Plex Sans, Arial, sans-serif" font-size="26" font-weight="600" fill="#57068C">writes</text><text x="1240" y="352" font-family="IBM Plex Sans, Arial, sans-serif" font-size="26" font-weight="600" fill="#6E6478">runs, then waits</text></svg>
+<div class="callout rise d2" style="position:absolute;left:740px;top:258px;width:440px;flex-direction:row;align-items:center;gap:22px;padding:20px 26px"><svg aria-label="AI icon" width="68" height="68" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="16" fill="#8900E1"/><path d="M32 9C34 23 41 30 55 32C41 34 34 41 32 55C30 41 23 34 9 32C23 30 30 23 32 9Z" fill="#F7F5FA"/><path d="M50 8C50.6 12 52 13.4 56 14C52 14.6 50.6 16 50 20C49.4 16 48 14.6 44 14C48 13.4 49.4 12 50 8Z" fill="#F7F5FA"/></svg><div style="display:flex;flex-direction:column;gap:2px"><p class="big">AI agent</p><p style="font-size:24px;color:#D9CCE5">writes models and code, calls the tools</p></div></div>
+<div class="rise d3" style="position:absolute;left:1166px;top:436px;width:638px;height:224px;background:#E4E7EC;border-radius:16px"></div>
+<p class="rise d3" style="position:absolute;left:1190px;top:448px;width:590px;font-size:24px;font-weight:600;color:#2F3B47">Vendor tools: Vivado, Vitis HLS</p>
+<div class="card c-sys rise d1" style="position:absolute;left:128px;top:500px;width:280px"><h3>Algorithm design</h3><p class="sm">floating point</p></div>
+<div class="card c-sys rise d1" style="position:absolute;left:462px;top:500px;width:280px"><h3>Bit-exact model</h3><p class="sm">fixed point</p></div>
+<div class="card rise d2" style="position:absolute;left:845px;top:500px;width:280px"><h3>RTL design</h3><p class="sm">HLS C++ or Verilog</p></div>
+<div class="card slow rise d3" style="position:absolute;left:1179px;top:500px;width:280px"><h3>Synthesis</h3><p class="sm">resources</p></div>
+<div class="card slow rise d3" style="position:absolute;left:1512px;top:500px;width:280px"><h3>RTL simulation</h3><p class="sm">timing</p></div>
+<x-shape kind="arrow-right" style="position:absolute;left:420px;top:540px;width:30px;height:30px;background:#9A8DA8"></x-shape>
+<x-shape kind="arrow-right" style="position:absolute;left:766px;top:536px;width:56px;height:40px;background:#B4570F"></x-shape>
+<x-shape kind="arrow-right" style="position:absolute;left:1137px;top:540px;width:30px;height:30px;background:#9A8DA8"></x-shape>
+<x-shape kind="arrow-right" style="position:absolute;left:1471px;top:540px;width:30px;height:30px;background:#9A8DA8"></x-shape>
+<div class="rise d5" style="position:absolute;left:128px;top:740px;width:614px;display:flex;gap:22px;align-items:center">
+<svg aria-label="Cartoon of a ray-traced street: a base station, buildings, and rays reflecting off a wall to a phone" width="250" height="160" viewBox="0 0 250 160"><rect x="0" y="0" width="250" height="160" rx="12" fill="#EEE6F3"/><line x1="8" y1="140" x2="242" y2="140" stroke="#9A8DA8" stroke-width="3"/><line x1="22" y1="140" x2="22" y2="36" stroke="#2A0D45" stroke-width="4"/><path d="M14 36L22 22L30 36Z" fill="#2A0D45"/><rect x="62" y="100" width="38" height="40" fill="#C9B8DA"/><rect x="188" y="52" width="44" height="88" fill="#C9B8DA"/><rect x="118" y="78" width="26" height="62" fill="#DCD2E6"/><g fill="none" stroke-width="3"><path d="M22 30L156 128" stroke="#57068C"/><path d="M22 30L188 76L156 128" stroke="#B4570F"/><path d="M22 30L188 104L158 130" stroke="#1F5FA8"/></g><rect x="150" y="122" width="14" height="18" rx="3" fill="#2A0D45"/></svg>
+<p class="sm" style="flex:1"><b style="color:#57068C">Sionna</b>: fast, differentiable link-level and ray-traced simulation. The systems side is already fast and AI-ready.</p>
+</div>
+<div class="rise d5" style="position:absolute;left:845px;top:752px;width:290px;display:flex;flex-direction:column;gap:6px"><p class="txt" style="font-weight:600;color:#57068C">Much faster with AI</p><p class="sm">Agents now write the hardware code</p></div>
+<div class="rise d5" style="position:absolute;left:1179px;top:752px;width:613px;display:flex;gap:20px;align-items:flex-start">
+<svg aria-label="Hourglass" width="44" height="64" viewBox="0 0 44 64"><path d="M4 3H40M4 61H40M8 3C8 22 36 24 36 32C36 40 8 42 8 61M36 3C36 22 8 24 8 32C8 40 36 42 36 61" fill="none" stroke="#8A430B" stroke-width="4" stroke-linecap="round"/><path d="M14 54L22 44L30 54Z" fill="#B4570F"/></svg>
+<div style="display:flex;flex-direction:column;gap:6px"><p class="txt" style="font-weight:600;color:#8A430B">No faster with AI</p><p class="sm">Hours a block to synthesize, hours a design to simulate</p></div>
+</div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 4 notes</summary><p>The same five steps, now with an agent on top. On the systems side, the tools are already fast and AI-ready: Sionna gives fast, differentiable link-level and ray-traced simulation, and our channels in this talk come from Sionna RT. On the hardware side, agents now write the HLS or RTL far faster than by hand. But synthesis and RTL simulation are vendor tools, Vivado and Vitis, running on a CPU. The agent can call them and wait, and it cannot make them faster. An agent explores by trying many designs, so it pays those hours for every one. That is the bottleneck this talk is about.</p></details><div class="frame" id="slide-5" aria-label="Slide 5: The usual shortcut: each number from its cheapest source"><div class="scaler"><section id="shortcut">
+<p class="kick">Hardware basics · The usual shortcut</p>
+<h2>The usual shortcut: each number from its cheapest source</h2>
+<div class="row" style="gap:48px">
+<div style="flex:1.25;display:flex;flex-direction:column;gap:20px">
+<div class="card bperf rise d1" style="flex:none"><h3 class="perf">Performance</h3><p class="txt">the bit-exact model on the long trace: fast</p></div>
+<div class="card bres rise d2" style="flex:none"><h3 class="res">Resources</h3><p class="txt">synthesize each block once</p></div>
+<div class="card btime rise d3" style="flex:none"><h3 class="time">Timing</h3><p class="txt">a short RTL run: read off the latency, assume it holds</p></div>
+</div>
+<div class="callout rise d4" style="flex:1"><p class="kick" style="color:#C9A8E6">Works when the latency is fixed</p><p class="big">An FFT, a FIR filter, a matrix multiply of fixed size</p><p class="txt">Our search unit, a 16 × 16 systolic array, takes 2,036 cycles, every time. One short run, one number, done.</p></div>
+</div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 5 notes</summary><p>This is how most designs are done, and it is a good method. You never simulate the whole design on the whole trace at RTL. Performance from the fast bit-exact model, resources from synthesizing each block, timing from a short RTL run. It works because for a pipeline like an FFT the latency does not depend on the data.</p></details><div class="frame" id="slide-6" aria-label="Slide 6: An example: find an emitter and its angle"><div class="scaler"><section id="aoa">
+<p class="kick">Hardware basics · When it breaks: an example</p>
+<h2>An example: find an emitter and its angle</h2>
+<div class="row" style="gap:40px;align-items:center">
+<svg class="rise d1" aria-label="An emitter sends a burst; its wavefront reaches a 16-element array at angle theta" width="780" height="330" viewBox="0 0 780 330"><rect x="0" y="0" width="780" height="330" rx="16" fill="#EEE6F3"/>
+<g transform="translate(70 70)"><line x1="0" y1="0" x2="0" y2="60" stroke="#2A0D45" stroke-width="5"/><path d="M-12 0L0 -18L12 0Z" fill="#2A0D45"/><path d="M18 -18 a26 26 0 0 1 0 36 M30 -30 a42 42 0 0 1 0 60" fill="none" stroke="#B4570F" stroke-width="4"/></g>
+<text x="40" y="170" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" font-weight="600" fill="#2A0D45">an emitter</text>
+<g transform="translate(40 200)"><line x1="0" y1="40" x2="260" y2="40" stroke="#9A8DA8" stroke-width="2"/><path d="M0 40 H40 V8 H150 V40 H260" fill="none" stroke="#B4570F" stroke-width="4"/><text x="95" y="0" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" fill="#8A430B">burst</text><text x="0" y="74" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" fill="#5E5468">it appears, stays, then stops</text></g>
+<g stroke="#57068C" stroke-width="3" stroke-dasharray="8 7" fill="none"><line x1="360" y1="40" x2="600" y2="270"/><line x1="430" y1="20" x2="690" y2="268"/><line x1="290" y1="90" x2="510" y2="296"/></g>
+
+<circle cx="560" cy="300" r="5" fill="#2A0D45"/><circle cx="573" cy="300" r="5" fill="#2A0D45"/><circle cx="586" cy="300" r="5" fill="#2A0D45"/><circle cx="599" cy="300" r="5" fill="#2A0D45"/><circle cx="612" cy="300" r="5" fill="#2A0D45"/><circle cx="625" cy="300" r="5" fill="#2A0D45"/><circle cx="638" cy="300" r="5" fill="#2A0D45"/><circle cx="651" cy="300" r="5" fill="#2A0D45"/><circle cx="664" cy="300" r="5" fill="#2A0D45"/><circle cx="677" cy="300" r="5" fill="#2A0D45"/><circle cx="690" cy="300" r="5" fill="#2A0D45"/><circle cx="703" cy="300" r="5" fill="#2A0D45"/><circle cx="716" cy="300" r="5" fill="#2A0D45"/><circle cx="729" cy="300" r="5" fill="#2A0D45"/><circle cx="742" cy="300" r="5" fill="#2A0D45"/><circle cx="755" cy="300" r="5" fill="#2A0D45"/><text x="658" y="322" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" fill="#2A0D45">16-element array</text>
+<line x1="655" y1="300" x2="655" y2="200" stroke="#6E6478" stroke-width="2" stroke-dasharray="4 4"/><path d="M655 236 A64 64 0 0 0 610 254" fill="none" stroke="#B4570F" stroke-width="3"/><text x="606" y="226" font-family="IBM Plex Sans, Arial, sans-serif" font-size="30" font-weight="600" font-style="italic" fill="#8A430B">θ</text>
+</svg>
+<div class="rise d2" style="flex:1;display:flex;flex-direction:column;gap:18px"><p class="big">Every block of 256 samples (8.33 µs): is an emitter there, and from what angle?</p><p class="txt">For 12 streams at once: 3 sectors × 4 frequency channels</p></div>
+</div>
+<div class="row" style="gap:12px;align-items:center;margin-top:8px">
+<div class="card c-sys rise d2" style="flex:1"><h3>Capture a block</h3><p class="sm">X: 16 antennas × 256 samples</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#9A8DA8"></x-shape>
+<div class="card slow rise d3" style="flex:1"><h3>Energy crossed?</h3><p class="sm">if not, the block is done</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#9A8DA8"></x-shape>
+<div class="card c-sys rise d3" style="flex:1"><h3>Gram matrix</h3><p class="sm">Q = X Xᴴ / B</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#9A8DA8"></x-shape>
+<div class="card c-sys rise d4" style="flex:1"><h3>AoA scan</h3><p class="sm">p(θ) = u(θ)ᴴ Q u(θ), the peak θ̂</p></div>
+<x-shape kind="arrow-right" class="arrow" style="background:#9A8DA8"></x-shape>
+<div class="callout rise d5" style="flex:1;padding:24px 26px;gap:8px"><p class="txt" style="color:#F7F5FA;font-weight:600">angle θ̂, SNR</p><p class="sm" style="color:#D9CCE5">γ̂ = p(θ̂) − 1</p></div>
+</div>
+<p class="big rise d5" style="margin-top:12px">Simple in floating point. But the search runs only when the energy crosses: the work follows the emitters.</p>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 6 notes</summary><p>A concrete example everyone in the room knows: angle-of-arrival estimation. An emitter sends a burst; it appears, stays a while, then stops. Its wavefront reaches a 16-element array at angle theta. For every block of 256 samples, the receiver checks the energy; only if it crossed a threshold does it compute the block's Gram matrix, the spatial covariance, and scan the candidate directions for the peak, which gives the angle and the SNR. In floating point this is a few lines of code and a few matrix products. The catch is the second box: the expensive search runs only when the energy crosses, so how much work arrives depends on the emitters. A search is about 25 times the cost of a tracking check. Now put twelve streams of this on shared hardware.</p></details><div class="frame" id="slide-7" aria-label="Slide 7: In hardware: three sources of timing"><div class="scaler"><section id="timing">
+<p class="kick">Hardware basics · When it breaks</p>
+<h2>In hardware: three sources of timing</h2>
+<svg aria-label="Block diagram: site streams into the capture, which writes memory and flags the controller; jobs queue for search and check units; the units read the block back from memory and produce the answers" class="rise d1" width="1664" height="400" viewBox="0 0 1664 400"><defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6E6478"/></marker><marker id="ar3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#57068C"/></marker></defs>
+<g font-family="IBM Plex Sans, Arial, sans-serif" font-size="26" fill="#2A0D45" text-anchor="middle">
+<rect x="2" y="140" width="250" height="120" rx="14" fill="#EEE6F3" stroke="#C9A8E6" stroke-width="3"/><text x="127" y="190" font-weight="600">Sionna RT site</text><text x="127" y="228" fill="#5E5468" font-size="24">12 streams</text>
+<rect x="320" y="150" width="230" height="100" rx="14" fill="#FFFFFF" stroke="#DCD2E6" stroke-width="3"/><text x="435" y="192" font-weight="600">Capture</text><text x="435" y="228" fill="#5E5468" font-size="24">energy gate</text>
+<rect x="620" y="8" width="270" height="94" rx="14" fill="#FFFFFF" stroke="#B4570F" stroke-width="4"/><text x="755" y="48" font-weight="600">Memory</text><text x="755" y="84" fill="#5E5468" font-size="24">ring or pool</text>
+<rect x="620" y="150" width="230" height="100" rx="14" fill="#FFFFFF" stroke="#DCD2E6" stroke-width="3"/><text x="735" y="210" font-weight="600">Controller</text>
+<g fill="#FBF0E4" stroke="#B4570F" stroke-width="3"><rect x="878" y="186" width="34" height="28" rx="4"/><rect x="918" y="186" width="34" height="28" rx="4"/><rect x="958" y="186" width="34" height="28" rx="4"/></g><text x="935" y="250" fill="#5E5468" font-size="24">jobs wait</text>
+<rect x="1040" y="120" width="300" height="100" rx="14" fill="#FFFFFF" stroke="#B4570F" stroke-width="4"/><text x="1190" y="162" font-weight="600">Search units</text><text x="1190" y="198" fill="#5E5468" font-size="24">about 1 block a job</text>
+<rect x="1040" y="262" width="300" height="100" rx="14" fill="#FFFFFF" stroke="#DCD2E6" stroke-width="3"/><text x="1190" y="304" font-weight="600">Check units</text><text x="1190" y="340" fill="#5E5468" font-size="24">about 0.2 block a job</text>
+<rect x="1420" y="150" width="242" height="120" rx="14" fill="#EEE6F3" stroke="#C9A8E6" stroke-width="3"/><text x="1541" y="200" font-weight="600">Answers</text><text x="1541" y="236" fill="#5E5468" font-size="24">occupied? azimuth?</text>
+</g>
+<g fill="none" stroke="#6E6478" stroke-width="4"><path d="M252 200 H314" marker-end="url(#ar2)"/><path d="M435 150 V55 H614" marker-end="url(#ar2)"/><path d="M550 200 H614" marker-end="url(#ar2)"/><path d="M850 200 H872"/><path d="M992 200 C1010 200 1010 170 1034 170" marker-end="url(#ar2)"/><path d="M992 200 C1010 200 1010 312 1034 312" marker-end="url(#ar2)"/><path d="M1340 170 C1380 170 1380 200 1414 205" marker-end="url(#ar2)"/><path d="M1340 312 C1380 312 1380 230 1414 225" marker-end="url(#ar2)"/></g>
+<path d="M890 55 H1190 V114" fill="none" stroke="#57068C" stroke-width="4" stroke-dasharray="10 8" marker-end="url(#ar3)"/><text x="1210" y="66" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" font-weight="600" fill="#57068C">units read the block back</text>
+<g font-family="IBM Plex Sans, Arial, sans-serif" font-size="26" font-weight="600" fill="#FFFFFF" text-anchor="middle"><circle cx="620" cy="10" r="20" fill="#B3261E"/><text x="620" y="19">1</text><circle cx="935" cy="160" r="20" fill="#B3261E"/><text x="935" y="169">2</text><circle cx="1030" cy="55" r="20" fill="#B3261E"/><text x="1030" y="64">2</text><circle cx="1340" cy="120" r="20" fill="#B3261E"/><text x="1340" y="129">3</text></g>
+</svg>
+<div class="row" style="margin-top:4px">
+<div class="card rise d2"><h3><span style="color:#B3261E">1</span> · Buffer overflow</h3><p class="sm">A block that waits too long is overwritten, or no buffer is free: the answer is lost.</p></div>
+<div class="card rise d3"><h3><span style="color:#B3261E">2</span> · Contention</h3><p class="sm">12 streams share 1 to 4 search units and one memory port, and one emitter lights up about two sectors at once.</p></div>
+<div class="card rise d4"><h3><span style="color:#B3261E">3</span> · Computation delay</h3><p class="sm">A search takes about one block (2,036 cycles). A late answer is a wrong answer.</p></div>
+</div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 7 notes</summary><p>Now the receiver as hardware. A capture writes every block to memory and flags a stream whose energy crossed; it never stalls. A controller queues the flagged streams for a pool of search units, or for a stream already tracked a cheaper check unit; the units read the block back from memory. Three things make the timing depend on the data. One: buffer overflow. A ring overwrites a block after a fixed time; a pool of buffers keeps it until answered but can run out. Either way an answer can be lost. Two: contention. Twelve streams share one to four search units and one memory port, and one emitter is heard in about two sectors, so searches arrive in bursts and queue. Three: computation delay. A search takes about a block, and an answer that comes late is wrong for the block it describes. So timing changes performance, and the bit-exact model cannot see any of it. A short RTL run does not fix this: in our study, an optimizer using RTL on 200-block traces found the best design in only 7% and 3% of runs at two resource levels; on the full trace, 100%. You need long simulations of every design you consider.</p></details><div class="frame" id="slide-8" aria-label="Slide 8: Waveflow: a calibrated simulator in the loop"><div class="scaler"><section id="waveflow2">
+<p class="kick">Waveflow · The idea</p>
+<h2>Waveflow: a calibrated simulator in the loop</h2>
+<svg aria-label="The agent writes the models and the RTL and explores in pysim; RTL runs calibrate timing and resource models that feed pysim" class="rise d4" style="position:absolute;left:0;top:0;width:1920px;height:1080px" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><marker id="qv" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#57068C"/></marker><marker id="qg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6E6478"/></marker><marker id="qa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#B4570F"/></marker></defs>
+<g fill="none" stroke-linecap="round"><path d="M800 410 C800 460 278 450 278 512" stroke="#57068C" stroke-width="5" marker-end="url(#qv)"/><path d="M960 410 V492" stroke="#57068C" stroke-width="12" marker-end="url(#qv)"/><path d="M1180 372 C1586 372 1586 400 1586 466" stroke="#6E6478" stroke-width="5" stroke-dasharray="12 10" marker-end="url(#qg)"/><path d="M428 610 H508" stroke="#57068C" stroke-width="5" marker-end="url(#qv)"/><path d="M1000 610 H920" stroke="#B4570F" stroke-width="5" marker-end="url(#qa)"/><path d="M1400 610 H1300" stroke="#B4570F" stroke-width="5" stroke-dasharray="12 10" marker-end="url(#qa)"/></g>
+<text x="420" y="455" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" font-weight="600" fill="#57068C">writes</text><text x="1004" y="470" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" font-weight="600" fill="#57068C">explores: every design</text><text x="1240" y="352" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" font-weight="600" fill="#6E6478">writes RTL, runs each block once</text><text x="1304" y="652" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#8A430B">calibrate</text></svg>
+<div class="callout rise d2" style="position:absolute;left:740px;top:258px;width:440px;flex-direction:row;align-items:center;gap:22px;padding:20px 26px"><svg aria-label="AI icon" width="68" height="68" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="16" fill="#8900E1"/><path d="M32 9C34 23 41 30 55 32C41 34 34 41 32 55C30 41 23 34 9 32C23 30 30 23 32 9Z" fill="#F7F5FA"/><path d="M50 8C50.6 12 52 13.4 56 14C52 14.6 50.6 16 50 20C49.4 16 48 14.6 44 14C48 13.4 49.4 12 50 8Z" fill="#F7F5FA"/></svg><div style="display:flex;flex-direction:column;gap:2px"><p class="big">AI agent</p><p style="font-size:24px;color:#D9CCE5">writes models and code, explores designs</p></div></div>
+<div class="card c-sys rise d1" style="position:absolute;left:128px;top:520px;width:300px"><h3>Algorithm and bit-exact model</h3><p class="sm perf">performance</p></div>
+<div class="rise d1" style="position:absolute;left:520px;top:500px;width:400px;background:#330662;border-radius:16px;padding:24px 28px;display:flex;flex-direction:column;gap:8px"><p class="big" style="color:#F7F5FA">pysim</p><p class="txt" style="color:#D9CCE5">discrete-event simulation of the whole design</p><p class="sm" style="color:#C9A8E6;font-weight:600">fast: long traces, every design</p></div>
+<div class="card rise d3" style="position:absolute;left:1000px;top:520px;width:300px;border-color:#B4570F"><h3>Timing and resource models</h3><p class="sm">each block's cycles and resources</p></div>
+<div class="rise d3" style="position:absolute;left:1400px;top:470px;width:392px;height:260px;background:#E4E7EC;border-radius:16px"></div>
+<p class="rise d3" style="position:absolute;left:1422px;top:482px;width:350px;font-size:24px;font-weight:600;color:#2F3B47">Vendor tools</p>
+<div class="card slow rise d3" style="position:absolute;left:1422px;top:530px;width:348px"><h3>RTL synthesis and simulation</h3><p class="sm">slow, but short runs, once per block</p></div>
+<div class="rise d5" style="position:absolute;left:520px;top:780px;width:780px"><p class="txt" style="font-weight:600"><span class="perf">Performance</span>, <span class="res">resources</span> and <span class="time">timing</span> of the whole design: about 12 s, against about 40 min at RTL</p></div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 8 notes</summary><p>Back to the AI slide, with one change. The agent still writes the algorithm, the bit-exact model and the RTL. But now RTL synthesis and simulation are run once per block, on short runs, to calibrate a model of each block's timing and resources: that is the slow loop on the right, and it is paid per block, not per design. pysim, a discrete-event simulation, puts the bit-exact blocks together with their measured timing and runs the whole design on a long trace in about 12 seconds. The agent explores there: every design, long traces, the full timing. RTL comes back at the end to confirm the finalists.</p></details><div class="frame" id="slide-9" aria-label="Slide 9: Synthesis adds up. Simulation multiplies."><div class="scaler"><section id="costs">
+<p class="kick">Waveflow · Why it pays</p>
+<h2>Synthesis adds up. Simulation multiplies.</h2>
+<div class="row" style="gap:64px;margin-top:10px">
+<div style="width:520px;flex:none;display:flex;flex-direction:column;gap:36px">
+<div class="rise d1" style="display:flex;flex-direction:column;gap:8px"><p class="stat res">67</p><p class="txt">block configurations to build: each synthesized once, shared by every design</p></div>
+<div class="rise d2" style="display:flex;flex-direction:column;gap:8px"><p class="stat time">516</p><p class="txt">designs to simulate: every combination of them that fits the chip</p></div>
+</div>
+<div class="rise d3" style="flex:1;display:flex;flex-direction:column;gap:24px">
+<table class="tbl">
+<tr><th>To evaluate all 516 designs</th><th class="num">Traditional</th><th class="num">With Waveflow</th></tr>
+<tr><td>Build every block once</td><td class="num">10.8 h</td><td class="num">10.8 h</td></tr>
+<tr><td>Calibrate every block once</td><td class="num">--</td><td class="num">5.2 h</td></tr>
+<tr><td>Simulate every design, 2,000 blocks</td><td class="num">349 h</td><td class="num">1.5 h</td></tr>
+<tr class="tot"><td>Total</td><td class="num">about 360 h</td><td class="num">about 18 h</td></tr>
+</table>
+<div class="note">Computed from measured per-run costs, not 516 RTL runs. A smart optimizer simulates only some designs, and then the gain is 2 to 3 times (later).</div>
+</div>
+</div>
+<p class="foot">Vitis HLS, Vivado and xsim 2025.1 on an 8-core machine; pysim on 4 cores, 3 seeds</p>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 9 notes</summary><p>This is the economic core. Synthesis is paid per block: the 516 designs are built from only 67 block configurations, 36 capture variants, 12 crossbars, 9 controllers, 6 dispatchers, 2 search units, 2 check units. Both flows pay that: 10.8 hours. RTL simulation is paid per design, for every combination: about 349 hours, 0.24 to 1.33 hours each, median 0.71. With pysim the same coverage is 1.5 hours on 4 cores, plus 5.2 hours of calibration once. So for the whole space, about 20 times. Be honest about the next number: a smart optimizer looks at a few dozen designs, not 516, and shares the synthesis, so its gain is 2 to 3 times. The gain grows with the number of combinations, scenarios and trace length.</p></details><div class="frame" id="slide-10" aria-label="Slide 10: Three questions, tested on one design"><div class="scaler"><section id="questions">
+<p class="kick">Waveflow · The questions</p>
+<h2>Three questions, tested on one design</h2>
+<div style="display:flex;flex-direction:column;gap:24px;margin-top:16px">
+<div class="card rise d1" style="flex-direction:row;align-items:center;gap:32px"><p class="stat" style="font-size:64px;width:60px">1</p><div style="flex:1;display:flex;flex-direction:column;gap:6px"><p class="big">Does pysim give the RTL's answers?</p><p class="sm">On whole designs, at full load, on long traces</p></div><p class="chip c-m">measured</p></div>
+<div class="card rise d2" style="flex-direction:row;align-items:center;gap:32px"><p class="stat" style="font-size:64px;width:60px">2</p><div style="flex:1;display:flex;flex-direction:column;gap:6px"><p class="big">Does it make the search cheaper?</p><p class="sm">The same optimizer, with and without pysim, every tool charged its measured time</p></div><p class="chip c-m">measured</p></div>
+<div class="card rise d3" style="flex-direction:row;align-items:center;gap:32px"><p class="stat" style="font-size:64px;width:60px">3</p><div style="flex:1;display:flex;flex-direction:column;gap:6px"><p class="big">Do AI agents use it?</p><p class="sm">The same agent, with and without pysim</p></div><p class="chip c-p">pilots only</p></div>
+</div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 10 notes</summary><p>The value of Waveflow is still being investigated, and this is how. Three questions, in order. The first two are measured. The third, the agentic one, so far rests on pilot runs: one run per arm per objective. The scored study is next.</p></details><div class="frame" id="slide-11" aria-label="Slide 11: The workload: a ray-traced cell site"><div class="scaler"><section id="site">
+<p class="kick">The example · The workload</p>
+<h2 style="width:1060px">The workload: a ray-traced cell site</h2>
+<ul class="lst rise d1" style="width:1000px">
+<li>A site in Denver, traced with <b>NVIDIA Sionna RT</b>: 6,422 emitter positions out to 2 km</li>
+<li>Three sectors, each a 16-element array 40 m up, four frequency channels: <b>12 streams</b></li>
+<li>Emitters appear, stay, then stop; some pulse on and off</li>
+<li>For every block of 256 samples (8.33 µs): which channels are occupied, and from what azimuth</li>
+<li>Built for an AMD RFSoC (xczu48dr) at 250 MHz: <b>a block every 2,083 cycles</b></li>
+</ul>
+<img class="rise d2" src="figures/site_map.png" alt="Map of the traced site: emitter positions coloured by the sector that hears each best, with the buildings" style="position:absolute;left:1240px;top:150px;width:552px;height:736px;object-fit:contain">
+<p class="sm" style="position:absolute;left:128px;top:850px;width:1040px">Map: each dot a traced emitter position, coloured by the sector that hears it best; grey shapes are buildings. Gaps have no path.</p>
+
+</section>
+</div></div><details class="notes"><summary>Slide 11 notes</summary><p>The design we study. Point out the map: these are real ray-traced positions from Sionna RT on the Denver scene, 6,422 of them, each traced to the three sectors. 95% have line of sight to their home sector. One emitter is heard by about 2.1 sectors on average, which matters for the timing. 27.5% of candidate positions had no path at all, most in the third sector's wedge, which terrain blocks. The hardware target: an RFSoC at 250 MHz, so a block of 256 samples at 30.72 MHz arrives every 2,083 clock cycles.</p></details><div class="frame" id="slide-12" aria-label="Slide 12: Ring or pool: what one burst costs"><div class="scaler"><section id="ringpool">
+<p class="kick">The example · One burst</p>
+<h2>Ring or pool: what one burst costs</h2>
+<div class="row" style="gap:44px">
+<div style="width:1120px;flex:none;display:flex;flex-direction:column;gap:8px">
+<div class="rise d1"><svg aria-label="Ring of 2 blocks: a block is kept one period" width="1120" height="284" viewBox="0 0 1120 284">
+<text x="0" y="26" font-family="IBM Plex Sans, Arial, sans-serif" font-size="28" font-weight="600" fill="#2A0D45">Ring of 2 blocks: a block is kept one period</text>
+<line x1="196.0" y1="68" x2="196.0" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="326.6" y1="68" x2="326.6" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="457.1" y1="68" x2="457.1" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="587.7" y1="68" x2="587.7" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="718.3" y1="68" x2="718.3" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="848.9" y1="68" x2="848.9" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="979.4" y1="68" x2="979.4" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="1110.0" y1="68" x2="1110.0" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<text x="261.3" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">block 1</text>
+<text x="391.9" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">2</text>
+<text x="522.4" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">3</text>
+<text x="653.0" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">4</text>
+<text x="783.6" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">5</text>
+<text x="914.1" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">6</text>
+<text x="1044.7" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">7</text>
+<text x="0" y="98" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#5E5468">sector 1 · ch 2</text>
+<rect x="196.0" y="77" width="914.0" height="30" fill="#ECE7F2"/>
+<text x="0" y="134" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#5E5468">sector 2 · ch 2</text>
+<rect x="196.0" y="113" width="914.0" height="30" fill="#ECE7F2"/>
+<text x="0" y="170" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#5E5468">sector 3 · ch 2</text>
+<rect x="196.0" y="149" width="914.0" height="30" fill="#ECE7F2"/>
+<text x="0" y="206" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#5E5468">sector 3 · ch 3</text>
+<rect x="196.0" y="185" width="914.0" height="30" fill="#ECE7F2"/>
+<rect x="326.6" y="77" width="130.6" height="30" fill="#57068C"/>
+<rect x="457.1" y="83" width="130.6" height="18" fill="#C9A8E6"/>
+<line x1="457.1" y1="107" x2="457.1" y2="236" stroke="#B4570F" stroke-width="2" stroke-dasharray="5 5"/>
+<circle cx="585.1" cy="92.0" r="10" fill="#B4570F" stroke="#FFFFFF" stroke-width="2"/>
+<rect x="458.1" y="236" width="126.0" height="38" rx="5" fill="#B4570F"/>
+<text x="521.1" y="263" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF">S1·2</text>
+<rect x="326.6" y="113" width="130.6" height="30" fill="#57068C"/>
+<rect x="457.1" y="119" width="130.6" height="18" fill="#C9A8E6"/>
+<line x1="585.1" y1="143" x2="585.1" y2="236" stroke="#B3261E" stroke-width="2" stroke-dasharray="5 5"/>
+<path d="M651.8 119.0l18 18m0-18l-18 18" stroke="#B3261E" stroke-width="5"/>
+<rect x="586.1" y="236" width="73.7" height="38" rx="5" fill="#B3261E"/>
+<text x="623.0" y="263" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF">lost</text>
+<rect x="326.6" y="149" width="130.6" height="30" fill="#57068C"/>
+<rect x="457.1" y="155" width="130.6" height="18" fill="#C9A8E6"/>
+<line x1="660.8" y1="179" x2="660.8" y2="236" stroke="#B3261E" stroke-width="2" stroke-dasharray="5 5"/>
+<path d="M727.6 155.0l18 18m0-18l-18 18" stroke="#B3261E" stroke-width="5"/>
+<rect x="661.8" y="236" width="73.7" height="38" rx="5" fill="#B3261E"/>
+<text x="698.7" y="263" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF">lost</text>
+<rect x="718.3" y="185" width="130.6" height="30" fill="#57068C"/>
+<rect x="848.9" y="191" width="130.6" height="18" fill="#C9A8E6"/>
+<line x1="848.9" y1="215" x2="848.9" y2="236" stroke="#B4570F" stroke-width="2" stroke-dasharray="5 5"/>
+<circle cx="976.8" cy="200.0" r="10" fill="#B4570F" stroke="#FFFFFF" stroke-width="2"/>
+<rect x="849.9" y="236" width="126.0" height="38" rx="5" fill="#B4570F"/>
+<text x="912.8" y="263" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF">S3·3</text>
+<text x="0" y="263" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" font-weight="600" fill="#2A0D45">search unit</text>
+</svg></div>
+<div class="fragment" data-fragment-index="1"><svg aria-label="Pool of buffers, same memory: a block is kept until answered" width="1120" height="284" viewBox="0 0 1120 284">
+<text x="0" y="26" font-family="IBM Plex Sans, Arial, sans-serif" font-size="28" font-weight="600" fill="#2A0D45">Pool of buffers, same memory: a block is kept until answered</text>
+<line x1="196.0" y1="68" x2="196.0" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="326.6" y1="68" x2="326.6" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="457.1" y1="68" x2="457.1" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="587.7" y1="68" x2="587.7" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="718.3" y1="68" x2="718.3" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="848.9" y1="68" x2="848.9" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="979.4" y1="68" x2="979.4" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<line x1="1110.0" y1="68" x2="1110.0" y2="280" stroke="#DCD2E6" stroke-width="2"/>
+<text x="261.3" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">block 1</text>
+<text x="391.9" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">2</text>
+<text x="522.4" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">3</text>
+<text x="653.0" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">4</text>
+<text x="783.6" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">5</text>
+<text x="914.1" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">6</text>
+<text x="1044.7" y="62" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#6E6478">7</text>
+<text x="0" y="98" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#5E5468">sector 1 · ch 2</text>
+<rect x="196.0" y="77" width="914.0" height="30" fill="#ECE7F2"/>
+<text x="0" y="134" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#5E5468">sector 2 · ch 2</text>
+<rect x="196.0" y="113" width="914.0" height="30" fill="#ECE7F2"/>
+<text x="0" y="170" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#5E5468">sector 3 · ch 2</text>
+<rect x="196.0" y="149" width="914.0" height="30" fill="#ECE7F2"/>
+<text x="0" y="206" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" fill="#5E5468">sector 3 · ch 3</text>
+<rect x="196.0" y="185" width="914.0" height="30" fill="#ECE7F2"/>
+<rect x="326.6" y="77" width="130.6" height="30" fill="#57068C"/>
+<rect x="457.1" y="83" width="128.0" height="18" fill="#C9A8E6"/>
+<line x1="457.1" y1="107" x2="457.1" y2="236" stroke="#B4570F" stroke-width="2" stroke-dasharray="5 5"/>
+<circle cx="585.1" cy="92.0" r="10" fill="#B4570F" stroke="#FFFFFF" stroke-width="2"/>
+<rect x="458.1" y="236" width="126.0" height="38" rx="5" fill="#B4570F"/>
+<text x="521.1" y="263" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF">S1·2</text>
+<rect x="326.6" y="113" width="130.6" height="30" fill="#57068C"/>
+<rect x="457.1" y="119" width="255.9" height="18" fill="#C9A8E6"/>
+<line x1="585.1" y1="143" x2="585.1" y2="236" stroke="#B4570F" stroke-width="2" stroke-dasharray="5 5"/>
+<circle cx="713.1" cy="128.0" r="10" fill="#B4570F" stroke="#FFFFFF" stroke-width="2"/>
+<rect x="586.1" y="236" width="126.0" height="38" rx="5" fill="#B4570F"/>
+<text x="649.1" y="263" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF">S2·2</text>
+<rect x="326.6" y="149" width="130.6" height="30" fill="#57068C"/>
+<rect x="457.1" y="155" width="383.9" height="18" fill="#C9A8E6"/>
+<line x1="713.1" y1="179" x2="713.1" y2="236" stroke="#B4570F" stroke-width="2" stroke-dasharray="5 5"/>
+<circle cx="841.0" cy="164.0" r="10" fill="#B4570F" stroke="#FFFFFF" stroke-width="2"/>
+<rect x="714.1" y="236" width="126.0" height="38" rx="5" fill="#B4570F"/>
+<text x="777.0" y="263" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF">S3·2</text>
+<rect x="718.3" y="185" width="130.6" height="30" fill="#57068C"/>
+<rect x="848.9" y="191" width="128.0" height="18" fill="#C9A8E6"/>
+<line x1="848.9" y1="215" x2="848.9" y2="236" stroke="#B4570F" stroke-width="2" stroke-dasharray="5 5"/>
+<circle cx="976.8" cy="200.0" r="10" fill="#B4570F" stroke="#FFFFFF" stroke-width="2"/>
+<rect x="849.9" y="236" width="126.0" height="38" rx="5" fill="#B4570F"/>
+<text x="912.8" y="263" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" font-weight="600" fill="#FFFFFF">S3·3</text>
+<text x="0" y="263" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24" font-weight="600" fill="#2A0D45">search unit</text>
+</svg></div>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:20px">
+<div class="callout lightc rise d2" style="padding:20px 24px"><p class="txt" style="font-weight:600;color:#B3261E">Ring: 2 of 4 answers lost</p><p class="sm">The waiting searches read their blocks after they were overwritten.</p></div>
+<div class="callout lightc fragment" data-fragment-index="1" style="padding:20px 24px"><p class="txt" style="font-weight:600;color:#8A430B">Pool: all 4 answered</p><p class="sm">The last one almost 3 blocks late.</p></div>
+<div class="callout fragment" data-fragment-index="2" style="padding:20px 24px"><p class="txt" style="color:#F7F5FA;font-weight:600">In the study, at equal memory: block error 1.5% for the pool, 9.9% for the ring</p></div>
+</div>
+</div>
+<p class="foot">Illustrative schedule, to scale: a block every 2,083 cycles, a search 2,036 cycles</p>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 12 notes</summary><p>One burst, by hand. An emitter on channel 2 is heard by all three sectors in block 2: three searches, one search unit. Top, the ring of two blocks keeps a block for one period, so the two searches that wait find their blocks overwritten: their answers are lost. Click: the pool, same memory, cut into per-stream buffers held until answered. Every answer arrives, the last almost three blocks after its block ended. That is the trade: errors against delay. Click: what the study measured over the real traffic, in pysim: the pool keeps its block error at 1.5% where the ring reaches 9.9%; the ring needs twice the memory to qualify. This schedule is made up but to scale; the study runs this thousands of times.</p></details><div class="frame" id="slide-13" aria-label="Slide 13: pysim against RTL: 5 of 7 designs exact"><div class="scaler"><section id="fidelity">
+<p class="kick">The evidence · Question 1</p>
+<h2>pysim against RTL: 5 of 7 designs exact</h2>
+<div class="row" style="gap:48px;align-items:flex-start">
+<img class="rise d1" src="figures/fidelity_p99.png" alt="Block delay p99, RTL minus pysim, for five whole designs: within 10 cycles; block error identical" style="width:1040px;height:448px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<div style="flex:1;display:flex;flex-direction:column;gap:20px">
+<div class="rise d2"><p class="txt" style="font-weight:600">5 of 7 whole designs</p><p class="sm">Every decision and block-error rate identical; p99 delay within 10 cycles of 4,674 to 12,837</p></div>
+<div class="rise d3"><p class="txt" style="font-weight:600">2 of 7 on a knife edge</p><p class="sm">1 or 2 notifications in 900 differ: a few cycles either side of a read</p></div>
+<div class="rise d4"><p class="txt" style="font-weight:600">The ranking holds</p><p class="sm">Five designs ranked the same at RTL and in pysim</p></div>
+</div>
+</div>
+<p class="big rise d5">Each RTL run: 1.6 to 2.9 hours. pysim: seconds.</p>
+<p class="foot">Whole designs, 1,000 blocks at full load (about 2.1 million cycles each); Vitis HLS, Vivado and xsim 2025.1</p>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 13 notes</summary><p>Seven whole designs, each run at RTL and in pysim on 1,000 blocks at full load. Where they agree, they agree on everything the metric reads: the same notifications, the same decisions, the same block-error rates, and the 99th-percentile delay within 10 cycles. Where they part, it is a knife edge: one answer arrives a cycle after a block ends at RTL and 12 cycles after in pysim, either side of the moment the capture reads its answers. pysim is right on average, not cycle-exact. Five ring designs on 500 blocks gave the same ranking, Spearman 1.0.</p></details><div class="frame" id="slide-14" aria-label="Slide 14: The same optimizer: 2 to 3 times less tool time"><div class="scaler"><section id="optimizer">
+<p class="kick">The evidence · Question 2</p>
+<h2>The same optimizer: 2 to 3 times less tool time</h2>
+<img class="rise d1" src="figures/replay_site_v8.png" alt="Share of optimizer runs whose pick is within 5% of the best, against tool hours, at three resource levels" style="width:1664px;height:420px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<div class="row">
+<div class="card rise d2"><h3>pysim: 16 to 19 tool-hours</h3><p class="sm">against 34 to 59 at RTL, to find the best design (TPE, 30 runs an arm)</p></div>
+<div class="card rise d3"><h3>Why not 20 times?</h3><p class="sm">The optimizer simulates only some designs, and synthesis (about 9 h) is the same in both</p></div>
+<div class="card slow rise d4"><h3>Short RTL runs mislead</h3><p class="sm">200-block traces found the best in only 7% and 3% of runs</p></div>
+</div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 14 notes</summary><p>Optuna's TPE, the same black-box optimizer, searching the space at each of three resource levels, 30 runs per arm, every step charged its measured tool time. Green is pysim: it reaches the best design with 2.1 to 3.1 times less tool time than RTL on the full trace, blue. Its simulation is only 0.2 of those hours; the rest is synthesis, about 9 hours in every arm, calibration and confirming five designs at RTL. Orange dashed is the cheap RTL proxy, 200-block traces: it picks designs without catch-up, whose short-trace error looks fine, and they fail the full trace.</p></details><div class="frame" id="slide-15" aria-label="Slide 15: The agentic test: the same agent, one tool apart"><div class="scaler"><section id="agenttest">
+<p class="kick">The evidence · Question 3</p>
+<h2>The agentic test: the same agent, one tool apart</h2>
+<table class="tbl rise d1">
+<tr><th style="width:22%"></th><th style="width:39%">Traditional</th><th style="width:39%">Waveflow</th></tr>
+<tr><td style="font-weight:600">The agent</td><td>Claude Opus 5.5 in Claude Code</td><td>the same</td></tr>
+<tr><td style="font-weight:600">The task</td><td>lowest p99 delay with block error at most 5%, at 3 resource levels</td><td>the same</td></tr>
+<tr><td style="font-weight:600">Its tools</td><td>bit-exact model, synthesis, RTL simulation</td><td>the same, <b>and pysim</b></td></tr>
+<tr><td style="font-weight:600">Its budget</td><td>48 tool-hours</td><td>the same</td></tr>
+<tr><td style="font-weight:600">Scored by</td><td colspan="2">the submitted design against the best, and the tool time it spent</td></tr>
+</table>
+<div class="note rise d2"><b>The replay.</b> Every tool answers from tables measured once, and charges its measured time on a simulated clock. A run takes minutes and costs under $1, with no FPGA licence.</div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 15 notes</summary><p>The agentic comparison. Two arms that differ in one tool. Same model, same brief, same budget of 48 tool-hours on 4 worker slots, same scoring. The agent sees a sandbox with the brief and a skill; no repository, no web. To make it cheap and repeatable, every tool call is answered from measured tables and charged its measured tool time, so a run that spends 48 tool-hours takes minutes of wall time. pysim stands in for RTL's numbers in those tables, which question 1 justifies.</p></details><div class="frame" id="slide-16" aria-label="Slide 16: Agents: the same answers, half the tool time"><div class="scaler"><section id="agentresult">
+<p class="kick">The evidence · Question 3</p>
+<h2>Agents: the same answers, half the tool time</h2>
+<div class="row" style="gap:48px;align-items:flex-start">
+<img class="rise d1" src="figures/site_pilots.png" alt="Site study pilots: traditional 26.8 tool hours, Waveflow 12.5" style="width:1000px;height:369px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<div style="flex:1;display:flex;flex-direction:column;gap:20px">
+<p class="chip c-p rise d2">pilot: one run per arm</p>
+<div class="rise d2"><p class="txt" style="font-weight:600">Waveflow agent</p><p class="sm">Ran pysim on all 648 designs, then checked the 4 best at RTL</p></div>
+<div class="rise d3"><p class="txt" style="font-weight:600">Traditional agent</p><p class="sm">Reasoned from unit costs: 5 syntheses, 16 RTL simulations</p></div>
+</div>
+</div>
+<div class="callout rise d4" style="flex-direction:row;gap:48px;align-items:center"><p class="stat" style="color:#F7F5FA;font-size:80px;white-space:nowrap">44 / 44</p><p class="txt" style="color:#D9CCE5">pilot agents, on two design spaces, found the optimum. With pysim: 1.1 to 3.5 times less tool time, at $0.26 to $0.79 a run.</p></div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 16 notes</summary><p>The site study's pilots, one run per arm. Both submitted the best design at all three resource levels. The difference is how they got there. The Waveflow agent swept the whole space in pysim, 1.9 tool-hours, and confirmed the best few at RTL. The traditional agent reasoned from the units' costs and spent 22.9 hours in RTL simulation. 12.5 against 26.8 tool-hours. Across 44 pilot runs on two design spaces, all found the optimum; the pysim arm used less tool time every time. These are pilots: single runs.</p></details><div class="frame" id="slide-17" aria-label="Slide 17: What this does not show yet, and what is next"><div class="scaler"><section id="limits">
+<p class="kick">Honestly</p>
+<h2>What this does not show yet, and what is next</h2>
+<div class="row" style="gap:48px">
+<div style="flex:1.1;display:flex;flex-direction:column;gap:16px">
+<div class="card slow rise d1" style="flex:none"><h3>Pilots, not a study</h3><p class="sm">One run per arm per objective so far</p></div>
+<div class="card slow rise d2" style="flex:none"><h3>A space small enough to solve</h3><p class="sm">648 designs: both arms reach the optimum, so only tool time separates them</p></div>
+<div class="card slow rise d3" style="flex:none"><h3>Synthesis still dominates</h3><p class="sm">The same hours in both arms cap the gain</p></div>
+<div class="card slow rise d4" style="flex:none"><h3>Parameters, not architectures</h3><p class="sm">The agents tune a design; they do not yet invent one</p></div>
+</div>
+<div class="callout rise d5" style="flex:1;gap:22px"><p class="big">Next</p><p class="txt">The scored study: many runs per arm, tighter budgets, larger spaces</p><p class="txt">Agents that change the design itself: new blocks, new algorithms</p><p class="txt">More designs beyond this one</p><p class="txt">The replay makes this cheap: minutes and under $1 a run</p></div>
+</div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 17 notes</summary><p>Be direct about this slide. The agentic result is pilots. The space is small enough that both arms find the optimum, so the only difference so far is tool time. Synthesis is the same in both arms and caps the gain. The agents choose parameters; they do not yet change the architecture, where a single Python source should matter most. The replay is what makes the next step cheap: hundreds of runs for real statistics, budget sweeps to show where the arms part.</p></details><div class="frame" id="slide-18" aria-label="Slide 18: Thank you"><div class="scaler"><section id="thanks" class="dark" style="justify-content:space-between">
+<div style="position:absolute;left:0;top:0;width:24px;height:1080px;background:#8900E1"></div>
+<p class="kick">NYU Wireless</p>
+<div style="display:flex;flex-direction:column;gap:36px">
+<h1>Thank you</h1>
+<p class="lead" style="width:1400px">Questions and discussion</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<p style="font-size:28px;font-weight:600">github.com/sdrangan/waveflow</p>
+<p style="font-size:24px;color:#D9CCE5">Sundeep Rangan · NYU Tandon · NYU Wireless</p>
+</div>
+<img class="logo" src="figures/nyu_wireless_white.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 18 notes</summary><p>Close on the open question: where would a calibrated hardware simulator help your work?</p></details><div class="end"></div>
+<script>
+{const fit=()=>{for(const f of document.querySelectorAll('.frame')){
+  f.firstElementChild.style.transform='scale('+(f.clientWidth/1920)+')'}};
+addEventListener('resize',fit);fit();}
+</script></body></html>
