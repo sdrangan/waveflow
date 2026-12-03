@@ -55,7 +55,7 @@ h3{font-size:28px;font-weight:600;line-height:1.2}
 
 section{position:relative;width:1920px;height:1080px;box-sizing:border-box;overflow:hidden}
 section *{margin:0;box-sizing:border-box}
-section .rise,section .fragment{animation:none!important;opacity:1!important;transform:none!important}
+.static section .rise,.static section .fragment{animation:none!important;opacity:1!important;transform:none!important}
 x-shape{display:block}
 x-shape[kind=arrow-right]{clip-path:polygon(0 30%,58% 30%,58% 0,100% 50%,58% 100%,58% 70%,0 70%)}
 x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%,0 58%,30% 58%)}
@@ -68,10 +68,25 @@ body{margin:0;background:#E9E4EF;font-family:'IBM Plex Sans',Arial,sans-serif;co
 .notes{max-width:1100px;margin:6px auto 0;padding:0 16px;font-size:15px;line-height:1.5;color:#423A4F}
 .notes summary{cursor:pointer;color:#57068C;font-weight:600;padding:6px 0}
 .end{height:40px}
+#present{float:right;font:600 15px 'IBM Plex Sans',Arial,sans-serif;color:#F7F5FA;background:#57068C;border:0;
+  border-radius:8px;padding:6px 14px;cursor:pointer;margin-top:-4px}
+#stage{position:fixed;inset:0;background:#000;z-index:10;overflow:hidden;cursor:none;touch-action:manipulation}
+#stage.touch #ctl button[data-a=notes]{display:none}
+#rotate{display:none;position:absolute;top:14px;left:0;right:0;text-align:center;color:#B8A9CC;
+  font:500 15px 'IBM Plex Sans',Arial,sans-serif}
+@media (orientation:portrait){#stage.touch #rotate{display:block}}
+#stage .scaler{transform-origin:0 0}
+#count{position:absolute;right:16px;bottom:10px;font:14px 'IBM Plex Sans',Arial,sans-serif;color:#9A8DA8;opacity:.6}
+body.presenting{overflow:hidden}
+#ctl{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:10px;opacity:0;transition:opacity .3s}
+#stage.ui #ctl{opacity:1}
+#ctl button{font:600 18px 'IBM Plex Sans',Arial,sans-serif;color:#F7F5FA;background:rgba(51,6,98,.85);border:0;
+  border-radius:10px;padding:10px 18px;cursor:pointer;min-width:56px}
+#ctl button:hover{background:#57068C}
 </style></head><body>
 <p class="top">Waveflow: hardware timing for wireless design · 19 slides · the deck as a page; each slide's speaker notes
-are under it. Also as a <a href="deck.pdf">PDF</a>.</p>
-<div class="frame" id="slide-1" aria-label="Slide 1: Wireless Hardware Design Space Exploration with Waveflow"><div class="scaler"><section id="cover" class="dark" style="justify-content:space-between">
+are under it. Also as a <a href="deck.pdf">PDF</a>.<button id="present" hidden>&#9654; Present</button></p>
+<div class="static"><div class="frame" id="slide-1" aria-label="Slide 1: Wireless Hardware Design Space Exploration with Waveflow"><div class="scaler"><section id="cover" class="dark" style="justify-content:space-between">
 <div style="position:absolute;left:0;top:0;width:24px;height:1080px;background:#8900E1"></div>
 <p class="kick">NYU Wireless</p>
 <div style="display:flex;flex-direction:column;gap:36px">
@@ -507,9 +522,117 @@ are under it. Also as a <a href="deck.pdf">PDF</a>.</p>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
 </section>
-</div></div><details class="notes"><summary>Slide 19 notes</summary><p>For a hardware audience. Tools work at different levels, and most are neighbours, not alternatives. Waveflow uses Sionna's channels; it builds with Vitis HLS and can wrap RTL from any generator; it relies on RTL simulation as ground truth. It contributes at level 3, the timed models above RTL, where SystemC and TLM, SimEvents and gem5 also live. The difference is not speed: SystemC in C++ may well be faster. It is where the timing comes from. In a transaction-level model it is written by hand. In Waveflow each block is calibrated against its own RTL, the whole design is checked against its RTL, and the hardware comes from the same Python. Simulink's HDL-ready model is cycle-accurate and exact by construction; we expect pysim to be much faster on long traces, but have not measured it.</p></details><div class="end"></div>
+</div></div><details class="notes"><summary>Slide 19 notes</summary><p>For a hardware audience. Tools work at different levels, and most are neighbours, not alternatives. Waveflow uses Sionna's channels; it builds with Vitis HLS and can wrap RTL from any generator; it relies on RTL simulation as ground truth. It contributes at level 3, the timed models above RTL, where SystemC and TLM, SimEvents and gem5 also live. The difference is not speed: SystemC in C++ may well be faster. It is where the timing comes from. In a transaction-level model it is written by hand. In Waveflow each block is calibrated against its own RTL, the whole design is checked against its RTL, and the hardware comes from the same Python. Simulink's HDL-ready model is cycle-accurate and exact by construction; we expect pysim to be much faster on long traces, but have not measured it.</p></details></div><div class="end"></div>
+<div id="stage" hidden><div class="scaler"></div><div id="rotate">Turn the phone sideways for larger slides</div><div id="count"></div>
+<div id="ctl"><button data-a="prev" aria-label="Previous slide">&#9664;</button><button data-a="next" aria-label="Next slide">&#9654;</button>
+<button data-a="notes" aria-label="Speaker notes">Notes</button><button data-a="exit" aria-label="Leave presentation">&#10005;</button></div></div>
+<script>const NOTES=["Audience: wireless researchers, little hardware background. Plan: five minutes of hardware basics, then the idea, the example and the evidence. Everything here is preliminary: the scored agent study has not run yet.", "The pitch in one slide. Writing hardware used to be the slow part. With high-level synthesis and AI agents it is getting cheap. What is still slow is finding out whether a design is any good. That is what this talk is about.", "Two teams, and the split matters. The systems team owns the algorithm: a floating-point model, then a bit-exact fixed-point model, both fast to simulate. The bit-exact model gives performance: rate, SNR, BLER, MSE, whatever the system is judged by. Then a hand-off (the amber arrow) to the hardware team, which writes RTL, the hardware description register by register; synthesizes it onto the chip, which gives resources (this chip has 4,272 multipliers); and simulates it cycle by cycle, which gives timing, counted in 4 ns clock cycles at 250 MHz. A design is good only if all three are: it performs, it fits, it is on time. The punchline is the last card: about 40 minutes of simulation for 17 milliseconds of signal, 2,000 blocks of 256 samples. Synthesis: a search unit 1.0 hour, a capture variant 8.5 to 14 minutes, the small blocks 3 to 8 minutes.", "The same five steps, now with an agent on top. On the systems side, the tools are already fast and AI-ready: Sionna gives fast, differentiable link-level and ray-traced simulation, and our channels in this talk come from Sionna RT. On the hardware side, agents now write the HLS or RTL far faster than by hand. But synthesis and RTL simulation are vendor tools, Vivado and Vitis, running on a CPU. The agent can call them and wait, and it cannot make them faster. An agent explores by trying many designs, so it pays those hours for every one. That is the bottleneck this talk is about.", "This is how most designs are done, and it is a good method. You never simulate the whole design on the whole trace at RTL. Performance from the fast bit-exact model, resources from synthesizing each block, timing from a short RTL run. It works because for a pipeline like an FFT the latency does not depend on the data.", "A concrete example everyone in the room knows: angle-of-arrival estimation. An emitter sends a burst; it appears, stays a while, then stops. Its wavefront reaches a 16-element array at angle theta. For every block of 256 samples, the receiver checks the energy; only if it crossed a threshold does it compute the block's Gram matrix, the spatial covariance, and scan the candidate directions for the peak, which gives the angle and the SNR. In floating point this is a few lines of code and a few matrix products. The catch is the second box: the expensive search runs only when the energy crosses, so how much work arrives depends on the emitters. A search is about 25 times the cost of a tracking check. Now put twelve streams of this on shared hardware.", "Now the receiver as hardware. A capture writes every block to memory and flags a stream whose energy crossed; it never stalls. A controller queues the flagged streams for a pool of search units, or for a stream already tracked a cheaper check unit; the units read the block back from memory. Three things make the timing depend on the data. One: buffer overflow. A ring overwrites a block after a fixed time; a pool of buffers keeps it until answered but can run out. Either way an answer can be lost. Two: contention. Twelve streams share one to four search units and one memory port, and one emitter is heard in about two sectors, so searches arrive in bursts and queue. Three: computation delay. A search takes about a block, and an answer that comes late is wrong for the block it describes. So timing changes performance, and the bit-exact model cannot see any of it. A short RTL run does not fix this: in our study, an optimizer using RTL on 200-block traces found the best design in only 7% and 3% of runs at two resource levels; on the full trace, 100%. You need long simulations of every design you consider.", "Back to the AI slide, with one change. The agent still writes the algorithm, the bit-exact model and the RTL. But now RTL synthesis and simulation are run once per block, on short runs, to calibrate a model of each block's timing and resources: that is the slow loop on the right, and it is paid per block, not per design. pysim, a discrete-event simulation, puts the bit-exact blocks together with their measured timing and runs the whole design on a long trace in about 12 seconds. The agent explores there: every design, long traces, the full timing. RTL comes back at the end to confirm the finalists. And say this plainly, because it is what most people expect from AI in hardware: Waveflow is not another engine from specification to RTL. Good tools already do that, and agents now write HLS and Verilog well. Waveflow is about evaluating what gets written.", "This is the economic core. Synthesis is paid per block: the 516 designs are built from only 67 block configurations, 36 capture variants, 12 crossbars, 9 controllers, 6 dispatchers, 2 search units, 2 check units. Both flows pay that: 10.8 hours. RTL simulation is paid per design, for every combination: about 349 hours, 0.24 to 1.33 hours each, median 0.71. With pysim the same coverage is 1.5 hours on 4 cores, plus 5.2 hours of calibration once. So for the whole space, about 20 times. Be honest about the next number: a smart optimizer looks at a few dozen designs, not 516, and shares the synthesis, so its gain is 2 to 3 times. The gain grows with the number of combinations, scenarios and trace length.", "The value of Waveflow is still being investigated, and this is how. Three questions, in order. The first two are measured. The third, the agentic one, so far rests on pilot runs: one run per arm per objective. The scored study is next.", "The design we study. Point out the map: these are real ray-traced positions from Sionna RT on the Denver scene, 6,422 of them, each traced to the three sectors. 95% have line of sight to their home sector. One emitter is heard by about 2.1 sectors on average, which matters for the timing. 27.5% of candidate positions had no path at all, most in the third sector's wedge, which terrain blocks. The hardware target: an RFSoC at 250 MHz, so a block of 256 samples at 30.72 MHz arrives every 2,083 clock cycles.", "One burst, by hand. An emitter on channel 2 is heard by all three sectors in block 2: three searches, one search unit. Top, the ring of two blocks keeps a block for one period, so the two searches that wait find their blocks overwritten: their answers are lost. Click: the pool, same memory, cut into per-stream buffers held until answered. Every answer arrives, the last almost three blocks after its block ended. That is the trade: errors against delay. Click: what the study measured over the real traffic, in pysim: the pool keeps its block error at 1.5% where the ring reaches 9.9%; the ring needs twice the memory to qualify. This schedule is made up but to scale; the study runs this thousands of times.", "Seven whole designs, each run at RTL and in pysim on 1,000 blocks at full load. Where they agree, they agree on everything the metric reads: the same notifications, the same decisions, the same block-error rates, and the 99th-percentile delay within 10 cycles. Where they part, it is a knife edge: one answer arrives a cycle after a block ends at RTL and 12 cycles after in pysim, either side of the moment the capture reads its answers. pysim is right on average, not cycle-exact. Five ring designs on 500 blocks gave the same ranking, Spearman 1.0.", "Optuna's TPE, the same black-box optimizer, searching the space at each of three resource levels, 30 runs per arm, every step charged its measured tool time. Green is pysim: it reaches the best design with 2.1 to 3.1 times less tool time than RTL on the full trace, blue. Its simulation is only 0.2 of those hours; the rest is synthesis, about 9 hours in every arm, calibration and confirming five designs at RTL. Orange dashed is the cheap RTL proxy, 200-block traces: it picks designs without catch-up, whose short-trace error looks fine, and they fail the full trace.", "The agentic comparison. Two arms that differ in one tool. Same model, same brief, same budget of 48 tool-hours on 4 worker slots, same scoring. The agent sees a sandbox with the brief and a skill; no repository, no web. To make it cheap and repeatable, every tool call is answered from measured tables and charged its measured tool time, so a run that spends 48 tool-hours takes minutes of wall time. pysim stands in for RTL's numbers in those tables, which question 1 justifies.", "The site study's pilots, one run per arm. Both submitted the best design at all three resource levels. The difference is how they got there. The Waveflow agent swept the whole space in pysim, 1.9 tool-hours, and confirmed the best few at RTL. The traditional agent reasoned from the units' costs and spent 22.9 hours in RTL simulation. 12.5 against 26.8 tool-hours. Across 44 pilot runs on two design spaces, all found the optimum; the pysim arm used less tool time every time. These are pilots: single runs.", "Be direct about this slide. The agentic result is pilots. The space is small enough that both arms find the optimum, so the only difference so far is tool time. Synthesis is the same in both arms and caps the gain. The agents choose parameters; they do not yet change the architecture, where a single Python source should matter most. The replay is what makes the next step cheap: hundreds of runs for real statistics, budget sweeps to show where the arms part.", "Close on the open question: where would a calibrated hardware simulator help your work?", "For a hardware audience. Tools work at different levels, and most are neighbours, not alternatives. Waveflow uses Sionna's channels; it builds with Vitis HLS and can wrap RTL from any generator; it relies on RTL simulation as ground truth. It contributes at level 3, the timed models above RTL, where SystemC and TLM, SimEvents and gem5 also live. The difference is not speed: SystemC in C++ may well be faster. It is where the timing comes from. In a transaction-level model it is written by hand. In Waveflow each block is calibrated against its own RTL, the whole design is checked against its RTL, and the hardware comes from the same Python. Simulink's HDL-ready model is cycle-accurate and exact by construction; we expect pysim to be much faster on long traces, but have not measured it."];const TITLES=["Wireless Hardware Design Space Exploration with Waveflow", "AI can now write hardware. The bottleneck has moved to evaluating it.", "From algorithm to chip: five steps, two teams", "AI sped up the design, not the tools", "The usual shortcut: each number from its cheapest source", "An example: find an emitter and its angle", "In hardware: three sources of timing", "Waveflow: a calibrated simulator in the loop", "Synthesis adds up. Simulation multiplies.", "Three questions, tested on one design", "The workload: a ray-traced cell site", "Ring or pool: what one burst costs", "pysim against RTL: 5 of 7 designs exact", "The same optimizer: 2 to 3 times less tool time", "The agentic test: the same agent, one tool apart", "Agents: the same answers, half the tool time", "What this does not show yet, and what is next", "Thank you", "Where Waveflow sits: timing you can check"];</script>
 <script>
-{const fit=()=>{for(const f of document.querySelectorAll('.frame')){
-  f.firstElementChild.style.transform='scale('+(f.clientWidth/1920)+')'}};
-addEventListener('resize',fit);fit();}
+(() => {
+  const frames = [...document.querySelectorAll('.frame')];
+  const fit = () => { for (const f of frames) f.firstElementChild.style.transform = 'scale(' + (f.clientWidth / 1920) + ')'; };
+  addEventListener('resize', fit); fit();
+
+  const N = frames.length, stage = document.getElementById('stage'), box = stage.querySelector('.scaler'),
+        count = document.getElementById('count'), btn = document.getElementById('present');
+  let cur = 0, on = false, notesWin = null, t0 = 0, hideCursor = 0;
+  // a touch screen: tap the left quarter to go back, elsewhere to go forward; no notes window (no second screen)
+  const touch = matchMedia('(pointer: coarse)').matches;
+  btn.hidden = false;
+  if (touch) stage.classList.add('touch');
+
+  const place = () => {
+    const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+    box.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`;
+  };
+  const frags = () => [...box.querySelectorAll('.fragment')];
+  const show = (i, allSteps) => {
+    cur = Math.max(0, Math.min(N - 1, i));
+    box.innerHTML = frames[cur].firstElementChild.innerHTML;   // a fresh copy replays the slide's animations
+    if (allSteps) frags().forEach(f => f.classList.add('visible'));
+    count.textContent = (cur + 1) + ' / ' + N;
+    history.replaceState(null, '', '#present-' + (cur + 1));
+    notes();
+  };
+  const next = () => { const h = frags().find(f => !f.classList.contains('visible'));
+    if (h) h.classList.add('visible'); else if (cur < N - 1) show(cur + 1); };
+  const prev = () => { const v = frags().filter(f => f.classList.contains('visible'));
+    if (v.length) v[v.length - 1].classList.remove('visible'); else if (cur > 0) show(cur - 1, true); };
+
+  const start = (i) => {
+    on = true; document.body.classList.add('presenting'); stage.hidden = false; place(); show(i); ui();
+    t0 = Date.now();
+    if (stage.requestFullscreen && !document.fullscreenElement) stage.requestFullscreen().catch(() => {});
+  };
+  const stop = () => {
+    if (!on) return; on = false; stage.hidden = true; document.body.classList.remove('presenting');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    history.replaceState(null, '', location.pathname + location.search);
+    frames[cur].scrollIntoView({ block: 'center' });
+  };
+  // the slide nearest the middle of the window, to start from where the reader is
+  const visible = () => { let best = 0, d = 1e9; frames.forEach((f, i) => {
+    const r = f.getBoundingClientRect(), x = Math.abs(r.top + r.height / 2 - innerHeight / 2); if (x < d) { d = x; best = i; } });
+    return best; };
+
+  btn.addEventListener('click', () => start(visible()));
+  addEventListener('resize', () => on && place());
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && on) stop(); });
+  addEventListener('keydown', e => {
+    if (!on) { if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey) start(visible()); return; }
+    const k = e.key;
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(k)) next();
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) prev();
+    else if (k === 'Home') show(0); else if (k === 'End') show(N - 1);
+    else if (k === 'Escape') stop();
+    else if (k === 'n' || k === 'N') openNotes();
+    else if (k === 'f' || k === 'F') { if (!document.fullscreenElement) stage.requestFullscreen().catch(() => {}); }
+    else return;
+    e.preventDefault();
+  });
+  stage.addEventListener('click', e => { if (e.target.closest('a, #ctl')) return;
+    if (touch && e.clientX < innerWidth / 4) prev(); else next(); });
+  stage.querySelector('#ctl').addEventListener('click', e => { const a = e.target.closest('button')?.dataset.a;
+    if (a === 'prev') prev(); else if (a === 'next') next(); else if (a === 'notes') openNotes(); else if (a === 'exit') stop(); });
+  stage.addEventListener('contextmenu', e => { e.preventDefault(); prev(); });
+  let x0 = null;
+  stage.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  stage.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0;
+    if (dx < -40) next(); else if (dx > 40) prev(); x0 = null; });
+  // the controls and the cursor show while the mouse moves, and on a touch screen after a touch
+  function ui() { stage.style.cursor = 'default'; stage.classList.add('ui'); clearTimeout(hideCursor);
+    hideCursor = setTimeout(() => { stage.style.cursor = 'none'; stage.classList.remove('ui'); }, 2500); }
+  stage.addEventListener('mousemove', ui); stage.addEventListener('touchstart', ui, { passive: true });
+
+  // speaker notes, in a second window the presenter keeps on their own screen
+  function openNotes() {
+    if (!notesWin || notesWin.closed) {
+      notesWin = open('', 'waveflow-notes', 'width=720,height=560');
+      if (!notesWin) return;
+      notesWin.document.write('<!DOCTYPE html><title>Speaker notes</title><body style="margin:0;padding:24px 28px;'
+        + 'font:20px/1.5 IBM Plex Sans,Arial,sans-serif;background:#1E0B33;color:#F7F5FA">'
+        + '<div id="h" style="color:#C9A8E6;font-weight:600"></div><div id="t" style="float:right;color:#C9A8E6"></div>'
+        + '<p id="n" style="font-size:24px"></p><div id="x" style="color:#9A8DA8;font-size:17px"></div>'
+        + '<p style="color:#6E6478;font-size:14px">Keys work in this window too: arrows, space, Esc.</p></body>');
+      notesWin.document.close();
+      notesWin.addEventListener('keydown', e => { dispatchEvent(new KeyboardEvent('keydown', { key: e.key })); });
+      setInterval(() => { if (notesWin && !notesWin.closed && on) { const s = Math.floor((Date.now() - t0) / 1000);
+        notesWin.document.getElementById('t').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } }, 1000);
+    }
+    notes();
+  }
+  function notes() {
+    if (!notesWin || notesWin.closed) return;
+    const d = notesWin.document;
+    d.getElementById('h').textContent = 'Slide ' + (cur + 1) + ' of ' + N + ': ' + TITLES[cur];
+    d.getElementById('n').innerHTML = NOTES[cur] || '<i>No notes.</i>';
+    d.getElementById('x').textContent = cur < N - 1 ? 'Next: ' + TITLES[cur + 1] : 'Last slide';
+  }
+
+  const m = location.hash.match(/^#present(?:-(\d+))?$/);
+  if (m) { const i = (+m[1] || 1) - 1;
+    // a browser allows full screen only after a click: start in the window, and full screen on the first click
+    start(i); stage.addEventListener('click', e => { if (!document.fullscreenElement) { e.stopPropagation(); stage.requestFullscreen().catch(() => {}); } },
+      { once: true, capture: true }); }
+})();
 </script></body></html>
