@@ -69,7 +69,7 @@ body{margin:0;background:#E9E4EF;font-family:'IBM Plex Sans',Arial,sans-serif;co
 .notes summary{cursor:pointer;color:#57068C;font-weight:600;padding:6px 0}
 .end{height:40px}
 </style></head><body>
-<p class="top">Waveflow: hardware timing for wireless design · 18 slides · the deck as a page; each slide's speaker notes
+<p class="top">Waveflow: hardware timing for wireless design · 19 slides · the deck as a page; each slide's speaker notes
 are under it. Also as a <a href="deck.pdf">PDF</a>.</p>
 <div class="frame" id="slide-1" aria-label="Slide 1: Wireless Hardware Design Space Exploration with Waveflow"><div class="scaler"><section id="cover" class="dark" style="justify-content:space-between">
 <div style="position:absolute;left:0;top:0;width:24px;height:1080px;background:#8900E1"></div>
@@ -228,10 +228,11 @@ are under it. Also as a <a href="deck.pdf">PDF</a>.</p>
 <p class="rise d3" style="position:absolute;left:1422px;top:482px;width:350px;font-size:24px;font-weight:600;color:#2F3B47">Vendor tools</p>
 <div class="card slow rise d3" style="position:absolute;left:1422px;top:530px;width:348px"><h3>RTL synthesis and simulation</h3><p class="sm">slow, but short runs, once per block</p></div>
 <div class="rise d5" style="position:absolute;left:520px;top:780px;width:780px"><p class="txt" style="font-weight:600"><span class="perf">Performance</span>, <span class="res">resources</span> and <span class="time">timing</span> of the whole design: about 12 s, against about 40 min at RTL</p></div>
+<div class="rise d5" style="position:absolute;left:128px;top:900px;width:1664px;background:#EEE6F3;border-left:8px solid #57068C;border-radius:8px;padding:18px 24px"><p class="txt"><b style="color:#57068C">Not another spec-to-RTL engine.</b> Good tools, and now agents, already write the RTL. Waveflow evaluates what they write: quickly, and against the hardware.</p></div>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
 </section>
-</div></div><details class="notes"><summary>Slide 8 notes</summary><p>Back to the AI slide, with one change. The agent still writes the algorithm, the bit-exact model and the RTL. But now RTL synthesis and simulation are run once per block, on short runs, to calibrate a model of each block's timing and resources: that is the slow loop on the right, and it is paid per block, not per design. pysim, a discrete-event simulation, puts the bit-exact blocks together with their measured timing and runs the whole design on a long trace in about 12 seconds. The agent explores there: every design, long traces, the full timing. RTL comes back at the end to confirm the finalists.</p></details><div class="frame" id="slide-9" aria-label="Slide 9: Synthesis adds up. Simulation multiplies."><div class="scaler"><section id="costs">
+</div></div><details class="notes"><summary>Slide 8 notes</summary><p>Back to the AI slide, with one change. The agent still writes the algorithm, the bit-exact model and the RTL. But now RTL synthesis and simulation are run once per block, on short runs, to calibrate a model of each block's timing and resources: that is the slow loop on the right, and it is paid per block, not per design. pysim, a discrete-event simulation, puts the bit-exact blocks together with their measured timing and runs the whole design on a long trace in about 12 seconds. The agent explores there: every design, long traces, the full timing. RTL comes back at the end to confirm the finalists. And say this plainly, because it is what most people expect from AI in hardware: Waveflow is not another engine from specification to RTL. Good tools already do that, and agents now write HLS and Verilog well. Waveflow is about evaluating what gets written.</p></details><div class="frame" id="slide-9" aria-label="Slide 9: Synthesis adds up. Simulation multiplies."><div class="scaler"><section id="costs">
 <p class="kick">Waveflow · Why it pays</p>
 <h2>Synthesis adds up. Simulation multiplies.</h2>
 <div class="row" style="gap:64px;margin-top:10px">
@@ -484,7 +485,29 @@ are under it. Also as a <a href="deck.pdf">PDF</a>.</p>
 <img class="logo" src="figures/nyu_wireless_white.png" alt="NYU Wireless">
 
 </section>
-</div></div><details class="notes"><summary>Slide 18 notes</summary><p>Close on the open question: where would a calibrated hardware simulator help your work?</p></details><div class="end"></div>
+</div></div><details class="notes"><summary>Slide 18 notes</summary><p>Close on the open question: where would a calibrated hardware simulator help your work?</p></details><div class="frame" id="slide-19" aria-label="Slide 19: Where Waveflow sits: timing you can check"><div class="scaler"><section id="compare">
+<p class="kick">Backup · Other tools</p>
+<h2>Where Waveflow sits: timing you can check</h2>
+<div class="row" style="gap:40px;margin-top:4px">
+<div style="flex:1.35;display:flex;flex-direction:column;gap:12px">
+<div class="card rise d1" style="flex:none;flex-direction:row;align-items:center;gap:20px;padding:16px 22px"><span class="chip c-m" style="width:176px;text-align:center;white-space:nowrap;flex:none">uses</span><div><h3>1 · Algorithm models</h3><p class="sm">Sionna, MATLAB: untimed</p></div></div>
+<div class="card rise d2" style="flex:none;flex-direction:row;align-items:center;gap:20px;padding:16px 22px"><span class="chip c-m" style="width:176px;text-align:center;white-space:nowrap;flex:none">builds with</span><div><h3>2 · Generators to RTL</h3><p class="sm">Vitis HLS, HDL Coder, Chisel, PyMTL, Amaranth: any of their RTL can be a block</p></div></div>
+<div class="rise d3" style="background:#330662;border-radius:16px;padding:16px 22px;display:flex;flex-direction:row;align-items:center;gap:20px"><span class="chip" style="width:176px;text-align:center;white-space:nowrap;flex:none;background:#8900E1;color:#F7F5FA">adds</span><div><h3 style="color:#F7F5FA">3 · Timed models above RTL</h3><p class="sm" style="color:#D9CCE5">SystemC/TLM, SimEvents, gem5, and <b style="color:#F7F5FA">pysim</b></p></div></div>
+<div class="card slow rise d4" style="flex:none;flex-direction:row;align-items:center;gap:20px;padding:16px 22px"><span class="chip c-p" style="width:176px;text-align:center;white-space:nowrap;flex:none">ground truth</span><div><h3>4 · Cycle-accurate simulation</h3><p class="sm">RTL simulators with cocotb or XSI; Simulink's HDL-ready model</p></div></div>
+<div class="card rise d5" style="flex:none;flex-direction:row;align-items:center;gap:20px;padding:16px 22px"><span class="chip c-m" style="width:176px;text-align:center;white-space:nowrap;flex:none">next</span><div><h3>5 · Runtimes</h3><p class="sm">GNU Radio, RFNoC, the board</p></div></div>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:18px">
+<div class="callout lightc rise d3" style="gap:14px"><p class="kick">Level 3: where timing comes from</p>
+<p class="txt"><b>SystemC/TLM, SimEvents:</b> written by the modeller</p>
+<p class="txt"><b>gem5:</b> its authors' processor model</p>
+<p class="txt" style="color:#57068C"><b>pysim:</b> calibrated per block against its RTL, checked on whole designs, the hardware from the same source</p></div>
+<div class="note rise d5">Speed is measured only against RTL simulation (about 200× per design). Not yet against Simulink's cycle-accurate model; not claimed against SystemC.</div>
+</div>
+</div>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+</div></div><details class="notes"><summary>Slide 19 notes</summary><p>For a hardware audience. Tools work at different levels, and most are neighbours, not alternatives. Waveflow uses Sionna's channels; it builds with Vitis HLS and can wrap RTL from any generator; it relies on RTL simulation as ground truth. It contributes at level 3, the timed models above RTL, where SystemC and TLM, SimEvents and gem5 also live. The difference is not speed: SystemC in C++ may well be faster. It is where the timing comes from. In a transaction-level model it is written by hand. In Waveflow each block is calibrated against its own RTL, the whole design is checked against its RTL, and the hardware comes from the same Python. Simulink's HDL-ready model is cycle-accurate and exact by construction; we expect pysim to be much faster on long traces, but have not measured it.</p></details><div class="end"></div>
 <script>
 {const fit=()=>{for(const f of document.querySelectorAll('.frame')){
   f.firstElementChild.style.transform='scale('+(f.clientWidth/1920)+')'}};
