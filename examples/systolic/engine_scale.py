@@ -1,8 +1,8 @@
-"""engine_scale.py -- ``SystolicEngine``'s timing against the array's size: the core's scaling options
-(``waveflow.linalg.systolic_engine.CORE_OPTIONS``: ``no_store``, ``systolic_drain``, ``free_run``)
-measured alone and together, on the engine and on the emitter search's systolic unit
-(``examples/aoa_detect/search_unit.py``), and the engine with all three across array sizes
-(``plans/aoa_devices_rtl.md``, "the engine's timing against the array's size").
+"""engine_scale.py -- ``SystolicEngine``'s timing against the array's size, on the engine and on the emitter
+search's systolic unit (``examples/aoa_detect/search_unit.py``), across array sizes.  First the scaling
+options of ``plans/aoa_devices_rtl.md`` (retired; their record stays in ``engine_scale.json``), then the
+array as RTL (``plans/systolic_core_v2.md``: the default at ``Pmax`` 1, tag ``none``; ``hlsa`` its C++ model
+as HLS), whose record is ``core_v2.json`` (:func:`report_v2`).
 
     python -m examples.systolic.engine_scale build  --root DIR [--points r8c8 ...] [--opts none all ...]
     python -m examples.systolic.engine_scale units  --root DIR [--sides 8 16] [--opts ...]
@@ -45,21 +45,11 @@ POINTS = {
     "r32c32": dict(Mmax=32, Kmax=256, Nmax=256, Pmax=1, R=32, C=32, L=32, word_bits=512, **AB),
 }
 #: The option sets, by tag.
-TAGS = {"none": (), "ns": ("no_store",), "sd": ("systolic_drain",), "fr": ("free_run",),
-        "all": ("free_run", "no_store", "systolic_drain"),
-        # plans/systolic_core_v2.md, candidate (e): the array as RTL beside the HLS (flat pysim)
-        "rtl": ("rtl_array",),
-        # candidate (b): the same design with the array a free-running HLS task
-        "hlsa": ("hls_array",),
-        # candidate (a): row groups of ROWS_NR rows, a free-running task each
-        "hlsr": ("hls_rows",)}
+TAGS = {"none": (),
+        # the RTL array's C++ model as HLS tasks (plans/systolic_core_v2.md, candidate (b))
+        "hlsa": ("hls_array",)}
 #: The systolic unit's build directory and top, by side and tag.
 UNIT_SIDES = (8, 16)
-
-
-def _flat(tag: str) -> bool:
-    """The option set's engine has no task-level pysim (the free-running array): flat."""
-    return bool({"rtl_array", "hls_array", "hls_rows"} & set(TAGS[tag]))
 
 
 def engine_cls(tag: str):
@@ -88,7 +78,7 @@ def build_dag(point: str, tag: str, n_cycles: int = 600_000):
     from waveflow.simulation.simulation import Simulation
 
     cls = engine_cls(tag)
-    cfg = dict(POINTS[point], **({"pysim": "flat"} if _flat(tag) else {}))
+    cfg = dict(POINTS[point])
     dag = BuildDag()
     dag.add(EH.EngineCodegenStep(name="codegen", cfg={**cfg, "cls": cls}))
     mods = {}
@@ -231,7 +221,7 @@ def engine_module(point: str, tag: str):
     """The engine *point* with option set *tag*, as its build made it."""
     from waveflow.simulation.simulation import Simulation
 
-    cfg = dict(POINTS[point], **({"pysim": "flat"} if _flat(tag) else {}))
+    cfg = dict(POINTS[point])
     return engine_cls(tag)(name=EH.KERNEL, sim=Simulation(), **{**EH.CENTRE, **cfg})
 
 

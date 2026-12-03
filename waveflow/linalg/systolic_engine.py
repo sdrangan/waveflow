@@ -22,9 +22,12 @@ Part B).  What changes:
   cycle, :meth:`_EnginePart.a_load_cycles`); ``GRAM``, ``Aᴴ·A`` with its one operand read once and
   forwarded to both loaders (``A`` and ``B`` in one format); and ``Kmax`` up to 256, a long inner
   dimension in one panel.
-* **Timing against the array's size** (``plans/aoa_devices_rtl.md``): the core's scaling options, each
-  off by default (:data:`CORE_OPTIONS`, :func:`with_core_options`) -- what the core drives to all
-  ``R × C`` elements at once, made local: ``"no_store"``, ``"systolic_drain"``, ``"free_run"``.
+* **The array as RTL** (``Pmax`` 1, every engine without a partial-sum store; ``plans/systolic_core_v2.md``):
+  the processing elements are hand-written Verilog beside the HLS (``waveflow/build/rtl/systolic_array.v``,
+  :class:`SystolicArray`) -- no stall, clear or mux reaches the whole array, so the timing does not grow
+  with ``R × C`` -- fed by :class:`EngineFeed` and collected by :class:`EngineCollectAcc`; its protocol in
+  :mod:`waveflow.linalg.array_protocol`.  ``Pmax`` > 1 keeps the array in HLS (:class:`EngineCore`), with
+  its partial-sum store.
 
 On ``s_in``, a command is an :class:`EngineCmd` burst, then its operands, one burst each, in the order
 the core takes them: with ``keep_a``, ``A`` then the ``nb`` matrices ``B``; for ``GRAM``, per output and
@@ -98,34 +101,17 @@ ENGINE_HELPERS = ("complex_utils.hpp", "wf_cint.h")
 CALIB_DIR = __import__("pathlib").Path(__file__).resolve().parent / "calib"
 #: Width of the internal job and reply streams (each message is two words).
 CTRL_BITS = 64
-#: The core's scaling options (``systolic_engine_core_task.h``, a bit each of its ``OPT``), each off by
-#: default -- an engine without options builds today's core, and its top and module identities are
-#: unchanged:
+#: The core's options (:func:`with_core_options`), none by default.  An engine of ``Pmax`` 1 has the RTL
+#: array (:class:`SystolicArray`), one of ``Pmax`` > 1 the HLS core (:class:`EngineCore`).
 #:
-#: * ``"no_store"`` (1): ``Pmax`` 1 only.  An output is one panel, so the partial-sum store is never
-#:   written or read: it is not built, and no element has a path from it.
-#: * ``"systolic_drain"`` (2): the shadows leave down the array -- a group due when the flag leaves its
-#:   last element goes into its row's hold register, enters an output bus (a register a row) ``i``
-#:   steps later and leaves the bottom ``R`` steps after the central drain would read it.  No central
-#:   mux; the command's run-out is ``R`` steps longer (:meth:`EngineCore.steps`).
-#: * ``"free_run"`` (4): no global stall (see the header).
-#: * ``"rtl_array"`` (8): ``Pmax`` 1 only.  The array is hand-written RTL beside the HLS
-#:   (``waveflow/build/rtl/systolic_array.v``, :class:`SystolicArray`): no stall, clear or mux reaches
-#:   the whole array -- valid bits travel with the data, back-pressure stops at its input, the drain
-#:   is a shift chain.  The core becomes its feeder (:class:`EngineFeed`), the collector rounds what
-#:   it returns (:class:`EngineCollectAcc`); ``plans/systolic_core_v2.md``.  The engine's pysim must
-#:   be ``"flat"``.  The other options do not combine with it.
-#: * ``"hls_array"`` (16): ``rtl_array``'s design with the array in HLS instead -- the static state of a
-#:   never-exiting free-running task (:class:`EngineArrayHls`) and a merge task returning its credits
-#:   (:class:`EngineMergeHls`); the probe of candidate (b), ``plans/systolic_core_v2.md``.
-#: * ``"hls_rows"`` (32): ``hls_array`` split into row groups of :data:`ROWS_NR` rows, a free-running task
-#:   each (:class:`EngineRowsHls`), linked by a word a step: the probe of candidate (a).
-CORE_OPTIONS = {"no_store": 1, "systolic_drain": 2, "free_run": 4, "rtl_array": 8, "hls_array": 16,
-                "hls_rows": 32}
-#: The options whose array is the free-running design (the feeder, the array, the rounding collector).
-FREE_ARRAY = ("rtl_array", "hls_array", "hls_rows")
-#: ``hls_rows``: rows a group.
-ROWS_NR = 2
+#: * ``"hls_array"``: ``Pmax`` 1 only.  The RTL array replaced by its C++ model as HLS tasks
+#:   (:class:`EngineArrayHls`, :class:`EngineMergeHls`; ``systolic_engine_array_task``) -- bit for bit and
+#:   at the same protocol: what C simulation runs in the RTL's place (``examples/systolic/engine_csim.py``).
+#:   It synthesizes too (+0.105 ns at 16 x 16 against the RTL's +0.364, ``plans/systolic_core_v2.md``).
+#:
+#: (The scaling options of ``plans/aoa_devices_rtl.md`` -- ``no_store``, ``systolic_drain``, ``free_run``
+#: -- and the row-task probe ``hls_rows`` are retired: the RTL array replaced them.)
+CORE_OPTIONS = {"hls_array": 16}
 
 
 # --- the messages ----------------------------------------------------------------------------------
@@ -240,8 +226,9 @@ def operand_order(c) -> list[tuple[str, int, int]]:
 
 def period(kp: int, *, L: int, R: int, C: int, rtl: bool = False) -> int:
     """The array's tile period: at least ``kp`` steps, the ``R·C/L`` output groups, and ``L``; with
-    the RTL array (``rtl``) also more than ``C - L`` (a row's last group of a tile and its first of the
-    next must not load its drain register at once: ``R < L`` only, as ``R = L`` gives ``R·C/L = C``)."""
+    the RTL array (``rtl``, ``Pmax`` 1) also more than ``C - L`` (a row's last group of a tile and its
+    first of the next must not load its drain register at once: ``R < L`` only, as ``R = L`` gives
+    ``R·C/L = C``)."""
     return max(int(kp), R * C // L, L, (C - L + 1) if rtl else 0)
 
 
@@ -381,17 +368,11 @@ class _EnginePart(FreeRunMod):
         unknown = set(self.core_options) - set(CORE_OPTIONS)
         if unknown:
             raise ValueError(f"{self.name}: unknown core options {sorted(unknown)} (known: {sorted(CORE_OPTIONS)})")
-        if "no_store" in self.core_options and int(self.Pmax) != 1:
-            raise ValueError(f"{self.name}: the core option no_store needs Pmax = 1 (Pmax = {self.Pmax})")
-        free = [o for o in FREE_ARRAY if o in self.core_options]
-        if free:
-            if int(self.Pmax) != 1:
-                raise ValueError(f"{self.name}: the core option {free[0]} needs Pmax = 1 (Pmax = {self.Pmax})")
-            if len(self.core_options) != 1:
-                raise ValueError(f"{self.name}: {free[0]} does not combine with other core options "
-                                 f"({sorted(self.core_options)})")
-            if int(self.form) != 4:
-                raise ValueError(f"{self.name}: the free-running array is form 4 (form = {self.form})")
+        if "hls_array" in self.core_options and int(self.Pmax) != 1:
+            raise ValueError(f"{self.name}: hls_array models the RTL array, which is Pmax 1 (Pmax = {self.Pmax})")
+        if int(self.Pmax) == 1 and int(self.form) != 4:
+            raise ValueError(f"{self.name}: at Pmax 1 the array is the RTL one, form 4 (form = {self.form}); "
+                             f"form 3 is the HLS core's (Pmax > 1)")
         # the accumulator covers a whole K: Kmax products per panel, Pmax panels
         self.core_traits = systolic_traits(self.a, self.b, self.c, int(self.Kmax) * int(self.Pmax))
         self.io_traits = systolic_io_traits(self.a, self.b, self.c, int(self.lane_bits),
@@ -403,9 +384,21 @@ class _EnginePart(FreeRunMod):
         return None if self.c_gram is None else systolic_gram_traits(self.c_gram)
 
     @property
-    def core_option_bits(self) -> int:
-        """The core's ``OPT`` template argument: a bit per option (:data:`CORE_OPTIONS`), 0 for none."""
-        return sum(CORE_OPTIONS[o] for o in self.core_options)
+    def array_kind(self) -> str:
+        """Which array this engine has: ``"rtl"`` (``Pmax`` 1, :class:`SystolicArray`), ``"hls"`` (``Pmax`` 1
+        with ``hls_array``: the RTL's C++ model as HLS tasks) or ``"core"`` (``Pmax`` > 1, the HLS core)."""
+        if int(self.Pmax) != 1:
+            return "core"
+        return "hls" if "hls_array" in self.core_options else "rtl"
+
+    @property
+    def array_shape(self):
+        """The RTL array's :class:`~waveflow.linalg.array_protocol.ArrayShape` (``Pmax`` 1)."""
+        from waveflow.linalg.array_protocol import ArrayShape
+
+        w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R), C=int(self.C),
+                       L=int(self.L))
+        return ArrayShape(int(self.R), int(self.C), int(self.L), w["AW"], w["BW"], w["ACCW"])
 
     def _ep(self, cls, name: str, bits: int, tlast: bool):
         ep = cls(name=f"{self.name}_{name}", sim=self.sim, bitwidth=int(bits), has_tlast=tlast)
@@ -658,23 +651,15 @@ class EngineCore(_EnginePart):
                                          self.core_traits.id, *self._gid_opt()))
 
     def _gid_opt(self) -> tuple:
-        """``GID`` and ``OPT``, each only when needed: ``GID`` when ``c_gram`` is set or ``OPT`` is not
-        0, ``OPT`` when an option is on -- so an engine with neither names neither, as before."""
-        opt = self.core_option_bits
-        gid = self.gram_traits.id if self.gram_traits is not None else 0
-        if opt:
-            return (gid, opt)
-        return () if self.gram_traits is None else (gid,)
+        """``GID`` when ``c_gram`` is set, else nothing (as before the options)."""
+        return () if self.gram_traits is None else (self.gram_traits.id,)
 
     def steps(self, m: int, kp: int, n: int, last: bool = True, run_out: bool = False) -> int:
         """A panel's steps: ``tiles · P``; the gap a panel that is not an output's last may need; and
-        on a command's last panel the empty tile that runs its last tile out (``L + R·C/L``, and ``R``
-        more with the systolic drain, its last word's way down the array)."""
+        on a command's last panel the empty tile that runs its last tile out (``L + R·C/L``)."""
         L, R, C = int(self.L), int(self.R), int(self.C)
-        if set(FREE_ARRAY) & set(self.core_options):   # the feeder: tiles, then an L-step run-out
-            return (m // R) * (n // C) * period(kp, L=L, R=R, C=C, rtl=True) + (L if run_out else 0)
         gap = 0 if last else panel_gap(m, kp, n, L=L, R=R, C=C)
-        tail = L + R * C // L + (R if "systolic_drain" in self.core_options else 0) if run_out else 0
+        tail = L + R * C // L if run_out else 0
         return (m // R) * (n // C) * period(kp, L=L, R=R, C=C) + gap + tail
 
     def run_iter(self) -> ProcessGen[None]:
@@ -762,17 +747,16 @@ class EngineCollect(_EnginePart):
 
 @dataclass
 class EngineFeed(EngineCore):
-    """The core under ``rtl_array``: the RTL array's feeder (``systolic_engine_feed_task``).  Per job, per
-    output, it holds the ``X`` and ``B`` blocks and sends :class:`SystolicArray` one edge word a step
-    (``wf_engine::edge_word``): every tile's values, a flag on each tile's first step, then the run-out.
-    Its pysim is the flat engine's (:class:`SystolicEngine`, ``pysim="flat"``)."""
+    """The core at ``Pmax`` 1: the RTL array's feeder (``systolic_engine_feed_task``).  Per job, per output,
+    it holds the ``X`` and ``B`` blocks and sends the array one edge word a step
+    (:func:`~waveflow.linalg.array_protocol.feed_steps`): every tile's values, a flag on each tile's first
+    step, then on the job's last output the run-out.  pysim: the words of an output computed at once and
+    streamed over the output's steps, the blocks held for them (the ``panel`` phase, as the HLS core's)."""
 
     cpp_kernel_name: ClassVar[str | None] = "systolic_engine_feed"
 
     def _out_port(self) -> None:
-        w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R), C=int(self.C),
-                       L=int(self.L))
-        self.e_out = self._ep(StreamIFMaster, "e_out", w["EW"], False)
+        self.e_out = self._ep(StreamIFMaster, "e_out", self.array_shape.EW, False)
 
     def kernel_task(self) -> KernelTask:
         return KernelTask("systolic_engine_feed_task", ENGINE_HEADERS[2],
@@ -780,15 +764,43 @@ class EngineFeed(EngineCore):
                           template_args=(int(self.Mmax), int(self.Kmax), int(self.Nmax),
                                          int(self.Pmax), int(self.L), int(self.R), int(self.C),
                                          int(self.form), int(self.sob_depth), int(self.lw),
-                                         self.core_traits.id, *self._gid_opt()))
+                                         self.core_traits.id))
+
+    def steps(self, m: int, kp: int, n: int, last: bool = True, run_out: bool = False) -> int:
+        """An output's steps: ``tiles · P`` (the RTL array's period), and on a job's last output the
+        ``L``-step run-out (a draining flag and ``L - 1`` empty steps: the array drains on its own)."""
+        L, R, C = int(self.L), int(self.R), int(self.C)
+        return (m // R) * (n // C) * period(kp, L=L, R=R, C=C, rtl=True) + (L if run_out else 0)
 
     def run_iter(self) -> ProcessGen[None]:
-        raise NotImplementedError("the rtl_array engine's pysim is flat (SystolicEngine(pysim='flat'))")
+        from waveflow.linalg.array_protocol import edge_words, feed_steps
+
+        job = yield from self.job_in.get_schema(EngineJob)
+        yield from self.col_job.write(self._job_words(job))
+        op, kp, nb = int(job.op), int(job.kp), int(job.nb)
+        m, n = int(job.m), int(job.n)
+        adj = op == MatmulOp.MUL_AH or (self.a == self.b and op == MatmulOp.GRAM)
+        shape = self.array_shape
+        for ob in range(nb):
+            ablk = yield from self.a_blk.acquire_read()
+            bblk = yield from self.b_blk.acquire_read()
+            (xr, xi), (br, bi) = ablk.payload, bblk.payload       # X as the array reads it (m x kp)
+            run_out = ob == nb - 1
+            words = edge_words(shape, *feed_steps(shape, xr, xi, br, bi, kp=kp, adj=adj, first=ob == 0,
+                                                  run_out=run_out))
+            # The first word at once: its flag drains the last output's last tile, at the RTL's first
+            # step -- the array's model would otherwise see it only with the rest, a panel late.
+            yield from self.e_out.write_pipelined(words[:1], self.env.now)
+            yield self.panel.timeout(steps=self.steps(m, kp, n, True, run_out))
+            yield from self.b_blk.release_read()
+            yield from self.a_blk.release_read()
+            # the rest a word a step, while the blocks were held
+            yield from self.e_out.write_pipelined(words[1:], self.env.now - (len(words) - 1) * self.clk.period)
 
 
 @dataclass
 class EngineCollectAcc(EngineCollect):
-    """The collector under ``rtl_array``: the array's exact sums, a group a word in the drain order
+    """The collector at ``Pmax`` 1: the array's exact sums, a group a word in the drain order
     (``wf_engine::group_word``), each rounded once and placed in a ``C`` block
     (``systolic_engine_collect_acc_task``)."""
 
@@ -796,10 +808,8 @@ class EngineCollectAcc(EngineCollect):
 
     def __post_init__(self) -> None:
         _EnginePart.__post_init__(self)
-        w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R), C=int(self.C),
-                       L=int(self.L))
         self.job_in = self._ep(StreamIFSlave, "job_in", CTRL_BITS, False)
-        self.a_in = self._ep(StreamIFSlave, "a_in", w["OW"], False)
+        self.a_in = self._ep(StreamIFSlave, "a_in", self.array_shape.OW, False)
         self.c_blk = self._block(SobIFMaster, "c_blk", self.c, int(self.Mmax) * int(self.Nmax),
                                  int(self.L))
 
@@ -810,26 +820,52 @@ class EngineCollectAcc(EngineCollect):
                           template_args=self._targs(int(self.sob_depth), self.core_traits.id, gid))
 
     def run_iter(self) -> ProcessGen[None]:
-        raise NotImplementedError("the rtl_array engine's pysim is flat (SystolicEngine(pysim='flat'))")
+        from waveflow.linalg.array_protocol import unpack_field
+        from waveflow.utils import complexutils as cx
+        from waveflow.utils import fixputils as fx
+
+        job = yield from self.job_in.get_schema(EngineJob)
+        op, m, n, L = int(job.op), int(job.m), int(job.n), int(self.L)
+        adj = op == MatmulOp.MUL_AH or (self.a == self.b and op == MatmulOp.GRAM)
+        shape = self.array_shape
+        acc = mm.acc_format(self.a, cx.conj_format(self.b), int(self.Kmax) * int(self.Pmax))
+        out = self.out_format(op)
+        rows, cols = _drain_index(m, n, L=L, R=int(self.R), C=int(self.C))
+        total = len(rows)
+        for _ob in range(int(job.nb)):
+            got: list = []
+            while sum(len(w) for w in got) < total:     # the array writes a tile's groups at a time
+                got.append(np.asarray((yield from self.a_in.get(nwords_max=total)), np.uint64))
+            words = np.concatenate([w.reshape(len(w), -1) for w in got])[:total]
+            sr = np.stack([unpack_field(words, 2 * shape.ACCW * l, shape.ACCW) for l in range(L)], 1)
+            si = np.stack([unpack_field(words, 2 * shape.ACCW * l + shape.ACCW, shape.ACCW)
+                           for l in range(L)], 1)
+            if adj:
+                si = -si                                 # conj before the rounding
+            cr, ci = np.zeros((m, n), np.int64), np.zeros((m, n), np.int64)
+            cr[rows, cols], ci[rows, cols] = fx.quantize(sr, acc, out), fx.quantize(si, acc, out)
+            blk = yield from self.c_blk.acquire_write()
+            blk.payload = (cr, ci)
+            yield from self.c_blk.commit_write(blk)
 
 
 @dataclass
 class EngineArrayHls(_EnginePart):
-    """``hls_array``'s array: ``systolic_array.v``'s design as a never-exiting free-running HLS task
-    (``systolic_engine_array_task``, a step a firing, static state, no blocking access); the chains'
-    ends on ``m_even`` / ``m_odd``, credits back on ``credit``.  No pysim of its own (flat)."""
+    """The RTL array's C++ model as an HLS task (``systolic_engine_array_task``: ``systolic_array.v``'s
+    design, a step a firing, static state, no blocking access), for ``hls_array``: C simulation runs it in
+    the RTL's place.  The chains' ends on ``m_even`` / ``m_odd``, credits back on ``credit``.  pysim: the
+    array's (:class:`SystolicArray`), here on two streams merged by :class:`EngineMergeHls`."""
 
     cpp_kernel_name: ClassVar[str | None] = "systolic_engine_array"
-    #: Tiles of results the chains' streams hold: the array's credits.
+    #: Tiles of results the chains' streams hold: the array's credits (``systolic_array.v``'s ``NT``).
     NT: ClassVar[int] = 4
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R), C=int(self.C),
-                       L=int(self.L))
-        self.s_in = self._ep(StreamIFSlave, "s_in", w["EW"], False)
-        self.m_even = self._ep(StreamIFMaster, "m_even", w["OW"], False)
-        self.m_odd = self._ep(StreamIFMaster, "m_odd", w["OW"], False)
+        shape = self.array_shape
+        self.s_in = self._ep(StreamIFSlave, "s_in", shape.EW, False)
+        self.m_even = self._ep(StreamIFMaster, "m_even", shape.OW, False)
+        self.m_odd = self._ep(StreamIFMaster, "m_odd", shape.OW, False)
         self.credit = self._ep(StreamIFSlave, "credit", 8, False)
 
     def kernel_task(self) -> KernelTask:
@@ -839,7 +875,9 @@ class EngineArrayHls(_EnginePart):
                                          int(self.NT)))
 
     def run_iter(self) -> ProcessGen[None]:
-        raise NotImplementedError("the hls_array engine's pysim is flat (SystolicEngine(pysim='flat'))")
+        # the even chain carries the whole drain in pysim; the odd one stays empty (the merge's model
+        # reads the even one only)
+        yield from _array_pysim(self, self.s_in, self.m_even)
 
 
 @dataclass
@@ -851,11 +889,10 @@ class EngineMergeHls(_EnginePart):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R), C=int(self.C),
-                       L=int(self.L))
-        self.s_even = self._ep(StreamIFSlave, "s_even", w["OW"], False)
-        self.s_odd = self._ep(StreamIFSlave, "s_odd", w["OW"], False)
-        self.m_out = self._ep(StreamIFMaster, "m_out", w["OW"], False)
+        shape = self.array_shape
+        self.s_even = self._ep(StreamIFSlave, "s_even", shape.OW, False)
+        self.s_odd = self._ep(StreamIFSlave, "s_odd", shape.OW, False)
+        self.m_out = self._ep(StreamIFMaster, "m_out", shape.OW, False)
         self.credit = self._ep(StreamIFMaster, "credit", 8, False)
 
     def kernel_task(self) -> KernelTask:
@@ -865,62 +902,37 @@ class EngineMergeHls(_EnginePart):
                                          int(EngineArrayHls.NT)))
 
     def run_iter(self) -> ProcessGen[None]:
-        raise NotImplementedError("the hls_array engine's pysim is flat (SystolicEngine(pysim='flat'))")
+        words = yield from self.s_even.get(nwords_max=1 << 30)
+        yield from self.m_out.write_pipelined(np.asarray(words, np.uint64), self.env.now)
 
 
-def rows_link_bits(w: dict, *, R: int, C: int, L: int) -> int:
-    """``hls_rows``' link word (``rows_link``): the raw X lanes, valid / flag / drain, the B lanes, two
-    chain registers and their valids, to a whole byte."""
-    return 8 * ((2 * w["AW"] * R + 3 + 2 * w["BW"] * C + 2 * (2 * w["ACCW"] * L + 1) + 7) // 8)
+def _array_pysim(mod, s_in, m_out) -> ProcessGen[None]:
+    """The array's pysim, one burst of edge words a call: each tile drained (its draining flag's word),
+    its ``G`` groups of exact sums leave at the RTL's schedule after that word
+    (:func:`~waveflow.linalg.array_protocol.exit_cycles`), a tile's groups as one burst."""
+    from waveflow.linalg.array_protocol import ArrayModel, decode_edge, exit_cycles
 
-
-@dataclass
-class EngineRowsHls(_EnginePart):
-    """``hls_rows``' row group ``group`` (rows ``group * NR`` ..): a free-running task
-    (``systolic_engine_rows0_task`` / ``_rows_task`` / ``_rowsz_task`` for the first, a middle, the last).
-    The first takes the feeder's edge words (gated by the credits), the last writes the chains' ends."""
-
-    cpp_kernel_name: ClassVar[str | None] = "systolic_engine_rows"
-    group: int = 0
-
-    def __post_init__(self) -> None:
-        super().__post_init__()
-        R, C, L = int(self.R), int(self.C), int(self.L)
-        w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=R, C=C, L=L)
-        lw = rows_link_bits(w, R=R, C=C, L=L)
-        self.ng = R // ROWS_NR
-        if self.group == 0:
-            self.s_in = self._ep(StreamIFSlave, "s_in", w["EW"], False)
-            self.credit = self._ep(StreamIFSlave, "credit", 8, False)
-        else:
-            self.s_link = self._ep(StreamIFSlave, "s_link", lw, False)
-        if self.group == self.ng - 1:
-            self.m_even = self._ep(StreamIFMaster, "m_even", w["OW"], False)
-            self.m_odd = self._ep(StreamIFMaster, "m_odd", w["OW"], False)
-        else:
-            self.m_link = self._ep(StreamIFMaster, "m_link", lw, False)
-
-    def kernel_task(self) -> KernelTask:
-        R, C, L, fid = int(self.R), int(self.C), int(self.L), self.core_traits.id
-        if self.group == 0:
-            return KernelTask("systolic_engine_rows0_task", ENGINE_HEADERS[2], ("s_in", "credit", "m_link"),
-                              template_args=(R, C, L, fid, int(EngineArrayHls.NT), ROWS_NR))
-        if self.group == self.ng - 1:
-            return KernelTask("systolic_engine_rowsz_task", ENGINE_HEADERS[2], ("s_link", "m_even", "m_odd"),
-                              template_args=(R, C, L, fid, int(self.group), ROWS_NR))
-        return KernelTask("systolic_engine_rows_task", ENGINE_HEADERS[2], ("s_link", "m_link"),
-                          template_args=(R, C, L, fid, int(self.group), ROWS_NR))
-
-    def run_iter(self) -> ProcessGen[None]:
-        raise NotImplementedError("the hls_rows engine's pysim is flat (SystolicEngine(pysim='flat'))")
+    if getattr(mod, "_model", None) is None:
+        mod._model = ArrayModel(mod.array_shape)
+        mod._exits = exit_cycles(mod.array_shape)
+    words = np.asarray((yield from s_in.get(nwords_max=1 << 30)), np.uint64)
+    words = words.reshape(len(words), -1)
+    period = mod.clk.period
+    t_last = mod.env.now                       # the burst's last word, a word a cycle before it
+    for k, groups in mod._model.step(*decode_edge(mod.array_shape, words)):
+        # each tile's groups from its own draining flag's time, which may be past: the RTL drained it
+        # while the rest of the burst was still coming
+        t_flag = t_last - (len(words) - 1 - k) * period
+        yield from m_out.write_pipelined(groups, t_flag + mod._exits[0] * period)
 
 
 @dataclass
 class SystolicArray(HwModule):
-    """The processing-element array as hand-written RTL (``waveflow/build/rtl/systolic_array.v``),
-    beside the engine's HLS: edge words in on ``s_in`` (:class:`EngineFeed`'s), a group of exact sums
-    out on ``m_out`` (to :class:`EngineCollectAcc`).  No pysim of its own: the engine's flat pysim does
-    its work.  ``plans/systolic_core_v2.md``."""
+    """The processing-element array as hand-written RTL (``waveflow/build/rtl/systolic_array.v``), beside
+    the engine's HLS at ``Pmax`` 1: edge words in on ``s_in`` (:class:`EngineFeed`'s), a group of exact
+    sums out on ``m_out`` (to :class:`EngineCollectAcc`).  pysim: the array's model
+    (:class:`~waveflow.linalg.array_protocol.ArrayModel`, exact) with the RTL's schedule as its latency
+    (:func:`~waveflow.linalg.array_protocol.exit_cycles`).  ``plans/systolic_core_v2.md``."""
 
     R: HwParam[int] = 4
     C: HwParam[int] = 4
@@ -932,6 +944,9 @@ class SystolicArray(HwModule):
     OW: HwParam[int] = 272
     #: Tiles of results the array's output FIFOs hold: its input's credits.
     NT: HwParam[int] = 4
+    clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
+    #: Run no process (the engine's flat pysim does the work).
+    passive: bool = False
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -941,6 +956,21 @@ class SystolicArray(HwModule):
                                     has_tlast=False)
         self.add_endpoint(self.s_in)
         self.add_endpoint(self.m_out)
+
+    @property
+    def array_shape(self):
+        from waveflow.linalg.array_protocol import ArrayShape
+
+        return ArrayShape(int(self.R), int(self.C), int(self.L), int(self.AW), int(self.BW), int(self.ACCW))
+
+    def run_proc(self):
+        if self.passive:
+            return None
+        return self._forever()
+
+    def _forever(self) -> ProcessGen[None]:
+        while True:
+            yield from _array_pysim(self, self.s_in, self.m_out)
 
     def rtl_module(self):
         from waveflow.build.rtl_gen import RtlModule
@@ -1051,36 +1081,24 @@ class SystolicEngine(_EnginePart):
         p = {f: getattr(self, f) for f in ("word_bits", "Mmax", "Kmax", "Nmax", "Pmax", "L", "R",
                                            "C", "form", "sob_depth", "lane_bits", "a", "b", "c")}
         p = {**p, "sim": self.sim, "clk": self.clk, "passive": flat}
-        rtl = "rtl_array" in self.core_options
-        hlsr = "hls_rows" in self.core_options
-        hlsa = "hls_array" in self.core_options or hlsr
-        if (rtl or hlsa) and not flat:
-            raise ValueError(f"{self.name}: the {'rtl' if rtl else 'hls'}_array engine's pysim is flat "
-                             f"(pysim='flat')")
+        kind = self.array_kind                      # "rtl" (Pmax 1), "hls" (its model), "core" (Pmax > 1)
+        rtl, hlsa = kind == "rtl", kind == "hls"
         self.rx = EngineRx(name=f"{self.name}_rx", **p)
         self.load_a = EngineLoadA(name=f"{self.name}_load_a", **p)
         self.load_b = EngineLoadB(name=f"{self.name}_load_b", **p)
-        # The core options are class attributes the composite hands its core: set on the class (one
-        # per option set) so a task's endpoints follow them from its construction.
+        # At Pmax 1 the core is the array's feeder and the collector rounds its sums.
         core_cls, coll_cls = (EngineFeed, EngineCollectAcc) if (rtl or hlsa) else (EngineCore, EngineCollect)
         self.core = core_cls(name=f"{self.name}_core", **p)
         if self.c_gram is not None:   # GRAM's output format reaches the core, which rounds to it
             self.core.c_gram = self.c_gram
-        if self.core_options:         # and the scaling options; none: the core as it was
+        if self.core_options:         # and the options (hls_array)
             self.core.core_options = tuple(self.core_options)
         self.collect = coll_cls(name=f"{self.name}_collect", **p)
         if self.c_gram is not None:
             self.collect.c_gram = self.c_gram
         self.store = EngineStore(name=f"{self.name}_store", **p)
         tasks = [self.rx, self.load_a, self.load_b, self.core, self.collect, self.store]
-        if hlsr:
-            if int(self.R) % ROWS_NR or int(self.R) // ROWS_NR < 2:
-                raise ValueError(f"{self.name}: hls_rows needs R a multiple of {ROWS_NR}, two groups or more")
-            self.rows = [EngineRowsHls(name=f"{self.name}_rows{g}", group=g, **p)
-                         for g in range(int(self.R) // ROWS_NR)]
-            self.merge = EngineMergeHls(name=f"{self.name}_merge", **p)
-            tasks[4:4] = [*self.rows, self.merge]
-        elif hlsa:
+        if hlsa:
             self.array_t = EngineArrayHls(name=f"{self.name}_array", **p)
             self.merge = EngineMergeHls(name=f"{self.name}_merge", **p)
             tasks[4:4] = [self.array_t, self.merge]
@@ -1118,7 +1136,7 @@ class SystolicEngine(_EnginePart):
             w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R),
                            C=int(self.C), L=int(self.L))
             self.array = SystolicArray(name=f"{self.name}_array", sim=self.sim, R=int(self.R),
-                                       C=int(self.C), L=int(self.L), **w)
+                                       C=int(self.C), L=int(self.L), clk=self.clk, passive=flat, **w)
             self.add_rtl_mod(self.array)
             for name, src, dst, bits in (("feed", self.core.e_out, self.array.s_in, w["EW"]),
                                          ("sums", self.array.m_out, self.collect.a_in, w["OW"])):
@@ -1132,13 +1150,8 @@ class SystolicEngine(_EnginePart):
             w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R),
                            C=int(self.C), L=int(self.L))
             R_, CG, NT = int(self.R), int(self.C) // int(self.L), EngineArrayHls.NT
-            first = self.rows[0] if hlsr else self.array_t
-            last = self.rows[-1] if hlsr else self.array_t
+            first = last = self.array_t
             self._stream("feed", self.core.e_out, first.s_in, w["EW"])
-            if hlsr:
-                lw = rows_link_bits(w, R=R_, C=int(self.C), L=int(self.L))
-                for g in range(len(self.rows) - 1):
-                    self._stream(f"link{g}", self.rows[g].m_link, self.rows[g + 1].s_link, lw)
             self._stream("even", last.m_even, self.merge.s_even, w["OW"],
                          depth=max(2, NT * (R_ - R_ // 2) * CG))
             self._stream("odd", last.m_odd, self.merge.s_odd, w["OW"],
@@ -1167,6 +1180,11 @@ class SystolicEngine(_EnginePart):
             self._a_free = 0.0                    # when the A loader finishes its last block so far
             self._a_rel: list = []                # when the core released its last X blocks
             self._out_lock = simpy.Resource(self.sim.env, capacity=1)   # one command's outputs at a time
+            self._array_exit = 0                  # Pmax 1: the RTL schedule's last group, cycles
+            if self.array_kind != "core":
+                from waveflow.linalg.array_protocol import exit_cycles
+
+                self._array_exit = exit_cycles(self.array_shape)[-1]
 
     # -- the flat pysim (pysim="flat") ----------------------------------------------------------
     def run_proc(self):
@@ -1244,8 +1262,11 @@ class SystolicEngine(_EnginePart):
             # command's Status after its last output
             burst = [(np.asarray(resp.serialize(word_bw=w), np.uint64),
                       np.asarray(to_words(cr, ci, self.c, self.c_lane_bits, w), np.uint64))]
+            # at Pmax 1 the array's last group leaves its schedule's last offset after the feeder's
+            # last step (array_protocol.exit_cycles); the HLS core drains within its run-out
+            t_out = t + (self._array_exit * period if self._array_exit else 0)
             self.call_after(0, self._flat_store, self.store.s_out, self.store.m_status, burst,
-                            status_words if ob == nb - 1 else None, t, self._out_lock)
+                            status_words if ob == nb - 1 else None, t_out, self._out_lock)
         self._core_free = t
 
     @staticmethod

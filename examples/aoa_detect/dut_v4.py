@@ -55,8 +55,9 @@ DESIGNS = {
 }
 #: The workload (``dse.oracle``): the gated site, its seed and length, the RTL's pacing and the tail.
 WORKLOAD, SEED, N_BLOCKS, BLOCK_CYCLES, TAIL_BLOCKS = "siteg", 1, 500, 2083, 20
-#: v4's search unit: the fed engine with its store compiled out (``oracle.search_engine_kw``).
-OPTS = ("no_store",)
+#: v4's search unit's engine options: none -- the fed engine's array is RTL, its default at Pmax 1
+#: (plans/systolic_core_v2.md; ``("no_store",)``, the store compiled out, before the option was retired).
+OPTS = ()
 #: The thresholds go in before the first block: the samples start this many cycles in.
 SAMPLES_START = 400
 #: The capture <-> controller links, a pooled unit's, a pool of one's (``AoaSystem``'s).
@@ -430,7 +431,7 @@ def spearman(a, b) -> float:
 def report(designs, times: dict) -> dict:
     rows = [measure(k, times.get(k)) for k in designs]
     out = {"workload": {"name": WORKLOAD, "seed": SEED, "blocks": N_BLOCKS, "block_cycles": BLOCK_CYCLES,
-                        "tail_blocks": TAIL_BLOCKS}, "search_unit": "fed:" + ",".join(OPTS),
+                        "tail_blocks": TAIL_BLOCKS}, "search_unit": "fed",
            "tools": "Vitis HLS / Vivado / xsim 2025.1, xczu48dr at 4 ns", "designs": rows}
     for key, get in (("p99", lambda r, b: r[b]["search"]["p99"]), ("loss", lambda r, b: r[b]["loss"]),
                      ("stream_loss", lambda r, b: r[b]["stream_loss"])):

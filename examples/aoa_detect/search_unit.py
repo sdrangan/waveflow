@@ -340,11 +340,9 @@ class SearchDevice(FreeRunMod):
         from waveflow.linalg.systolic_engine import with_core_options
 
         eng_cls = with_core_options(unit_engine(self.golden), *self.core_options)
-        # the RTL array (plans/systolic_core_v2.md) is modelled by the engine's flat pysim only
-        rtl = "rtl_array" in self.core_options
-        flat = rtl or bool({"hls_array", "hls_rows"} & set(self.core_options))
         self.eng = eng_cls(name=f"{self.name}_eng", a=f["a"], b=f["b"], c=f["c"],
-                           pysim="flat" if flat else self.engine_pysim, **ENGINES[int(self.A)], **kw)
+                           pysim=self.engine_pysim, **ENGINES[int(self.A)], **kw)
+        rtl = self.eng.array_kind == "rtl"       # Pmax 1: the array is RTL (plans/systolic_core_v2.md)
         self.rd = MemRStream(name=f"{self.name}_rd", mem_dwidth=dw, **kw)
         for comp in (self.seq, self.eng, self.rd):
             self.add_comp(comp)
@@ -360,7 +358,7 @@ class SearchDevice(FreeRunMod):
             link.bind("master", m)
             link.bind("slave", s)
             self.add_if(link)
-        # under rtl_array the engine's array ports ("feed", "sums") are boundary ports of the HLS top,
+        # with the RTL array the engine's array ports ("feed", "sums") are boundary ports of the HLS top,
         # joined to the array inside the device's wrapper (names in graph order)
         self.boundary = (["s_job", "m_res", "feed", "sums", "m_mem"] if rtl
                          else ["s_job", "m_res", "m_mem"])

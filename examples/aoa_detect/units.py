@@ -108,18 +108,13 @@ ENGINE_AS_BUILT_CYCLES = {8: 5912, 16: 5160}
 #: the same run, recorded 2026-11-29): a search alone 4,554 cycles from its job's acceptance, the block's
 #: last word in the engine 574 cycles in (half the ring's rate, :data:`FED_WORD_BITS`), then 3,980 to
 #: the result.  Back to back one every 4,554: the unit is latency-bound, a job at a time, at both sides.
-ENGINE_FED_CYCLES = {16: 1715, 8: 3980}
-#: The same with the engine's scaling options (``waveflow.linalg.systolic_engine.CORE_OPTIONS``; the unit
-#: ``search_unit.search_device(R, A, opts)``), by option set and side, measured the same way (xsim 2025.1,
-#: ``examples/systolic/engine_scale.json``, 2026-11-29): ``no_store`` +2 (one pipeline stage more, a command),
-#: ``systolic_drain`` +32 at 16 x 16 and +14 at 8 x 8 (the run-out ``R`` steps longer, a command; one stage less
-#: at 8 x 8), ``free_run`` -2, all three as the drain.  ``SearchUnit(engine="fed:<set>")``.
-ENGINE_FED_OPT_CYCLES = {
-    "no_store": {16: 1717, 8: 3982},
-    "systolic_drain": {16: 1747, 8: 3994},
-    "free_run": {16: 1713, 8: 3978},
-    "all": {16: 1747, 8: 3994},
-}
+ENGINE_FED_CYCLES = {16: 1745, 8: 4000}
+#: **Since ``plans/systolic_core_v2.md`` (Phase 2a, 2026-12-03) the fed engine's array is RTL** (its
+#: default at ``Pmax`` 1), and the values above are that unit's, measured the same way (xsim 2025.1,
+#: ``late`` alone, from the block's last word): 16 x 16 1,745 (+30 on the HLS core's 1,715; +28 on its
+#: ``no_store`` 1,717), 8 x 8 4,000 (+20; +18): the array's few cycles of latency on each of the search's
+#: two commands.  The HLS-core unit (v3's ``fed``) and its scaling options (``fed:no_store`` and the rest,
+#: ``ENGINE_FED_OPT_CYCLES``) are retired.
 #: At ``C = 12`` (the ring in 2 or 4 banks, two words a cycle; ``plans/aoa_site_c12_rtl.md``, Part C): a search
 #: alone on v4's unit (``search_device(R, A, ("no_store",), n_banks, 12)``) at RTL (xsim 2025.1) against this
 #: model's, by ``(n_banks, A)``: 2,036 / 2,035 at 2 x 512 and 16 x 16, 4,557 / 4,556 at 2 x 512 and 8 x 8,
@@ -255,21 +250,11 @@ class SearchUnit(_Unit):
     lanes: int | None = None        # the array's output lanes (None: A, the drain never binds)
     #: ``"analytic"``: the array's tiles (:func:`systolic_cycles`), what an engine fed at the ring's rate
     #: would take; ``"as_built"``: ``SystolicEngine`` as measured (:data:`ENGINE_AS_BUILT_CYCLES`);
-    #: ``"fed"``: the unit built on the fed engine, as measured (:data:`ENGINE_FED_CYCLES`); ``"fed:<set>"``
-    #: with the engine's scaling options (:data:`ENGINE_FED_OPT_CYCLES`).
+    #: ``"fed"``: the unit built on the fed engine, as measured (:data:`ENGINE_FED_CYCLES`; the array RTL).
     engine: str = "analytic"
 
     def compute_cycles(self) -> int:
         lay = self.layout
-        if self.engine.startswith("fed:"):
-            opt = self.engine.split(":", 1)[1]
-            if opt not in ENGINE_FED_OPT_CYCLES:
-                raise ValueError(f"{self.name}: no measured option set {opt!r} (have {sorted(ENGINE_FED_OPT_CYCLES)})")
-            table = ENGINE_FED_OPT_CYCLES[opt]
-            if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:
-                raise ValueError(f"{self.name}: the engine {self.engine} is measured at n_rx = 16, "
-                                 f"B = L = 256 and A in {sorted(table)}")
-            return table[self.A] + self._c12_extra()
         if self.engine in ("as_built", "fed"):
             table = ENGINE_AS_BUILT_CYCLES if self.engine == "as_built" else ENGINE_FED_CYCLES
             if (lay.n_rx, lay.B, self.golden.cfg.L) != (16, 256, 256) or self.A not in table:

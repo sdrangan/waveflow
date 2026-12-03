@@ -81,7 +81,7 @@ def _block(root: Path, gen, csynth_tcl: Path, top: str, params: dict) -> dict:
 def search(root: Path, A: int) -> dict:
     from examples.aoa_detect import search_build as sb
 
-    opts = ("no_store",)
+    opts = ()                 # the RTL array, the engine's default at Pmax 1 (no_store retired)
     top = sb.top_spec(R, A, opts, NB, C).top_name
     return _block(root, lambda: sb.generate(root, R=R, A=A, opts=opts, n_banks=NB, C=C),
                   sb.tcl_path(root, top), top, {"A": A, "n_banks": NB, "R": R, "store": "ring", "opts": list(opts)})
@@ -205,7 +205,7 @@ def cal_search(root: Path) -> dict:
 
     out = {}
     for nb, A in ((2, 16), (2, 8), (4, 16), (4, 8)):
-        dag, prefixes = build_dag(RUNS_C12, A=A, opts=("no_store",), n_banks=nb, C=C)
+        dag, prefixes = build_dag(RUNS_C12, A=A, opts=(), n_banks=nb, C=C)
         out[f"{nb} banks, {A} x {A}"] = _run(dag, root / f"b{nb}_a{A}", [f"{prefixes[s]}compare" for s in RUNS_C12])
     return out
 

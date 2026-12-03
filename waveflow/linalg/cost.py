@@ -209,8 +209,6 @@ def engine_core_structure(core) -> DesignStructure:
     p, acc = R * C, _acc_w(core)
     per_element = 3 if form == 3 else form4_dsps_per_element(Wa, Wb)
     tmax = (int(core.Mmax) // R) * (int(core.Nmax) // C)
-    if "no_store" in getattr(core, "core_options", ()):   # no partial-sum store is built
-        tmax = 1
     mults = [MultGroup(per_element * p + engine_index_dsps(R, C), INDEX_BITS)]  # DSP slices
     basis = LutFfBasis(
         bases=[p * acc, p * Wa, p // L * acc, p * acc * _log2(tmax)],
