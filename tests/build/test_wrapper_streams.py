@@ -29,7 +29,7 @@ from waveflow.build.wrapper_gen import (
     render_wrapper,
     wrapper_spec,
 )
-from waveflow.hw.interface import FramedStreamIFSlave, StreamIFMaster, StreamIFSlave
+from waveflow.hw.interface import FramedStreamIFSlave, StreamIF, StreamIFMaster, StreamIFSlave
 from waveflow.linalg.systolic_engine import SystolicEngine
 from waveflow.simulation.simulation import Simulation
 from waveflow.utils.fixputils import Format, OMode, QMode
@@ -93,6 +93,38 @@ def test_the_wrapper_joins_a_stream_on_three_wires_the_module_at_either_end():
     text = render_wrapper(ws)
     assert "systolic_array #(" in text and ".ap_rst_n(ap_rst_n)" in text
     assert f"wire [{shape.EW - 1}:0] feed_TDATA;" in text
+
+
+def test_a_joined_stream_can_name_its_ports_register_slice(monkeypatch):
+    """``add_rtl_if(..., register_mode=)``: the engine's ``feed`` port as Vitis's default (no clause; ``"off"``
+    measured worse at 8 x 8, ``FEED_REGISTER_MODE``), and with ``"off"`` that port alone takes the clause; a
+    mode is ``both`` or ``off`` (Vitis 2025.1 deprecates the others) and only on a stream wire; a module that
+    names none has no registry (its key unchanged)."""
+    from waveflow.hw.bram import BramIF
+    from waveflow.hw.clock import Clock
+    from waveflow.hw.hw_module import HwModule
+    from waveflow.linalg import systolic_engine as SE
+
+    _e, spec = _spec()
+    assert SE.FEED_REGISTER_MODE is None
+    assert all("register_mode" not in p for port in spec.ports for p in port.pragmas)
+    monkeypatch.setattr(SE, "FEED_REGISTER_MODE", "off")
+    _e, spec = _spec()
+    pragmas = {p.name: p.pragmas for p in spec.ports}
+    assert pragmas["feed"] == ("#pragma HLS INTERFACE axis port=feed register_mode=off",)
+    assert pragmas["sums"] == ("#pragma HLS INTERFACE axis port=sums",)
+    assert all("register_mode" not in p for n, ps in pragmas.items() if n != "feed" for p in ps)
+    assert {p.name: p.register_mode for p in spec.ports}["feed"] == "off"
+    sim = Simulation()
+    m = HwModule(name="m", sim=sim)
+    s_if = StreamIF(name="s_if", sim=sim, clk=Clock(freq=250e6), bitwidth=8, has_tlast=False)
+    for bad in ("skid", "forward", "reverse"):
+        with pytest.raises(ValueError, match="not one of"):
+            m.add_rtl_if(s_if, register_mode=bad)
+    with pytest.raises(ValueError, match="for a stream wire"):
+        m.add_rtl_if(BramIF(name="b_if", sim=sim), register_mode="off")
+    m.add_rtl_if(s_if)
+    assert "_rtl_if_modes" not in m.__dict__ and m.rtl_if_register_modes == {}
 
 
 def test_an_maxi_port_passes_through_the_wrapper():

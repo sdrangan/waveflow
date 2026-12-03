@@ -184,8 +184,8 @@ def test_the_lane_utils_are_specialized_at_the_words_widths(tmp_path):
 
 
 def test_the_python_lanes_are_the_array_utils_and_round_trip_wide_sums():
-    """``pack_lanes`` / ``unpack_lanes`` (``write_array`` / ``read_array``) round-trip 34-bit lanes -- wider than
-    the half of a ``uint64`` that ``lanes.pack_groups`` assumes -- and a group word's sums come back exact."""
+    """``pack_lanes`` / ``unpack_lanes`` (``write_array`` / ``read_array``) round-trip 34-bit lanes -- a lane's
+    two parts wider than a ``uint64`` -- and a group word's sums come back exact."""
     import numpy as np
 
     from waveflow.linalg.array_protocol import ArrayModel, group_sums, pack_lanes, unpack_lanes

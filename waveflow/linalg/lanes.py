@@ -67,51 +67,55 @@ def unpack_group(g: int, W: int, L: int) -> tuple[list[int], list[int]]:
     return re, im
 
 
+def _check_part_bits(W: int) -> int:
+    W = int(W)
+    if not 1 <= W <= 64:
+        raise ValueError(f"a lane's part is 1 to 64 bits, not {W}")
+    return W
+
+
 def pack_groups(re, im, W: int) -> np.ndarray:
     """:func:`pack_group` over many groups at once: *re*, *im* of shape ``(n, L)`` -> the groups as
-    stream words, ``(n,)`` ``uint64`` up to 64 bits, else ``(n, k)`` chunks, chunk 0 low.  Each lane's
-    ``2W``-bit field is placed with shifts, whole arrays at a time (no Python loop a group)."""
+    stream words, ``(n,)`` ``uint64`` up to 64 bits, else ``(n, k)`` chunks, chunk 0 low.  Each part is
+    placed as its own ``W``-bit field (``W`` up to 64: a part spans at most two chunks), whole arrays at a
+    time (a loop over lanes, none over groups)."""
+    W = _check_part_bits(W)
     re = np.asarray(re, np.int64)
     im = np.asarray(im, np.int64)
     n, L = re.shape
-    W = int(W)
     mask = np.uint64((1 << W) - 1)
-    field = (re.astype(np.uint64) & mask) | ((im.astype(np.uint64) & mask) << np.uint64(W))
-    bits = 2 * W * L
-    k = -(-bits // 64)
+    k = -(-2 * W * L // 64)
     out = np.zeros((n, k), np.uint64)
-    for lane in range(L):                       # a loop over lanes, not over groups
-        off = 2 * W * lane
-        c, sh = off // 64, off % 64
-        out[:, c] |= field[:, lane] << np.uint64(sh)
-        if sh + 2 * W > 64:                     # the field straddles two chunks
-            out[:, c + 1] |= field[:, lane] >> np.uint64(64 - sh)
+    for lane in range(L):
+        for part, v in ((0, re[:, lane]), (1, im[:, lane])):
+            f = v.astype(np.uint64) & mask
+            off = 2 * W * lane + W * part
+            c, sh = off // 64, off % 64
+            out[:, c] |= f << np.uint64(sh)
+            if sh + W > 64:                     # the part straddles two chunks (sh > 0 here)
+                out[:, c + 1] |= f >> np.uint64(64 - sh)
     return out[:, 0] if k == 1 else out
 
 
 def unpack_groups(words, W: int, L: int) -> tuple[np.ndarray, np.ndarray]:
     """:func:`unpack_group` over many groups: stream words (``(n,)`` or ``(n, k)``) -> the signed stored
-    integers ``(re, im)``, each ``(n, L)``."""
+    integers ``(re, im)``, each ``(n, L)``.  ``W`` up to 64, as :func:`pack_groups`."""
+    W, L = _check_part_bits(W), int(L)
     w = np.asarray(words, np.uint64)
     if w.ndim == 1:
         w = w[:, None]
-    W, L = int(W), int(L)
-    fmask = np.uint64((1 << (2 * W)) - 1) if 2 * W < 64 else np.uint64(0xFFFFFFFFFFFFFFFF)
-    fields = np.zeros((w.shape[0], L), np.uint64)
+    up = np.uint64(64 - W)
+    parts = np.zeros((2, w.shape[0], L), np.int64)
     for lane in range(L):
-        off = 2 * W * lane
-        c, sh = off // 64, off % 64
-        f = w[:, c] >> np.uint64(sh)
-        if sh + 2 * W > 64:
-            f = f | (w[:, c + 1] << np.uint64(64 - sh))
-        fields[:, lane] = f & fmask
-    mask = np.uint64((1 << W) - 1)
-    re = (fields & mask).astype(np.int64)
-    im = ((fields >> np.uint64(W)) & mask).astype(np.int64)
-    sign = 1 << (W - 1)
-    re = np.where(re & sign, re - (1 << W), re)
-    im = np.where(im & sign, im - (1 << W), im)
-    return re, im
+        for part in (0, 1):
+            off = 2 * W * lane + W * part
+            c, sh = off // 64, off % 64
+            f = w[:, c] >> np.uint64(sh)
+            if sh + W > 64:
+                f = f | (w[:, c + 1] << np.uint64(64 - sh))
+            # the part's W bits to the top, then an arithmetic shift back: masked and sign-extended at once
+            parts[part, :, lane] = (f << up).view(np.int64) >> up.astype(np.int64)
+    return parts[0], parts[1]
 
 
 def n_groups(n_elems: int, L: int) -> int:

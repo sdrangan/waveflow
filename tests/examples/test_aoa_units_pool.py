@@ -8,9 +8,10 @@ is never overwritten, so a result is never LATE).  The bodies' ``POOL`` flag (``
 * ``-m xsi`` (xsim 2025.1): ``check_system`` / ``search_system``'s pool scenarios (``alone12p``: four jobs, each
   alone; ``values12p``: 24 back to back), both bank shapes and (the search unit) both sides, R = 2 -- every
   result the golden's, ``compare`` clean, and each job's time: without the header read a check takes 24 cycles
-  less than the ring's job (Part C's 357 / 661 at 2 x 512 / 4 x 256), a search 1 less, so back to back each
-  result is that much more ahead of pysim -- whose tails are the ring's (the study's model, frozen: measured
-  here, not changed).
+  less than the ring's job (Part C's 357 / 661 at 2 x 512 / 4 x 256), a search 1 less.  pysim charges the
+  check unit's saving (``units.POOL_CHECK_SAVED_CYCLES``, from cache v7), so its every result is the RTL's;
+  the search unit's model keeps the ring's tail, so back to back each result is a cycle a job more ahead of
+  pysim (``POOL_SEARCH_SAVED_CYCLES`` is charged only by the study's analytic model, ``SearchUnit.done_at``).
 """
 from __future__ import annotations
 
@@ -27,8 +28,11 @@ RING_ALONE = {("check", 2, None): 357, ("check", 4, None): 661, ("search", 2, 16
               ("search", 4, 16): 2368, ("search", 4, 8): 4664}
 #: What a job saves on the pool, measured (xsim 2025.1): the check unit's header read after its block (its tail
 #: on the ring, ``units.CHECK_TAIL_CYCLES_C12``, includes it), and the search unit's (hidden behind the engine
-#: but a cycle).
+#: but a cycle).  The units' constants, which the test holds to the measurement.
 SAVING = {"check": 24, "search": 1}
+#: What pysim already charges of it: the check unit's tail on the pool is the ring's less its saving
+#: (``CheckUnit``, ``units.POOL_CHECK_SAVED_CYCLES``); the search unit's pysim keeps the ring's tail.
+PYSIM_CHARGES = {"check": True, "search": False}
 POINTS = [("check", nb, None) for nb in (2, 4)] + [("search", nb, A) for nb in (2, 4) for A in (16, 8)]
 
 
@@ -157,8 +161,12 @@ def test_the_pools_unit_answers_as_the_golden(runs, run):
 @pytest.mark.xsi
 @pytest.mark.parametrize("run", RUN_IDS, ids=_rid)
 def test_each_pool_job_saves_its_header_read(runs, run):
-    """Alone, each job takes the ring's time less :data:`SAVING`, exactly; back to back, the i-th result is
-    ``(i + 1) * SAVING`` cycles ahead of pysim (whose tails are the ring's), exactly."""
+    """Alone, each job takes the ring's time less :data:`SAVING`, exactly.  Against pysim, exactly: the check
+    unit's every result where pysim puts it (pysim charges the saving); the search unit's i-th result
+    ``SAVING`` cycles ahead alone, ``(i + 1) * SAVING`` back to back (pysim keeps the ring's tail)."""
+    from examples.aoa_detect.units import POOL_CHECK_SAVED_CYCLES, POOL_SEARCH_SAVED_CYCLES
+
+    assert SAVING == {"check": POOL_CHECK_SAVED_CYCLES, "search": POOL_SEARCH_SAVED_CYCLES}
     unit, nb, A, sc = run
     m, s = _system(*run)
     rtl = m.rtl_job_cycles(runs[run], s)
@@ -168,6 +176,10 @@ def test_each_pool_job_saves_its_header_read(runs, run):
     if sc == "alone12p":
         assert [b - a for a, b in rtl] == [RING_ALONE[(unit, nb, A)] - SAVING[unit]] * len(rtl)
     d = [r[1] - p[1] for r, p in zip(rtl, pys)]
-    want = ([-SAVING[unit]] * len(d) if sc == "alone12p"
-            else [-(i + 1) * SAVING[unit] for i in range(len(d))])
+    if PYSIM_CHARGES[unit]:
+        want = [0] * len(d)
+    elif sc == "alone12p":
+        want = [-SAVING[unit]] * len(d)
+    else:
+        want = [-(i + 1) * SAVING[unit] for i in range(len(d))]
     assert d == want, d

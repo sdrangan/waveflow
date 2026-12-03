@@ -36,6 +36,28 @@ def test_pack_and_unpack_a_group(W, L):
     assert (g >> W) & ((1 << W) - 1) == int(im[0]) & ((1 << W) - 1)
 
 
+def _chunks_to_int(words) -> list[int]:
+    w = np.asarray(words, np.uint64)
+    w = w[:, None] if w.ndim == 1 else w
+    return [sum(int(v) << (64 * c) for c, v in enumerate(row)) for row in w]
+
+
+@pytest.mark.parametrize("W,L", [(8, 4), (12, 16), (16, 16), (32, 3), (33, 2), (34, 16), (42, 5), (42, 16), (64, 3)])
+def test_many_groups_are_the_single_group_bits(W, L):
+    """``pack_groups`` / ``unpack_groups`` are ``pack_group`` / ``unpack_group`` over many groups, bit for bit,
+    at any part width to 64 -- a lane's ``2W`` bits wider than a ``uint64`` (``W`` 34, 42: the systolic
+    engine's exact sums), a part straddling two chunks -- extremes included."""
+    n = 7
+    re, im = stored(W, n * L, seed=W + L)
+    re, im = re.reshape(n, L), im.reshape(n, L)
+    words = LN.pack_groups(re, im, W)
+    assert _chunks_to_int(words) == [LN.pack_group(r, i, W) for r, i in zip(re, im)]
+    back = LN.unpack_groups(words, W, L)
+    assert (back[0] == re).all() and (back[1] == im).all()
+    with pytest.raises(ValueError, match="1 to 64 bits"):
+        LN.pack_groups(re, im, 65)
+
+
 def test_block_type_holds_the_groups():
     blk = LN.block_type(12, 8, 4)
     assert blk.max_shape == (8,)

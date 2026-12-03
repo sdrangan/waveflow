@@ -15,9 +15,16 @@ consumer:
   group words in the drain order (per tile, ``dn = i + cg·R``);
 * :func:`exit_cycles` -- when each group leaves the RTL, cycles after the FLAG word's handshake.
 
-``EngineFeed`` / ``SystolicArray`` / ``EngineCollectAcc``'s pysim use it, and so do the shared vectors
-(``tests/linalg/test_systolic_array_vectors.py``) that tie ``matmul.py``, the C++ model
-(``systolic_engine_array_task``) and the RTL bit for bit.
+Those are the bit-level words, for where the bits are the point: the shared vectors
+(``tests/linalg/test_systolic_array_vectors.py``, :mod:`waveflow.linalg.array_gate`) that tie ``matmul.py``,
+the C++ model (``systolic_engine_array_task``) and the RTL bit for bit.  pysim does not build them:
+
+* :class:`FeedOutput` -- an output's feed, as ``EngineFeed`` hands it to the array: the blocks and the
+  flags' places, no step built (:func:`feed_burst`: a burst of the feed stream as long as the edge words it
+  stands for, so the stream times it as it did them);
+* :class:`TileModel` -- the array at the level of outputs: every tile's exact sums from one product an
+  output, the groups in the drain order by a reshape, drained at the same flags as :class:`ArrayModel`'s,
+  as ``(G, 2, L)`` ``int64`` lane sums (real, imaginary) -- the collector's input, unpacked.
 
 Words are ``uint64`` chunk arrays, ``(n, k)``, chunk 0 low (the stream words of a wide pysim stream).
 """
@@ -275,6 +282,91 @@ class ArrayModel:
                 self._tile = []
             start = k
         return out
+
+
+@dataclass(eq=False)
+class FeedOutput:
+    """One output's feed (``systolic_engine_array_feed_task``'s, as :func:`feed_steps` spells it step by step):
+    *X* the block as the array reads it (``m x kp``), *B* ``kp x n`` with ``conj`` applied for ``MUL_AH`` /
+    ``GRAM``; *first* (the job's first output: its first FLAG drains nothing), *run_out* (the job's last
+    output: the run-out after its tiles).  Its steps: ``tiles · P``, then ``L`` on a run-out; a FLAG at each
+    tile's first step and at the run-out's."""
+
+    X_re: np.ndarray
+    X_im: np.ndarray
+    B_re: np.ndarray
+    B_im: np.ndarray
+    kp: int
+    first: bool
+    run_out: bool
+    _groups: tuple | None = None
+
+    def tiles(self, s: ArrayShape) -> int:
+        return (self.X_re.shape[0] // s.R) * (self.B_re.shape[1] // s.C)
+
+    def steps(self, s: ArrayShape) -> int:
+        """The edge words :func:`feed_steps` gives for this output."""
+        return self.tiles(s) * tile_period(self.kp, s) + (s.L if self.run_out else 0)
+
+    def groups(self, s: ArrayShape) -> np.ndarray:
+        """Every tile's exact sums as its groups in the drain order: ``(tiles, G, 2, L)`` ``int64``, tiles in
+        the feed's order (row tiles outer), groups ``dn = i + cg R``, ``[.., 0, :]`` real.  One product for the
+        output (each tile's sums are its ``R x C`` block of ``X·B``), the tiles and groups by a reshape."""
+        if self._groups is None:
+            kp, R, C, L = int(self.kp), s.R, s.C, s.L
+            xr, xi = np.asarray(self.X_re, np.int64)[:, :kp], np.asarray(self.X_im, np.int64)[:, :kp]
+            br, bi = np.asarray(self.B_re, np.int64)[:kp], np.asarray(self.B_im, np.int64)[:kp]
+            m, n = xr.shape[0], br.shape[1]
+            m, n = m - m % R, n - n % C
+            re = xr[:m] @ br[:, :n] - xi[:m] @ bi[:, :n]
+            im = xr[:m] @ bi[:, :n] + xi[:m] @ br[:, :n]
+            # (rt, i, ct, cg, lane) -> (rt, ct, cg, i, lane): a tile's groups dn = cg R + i
+            sums = np.stack([re, im]).reshape(2, m // R, R, n // C, C // L, L)
+            g = sums.transpose(1, 3, 4, 2, 0, 5).reshape((m // R) * (n // C), s.G, 2, L)
+            self._groups = (g,)
+        return self._groups[0]
+
+
+def feed_burst(out: FeedOutput, start: int, count: int) -> np.ndarray:
+    """A burst of the feed stream in pysim: steps ``start .. start + count`` of *out*, no bits -- ``count``
+    entries (the stream times a burst by its length, as it did the edge words), each ``(out, start)``."""
+    cell = np.empty(1, object)
+    cell[0] = (out, int(start))
+    return np.broadcast_to(cell, (int(count),))
+
+
+class TileModel:
+    """The array at the level of outputs (:class:`ArrayModel`'s schedule without its words): it drains a
+    tile at each FLAG after it -- the next tile's first step, the next output's first step (not on a job's
+    first output), or the run-out's -- as ``(G, 2, L)`` lane sums.  State carries across calls, as the
+    array's across a job's outputs and jobs."""
+
+    def __init__(self, shape: ArrayShape):
+        self.s = shape
+        self._pending = None            # the tile accumulating since the last FLAG (None: nothing to drain)
+
+    def take(self, burst) -> list:
+        """A burst of :func:`feed_burst`: ``[(k, groups)]`` for each tile drained, ``k`` the index of its
+        draining FLAG in the burst."""
+        n = len(burst)
+        if n == 0:
+            return []
+        out, start = burst[0]
+        s = self.s
+        P, T = tile_period(out.kp, s), out.tiles(s)
+        last_flag = T * P if out.run_out else (T - 1) * P
+        first_flag = -(-start // P) * P
+        drained = []
+        groups = None
+        for f in range(first_flag, min(start + n, last_flag + 1), P):
+            t = f // P
+            if groups is None:
+                groups = out.groups(s)
+            g = (None if out.first else self._pending) if t == 0 else groups[t - 1]
+            if g is not None:
+                drained.append((f - start, g))
+            self._pending = groups[t] if t < T else None
+        return drained
 
 
 def exit_cycles(s: ArrayShape) -> list[int]:

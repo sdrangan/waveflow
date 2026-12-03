@@ -344,9 +344,15 @@ One protocol (`waveflow/linalg/array_protocol.py`: the edge and group words, the
 schedule) ties the three representations together, bit for bit on shared vectors
 (`waveflow/linalg/array_gate.py`): `matmul_exact`, the Verilog under xsim and the Verilog's C++ model
 (`systolic_engine_array_task`) under C simulation -- the model is what C simulation of a whole engine runs
-(`with_core_options(SystolicEngine, "hls_array")`), since csim cannot run Verilog. In pysim the array is
-its Python model at the RTL's schedule (`exit_cycles`), and the feeder's panel phase is calibrated at RTL:
-**2 + 1.00·steps** at every calibrated point, exact.
+(`with_core_options(SystolicEngine, "hls_array")`), since csim cannot run Verilog. pysim builds none of
+those words: the feeder hands the array each output whole (`FeedOutput`: its blocks and where its flags fall,
+in two bursts as long as the edge words they stand for, so the stream times them as it would the words), the
+array's model (`TileModel`) computes every tile's exact sums with one product an output -- a tile's sums are its
+`R × C` block of `X·B` -- puts the groups in the drain order by a reshape, and sends the collector each drained
+tile's lane sums at the RTL's schedule (`exit_cycles`). It drains the same tiles at the same flags as the
+word-level model (a fast test holds the two together), and it is as fast as the HLS core's pysim was (the fed
+workload at 16 × 16: 0.020 s; 200 searches back to back: 0.57 s). The feeder's panel phase is calibrated at
+RTL: **2 + 1.00·steps** at every calibrated point, exact.
 
 **Timing** (Vivado 2025.1 out of context at 4 ns, `examples/systolic/engine_scale.py` -> `core_v2.json`): the
 engine closes at every size with margin, and the margin does not shrink as the array grows:

@@ -69,6 +69,9 @@ class ExtPort:
     #: the wrapper's signal table — three places that would then each need to know the product rather
     #: than the two factors.
     axi4s: bool = False
+    #: AXIS only: the port's ``register_mode`` where the design names one (a stream joined to RTL,
+    #: :meth:`~waveflow.hw.hw_module.HwModule.add_rtl_if`); ``None``, Vitis's default (``both``).
+    register_mode: str | None = None
 
     @property
     def xsi_prefix(self) -> str:
@@ -580,7 +583,8 @@ def _channel_trace(ch: IntChannel, tasks: tuple[TaskInst, ...]) -> dict:
     return entry
 
 
-def _axis_port(name: str, width: int, kind: str = "axis_in", *, axi4s: bool = False) -> ExtPort:
+def _axis_port(name: str, width: int, kind: str = "axis_in", *, axi4s: bool = False,
+               register_mode: str | None = None) -> ExtPort:
     """An AXIS boundary port.  *kind* (``axis_in``/``axis_out``) does not change the emitted C++ — a
     kernel's ``hls::stream&`` is the same either way — but it records the DIRECTION, which is what a
     testbench needs to know whether to model a master or a slave against it.
@@ -607,8 +611,9 @@ def _axis_port(name: str, width: int, kind: str = "axis_in", *, axi4s: bool = Fa
     """
     decl = (f"hls::stream<streamutils::axi4s_word<{width}> >& {name}" if axi4s
             else f"hls::stream<ap_uint<{width}> >& {name}")
-    return ExtPort(decl, (f"#pragma HLS INTERFACE axis port={name}",),
-                   name=name, kind=kind, bundle=None, width=width, axi4s=axi4s)
+    mode = f" register_mode={register_mode}" if register_mode is not None else ""
+    return ExtPort(decl, (f"#pragma HLS INTERFACE axis port={name}{mode}",),
+                   name=name, kind=kind, bundle=None, width=width, axi4s=axi4s, register_mode=register_mode)
 
 
 def _maxi_port(name: str, width: int, *, const: bool, bundle: str = "gmem0",
@@ -1061,7 +1066,7 @@ def bundle_map(boundary) -> dict[str, str]:
 
 
 def _boundary_port(name: str, kind: str, width: int, bundle: str | None, ep=None, *,
-                   framed: bool = False) -> ExtPort:
+                   framed: bool = False, register_mode: str | None = None) -> ExtPort:
     """Map one boundary (name, kind, bundle) to its :class:`ExtPort` (decl + interface pragmas).
 
     *bundle* comes from :func:`bundle_map` (the assembler's policy) for the m_axi kinds, and is
@@ -1081,7 +1086,8 @@ def _boundary_port(name: str, kind: str, width: int, bundle: str | None, ep=None
         # one) working unchanged rather than needing the attribute added to it.
         # A kernel's framed port at a top (`KernelTask.framed`) carries TLAST too.
         return _axis_port(name, width, kind=kind,
-                          axi4s=framed or bool(getattr(ep, "boundary_tlast", False)))
+                          axi4s=framed or bool(getattr(ep, "boundary_tlast", False)),
+                          register_mode=register_mode)
     if kind in ("maxi_read", "maxi_write"):
         if bundle is None:
             raise LoweringError(f"_boundary_port: m_axi port {name!r} has no bundle (see bundle_map)")
@@ -1250,6 +1256,7 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
 
     ports: list[ExtPort] = []
     bundles = bundle_map(comp.boundary)
+    reg_modes = rtl_joined_register_modes(comp)
     for entry in comp.boundary:
         name, ep = _unpack_boundary(entry)
         bundle = bundles.get(name)
@@ -1266,7 +1273,8 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
                     f"composite_top_spec: port_widths names {name!r}, a {kind} port; only AXIS "
                     f"boundary ports take a per-port width.")
             w = int(port_widths.pop(name))
-        ports.append(_boundary_port(name, kind, w, bundle, ep, framed=id(ep) in framed_eps))
+        ports.append(_boundary_port(name, kind, w, bundle, ep, framed=id(ep) in framed_eps,
+                                    register_mode=reg_modes.get(id(ep))))
     if port_widths:
         raise LoweringError(
             f"composite_top_spec: port_widths names {sorted(port_widths)}, which are not boundary "
@@ -1340,6 +1348,17 @@ def rtl_joined_eps(comp) -> set[int]:
         if isinstance(iface, StreamIF):
             out.update(id(ep) for ep in iface.endpoints.values())
     return out
+
+
+def rtl_joined_register_modes(comp) -> dict[int, str]:
+    """The ``register_mode`` of each kernel-side endpoint of a stream wrapper wire whose
+    :meth:`~waveflow.hw.hw_module.HwModule.add_rtl_if` named one, by endpoint id; ``{}`` for a design
+    with none (every design before them: its ports render as they did)."""
+    modes = getattr(comp, "rtl_if_register_modes", None) or {}
+    if not modes:
+        return {}
+    ifs = getattr(comp, "rtl_ifs", None) or {}
+    return {id(ep): mode for name, mode in modes.items() for ep in ifs[name].endpoints.values()}
 
 
 def rtl_joined_ports(comp) -> tuple[str, ...]:

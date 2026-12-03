@@ -81,6 +81,29 @@ def test_fed_pysim_is_exact_and_flat_times_like_the_tasks(point):
     assert abs(t_flat - t_tasks) <= 0.03 * t_tasks, (t_flat, t_tasks)
 
 
+def test_pysim_builds_no_word_of_the_array(monkeypatch):
+    """The engine's task-level pysim (the default at ``Pmax`` 1) runs the fed workload exactly with the lane
+    packing and the edge words out of reach: bit-level words are for the vectors and the gates, not pysim."""
+    import tempfile
+    from pathlib import Path
+
+    from waveflow.build.system_dag import gather_recordings, golden_mismatches
+    from waveflow.hw.harness import harness
+    from waveflow.linalg import array_protocol as AP
+
+    def refuse(*_a, **_k):
+        raise AssertionError("pysim built an array word")
+
+    for name in ("pack_lanes", "unpack_lanes", "edge_words", "decode_edge", "feed_steps", "group_sums"):
+        monkeypatch.setattr(AP, name, refuse)
+    root = Path(tempfile.mkdtemp())
+    s = harness(EH.engine(**EC.FED_POINTS["r8c8_256"]), workload="fed", n_cycles=400_000)
+    s.write_scenario(root)
+    s.run()
+    gather_recordings(s, root, root / "traces")
+    assert not golden_mismatches(root / "traces", s.golden_outputs())
+
+
 def test_the_fed_workload_has_gram_only_with_one_format():
     ops = {int(j["op"]) for j in EH.engine(word_bits=128).jobs("fed")}
     assert MatmulOp.GRAM not in ops

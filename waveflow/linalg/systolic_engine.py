@@ -112,6 +112,13 @@ CTRL_BITS = 64
 #: (The scaling options of ``plans/aoa_devices_rtl.md`` -- ``no_store``, ``systolic_drain``, ``free_run``
 #: -- and the row-task probe ``hls_rows`` are retired: the RTL array replaced them.)
 CORE_OPTIONS = {"hls_array": 16}
+#: The register slice on the HLS top's ``feed`` port, joined to the RTL array (``Pmax`` 1): ``None``, Vitis's
+#: default two-way slice (``plans/systolic_core_v2.md``, Phase 2a's fixes; Vitis HLS / Vivado 2025.1, 4 ns).
+#: Measured at 8 x 8: two-way +0.145 ns (Default), its state register driving the edge word's 400 data
+#: enables; none (``"off"``) +0.066 ns, each command 2 cycles faster, but the B bank's BRAM read then reaches
+#: the array's input register through 10 levels with nothing registering it on the HLS side.  Forward-only is
+#: not on offer: Vitis 2025.1 deprecates it and builds the two-way slice (HLS 207-5563).
+FEED_REGISTER_MODE: str | None = None
 
 
 # --- the messages ----------------------------------------------------------------------------------
@@ -756,8 +763,10 @@ class EngineFeed(EngineCore):
     """The core at ``Pmax`` 1: the RTL array's feeder (``systolic_engine_array_feed_task``).  Per job, per output,
     it holds the ``X`` and ``B`` blocks and sends the array one edge word a step
     (:func:`~waveflow.linalg.array_protocol.feed_steps`): every tile's values, a flag on each tile's first
-    step, then on the job's last output the run-out.  pysim: the words of an output computed at once and
-    streamed over the output's steps, the blocks held for them (the ``panel`` phase, as the HLS core's)."""
+    step, then on the job's last output the run-out.  pysim: the output handed to the array whole
+    (:class:`~waveflow.linalg.array_protocol.FeedOutput`, no edge word built) in two bursts as long as the
+    words they stand for -- the first step at once, the rest over the output's steps, the blocks held for
+    them (the ``panel`` phase, as the HLS core's)."""
 
     cpp_kernel_name: ClassVar[str | None] = "systolic_engine_array_feed"
 
@@ -779,7 +788,7 @@ class EngineFeed(EngineCore):
         return (m // R) * (n // C) * period(kp, L=L, R=R, C=C, rtl=True) + (L if run_out else 0)
 
     def run_iter(self) -> ProcessGen[None]:
-        from waveflow.linalg.array_protocol import edge_words, feed_steps
+        from waveflow.linalg.array_protocol import FeedOutput, feed_burst
 
         job = yield from self.job_in.get_schema(EngineJob)
         yield from self.col_job.write(self._job_words(job))
@@ -792,16 +801,17 @@ class EngineFeed(EngineCore):
             bblk = yield from self.b_blk.acquire_read()
             (xr, xi), (br, bi) = ablk.payload, bblk.payload       # X as the array reads it (m x kp)
             run_out = ob == nb - 1
-            words = edge_words(shape, *feed_steps(shape, xr, xi, br, bi, kp=kp, adj=adj, first=ob == 0,
-                                                  run_out=run_out))
-            # The first word at once: its flag drains the last output's last tile, at the RTL's first
+            out = FeedOutput(xr, xi, br, -np.asarray(bi) if adj else bi, kp, ob == 0, run_out)
+            nsteps = out.steps(shape)
+            # The first step at once: its flag drains the last output's last tile, at the RTL's first
             # step -- the array's model would otherwise see it only with the rest, a panel late.
-            yield from self.e_out.write_pipelined(words[:1], self.env.now)
+            yield from self.e_out.write_pipelined(feed_burst(out, 0, 1), self.env.now)
             yield self.panel.timeout(steps=self.steps(m, kp, n, True, run_out))
             yield from self.b_blk.release_read()
             yield from self.a_blk.release_read()
-            # the rest a word a step, while the blocks were held
-            yield from self.e_out.write_pipelined(words[1:], self.env.now - (len(words) - 1) * self.clk.period)
+            # the rest a step a cycle, while the blocks were held
+            yield from self.e_out.write_pipelined(feed_burst(out, 1, nsteps - 1),
+                                                  self.env.now - (nsteps - 1) * self.clk.period)
 
     def resource_structure(self):
         from waveflow.linalg.cost import engine_array_feed_structure
@@ -837,24 +847,26 @@ class EngineCollectAcc(EngineCollect):
                           template_args=self._targs(int(self.sob_depth), self.core_traits.id, gid))
 
     def run_iter(self) -> ProcessGen[None]:
-        from waveflow.linalg.array_protocol import group_sums
         from waveflow.utils import complexutils as cx
         from waveflow.utils import fixputils as fx
 
         job = yield from self.job_in.get_schema(EngineJob)
         op, m, n, L = int(job.op), int(job.m), int(job.n), int(self.L)
         adj = op == MatmulOp.MUL_AH or (self.a == self.b and op == MatmulOp.GRAM)
-        shape = self.array_shape
         acc = mm.acc_format(self.a, cx.conj_format(self.b), int(self.Kmax) * int(self.Pmax))
         out = self.out_format(op)
         rows, cols = _drain_index(m, n, L=L, R=int(self.R), C=int(self.C))
         total = len(rows)
         for _ob in range(int(job.nb)):
             got: list = []
-            while sum(len(w) for w in got) < total:     # the array writes a tile's groups at a time
-                got.append(np.asarray((yield from self.a_in.get(nwords_max=total)), np.uint64))
-            words = np.concatenate([w.reshape(len(w), -1) for w in got])[:total]
-            sr, si = group_sums(shape, words)       # the lanes through the generated array utils
+            n_got = 0
+            while n_got < total:     # the array writes a tile's groups at a time
+                got.append((yield from self.a_in.get(nwords_max=total)))
+                n_got += len(got[-1])
+            # pysim's groups are the lane sums, (G, 2, L) a tile (array_protocol.TileModel): the
+            # RTL's group words unpacked (wf_engine::group_word)
+            sums = np.concatenate(got)[:total]
+            sr, si = sums[:, 0, :], sums[:, 1, :]
             if adj:
                 si = -si                                 # conj before the rounding
             cr, ci = np.zeros((m, n), np.int64), np.zeros((m, n), np.int64)
@@ -932,27 +944,27 @@ class EngineMergeHls(_EnginePart):
                                          int(self.array_shape.NT)))
 
     def run_iter(self) -> ProcessGen[None]:
-        words = yield from self.s_even.get(nwords_max=1 << 30)
-        yield from self.m_out.write_pipelined(np.asarray(words, np.uint64), self.env.now)
+        groups = yield from self.s_even.get(nwords_max=1 << 30)
+        yield from self.m_out.write_pipelined(groups, self.env.now)
 
 
 def _array_pysim(mod, s_in, m_out) -> ProcessGen[None]:
-    """The array's pysim, one burst of edge words a call: each tile drained (its draining flag's word),
-    its ``G`` groups of exact sums leave at the RTL's schedule after that word
-    (:func:`~waveflow.linalg.array_protocol.exit_cycles`), a tile's groups as one burst."""
-    from waveflow.linalg.array_protocol import ArrayModel, decode_edge, exit_cycles
+    """The array's pysim, one burst of the feed a call (:func:`~waveflow.linalg.array_protocol.feed_burst`):
+    each tile drained (at its draining flag's step), its ``G`` groups of exact sums leave at the RTL's
+    schedule after that step (:func:`~waveflow.linalg.array_protocol.exit_cycles`), a tile's groups as one
+    burst of lane sums (:class:`~waveflow.linalg.array_protocol.TileModel`)."""
+    from waveflow.linalg.array_protocol import TileModel, exit_cycles
 
     if getattr(mod, "_model", None) is None:
-        mod._model = ArrayModel(mod.array_shape)
+        mod._model = TileModel(mod.array_shape)
         mod._exits = exit_cycles(mod.array_shape)
-    words = np.asarray((yield from s_in.get(nwords_max=1 << 30)), np.uint64)
-    words = words.reshape(len(words), -1)
+    burst = yield from s_in.get(nwords_max=1 << 30)
     period = mod.clk.period
-    t_last = mod.env.now                       # the burst's last word, a word a cycle before it
-    for k, groups in mod._model.step(*decode_edge(mod.array_shape, words)):
+    t_last = mod.env.now                       # the burst's last step, a step a cycle before it
+    for k, groups in mod._model.take(burst):
         # each tile's groups from its own draining flag's time, which may be past: the RTL drained it
         # while the rest of the burst was still coming
-        t_flag = t_last - (len(words) - 1 - k) * period
+        t_flag = t_last - (len(burst) - 1 - k) * period
         yield from m_out.write_pipelined(groups, t_flag + mod._exits[0] * period)
 
 
@@ -960,9 +972,10 @@ def _array_pysim(mod, s_in, m_out) -> ProcessGen[None]:
 class SystolicArray(HwModule):
     """The processing-element array as hand-written RTL (``waveflow/build/rtl/systolic_array.v``), beside
     the engine's HLS at ``Pmax`` 1: edge words in on ``s_in`` (:class:`EngineFeed`'s), a group of exact
-    sums out on ``m_out`` (to :class:`EngineCollectAcc`).  pysim: the array's model
-    (:class:`~waveflow.linalg.array_protocol.ArrayModel`, exact) with the RTL's schedule as its latency
-    (:func:`~waveflow.linalg.array_protocol.exit_cycles`).  ``plans/systolic_core_v2.md``."""
+    sums out on ``m_out`` (to :class:`EngineCollectAcc`).  pysim: the array's model at the level of outputs
+    (:class:`~waveflow.linalg.array_protocol.TileModel`, exact: the drained tiles' lane sums, not group
+    words) with the RTL's schedule as its latency (:func:`~waveflow.linalg.array_protocol.exit_cycles`).
+    ``plans/systolic_core_v2.md``."""
 
     R: HwParam[int] = 4
     C: HwParam[int] = 4
@@ -1174,13 +1187,14 @@ class SystolicEngine(_EnginePart):
             self.array = SystolicArray(name=f"{self.name}_array", sim=self.sim, R=int(self.R),
                                        C=int(self.C), L=int(self.L), clk=self.clk, passive=flat, **w)
             self.add_rtl_mod(self.array)
-            for name, src, dst, bits in (("feed", self.core.e_out, self.array.s_in, w["EW"]),
-                                         ("sums", self.array.m_out, self.collect.a_in, w["OW"])):
+            # The feed port's register slice: FEED_REGISTER_MODE (Vitis's default; "off" measured worse).
+            for name, src, dst, bits, mode in (("feed", self.core.e_out, self.array.s_in, w["EW"], FEED_REGISTER_MODE),
+                                               ("sums", self.array.m_out, self.collect.a_in, w["OW"], None)):
                 iface = StreamIF(name=f"{self.name}_{name}_if", sim=self.sim, clk=self.clk,
                                  bitwidth=bits, has_tlast=False)
                 iface.bind("master", src)
                 iface.bind("slave", dst)
-                self.add_rtl_if(iface)
+                self.add_rtl_if(iface, register_mode=mode)
         elif hlsa:
             # the array task's internal streams: each chain's end holds NT tiles of its rows' groups
             w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R),

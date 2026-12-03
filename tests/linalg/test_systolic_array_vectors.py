@@ -4,7 +4,8 @@
 model (``systolic_engine_array_task``).
 
 * fast: the protocol's words round-trip; the Python array (``ArrayModel``) gives ``matmul_exact``'s groups on
-  every shape's vectors; the RTL's schedule (``exit_cycles``) is in order, a group a cycle at most;
+  every shape's vectors; pysim's array at the level of outputs (``TileModel``, no word built) drains the same
+  tiles at the same flags, exactly; the RTL's schedule (``exit_cycles``) is in order, a group a cycle at most;
 * ``-m xsi``: the RTL under xsim (2025.1) on each shape's vectors, the input gapped and the output
   back-pressured -- every group the model's -- and once neither, every group on the schedule's cycle;
 * ``-m vitis``: the C++ model under Vitis HLS 2025.1 C simulation on the same vectors.
@@ -18,7 +19,18 @@ import numpy as np
 import pytest
 
 from waveflow.linalg import array_gate as AG
-from waveflow.linalg.array_protocol import ArrayModel, decode_edge, edge_words, exit_cycles
+from waveflow.linalg.array_protocol import (
+    ArrayModel,
+    FeedOutput,
+    TileModel,
+    decode_edge,
+    edge_words,
+    exit_cycles,
+    feed_burst,
+    feed_steps,
+    group_sums,
+    tile_period,
+)
 from waveflow.linalg.systolic_engine import SystolicEngine
 from waveflow.simulation.simulation import Simulation
 from waveflow.toolchain import toolchain
@@ -63,6 +75,41 @@ def test_the_python_array_gives_matmul_exacts_groups(name):
     got = [g for _k, gs in ArrayModel(s).step(*decode_edge(s, v["words"])) for g in gs]
     assert len(got) == len(v["groups"]) > 0
     assert all((a == b).all() for a, b in zip(got, v["groups"]))
+
+
+@pytest.mark.parametrize("name", list(SHAPES))
+def test_the_output_level_array_drains_what_the_word_level_one_does(name):
+    """pysim's array (``TileModel`` on ``FeedOutput`` bursts: one product an output, no word built) against
+    the word-level one (``ArrayModel`` on the edge words of ``feed_steps``) over random jobs -- each output in
+    the feeder's two bursts, its first step then the rest, the state carried across outputs and jobs: the same
+    step count, the same draining flags, the same sums."""
+    _e, s, _v = _case(name)
+    rng = np.random.default_rng(SEED + 1)
+    amax, bmax = 1 << (s.AW - 1), 1 << (s.BW - 2)
+    words_model, tile_model = ArrayModel(s), TileModel(s)
+    drained = 0
+    for _job in range(6):
+        adj = bool(rng.integers(2))
+        mt, nt, nb = (int(x) for x in rng.integers(1, 4, 3))
+        kp = int(rng.choice([1, 2, s.L - 1, s.L, 2 * s.L + 3, tile_period(1, s) + 5]))
+        for ob in range(nb):
+            X = rng.integers(-amax, amax, (2, mt * s.R, kp))
+            B = rng.integers(-bmax, bmax, (2, kp, nt * s.C))
+            st = feed_steps(s, X[0], X[1], B[0], B[1], kp=kp, adj=adj, first=ob == 0, run_out=ob == nb - 1)
+            out = FeedOutput(X[0], X[1], B[0], -B[1] if adj else B[1], kp, ob == 0, ob == nb - 1)
+            n = out.steps(s)
+            assert n == len(st[4])
+            words = edge_words(s, *st)
+            for a, b in ((0, 1), (1, n)):
+                want = words_model.step(*decode_edge(s, words[a:b]))
+                got = tile_model.take(feed_burst(out, a, b - a))
+                assert [k for k, _g in got] == [k for k, _g in want]
+                for (_k, g), (_k2, w) in zip(got, want):
+                    wr, wi = group_sums(s, w)
+                    assert g.shape == (s.G, 2, s.L) and g.dtype == np.int64
+                    assert (g[:, 0] == wr).all() and (g[:, 1] == wi).all()
+                drained += len(got)
+    assert drained > 10
 
 
 @pytest.mark.parametrize("name", list(SHAPES))
