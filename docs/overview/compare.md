@@ -41,7 +41,8 @@ Python, the hardware's arithmetic rather than floating point.
 
 ## 2. Generators to RTL
 
-These turn a higher-level description into RTL:
+Waveflow is not another way to turn a specification into RTL. Good tools exist for that, and AI agents now
+write HLS and Verilog well. These turn a higher-level description into RTL:
 
 - **Vitis HLS** (and other HLS compilers) from C++;
 - **HDL Coder** from MATLAB and Simulink;
