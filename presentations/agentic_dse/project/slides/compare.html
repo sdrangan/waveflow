@@ -1,0 +1,22 @@
+<section id="compare">
+<p class="kick">Backup · Other tools</p>
+<h2>Where Waveflow sits: timing you can check</h2>
+<div class="row" style="gap:40px;margin-top:4px">
+<div style="flex:1.35;display:flex;flex-direction:column;gap:12px">
+<div class="card rise d1" style="flex:none;flex-direction:row;align-items:center;gap:20px;padding:16px 22px"><span class="chip c-m" style="width:176px;text-align:center;white-space:nowrap;flex:none">uses</span><div><h3>1 · Algorithm models</h3><p class="sm">Sionna, MATLAB: untimed</p></div></div>
+<div class="card rise d2" style="flex:none;flex-direction:row;align-items:center;gap:20px;padding:16px 22px"><span class="chip c-m" style="width:176px;text-align:center;white-space:nowrap;flex:none">builds with</span><div><h3>2 · Generators to RTL</h3><p class="sm">Vitis HLS, HDL Coder, Chisel, PyMTL, Amaranth: any of their RTL can be a block</p></div></div>
+<div class="rise d3" style="background:#330662;border-radius:16px;padding:16px 22px;display:flex;flex-direction:row;align-items:center;gap:20px"><span class="chip" style="width:176px;text-align:center;white-space:nowrap;flex:none;background:#8900E1;color:#F7F5FA">adds</span><div><h3 style="color:#F7F5FA">3 · Timed models above RTL</h3><p class="sm" style="color:#D9CCE5">SystemC/TLM, SimEvents, gem5, and <b style="color:#F7F5FA">pysim</b></p></div></div>
+<div class="card slow rise d4" style="flex:none;flex-direction:row;align-items:center;gap:20px;padding:16px 22px"><span class="chip c-p" style="width:176px;text-align:center;white-space:nowrap;flex:none">ground truth</span><div><h3>4 · Cycle-accurate simulation</h3><p class="sm">RTL simulators with cocotb or XSI; Simulink's HDL-ready model</p></div></div>
+<div class="card rise d5" style="flex:none;flex-direction:row;align-items:center;gap:20px;padding:16px 22px"><span class="chip c-m" style="width:176px;text-align:center;white-space:nowrap;flex:none">next</span><div><h3>5 · Runtimes</h3><p class="sm">GNU Radio, RFNoC, the board</p></div></div>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:18px">
+<div class="callout lightc rise d3" style="gap:14px"><p class="kick">Level 3: where timing comes from</p>
+<p class="txt"><b>SystemC/TLM, SimEvents:</b> written by the modeller</p>
+<p class="txt"><b>gem5:</b> its authors' processor model</p>
+<p class="txt" style="color:#57068C"><b>pysim:</b> calibrated per block against its RTL, checked on whole designs, the hardware from the same source</p></div>
+<div class="note rise d5">Speed is measured only against RTL simulation (about 200× per design). Not yet against Simulink's cycle-accurate model; not claimed against SystemC.</div>
+</div>
+</div>
+<img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
+<aside>For a hardware audience. Tools work at different levels, and most are neighbours, not alternatives. Waveflow uses Sionna's channels; it builds with Vitis HLS and can wrap RTL from any generator; it relies on RTL simulation as ground truth. It contributes at level 3, the timed models above RTL, where SystemC and TLM, SimEvents and gem5 also live. The difference is not speed: SystemC in C++ may well be faster. It is where the timing comes from. In a transaction-level model it is written by hand. In Waveflow each block is calibrated against its own RTL, the whole design is checked against its RTL, and the hardware comes from the same Python. Simulink's HDL-ready model is cycle-accurate and exact by construction; we expect pysim to be much faster on long traces, but have not measured it.</aside>
+</section>
