@@ -94,6 +94,6 @@ say so and propose the extension, not to work around it.
 - **Agents do well, and still miss things.** In the [agent-skills tests](../evaluation/agent_skills/index.md),
   runs scored at or near the ceiling on most tasks, and every run found something to fix in Waveflow's
   instructions. Review the specification stage carefully.
-- **It is research software.** The MCP server and skills are experimental, and the board flow is not finished
+- **It is research software.** The MCP server and skills are experimental, and the board flow runs only simple accelerators so far
   ([Results and status](./status.md)). Feedback is welcome: open an issue on
   [the repository](https://github.com/sdrangan/waveflow).

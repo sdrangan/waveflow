@@ -120,8 +120,9 @@ of xsim per design for 2,000 blocks (Vitis HLS, Vivado and xsim 2025.1;
 
 **GNU Radio** runs software radios, from blocks, on CPUs; **RFNoC** puts FPGA blocks into that graph on Ettus
 USRPs, verified in RTL simulation. They are for running a radio, not for evaluating a hardware design before it
-is built, and neither has a timed model of the hardware. Waveflow's own path to a board (a bitstream for an
-RFSoC) is not finished: IP packaging and a validated block design are built.
+is built, and neither has a timed model of the hardware. Waveflow's own path to a board has started: simple
+accelerators run as overlays on an RFSoC4x2 from a PYNQ host ([Board packaging](../guide/flows/board_packaging.md)), and larger designs and
+the data converters come next.
 
 ## Where Waveflow is weaker
 
@@ -130,7 +131,8 @@ RFSoC) is not finished: IP packaging and a validated block design are built.
 - **One vendor, one version.** AMD FPGAs and RFSoCs, Vitis HLS and Vivado 2025.1.
 - **Mostly HLS.** The library and the generated code are built around Vitis HLS; wrapped RTL is supported but
   less used, and each wrapped block needs its pysim model written beside it.
-- **No board flow yet.**
+- **An early board flow.** Simple accelerators run on one board (RFSoC4x2); whole systems and the data
+  converters do not yet.
 - **Speed is measured only against RTL simulation**, not against SystemC or Simulink.
 
 ## When to use which

@@ -3,7 +3,7 @@ title: How it works
 parent: Overview
 grand_parent: Waveflow
 nav_order: 2
-summary: "How Waveflow evaluates hardware designs fast: pysim, a discrete-event simulation of the whole design, bit-exact and timed by models calibrated once per block against its own RTL. Why that pays (synthesis adds up per block, RTL simulation multiplies per design: about 18 against 360 tool-hours for 516 designs), why its numbers can be trusted (golden, pysim and RTL compared word for word; per-block calibration composed with nothing fitted; one Python source for the simulation, the generated HLS and the testbench), and what is built: pysim, csynth, RTL simulation under Vivado's simulator and a validated block design; the bitstream is next."
+summary: "How Waveflow evaluates hardware designs fast: pysim, a discrete-event simulation of the whole design, bit-exact and timed by models calibrated once per block against its own RTL. Why that pays (synthesis adds up per block, RTL simulation multiplies per design: about 18 against 360 tool-hours for 516 designs), why its numbers can be trusted (golden, pysim and RTL compared word for word; per-block calibration composed with nothing fitted; one Python source for the simulation, the generated HLS and the testbench), and what is built: pysim, csynth, RTL simulation under Vivado's simulator and a validated block design; on the board, the first accelerators run on an RFSoC4x2."
 ---
 
 # How it works
@@ -66,7 +66,7 @@ of workers, credits that bound a loop, memory adaptors ([Shared kernels](../guid
 | **csynth** | each HLS top synthesized by Vitis HLS: resources and clock | **built** |
 | **RTL simulation** | the whole design's RTL under Vivado's simulator (XSI), every testbench part as its C++ twin: cycle-exact | **built** |
 | **block design** | each device and memory packaged as IP and wired with AMD's crossbar in a validated Vivado block design: system resources | **built** (packaging and validation) |
-| **bitstream** | the block design with the processor, the board and the real data converters | **next** ([Toward the board](../guide/flows/bitstream_ipi.md)) |
+| **bitstream and board** | an accelerator with the processor, PS DDR and DMA as an overlay on the RFSoC4x2 board, run from a PYNQ host | **started**: two accelerators run on the board ([Board packaging](../guide/flows/board_packaging.md)); larger blocks and the data converters next |
 
 All of it is generated and run from Python, by a build graph whose steps (generate, simulate, synthesize,
 compare) re-run only when their inputs change. The supported toolchain is Vitis HLS and Vivado 2025.1 on AMD
