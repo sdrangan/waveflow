@@ -263,6 +263,51 @@ lines), 56,567 FF, 1,024 DSP; the HLS part 9,093 LUT, 11,453 FF, 18 DSP, 108 RAM
 an element: its shadow (2 x 34), its share of the row's chain register (68), the x / b pass-through
 registers (53) and its kept control bits.
 
+## The comparison, per array size (Vivado 2025.1, out of context, 4 ns)
+
+WNS in ns per placement (Default / AltSpread / ExtraNetDelay / Explore; Explore placed every (e) build and
+the 8 x 8 baselines as Default did). `no_store` is today's best option (`Pmax` 1), re-measured here through
+the same flow -- not `export_design`'s, so its numbers differ from `plans/aoa_devices_rtl.md`'s (16 x 16
+engine +0.096 there). Cycles from the tables above.
+
+**16 x 16**
+
+| design | Default | AltSpread | ExtraNetDelay | Explore | worst (min over placements) | LUT | FF | DSP | BRAM tiles | cycles |
+|---|---|---|---|---|---|---|---|---|---|---|
+| engine, `no_store` | +0.150 | **-0.007** (19) | **-0.116** (921) | +0.150 | -0.116 | 69,447 | 93,231 | 1,043 | 125 | search b2b 614 |
+| **engine, (e)** | **+0.364** | +0.357 | +0.287 | +0.364 | **+0.287** | **21,158** | **67,780** | 1,042 | 125 | **566** |
+| engine, (b) `hls_array` | (pending) | | | | | | | | | 612 |
+| engine, (a) `hls_rows` | (pending) | | | | | | | | | 676 |
+| unit, `no_store` | **-0.557** (18,457) | **-0.445** (22,621) | +0.076 | **-0.132** (5,556) | -0.557 | 87,881 | 129,423 | 1,066 | 178.5 | alone 2,035 |
+| **unit, (e)** | **+0.229** | +0.343 | +0.343 | +0.229 | **+0.229** | **28,252** | **90,285** | 1,065 | 173.5 | alone 2,063 |
+
+(failing endpoints in parentheses.) The baseline's failures are all the global enable: the step loop's stage
+valid (`ap_enable_pp0_iter5` / `iter7`, `ac_on..._pp0_iter6`) and `c_out`'s `full_n` into clock enables of
+7,394, 26,358 and 29,900 loads -- the knife edge of `plans/aoa_timing_closure.md`, now shown across
+placements of one netlist: the engine passes two placements and fails two, the unit passes one in four.
+
+**8 x 8**
+
+| design | Default | AltSpread | ExtraNetDelay | Explore | worst | LUT | FF | DSP | BRAM tiles | cycles |
+|---|---|---|---|---|---|---|---|---|---|---|
+| engine, `no_store` | +0.308 | +0.218 | +0.458 | +0.308 | +0.218 | 22,221 | 29,969 | 275 | 121.5 | search b2b 2,120 |
+| **engine, (e)** | **+0.408** | +0.496 | +0.389 | +0.408 | **+0.389** | **9,691** | **23,122** | 274 | 121.5 | **2,086** |
+| unit, `no_store` | +0.122 | **-0.008** (2) | +0.076 | +0.122 | -0.008 | 29,961 | 43,342 | 290 | 171 | alone 4,556 |
+| **unit, (e)** | **+0.488** | +0.513 | +0.362 | +0.488 | **+0.362** | **14,051** | **33,329** | 289 | 166 | alone 4,574 |
+
+**Scaling, (e)** (the engine; `r4c4`: 128-bit words, `r32c32`: `Mmax` 32, 512-bit):
+
+| array | Default | AltSpread | ExtraNetDelay | worst | LUT | FF | DSP | BRAM tiles | the worst path |
+|---|---|---|---|---|---|---|---|---|---|
+| 4 x 4 | +0.363 | +0.264 | +0.263 | +0.263 | 5,051 | 9,454 | 87 | 121.5 | a B bank's block-RAM output into the feeder (fanout 1) |
+| 8 x 8 | +0.408 | +0.496 | +0.389 | +0.389 | 9,691 | 23,122 | 274 | 121.5 | the feeder's tile counter into the B banks' addresses |
+| 16 x 16 | +0.364 | +0.357 | +0.287 | +0.287 | 21,158 | 67,780 | 1,042 | 125 | the `feed` port's register slice; an element's DSP to DSP |
+| 32 x 32 | (pending) | | | | | | | | |
+
+**Flat**: Default +0.36 to +0.41 ns from 4 x 4 to 16 x 16, the worst of three placements +0.26 to +0.39, and
+at no size is the worst path in the array's control. The HLS core's WNS fell from +0.36 (4 x 4, all three
+options) to -0.59 ns (16 x 16) in the earlier study, and `no_store` here to -0.116 at 16 x 16.
+
 ## Results (in progress)
 
-(Filled in as the runs finish.)
+(The probes (a), (b) and 32 x 32 are filled in as their runs finish.)
