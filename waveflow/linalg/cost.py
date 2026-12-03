@@ -176,6 +176,9 @@ ENGINE_TASKS = (
     "systolic_engine_feed_task",
     "systolic_engine_writer_task",
 )
+#: The RTL array's two HLS tasks (``Pmax`` 1, ``plans/systolic_core_v2.md``), fitted on the csynth of the
+#: implemented engines (``examples/systolic/array_resources.py``), not on the sweep.
+ARRAY_TASKS = ("systolic_engine_array_feed_task", "systolic_engine_collect_acc_task")
 #: The model of the composites' own shares and the memory writer.
 ENGINE_CHANNELS = "systolic_engine_channels"
 #: The DSP48E2's wide port: a product of an operand wider than this and a 16-bit one takes two.
@@ -215,6 +218,110 @@ def engine_core_structure(core) -> DesignStructure:
         names=("pe_acc", "pe_w", "drain", "partials"),
     )
     return DesignStructure(multipliers=mults, lut_ff_basis=basis)
+
+
+def engine_array_feed_structure(feed) -> DesignStructure:
+    """``EngineFeed`` (``Pmax`` 1, the RTL array's feeder): three index products (DSP slices, csynth
+    2025.1 at every measured point); LUT and FF on the edge word it forms (``R`` lanes of ``A``, ``C`` of
+    ``conj(B)``, ``plans/systolic_core_v2.md``) and on the blocks' depth it addresses."""
+    s = feed.array_shape
+    basis = LutFfBasis(bases=[int(s.EW), _log2(int(feed.Kmax) * int(feed.Nmax) // int(feed.C))],
+                       names=("edge_bits", "bank_log"))
+    return DesignStructure(multipliers=[MultGroup(3, INDEX_BITS)], lut_ff_basis=basis)
+
+
+def engine_collect_acc_structure(col) -> DesignStructure:
+    """``EngineCollectAcc`` (``Pmax`` 1): the index products as ``EngineCollect``'s; LUT and FF on the
+    lanes it rounds -- ``L`` exact sums of ``ACCW`` bits, real and imaginary, to ``c`` -- and, for an engine
+    that names ``c_gram``, the same lanes rounded a second way (``GRAM``'s own register).  csynth 2025.1:
+    about 340 LUT a lane at 12-bit operands, 760 with ``c_gram`` at 16."""
+    L, cgn = int(col.L), int(col.Mmax) * int(col.Nmax) // int(col.L)
+    n = 4 + (1 if math.ceil(math.log2(cgn)) >= 5 else 0)
+    lanes = L * int(col.array_shape.ACCW)
+    basis = LutFfBasis(bases=[lanes, 0 if col.gram_traits is None else lanes], names=("lanes_acc", "lanes_gram"))
+    return DesignStructure(multipliers=[MultGroup(n, INDEX_BITS)], lut_ff_basis=basis)
+
+
+#: The RTL array's model (``models/systolic_array/params.json``): ``systolic_array.v`` implemented, not
+#: csynth'd -- Vivado 2025.1 out of context, the ``systolic_array`` instance's own utilization.
+SYSTOLIC_ARRAY = "systolic_array"
+#: Its terms: the elements' registers (``R·C`` elements of ``ACCW``-bit sums: the shadow, the drain
+#: stage, the per-element control), the edges' skew and transport (``R`` rows of ``A``, ``C`` columns of
+#: ``B``, a delay line of up to ``R`` / ``C`` steps), and the output FIFOs (distributed RAM, a group's
+#: ``OW`` bits).
+ARRAY_TERMS = ("pe_acc", "skew_bits", "fifo_bits")
+
+
+def array_terms(arr) -> dict:
+    """A ``SystolicArray``'s (or its engine's) terms, from its shape."""
+    R, C, L = int(arr.R), int(arr.C), int(arr.L)
+    AW, BW, ACCW = int(arr.AW), int(arr.BW), int(arr.ACCW)
+    return {"pe_acc": float(R * C * ACCW),
+            "skew_bits": float(R * (R - 1) // 2 * 2 * AW + C * (C - 1) // 2 * 2 * BW),
+            "fifo_bits": float(2 * ACCW * L)}
+
+
+def array_dsps(arr) -> int:
+    """DSP slices of ``systolic_array.v``: four a complex element (``ai·bi`` cascaded into
+    ``acc + ar·br − PCIN``, and the imaginary pair), exact on every implemented point (Vivado 2025.1);
+    the multiplies fit one slice while ``A`` fits the 27-bit port and ``B`` the 18-bit one."""
+    if int(arr.AW) > DSP_WIDE_PORT or int(arr.BW) > 18:
+        raise ValueError(f"systolic_array: {arr.AW} x {arr.BW}-bit operands are wider than one DSP48E2")
+    return 4 * int(arr.R) * int(arr.C)
+
+
+def fit_array(rows: list) -> dict:
+    """The array's LUT and FF from implemented arrays: ``rows`` of ``{"array": SystolicArray-like,
+    "lut", "ff"}``.  Least squares on :data:`ARRAY_TERMS` with an intercept."""
+    X = np.asarray([[1.0] + [array_terms(r["array"])[t] for t in ARRAY_TERMS] for r in rows])
+    out: dict = {"terms": list(ARRAY_TERMS),
+                 "ranges": {t: [float(X[:, i + 1].min()), float(X[:, i + 1].max())]
+                            for i, t in enumerate(ARRAY_TERMS)}}
+    for k in ("lut", "ff"):
+        y = np.asarray([float(r[k]) for r in rows])
+        sol, *_ = np.linalg.lstsq(X, y, rcond=None)
+        out[k] = {"intercept": float(sol[0]), **dict(zip(ARRAY_TERMS, map(float, sol[1:]), strict=True))}
+    return out
+
+
+@cache
+def array_model_params() -> dict | None:
+    path = platform_dir() / "models" / SYSTOLIC_ARRAY / "params.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+class ArrayResourceModel(ResourceModel):
+    """``SystolicArray``: DSPs counted (:func:`array_dsps`), no block RAM, LUT and FF from the fit on
+    implemented arrays (:func:`fit_array`).  A post-route number where the HLS tasks' are csynth's: the
+    array has no csynth."""
+
+    def declared_counters(self) -> tuple:
+        return ("lut", "ff", "dsp", "bram")
+
+    def predict(self, comp, **runtime) -> dict:
+        coef = array_model_params()
+        out = {"dsp": array_dsps(comp), "bram": 0, "lut": 0, "ff": 0}
+        if coef is not None:
+            t = array_terms(comp)
+            for k in ("lut", "ff"):
+                out[k] = round(coef[k]["intercept"] + sum(coef[k][n] * t[n] for n in ARRAY_TERMS))
+        return out
+
+    def confidence(self, comp, **runtime) -> Confidence:
+        coef = array_model_params()
+        if coef is None:
+            return Confidence.uncalibrated(f"{SYSTOLIC_ARRAY} has not been fitted")
+        t = array_terms(comp)
+        out = [n for n in ARRAY_TERMS if not coef["ranges"][n][0] <= t[n] <= coef["ranges"][n][1]]
+        level, why = ConfidenceLevel.INTERPOLATED, "DSPs counted; LUT and FF fitted on implemented arrays"
+        if out:
+            level, why = ConfidenceLevel.EXTRAPOLATED, f"{out} outside the implemented range"
+        return Confidence(level=level, facts={"model": SYSTOLIC_ARRAY, "summary": why})
+
+
+def array_resource_model(for_platform=None) -> ArrayResourceModel:
+    check_platform(for_platform)
+    return ArrayResourceModel(name=SYSTOLIC_ARRAY, platform=platform())
 
 
 def engine_rx_structure(rx) -> DesignStructure:
@@ -323,11 +430,13 @@ def engine_channels(comp) -> list:
         M, K, N = int(comp.Mmax), int(comp.Kmax), int(comp.Nmax)
         R, C, L, SD = int(comp.R), int(comp.C), int(comp.L), int(comp.sob_depth)
         Wa, Wb, Wc = int(comp.a.W), int(comp.b.W), int(comp.c.W)
+        # at Pmax 1 the sums travel by the wrapper's wires to the RTL array and back, not a FIFO
+        cg = [] if comp.array_kind == "rtl" else [("fifo", "cg", 1, 2 * (R * C // L), 2 * Wc * L, 1)]
         return [
             ("fifo", "ctrl", 5, 4, CTRL_BITS, 1),
             ("fifo", "paya", 1, max(2, comp._words(M * K)), w + 1, 1),
             ("fifo", "payb", 1, 2, w + 1, 1),
-            ("fifo", "cg", 1, 2 * (R * C // L), 2 * Wc * L, 1),
+            *cg,
             ("mem", "a", M, SD * K, 2 * Wa, SD),
             ("mem", "b", C, SD * K * N // C, 2 * Wb, SD),
             ("mem", "c", 1, SD * M * N // L, 2 * Wc * L, SD),
@@ -502,6 +611,9 @@ class EngineKernelModel(ResourceModel):
                 out.append((path, m, share))
             else:
                 out.append((path, m, type(m).get_rm(self.platform)))
+            # hand-written RTL beside a composite's kernel (the systolic array at Pmax 1)
+            for name, r in (getattr(m, "rtl_mods", None) or {}).items():
+                out.append((f"{path}.{name}", r, type(r).get_rm(self.platform)))
         return out
 
     def predict(self, comp, **runtime) -> dict:

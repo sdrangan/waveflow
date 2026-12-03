@@ -111,8 +111,9 @@ def test_the_sequencer_rewords_the_block_for_the_8x8_engine():
 
 @pytest.mark.parametrize("A", [16, 8])
 def test_the_model_prices_the_fed_unit_by_its_side(A):
-    """``SearchUnit(engine="fed")``: the measured compute after the block's last word in the engine, and
-    at 8 x 8 that word 256 cycles after the reader's (256-bit engine words against the 512-bit bank)."""
+    """``SearchUnit(engine="fed")``: the measured compute after the block's last word in the engine (the array
+    as RTL: 1,745 and 4,000; 1,715 and 3,980 on the HLS core), and at 8 x 8 that word 256 cycles after the
+    reader's (256-bit engine words against the 512-bit bank)."""
     from examples.aoa_detect import units as U
     from examples.aoa_detect.golden import AoaGolden, GoldenConfig
     from examples.aoa_detect.system import AoaSystem
@@ -120,7 +121,7 @@ def test_the_model_prices_the_fed_unit_by_its_side(A):
     s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=1, n_check=1, A=A, lanes=A, n_banks=1,
                   front="shared", engine="fed")
     u = s.units["search"][0]
-    assert u.compute_cycles() == U.ENGINE_FED_CYCLES[A] == {16: 1715, 8: 3980}[A]
+    assert u.compute_cycles() == U.ENGINE_FED_CYCLES[A] == {16: 1745, 8: 4000}[A]
     assert u.intake_cycles() == {16: 0, 8: 256}[A]
 
 
@@ -172,12 +173,13 @@ def device_runs(request, tmp_path_factory):
 
 
 #: A search alone, from its job's acceptance to its result (xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at
-#: 4 ns), by the array's side; recorded 2026-11-29.  Exact: a cycle that moves is a behaviour change.
-WANT_ALONE = {16: 2033, 8: 4554}
+#: 4 ns), by the array's side; recorded 2026-12-03, the engine's array as RTL (``plans/systolic_core_v2.md``;
+#: on the HLS core 2,033 and 4,554, 2026-11-29).  Exact: a cycle that moves is a behaviour change.
+WANT_ALONE = {16: 2063, 8: 4574}
 #: ``late``'s results against pysim's, by the side: a second writer on the bus (16 x 16: within 4); at
-#: 8 x 8 pysim's two ``LATE`` jobs (the Gram matrix, no scan) also run 19 and 18 cycles long, not traced
-#: (``search_unit.SEQ_FIXED_CYCLES``), carried by the job after them.
-LATE_WITHIN = {16: 4, 8: 37}
+#: 8 x 8 pysim's two ``LATE`` jobs (the Gram matrix, no scan) also run 23 and 22 cycles long (19 and 18 on the
+#: HLS core: 37), not traced (``search_unit.SEQ_FIXED_CYCLES``), carried by the job after them.
+LATE_WITHIN = {16: 4, 8: 45}
 
 
 @pytest.mark.xsi

@@ -3,7 +3,7 @@
 // broadcast control.  plans/systolic_core_v2.md, candidate (e).
 //
 // The engine's control, its feeding and its output stay in HLS (systolic_engine_core_task.h): the
-// feeder (systolic_engine_feed_task) sends one EDGE WORD a step, the collector
+// feeder (systolic_engine_array_feed_task) sends one EDGE WORD a step, the collector
 // (systolic_engine_collect_acc_task) rounds what comes back.  This module holds only what grows with
 // R x C, and nothing in it is driven to the whole array:
 //

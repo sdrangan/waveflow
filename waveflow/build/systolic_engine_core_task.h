@@ -3,7 +3,7 @@
 //
 //   PMAX 1 (every engine without a partial-sum store): the array is hand-written RTL beside the HLS,
 //     waveflow/build/rtl/systolic_array.v -- no stall, clear or mux reaches the whole array, so its timing
-//     does not grow with R x C.  Here: its FEEDER (systolic_engine_feed_task: the job's control, the X
+//     does not grow with R x C.  Here: its FEEDER (systolic_engine_array_feed_task: the job's control, the X
 //     and B blocks, one edge word a step) and its COLLECTOR (systolic_engine_collect_acc_task: the exact
 //     sums, rounded once); the words' layout (wf_engine::edge_word / group_word) is the RTL's contract.
 //     The array's C++ model, for C simulation (systolic_engine_array_task + _merge_task), is at the end.
@@ -82,7 +82,7 @@ enum { D_NONE = 0, D_ACC = 1, D_C = 2 };
 enum { S_ZERO = 0, S_STORE = 1, S_KEEP = 2 };
 
 // PMAX 1: the array is hand-written RTL beside the HLS (waveflow/build/rtl/systolic_array.v); the core
-// is its FEEDER (systolic_engine_feed_task) and the collector rounds what the array returns
+// is its FEEDER (systolic_engine_array_feed_task) and the collector rounds what the array returns
 // (systolic_engine_collect_acc_task).  The two meet the array on two streams of words whose layout
 // is the RTL's contract, defined here once:
 //   the EDGE WORD (feeder -> array), from bit 0: the X lane group (R lanes of a_t, lane i row i's
@@ -453,7 +453,7 @@ OUTS:
 // The array steps on its own between words; the feeder decides only what goes in.  PMAX 1 (no store).
 template <int MMAX, int KMAX, int NMAX, int PMAX, int L, int R, int C, int FORM, int SD, int LW,
           int FID>
-static void systolic_engine_feed_task(
+static void systolic_engine_array_feed_task(
     hls::stream<ap_uint<64> >& job_in,
     hls::stream_of_blocks<typename wf_lanes::group<typename wf_systolic_traits<FID>::a_t, 1>::type
                               [MMAX][KMAX],

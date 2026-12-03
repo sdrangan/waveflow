@@ -25,7 +25,12 @@ from pathlib import Path
 import numpy as np
 
 from waveflow.linalg import matmul as mm
-from waveflow.linalg.array_protocol import ArrayShape, edge_words, feed_steps, tile_period
+from waveflow.linalg.array_protocol import (
+    ArrayShape,
+    edge_words,
+    feed_steps,
+    tile_period,
+)
 from waveflow.utils.fixputils import Format
 
 
@@ -41,7 +46,6 @@ def vectors(shape: ArrayShape, *, seed: int = 1, n_jobs: int = 4, gaps: float = 
     rng = np.random.default_rng(seed)
     s = shape
     fa = Format(s.AW, s.AW, True)              # stored integers: the scale does not matter to a sum
-    fb = Format(s.BW, s.BW, True)
     amax, bmax = 1 << (s.AW - 1), 1 << (s.BW - 2)   # B one bit narrower: conj(B) fits ba_t
     steps, groups, drain_at = [], [], []
     n_words = 0
@@ -85,11 +89,9 @@ def write_vectors(v: dict, d: Path) -> None:
     d = Path(d)
     d.mkdir(parents=True, exist_ok=True)
     with open(d / "in.txt", "w") as f:
-        for w, g in zip(v["words"], v["gap"]):
-            f.write(f"{_hex(w)} {int(g)}\n")
+        f.writelines(f"{_hex(w)} {int(g)}\n" for w, g in zip(v["words"], v["gap"]))
     with open(d / "exp.txt", "w") as f:
-        for g in v["groups"]:
-            f.write(f"{_hex(g)}\n")
+        f.writelines(f"{_hex(g)}\n" for g in v["groups"])
 
 
 def _read_out(path: Path) -> list[tuple[int, int]]:
@@ -135,7 +137,7 @@ module tb;
     always #2 clk = ~clk;
     reg [EW-1:0] tdata; reg tvalid; wire tready;
     wire [OW-1:0] odata; wire ovalid; reg oready;
-    systolic_array #(.R({R}), .C({C}), .L({L}), .AW({AW}), .BW({BW}), .ACCW({ACCW}), .EW(EW), .OW(OW)) dut (
+    systolic_array #(.R({R}), .C({C}), .L({L}), .AW({AW}), .BW({BW}), .ACCW({ACCW}), .EW(EW), .OW(OW), .NT({NT})) dut (
         .ap_clk(clk), .ap_rst_n(rst_n), .s_in_TDATA(tdata), .s_in_TVALID(tvalid), .s_in_TREADY(tready),
         .m_out_TDATA(odata), .m_out_TVALID(ovalid), .m_out_TREADY(oready));
     integer fi, fo, fa, r, gap, nin, cyc, idle;
@@ -183,7 +185,7 @@ def run_rtl(shape: ArrayShape, v: dict, root: Path, *, timed: bool = False) -> d
     write_vectors(v, root)
     s = shape
     tb = root / "tb.v"
-    tb.write_text(_TB.format(EW=s.EW, OW=s.OW, R=s.R, C=s.C, L=s.L, AW=s.AW, BW=s.BW, ACCW=s.ACCW,
+    tb.write_text(_TB.format(EW=s.EW, OW=s.OW, R=s.R, C=s.C, L=s.L, AW=s.AW, BW=s.BW, ACCW=s.ACCW, NT=s.NT,
                              MAXCYC=20 * len(v["words"]) + 10000,
                              OREADY="1'b1" if timed else "(lfsr[3:0] != 0)",
                              GAP="1'b0" if timed else "gap && lfsr[7]"), encoding="utf-8")
@@ -257,7 +259,7 @@ def run_model(engine, v: dict, root: Path) -> dict:
     from waveflow.build.build import BuildConfig
     from waveflow.build.streamutils import MemMgrStep
     from waveflow.linalg.build import collect_parts, linalg_headers_dag
-    from waveflow.linalg.systolic_engine import EngineArrayHls
+    from waveflow.linalg import cost
     from waveflow.toolchain import toolchain
 
     root = Path(root)
@@ -272,7 +274,7 @@ def run_model(engine, v: dict, root: Path) -> dict:
         raise RuntimeError(f"header generation failed: {bad}")
     s = engine.array_shape
     (root / "model_tb.cpp").write_text(_CPP.format(R=s.R, C=s.C, L=s.L, FID=engine.core_traits.id,
-                                                   NT=EngineArrayHls.NT), encoding="utf-8")
+                                                   NT=s.NT), encoding="utf-8")
     inc = f"-I{(root / 'include').as_posix()} -std=c++14 -DAP_INT_MAX_W=4096"   # words past 1,024 bits
     # a non-template top for the project (C simulation runs the testbench's main)
     (root / "model_top.cpp").write_text(
@@ -283,14 +285,15 @@ def run_model(engine, v: dict, root: Path) -> dict:
         f"                     hls::stream<wf_engine::group_word<TR::acc_t, {s.L}>::type>& ev,\n"
         f"                     hls::stream<wf_engine::group_word<TR::acc_t, {s.L}>::type>& od,\n"
         "                     hls::stream<ap_uint<8> >& credit) {\n"
-        f"    systolic_engine_array_task<{s.R}, {s.C}, {s.L}, {engine.core_traits.id}, {EngineArrayHls.NT}>"
+        f"    systolic_engine_array_task<{s.R}, {s.C}, {s.L}, {engine.core_traits.id}, {s.NT}>"
         "(s_in, ev, od, credit);\n}\n", encoding="utf-8")
     (root / "model.tcl").write_text("\n".join([
         "open_project -reset model_proj", "set_top array_model_top",
         f'add_files {(root / "model_top.cpp").as_posix()} -cflags "{inc}"',
         f'add_files -tb {(root / "model_tb.cpp").as_posix()} -cflags "{inc}"',
-        "open_solution -reset solution1 -flow_target vivado", "set_part xczu48dr-ffvg1517-2-e",
-        "create_clock -period 4", f'csim_design -argv "{root.as_posix()}"', "exit", ""]), encoding="utf-8")
+        "open_solution -reset solution1 -flow_target vivado", f"set_part {cost.PART}",
+        f"create_clock -period {1e9 / cost.CLK_HZ:g}", f'csim_design -argv "{root.as_posix()}"', "exit",
+        ""]), encoding="utf-8")
     r = toolchain.run_vitis_hls(root / "model.tcl", work_dir=root, capture_output=True)
     log = (r.stdout or "") + (r.stderr or "")
     if r.returncode != 0 or "ARRAY_MODEL" not in log:

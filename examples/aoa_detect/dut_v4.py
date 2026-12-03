@@ -3,8 +3,9 @@
 Five v4 designs (:data:`DESIGNS`, ``dse.space.Design``, two sample words a cycle) on ``dse.oracle``'s gated
 site (``siteg``, seed 1, 500 blocks at 2,083 cycles): the front end (the capture kernel, gated, with its
 ring windows -- 2 x 512 or 4 x 256, padded -- header window and register bank behind one adaptor), the
-controller's device (the controller and its pools), the search units on the fed engine with the store
-compiled out (``search_unit.search_device(R, A, ("no_store",), n_banks, 12)``, v4's ``fed:no_store``) and the
+controller's device (the controller and its pools), the search units on the fed engine, its array RTL
+(``search_unit.search_device(R, A, (), n_banks, 12)``, v4's ``fed``; ``plans/systolic_core_v2.md``: until
+2026-12-03 the HLS core with its store compiled out, ``("no_store",)``, on which the record was run) and the
 check units (``units.check_device(n_banks, R, 12)``), on one crossbar, with a ``MemWStream`` the testbench
 writes the thresholds through and a ``MemRStream`` that reads the counters back after the run.  The pysim
 model it is held to is the study's (``dse.oracle.system_kw(d, "pysim")``: ``AoaSystem`` with the gated

@@ -6,9 +6,10 @@ infrastructure, even if every downstream result is re-run. The brief: `plans/pro
 Every number here is Vitis HLS / Vivado / xsim **2025.1**, `xczu48dr-ffvg1517-2-e`, 4 ns (250 MHz),
 unless it says otherwise.
 
-**Status: Phase 1 done (2026-12-03); stopped for the user's choice of design.** No default changed: every
-candidate is a core option, off by default, and every existing engine top builds as before. The
-recommendation is (e), the array as RTL; see *Recommendation* and *Summary* at the end.
+**Status: Phase 2a done (2026-12-03); stopped before Phase 2b (the partial-sum store in the RTL element).**
+(e), the array as RTL, is the systolic core at `Pmax` 1 -- every `Pmax`-1 engine's default -- and `Pmax` > 1
+engines keep the HLS core, unchanged. See *Phase 2a* and its summary at the end. (Phase 1, below, is the
+record of the choice: every candidate as a core option, off by default.)
 
 ## The plan, as changed by the user (2026-12-02, mid-session)
 
@@ -440,3 +441,102 @@ Branch `lab/systolic-core` (from `origin/main` a65aa302); record `plans/systolic
 * **No downstream constant has moved yet** (nothing is default). If (e) becomes the core, the 16 x 16 unit's
   `ENGINE_FED_CYCLES[16]` 1,717 -> 1,745 (+28) and `[8]` 3,982 -> 4,000 (+18) as measured here (from today's
   `no_store` values; the default core's are 1,715 / 3,980), to be re-measured in Phase 2 with the C = 12 constants.
+
+
+## Phase 2a: (e) the core at `Pmax` 1 (2026-12-03)
+
+The user's decisions on Phase 1 (2026-12-03): (e) becomes Waveflow's systolic core; keep the framework
+extension (stream joins and the `m_axi` pass-through in the `rtl_module` wrapper, joined ports skipped by the
+harness) with its own tests and guide section; `Pmax` > 1 gets the partial-sum store in the RTL element as a
+second step (Phase 2b) and keeps the HLS core until then; retire `no_store`, `systolic_drain`, `free_run` and
+`hls_rows`, keep `hls_array`'s task as the C++ csim model of the array. Stop and report between 2a and 2b; no
+pull request.
+
+### What the core is now
+
+* **`Pmax` 1: the RTL array** (`waveflow/build/rtl/systolic_array.v`, `SystolicArray`), the default of every
+  `Pmax`-1 engine, with `EngineFeed` (`systolic_engine_array_feed_task`, renamed from
+  `systolic_engine_feed_task`: `SystolicEngineMem`'s feeder has that name) and `EngineCollectAcc`
+  (`systolic_engine_collect_acc_task`) in the core's and the collector's places. `array_kind` says which:
+  `"rtl"`, `"hls"` (the option `hls_array`: the RTL's C++ model in its place, for C simulation), `"core"`
+  (`Pmax` > 1). The engine's pins are unchanged; its top is wrapped (`systolic_engine_top`).
+* **`Pmax` > 1: the HLS core as before the options** (`systolic_engine_core_task`, 11 template arguments, no
+  `OPT`). Checked at the centre (`Pmax` 4, 128-bit words), csynth 2025.1 of `origin/main`'s header (the options
+  compiled in, off) against HEAD's: every one of the 13 modules the same in resources and latency (top 36
+  BRAM18, 154 DSP, 36,481 FF, 31,629 LUT; latency 34 / 239 / 2,586), the Verilog different only in names (the
+  core's instance suffix `_0_0_s` -> `_0_s`, source-line numbers in names, compiler temporaries).
+* **Retired**: `no_store`, `systolic_drain`, `free_run`, `hls_rows`, `rtl_array` (now the default);
+  `CORE_OPTIONS` is `{"hls_array": 16}`, and `with_core_options` refuses the rest by name.
+* **The credits, sized by shape** (`array_protocol.credits`): `NT = max(4, 32 // (ceil(R/2) * C/L))` -- 16 at
+  4 x 4, 8 at 8 x 8 and 4 x 8, 4 at 16 x 16 and 32 x 32 -- the tiles of results the two output FIFOs hold, as
+  many as fill a 32-deep FIFO (one column of distributed RAM, which a shallower FIFO costs as much as). Found by
+  the 8 x 8 calibration: at a tile period of `G` = 8 steps, back-to-back short jobs (16 tiles at `k` <= 8)
+  stalled the feeder 16 cycles, the credit's loop (the tile's end to its last group's leaving, about 26 cycles,
+  plus the collector's restart between jobs, about 20, csynth 2025.1) longer than 4 tiles' 32 steps. With 8 the
+  stall is gone (the calibration run 53,803 -> 53,791 cycles) at no cost in LUTs.
+
+### C simulation (2a.1)
+
+`examples/systolic/engine_csim.py` runs a `Pmax`-1 engine with `hls_array`: the array's C++ model
+(`systolic_engine_array_task` + `systolic_engine_merge_task`) fired after the feeder until its input is drained
+(`FIRE_ARRAY`: the flush, `4 (R + C) + 64` steps), the merge while both chains hold a tile, the tasks after the
+array only once it is quiet; `-DAP_INT_MAX_W=4096` for the 1,088- to 1,344-bit group words. Exact at 4 x 4
+(2,726 output words, 7 statuses), 8 x 8 / 256 (498, 7) and 16 x 16 / 512 (1,130, 7); the unit's engines at 8 and
+16 (`tests/examples/test_aoa_search_unit.py`).
+
+### One source of truth (2a.2)
+
+`waveflow/linalg/array_protocol.py` is the array's contract: the edge word (`R` lanes of `A`, `C` of
+`conj(B)`, FLAG, DRAIN) and the group word, the Python array (`ArrayModel`: `matmul_exact` per tile, groups in
+the drain order) and the RTL's schedule (`exit_cycles`). `waveflow/linalg/array_gate.py` makes random jobs
+(gapped input, back-pressured output) and runs them through all three -- the Python model, `systolic_array.v`
+under xsim and its C++ model under Vitis HLS C simulation -- comparing every group bit for bit; once neither
+gapped nor back-pressured, every group on `exit_cycles`' cycle. `tests/linalg/test_systolic_array_vectors.py`:
+five shapes (4 x 4, 4 x 8 with two column groups, 2 x 8 with `R < L`, 8 x 8, 16 x 16 at 16-bit operands): 23
+tests, all pass (xsim / Vitis HLS 2025.1), the credits as sized above.
+
+### pysim and calibration (2a.3)
+
+pysim runs the tasks: `EngineFeed` (the edge words a step, its panel a timed phase), the array as its Python
+model at the RTL's schedule (each tile's groups from its flag time plus `exit_cycles`), `EngineCollectAcc`
+(the exact sums rounded once). The flat model adds the array's exit latency. The feeder's panel phase,
+calibrated at RTL (`fed_measure calibrate`, xsim 2025.1), is **2 + 1.00 * steps at all four calibrated points,
+exact** (290 cycles at 288 steps; residual 0 on all 18 panels):
+
+| point | record | was (the HLS core) |
+|---|---|---|
+| `r16c16_512` (16 x 16, 512-bit, fed) | `engine_feed-b66cf4ae` | `engine_core-f2ad9941`, 5 + 1.00 steps (293) |
+| `r8c8_256` (8 x 8, 256-bit, fed) | `engine_feed-8d3239a2` | `engine_core-eb8584fc`, 6 + 1.00 steps (294) |
+| `unit16` (the search unit's 16 x 16 engine, `c_gram`, 16-bit) | `engine_feed-fa534799` | `engine_core-c2782dd4`, 5 + 1.00 steps |
+| `unit8` (its 8 x 8 engine) | `engine_feed-9bbbfad8` | none (the default model) |
+
+Retired records: `engine_core-725709b9` and `-bfe3696a` (the retired option sets), `-c2782dd4`, `-eb8584fc`,
+`-f2ad9941` (`Pmax`-1 HLS cores). Calibrating a stream-wrapped kernel needed its tasks traced inside the
+wrapper: `SystemTopSpec.kernel_scope` (`<scope>.kernel` for a kernel joined by streams only; a BRAM-wrapped
+kernel stays at the wrapper's scope, whose wires its hazard scan reads), used by `trace_scopes` and
+`phase_calib`. pysim against the RTL over the calibration runs: 12 to 13 cycles a job fast (0.4 %), as the HLS
+core was (the fed search: 1,748 against 1,696 over four jobs).
+
+### The search unit (2a.7; xsim 2025.1)
+
+Measured on the unit's own gates (`tests/examples/test_aoa_search_unit.py` at C = 8, `test_aoa_readers_c12.py`'s
+`late12` / `values12` at C = 12), the device's pysim re-fitted to the RTL on the cached runs:
+
+* **C = 8, 16 x 16**: a search alone **2,063** cycles (2,033 on the HLS core); every scenario back to back
+  exact against pysim with the sequencer's constants **unchanged**, `late` within 4. The RTL array's pysim
+  reproduces the RTL engine's timing inside the unit.
+* **C = 8, 8 x 8**: alone **4,574** (4,554; the same at 4 and 8 credits); `SEQ_TAIL_CYCLES[8]` 254 -> **246** makes
+  every scenario exact back to back; the two `LATE` jobs of `late` run 23 and 22 cycles long in pysim (19 and 18
+  before), the record's untraced over-count, so `LATE_WITHIN[8]` 37 -> 45.
+* **C = 12** (alone at RTL; on the `no_store` core 2,036 / 4,557 / 2,340 / 4,646): 2 x 512 16 x 16 **2,064**,
+  2 x 512 8 x 8 **4,575**, 4 x 256 16 x 16 **2,368**, 4 x 256 8 x 8 **4,664**. `SEQ_C12_EXTRA_CYCLES` re-fitted:
+  `values12` exact everywhere, `late12` within 1 (8 x 8 on 2 x 512: its `LATE` over-count, 43).
+* **The study's model** (`units.SearchUnit`): `ENGINE_FED_CYCLES` {16: 1,745, 8: 4,000} as measured in Phase 1
+  (2,063 - 318 and 4,574 - 574 after the block); `FED_C12_EXTRA_CYCLES` unchanged {1, 1, 1, 42} (the model
+  without them 2,063 / 4,574 / 2,367 / 4,622); `LATE_CYCLES` re-measured (a `LATE` job alone at 16 x 16, the
+  second queued at 8 x 8: +10 to +16, the array's latency on the Gram matrix).
+* **The v4 study's model on its workload** (`tests/examples/test_aoa_dut_v4.py`): designs 1 to 4 unchanged, design 5
+  (474, 3, 87, 383) -> (476, 5, 91, 383). Its RTL record (`dut_v4.json`, by hand: about 1.5 h of xsim a design) was
+  run on the `no_store` unit: **to be re-run**.
+
+PENDING_REST

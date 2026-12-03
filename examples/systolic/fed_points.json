@@ -2,12 +2,6 @@
  "tool": "2025.1",
  "points": {
   "r8c8_256": {
-   "calibration": {
-    "ok": true,
-    "failed": null,
-    "seconds": 80.0,
-    "panel_288": 294.0
-   },
    "date": "2026-11-28",
    "params": {
     "Mmax": 16,
@@ -152,12 +146,6 @@
    }
   },
   "r16c16_512": {
-   "calibration": {
-    "ok": true,
-    "failed": null,
-    "seconds": 423.5,
-    "panel_288": 293.0
-   },
    "date": "2026-11-28",
    "params": {
     "Mmax": 16,
@@ -739,5 +727,36 @@
   },
   "builds": 5,
   "date": "2026-11-28"
- }
+ },
+ "calibrations": {
+  "r16c16_512": {
+   "ok": true,
+   "failed": null,
+   "seconds": 147.4,
+   "panel_288": 290.0,
+   "date": "2026-12-03"
+  },
+  "r8c8_256": {
+   "ok": true,
+   "failed": null,
+   "seconds": 50.0,
+   "panel_288": 290.0,
+   "date": "2026-12-03"
+  },
+  "unit16": {
+   "ok": true,
+   "failed": null,
+   "seconds": 167.3,
+   "panel_288": 290.0,
+   "date": "2026-12-03"
+  },
+  "unit8": {
+   "ok": true,
+   "failed": null,
+   "seconds": 472.4,
+   "panel_288": 290.0,
+   "date": "2026-12-03"
+  }
+ },
+ "calibrations_note": "the RTL array's feeder's panel phase (EngineFeed, Pmax 1), xsim 2025.1, plans/systolic_core_v2.md Phase 2a; the HLS core's at r8c8_256 / r16c16_512 were 294 / 293 at 288 steps"
 }

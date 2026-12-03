@@ -83,7 +83,7 @@ def calibrate_system(sysm, vcd: Path, spec, holdout=None, save: bool = True) -> 
     from waveflow.calib.phases import fit_phase, phase_corpus, rtl_xfers
 
     sysm.run()
-    scopes = {k.hw.name: spec.scope_of(k) for k in spec.kernels if k.hw is not None}
+    scopes = {k.hw.name: spec.kernel_scope(k) for k in spec.kernels if k.hw is not None}
     widths = {k.hw.name: max((int(p.width) for p in k.ports if getattr(p, "width", None)),
                              default=64) for k in spec.kernels if k.hw is not None}
     out: dict = {}

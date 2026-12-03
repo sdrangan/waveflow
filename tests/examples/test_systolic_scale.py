@@ -50,7 +50,7 @@ def test_pmax_one_has_the_rtl_array(cfg):
     spec = composite_top_spec(e, width=int(e.word_bits))
     assert spec.joined == ("feed", "sums") and spec.rtl_top == "systolic_engine_top"
     assert [p.name for p in spec.pin_ports] == ["s_in", "s_out", "m_status"]     # the engine's pins
-    assert e.core.kernel_task().task_fn == "systolic_engine_feed_task"
+    assert e.core.kernel_task().task_fn == "systolic_engine_array_feed_task"
     assert len(e.core.kernel_task().template_args) == 11
 
 

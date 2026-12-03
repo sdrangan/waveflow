@@ -116,12 +116,13 @@ ENGINE_FED_CYCLES = {16: 1745, 8: 4000}
 #: two commands.  The HLS-core unit (v3's ``fed``) and its scaling options (``fed:no_store`` and the rest,
 #: ``ENGINE_FED_OPT_CYCLES``) are retired.
 #: At ``C = 12`` (the ring in 2 or 4 banks, two words a cycle; ``plans/aoa_site_c12_rtl.md``, Part C): a search
-#: alone on v4's unit (``search_device(R, A, ("no_store",), n_banks, 12)``) at RTL (xsim 2025.1) against this
-#: model's, by ``(n_banks, A)``: 2,036 / 2,035 at 2 x 512 and 16 x 16, 4,557 / 4,556 at 2 x 512 and 8 x 8,
-#: 2,340 / 2,339 at 4 x 256 and 16 x 16 (the block's 512 ring words joined two to an engine word) -- a
-#: cycle a job, the banked address, as the check unit's (``CHECK_TAIL_CYCLES_C12``) -- and 4,646 / 4,604 at
-#: 4 x 256 and 8 x 8 (the ring's word the engine's, forwarded): 42, measured, not traced.  Added to the
-#: compute.
+#: alone on v4's unit (``search_device(R, A, (), n_banks, 12)``, the engine's array as RTL,
+#: ``plans/systolic_core_v2.md``) at RTL (xsim 2025.1, 2026-12-03) against this model's, by ``(n_banks, A)``:
+#: 2,064 / 2,063 at 2 x 512 and 16 x 16, 4,575 / 4,574 at 2 x 512 and 8 x 8, 2,368 / 2,367 at 4 x 256 and
+#: 16 x 16 (the block's 512 ring words joined two to an engine word) -- a cycle a job, the banked address, as
+#: the check unit's (``CHECK_TAIL_CYCLES_C12``) -- and 4,664 / 4,622 at 4 x 256 and 8 x 8 (the ring's word the
+#: engine's, forwarded): 42, measured, not traced.  Added to the compute; the same as on the ``no_store``
+#: core (2,036, 4,557, 2,340, 4,646 at RTL then).
 FED_C12_EXTRA_CYCLES = {(2, 16): 1, (2, 8): 1, (4, 16): 1, (4, 8): 42}
 #: The fed engine's word by the array's side (``search_unit.ENGINES``): the block enters the engine a
 #: word a cycle, so where its word is narrower than the ring's the block's last word is in the engine
@@ -295,8 +296,11 @@ class SearchUnit(_Unit):
     #: at ``C = 12`` (two words a cycle).  Until 2026-11-30 the study charged a late search the whole search
     #: (the user's decision to apply it, from the v6 site records; the v3 and v4 / v5 records were made
     #: before it): at ``R = 2`` with one search unit the late reads fed each other, 139 against the RTL's 87.
-    LATE_CYCLES = {(1, 16): 670, (1, 8): 1668, (4, 16): 670, (4, 8): 1668,
-                   (2, 16, 2): 670, (2, 8, 2): 1686, (4, 16, 2): 974, (4, 8, 2): 1758}
+    #: **Since the engine's array is RTL** (``plans/systolic_core_v2.md``, Phase 2a, 2026-12-03; xsim 2025.1, the
+    #: ``late`` / ``late12`` runs: a ``LATE`` job alone at 16 x 16, the second of two queued at 8 x 8): the Gram
+    #: matrix pays the array's latency, +10 to +16.  Before: 670, 1,668, 670, 1,668, 670, 1,686, 974, 1,758.
+    LATE_CYCLES = {(1, 16): 685, (1, 8): 1678, (4, 16): 685, (4, 8): 1678,
+                   (2, 16, 2): 686, (2, 8, 2): 1679, (4, 16, 2): 990, (4, 8, 2): 1768}
 
     def late_done_at(self, t0: float):
         lay = self.layout

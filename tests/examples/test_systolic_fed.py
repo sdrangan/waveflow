@@ -96,13 +96,14 @@ def _fed_run():
 
 def test_the_fed_search_was_measured_exact_and_in_the_target():
     """At RTL (xsim 2025.1) the fed engine's search -- the Gram matrix (GRAM, k = 256 in one panel) and
-    the scan -- back to back is in the plan's 600-1,200 cycles, against 5,160 as built; pysim within 3 %."""
+    the scan -- back to back within the plan's 1,200 cycles, against 5,160 as built: 566 with the array as
+    RTL (``plans/systolic_core_v2.md``; 612 on the HLS core); pysim within 3 %."""
     fed = _fed_run()
     pair = fed["runs"]["aoa_pair"]
     assert pair["ok"]
     ends = pair["ends"]
     search = ends[3] - ends[1]
-    assert 600 <= search <= 1200, search
+    assert search == 566 and search <= 1200, search
     assert abs(pair["pysim_cycles"] - ends[-1]) <= 0.03 * ends[-1], (pair["pysim_cycles"], ends)
 
 
@@ -155,8 +156,9 @@ def test_xsi_fed_search_cycles(tmp_path_factory):
     assert abs(pysim - ends[-1]) <= 0.03 * ends[-1], (pysim, ends)
 
 
-#: The fed search's four command ends at RTL (aoa_pair: Gram, scan, Gram, scan; xsim 2025.1).
-FED_SEARCH_ENDS = [590, 1136, 1202, 1748]
+#: The fed search's four command ends at RTL (aoa_pair: Gram, scan, Gram, scan; xsim 2025.1), with the array
+#: as RTL (plans/systolic_core_v2.md, Phase 2a, 2026-12-03); the HLS core's were [590, 1136, 1202, 1748].
+FED_SEARCH_ENDS = [604, 1127, 1170, 1693]
 
 
 # -- the cost model and the timing records at the fed points (examples/systolic/fed_points.json) ------
@@ -191,9 +193,14 @@ def test_the_fitted_terms_at_the_fed_points_are_scored_once_and_meet_the_targets
     assert max(s["lut"]["mean"], s["ff"]["mean"]) <= FM.MEAN_TARGET
 
 
-@pytest.mark.parametrize("point, panel", [("r8c8_256", 294), ("r16c16_512", 293)])
-def test_the_core_phase_is_calibrated_at_the_fed_points(point, panel):
-    """The core's panel phase fitted at RTL at each fed point (``fed_measure calibrate``, xsim 2025.1)
-    and filed by identity: a 288-step panel (256 steps and the 32-step run-out)."""
-    core = EH.engine(**EC.FED_POINTS[point]).core
-    assert round(core.panel.predict(steps=288)["panel"]) == panel
+@pytest.mark.parametrize("point, panel", [("r8c8_256", 290), ("r16c16_512", 290)])
+def test_the_feeders_phase_is_calibrated_at_the_fed_points(point, panel):
+    """The panel phase of the RTL array's feeder (``EngineFeed``) fitted at RTL at each fed point
+    (``fed_measure calibrate``, xsim 2025.1) and filed by identity: a 288-step panel (256 steps and the
+    32-step run-out) is 2 + 1.00 steps at both, exact on all 18 panels (``plans/systolic_core_v2.md``,
+    Phase 2a; the HLS core's was 6 and 5 + 1.00 steps)."""
+    from waveflow.linalg.systolic_engine import EngineFeed
+
+    feed = EH.engine(**EC.FED_POINTS[point]).core
+    assert type(feed) is EngineFeed
+    assert round(feed.panel.predict(steps=288)["panel"]) == panel

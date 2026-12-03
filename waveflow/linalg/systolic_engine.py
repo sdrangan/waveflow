@@ -233,16 +233,19 @@ def period(kp: int, *, L: int, R: int, C: int, rtl: bool = False) -> int:
 
 
 def rtl_widths(a: Format, b: Format, Kmax: int, *, R: int, C: int, L: int) -> dict:
-    """The RTL array's widths (``systolic_array.v``'s parameters): ``AW`` (``a_t``), ``BW`` (``ba_t``,
+    """The RTL array's parameters (``systolic_array.v``'s): ``AW`` (``a_t``), ``BW`` (``ba_t``,
     ``conj(B)``), ``ACCW`` (``acc_t``, ``Kmax`` products); ``EW`` the edge word and ``OW`` the group
-    word, each to a whole byte (``wf_engine::edge_word`` / ``group_word``)."""
+    word, each to a whole byte (``wf_engine::edge_word`` / ``group_word``); ``NT`` the credits
+    (:func:`~waveflow.linalg.array_protocol.credits`)."""
     from waveflow.utils import complexutils as cx
 
     ba = cx.conj_format(b)
     aw, bw, accw = int(a.W), int(ba.W), int(mm.acc_format(a, ba, int(Kmax)).W)
+    from waveflow.linalg.array_protocol import credits
+
     return {"AW": aw, "BW": bw, "ACCW": accw,
             "EW": 8 * ((2 * aw * R + 2 * bw * C + 2 + 7) // 8),
-            "OW": 8 * ((2 * accw * L + 7) // 8)}
+            "OW": 8 * ((2 * accw * L + 7) // 8), "NT": credits(R, C, L)}
 
 
 def panel_gap(m: int, kp: int, n: int, *, L: int, R: int, C: int) -> int:
@@ -747,19 +750,19 @@ class EngineCollect(_EnginePart):
 
 @dataclass
 class EngineFeed(EngineCore):
-    """The core at ``Pmax`` 1: the RTL array's feeder (``systolic_engine_feed_task``).  Per job, per output,
+    """The core at ``Pmax`` 1: the RTL array's feeder (``systolic_engine_array_feed_task``).  Per job, per output,
     it holds the ``X`` and ``B`` blocks and sends the array one edge word a step
     (:func:`~waveflow.linalg.array_protocol.feed_steps`): every tile's values, a flag on each tile's first
     step, then on the job's last output the run-out.  pysim: the words of an output computed at once and
     streamed over the output's steps, the blocks held for them (the ``panel`` phase, as the HLS core's)."""
 
-    cpp_kernel_name: ClassVar[str | None] = "systolic_engine_feed"
+    cpp_kernel_name: ClassVar[str | None] = "systolic_engine_array_feed"
 
     def _out_port(self) -> None:
         self.e_out = self._ep(StreamIFMaster, "e_out", self.array_shape.EW, False)
 
     def kernel_task(self) -> KernelTask:
-        return KernelTask("systolic_engine_feed_task", ENGINE_HEADERS[2],
+        return KernelTask("systolic_engine_array_feed_task", ENGINE_HEADERS[2],
                           ("job_in", "a_blk", "b_blk", "col_job", "e_out"),
                           template_args=(int(self.Mmax), int(self.Kmax), int(self.Nmax),
                                          int(self.Pmax), int(self.L), int(self.R), int(self.C),
@@ -796,6 +799,17 @@ class EngineFeed(EngineCore):
             yield from self.a_blk.release_read()
             # the rest a word a step, while the blocks were held
             yield from self.e_out.write_pipelined(words[1:], self.env.now - (len(words) - 1) * self.clk.period)
+
+    def resource_structure(self):
+        from waveflow.linalg.cost import engine_array_feed_structure
+
+        return engine_array_feed_structure(self)
+
+    @classmethod
+    def get_rm(cls, platform):
+        from waveflow.linalg.cost import resource_model
+
+        return resource_model("systolic_engine_array_feed_task", cls, platform)
 
 
 @dataclass
@@ -849,6 +863,18 @@ class EngineCollectAcc(EngineCollect):
             yield from self.c_blk.commit_write(blk)
 
 
+    def resource_structure(self):
+        from waveflow.linalg.cost import engine_collect_acc_structure
+
+        return engine_collect_acc_structure(self)
+
+    @classmethod
+    def get_rm(cls, platform):
+        from waveflow.linalg.cost import resource_model
+
+        return resource_model("systolic_engine_collect_acc_task", cls, platform)
+
+
 @dataclass
 class EngineArrayHls(_EnginePart):
     """The RTL array's C++ model as an HLS task (``systolic_engine_array_task``: ``systolic_array.v``'s
@@ -857,8 +883,11 @@ class EngineArrayHls(_EnginePart):
     array's (:class:`SystolicArray`), here on two streams merged by :class:`EngineMergeHls`."""
 
     cpp_kernel_name: ClassVar[str | None] = "systolic_engine_array"
-    #: Tiles of results the chains' streams hold: the array's credits (``systolic_array.v``'s ``NT``).
-    NT: ClassVar[int] = 4
+
+    @property
+    def NT(self) -> int:
+        """Tiles of results the chains' streams hold: the array's credits (``systolic_array.v``'s ``NT``)."""
+        return self.array_shape.NT
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -899,7 +928,7 @@ class EngineMergeHls(_EnginePart):
         return KernelTask("systolic_engine_merge_task", ENGINE_HEADERS[2],
                           ("s_even", "s_odd", "m_out", "credit"),
                           template_args=(int(self.R), int(self.C), int(self.L), self.core_traits.id,
-                                         int(EngineArrayHls.NT)))
+                                         int(self.array_shape.NT)))
 
     def run_iter(self) -> ProcessGen[None]:
         words = yield from self.s_even.get(nwords_max=1 << 30)
@@ -971,6 +1000,12 @@ class SystolicArray(HwModule):
     def _forever(self) -> ProcessGen[None]:
         while True:
             yield from _array_pysim(self, self.s_in, self.m_out)
+
+    @classmethod
+    def get_rm(cls, platform):
+        from waveflow.linalg.cost import array_resource_model
+
+        return array_resource_model(platform)
 
     def rtl_module(self):
         from waveflow.build.rtl_gen import RtlModule
@@ -1149,7 +1184,7 @@ class SystolicEngine(_EnginePart):
             # the array task's internal streams: each chain's end holds NT tiles of its rows' groups
             w = rtl_widths(self.a, self.b, int(self.Kmax) * int(self.Pmax), R=int(self.R),
                            C=int(self.C), L=int(self.L))
-            R_, CG, NT = int(self.R), int(self.C) // int(self.L), EngineArrayHls.NT
+            R_, CG, NT = int(self.R), int(self.C) // int(self.L), w["NT"]
             first = last = self.array_t
             self._stream("feed", self.core.e_out, first.s_in, w["EW"])
             self._stream("even", last.m_even, self.merge.s_even, w["OW"],

@@ -289,7 +289,10 @@ DATA_DEPTH = 32
 #: 8 x 8 (``late``, its job alone: 4,554 cycles at RTL; pysim 4,603 with the 16 x 16's constants, the
 #: engine's core on its default model -- its phase fit at 8 x 8 is not filed, ``plans/aoa_devices_rtl.md``):
 #: the scan's path and the body's fixed cycles together 49 fewer, all of them here (below).
-SEQ_TAIL_CYCLES = {16: 256 + 8 + 18, 8: 256 + 8 + 18 + 21 - 49}
+#: **Since the engine's array is RTL** (``plans/systolic_core_v2.md``, Phase 2a, 2026-12-03; xsim 2025.1, the same
+#: runs): 16 x 16 as above, every result's cycle pysim's back to back (a search alone 2,063); 8 x 8 8 fewer
+#: (a search alone 4,574 at RTL, pysim 4,582 at the HLS core's 254).
+SEQ_TAIL_CYCLES = {16: 256 + 8 + 18, 8: 256 + 8 + 18 + 21 - 49 - 8}
 #: The body's fixed cycles on every job, ``LATE`` or not, by the array's side: its loops' fills and drains
 #: on the block's and ``Q``'s path.  16 x 16, measured as above: a ``LATE`` job 670 cycles, pysim 649
 #: without them.  8 x 8: none -- pysim's ``LATE`` jobs ran 40 cycles longer than the RTL's (1,707 against
@@ -304,7 +307,12 @@ SEQ_FIXED_CYCLES = {16: 21, 8: 0}
 #: engine's ``no_store`` stage and the banked address); 8 x 8 on 2 x 512 (re-worded, as at C = 8): 3 on a scan
 #: (its ``LATE`` jobs still run 16 and 17 long, as C = 8's 18 and 19); 8 x 8 on 4 x 256 (forwarded): 24 and
 #: 20, not traced.
-SEQ_C12_EXTRA_CYCLES = {(2, 16): (3, 6), (4, 16): (3, 6), (2, 8): (0, 3), (4, 8): (24, 20)}
+#: **Since the engine's array is RTL** (``search_device(R, A, (), n_banks, 12)``; ``plans/systolic_core_v2.md``,
+#: Phase 2a, 2026-12-03; xsim 2025.1): 16 x 16 at either bank count -1 on every job and 2 more on a scan (the
+#: ``no_store`` stage gone; ``values12`` exact, ``late12`` within 1); 8 x 8 on 2 x 512 1 on a scan (its ``LATE``
+#: jobs run 22 and 21 long, as C = 8's 23 and 22); 8 x 8 on 4 x 256 20 and 22 (``values12`` exact, ``late12``
+#: within 1).  Before: ``(3, 6)``, ``(3, 6)``, ``(0, 3)``, ``(24, 20)``.
+SEQ_C12_EXTRA_CYCLES = {(2, 16): (-1, 2), (4, 16): (-1, 2), (2, 8): (0, 1), (4, 8): (20, 22)}
 
 
 @dataclass

@@ -9,6 +9,10 @@ Each unit is the device of ``search_unit.py`` (the sequencer, its ``SystolicEngi
 ``search_build`` csynth's it: ``aoa_srch`` (16 x 16, 512-bit words) under ``rtl_srch/`` and ``aoa_srch_a8``
 (8 x 8, 256-bit words) under ``rtl_srch8/``.  ``export_design -flow impl`` in that project (Vivado 2025.1),
 then the implemented utilization and the routed timing (``examples/systolic/fed_impl.py``'s reader).
+
+The record (``search_impl.json``) is the HLS core's.  Since ``plans/systolic_core_v2.md`` the unit's engine has its
+array as RTL beside the top, which ``export_design`` would leave out, so ``run`` refuses it: the unit is
+implemented with its array by ``examples/systolic/engine_scale.py impl3 --sides 16 8`` (``core_impl.py``).
 """
 from __future__ import annotations
 

@@ -38,6 +38,8 @@ MANIFEST = (
             "__init__", "formats", "lanes", "message", "build", "matmul", "cost", "cg",
             # the systolic engine and its memory wrapper (plans/systolic_characterization.md, Part B)
             "systolic_engine", "systolic_engine_mem",
+            # the RTL array's protocol and its three-way vector gate (plans/systolic_core_v2.md)
+            "array_protocol", "array_gate",
             # the retired units and their cost models (2026-11-08: waveflow.linalg.legacy)
             "legacy/__init__", "legacy/systolic", "legacy/systolic_cost", "legacy/cg_vector",
             "legacy/cg_cost",
@@ -61,9 +63,14 @@ MANIFEST = (
     *(f"{PLATFORM}/models/systolic_engine_{t}/params.json"
       for t in ("rx_task", "load_a_task", "load_b_task", "core_task", "collect_task", "store_task",
                 "seq_task", "feed_task", "writer_task", "channels")),
-    # the systolic engine core's calibrated timed phase, one record per configuration (by identity)
+    # the RTL array's two HLS tasks and the array itself (plans/systolic_core_v2.md, Phase 2a)
+    *(f"{PLATFORM}/models/{t}/params.json"
+      for t in ("systolic_engine_array_feed_task", "systolic_engine_collect_acc_task", "systolic_array")),
+    # the systolic engine core's calibrated timed phase, one record per configuration (by identity),
+    # and the RTL array's feeder's (Pmax 1)
     *(p.relative_to(ROOT).as_posix()
-      for p in (ROOT / "waveflow/linalg/calib/modules").glob("engine_core-*/**/*") if p.is_file()),
+      for g in ("engine_core-*/**/*", "engine_feed-*/**/*")
+      for p in (ROOT / "waveflow/linalg/calib/modules").glob(g) if p.is_file()),
 )  # fmt: skip
 
 #: What the scan allows in code, and why.

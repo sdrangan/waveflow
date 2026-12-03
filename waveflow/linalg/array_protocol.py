@@ -4,7 +4,7 @@ The engine at ``Pmax`` 1 is a feeder and a collector in HLS around a hand-writte
 (``waveflow/build/rtl/systolic_array.v``).  This module is that array's protocol, once, for every Python
 consumer:
 
-* :func:`feed_steps` -- what the feeder (``systolic_engine_feed_task``) sends for one output, step by
+* :func:`feed_steps` -- what the feeder (``systolic_engine_array_feed_task``) sends for one output, step by
   step: row ``i``'s ``X[rt R + i][kk]``, column ``j``'s ``B[kk][ct C + j]`` (``conj(B)`` for ``MUL_AH`` /
   ``GRAM``), FLAG on each tile's first step, DRAIN on every FLAG but a job's first, and on a job's last
   output the run-out (a FLAG that drains its last tile, then ``L - 1`` empty steps);
@@ -63,10 +63,22 @@ def unpack_field(words, off: int, width: int, signed: bool = True) -> np.ndarray
     return v
 
 
+def credits(R: int, C: int, L: int) -> int:
+    """The array's credits (``systolic_array.v``'s ``NT``): the tiles of results its two output FIFOs hold.
+    As many as fill 32 entries a FIFO -- one column of 32-deep distributed RAM, which a shallower FIFO costs
+    as much as -- and never fewer than 4.  A tile's credit is out from its end to its last group's leaving,
+    about ``exit_cycles`` plus the collector's restart between jobs (about 20 cycles, csynth 2025.1), so at
+    a short tile period (``G`` steps at 8 x 8) four were too few: back-to-back short jobs stalled the feeder
+    (``plans/systolic_core_v2.md``, Phase 2a calibration).  4 at 16 x 16 and 32 x 32, 8 at 8 x 8, 16 at 4 x 4."""
+    per_tile = (int(R) - int(R) // 2) * (int(C) // int(L))
+    return max(4, 32 // per_tile)
+
+
 @dataclass(frozen=True)
 class ArrayShape:
     """The array's parameters (``systolic_array.v``'s): ``R x C`` elements, ``L`` lanes a group, ``AW`` /
-    ``BW`` / ``ACCW`` the widths of ``a_t`` / ``ba_t`` / ``acc_t``, the transport stages."""
+    ``BW`` / ``ACCW`` the widths of ``a_t`` / ``ba_t`` / ``acc_t``, the transport stages; ``NT`` its credits
+    (:func:`credits`)."""
 
     R: int
     C: int
@@ -76,6 +88,10 @@ class ArrayShape:
     ACCW: int
     IPIPE: int = 2
     OPIPE: int = 2
+
+    @property
+    def NT(self) -> int:                  # the credits: tiles of results the output FIFOs hold
+        return credits(self.R, self.C, self.L)
 
     @property
     def XW(self) -> int:                  # the X lane group's bits
@@ -140,7 +156,7 @@ def tile_period(kp: int, s: ArrayShape) -> int:
 
 def feed_steps(s: ArrayShape, X_re, X_im, B_re, B_im, *, kp: int, adj: bool, first: bool,
                run_out: bool):
-    """The feeder's steps for one output (``systolic_engine_feed_task``'s ``STEP`` loop): *X* the block as
+    """The feeder's steps for one output (``systolic_engine_array_feed_task``'s ``STEP`` loop): *X* the block as
     the array reads it (``m x kp``: ``A``, or ``Aᵀ`` for ``MUL_AH`` / ``GRAM``), *B* ``kp x n``; *adj*
     negates ``B``'s imaginary part as it enters; *first* (the job's first output: its first FLAG drains
     nothing), *run_out* (the job's last output: a draining FLAG and ``L - 1`` empty steps after its

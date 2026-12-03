@@ -60,6 +60,7 @@ phys_opt_design
 route_design
 report_timing_summary -max_paths 20 -report_unconstrained -file timing.rpt
 report_utilization -file util.rpt
+report_utilization -hierarchical -hierarchical_depth 4 -file util_hier.rpt
 report_high_fanout_nets -max_nets 30 -file hfn.rpt
 report_design_analysis -timing -max_paths 20 -file da_timing.rpt
 set f [open worst.tsv w]
@@ -165,6 +166,37 @@ def _util(path: Path) -> dict:
             "uram": _num(r"^\|\s*URAM\s*\|\s*(\d+)", u, int)}
 
 
+def hier(path: Path) -> dict:
+    """``report_utilization -hierarchical``'s rows: ``{instance path: {"lut", "ff", "dsp", "bram_tiles"}}``,
+    the path joined with ``/`` from the top's children (indentation is the depth)."""
+    rows, stack = {}, []
+    txt = Path(path).read_text(errors="replace") if Path(path).is_file() else ""
+    head = None
+    for ln in txt.splitlines():
+        if not ln.startswith("|"):
+            continue
+        cells = [c for c in ln.split("|")[1:-1]]
+        if head is None:
+            if cells and cells[0].strip() == "Instance":
+                head = [c.strip() for c in cells]
+            continue
+        name = cells[0]
+        depth = (len(name) - len(name.lstrip(" "))) // 2
+        inst = name.strip()
+        stack = stack[:depth] + [inst]
+        vals = dict(zip(head, (c.strip() for c in cells)))
+
+        def num(k):
+            try:
+                return float(vals.get(k, "0") or 0)
+            except ValueError:
+                return 0.0
+        rows["/".join(stack[1:]) or stack[0]] = {
+            "lut": num("Total LUTs"), "ff": num("FFs"), "dsp": num("DSP Blocks"),
+            "bram_tiles": num("RAMB36") + num("RAMB18") / 2.0}
+    return rows
+
+
 def _short(pin: str) -> str:
     return re.sub(r"_fu_\d+|_U\d+|_reg\[\d+\]|_reg", "", pin)
 
@@ -196,6 +228,8 @@ def report(build: Path) -> dict:
         rj = d / "run.json"
         if rj.is_file():
             rec["seconds"] = json.loads(rj.read_text())["seconds"]
+        if (d / "util_hier.rpt").is_file():
+            rec["hier"] = hier(d / "util_hier.rpt")
         out["runs"][name] = rec
     out["tool"] = "Vivado 2025.1, xczu48dr-ffvg1517-2-e, out of context, 4 ns"
     (build / "impl.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")

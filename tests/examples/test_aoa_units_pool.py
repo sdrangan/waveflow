@@ -21,8 +21,10 @@ import pytest
 
 C = 12
 #: A job alone on the ring (Part C, ``late12``'s first job; xsim 2025.1): by unit, bank count (and side).
-RING_ALONE = {("check", 2, None): 357, ("check", 4, None): 661, ("search", 2, 16): 2036, ("search", 2, 8): 4557,
-              ("search", 4, 16): 2340, ("search", 4, 8): 4646}
+#: The search unit's since the engine's array is RTL (``plans/systolic_core_v2.md``, Phase 2a, 2026-12-03: 2,036,
+#: 4,557, 2,340 and 4,646 before).
+RING_ALONE = {("check", 2, None): 357, ("check", 4, None): 661, ("search", 2, 16): 2064, ("search", 2, 8): 4575,
+              ("search", 4, 16): 2368, ("search", 4, 8): 4664}
 #: What a job saves on the pool, measured (xsim 2025.1): the check unit's header read after its block (its tail
 #: on the ring, ``units.CHECK_TAIL_CYCLES_C12``, includes it), and the search unit's (hidden behind the engine
 #: but a cycle).
@@ -45,8 +47,8 @@ def test_the_pools_unit_tops_and_tasks(nb):
     assert k.cpp_kernel_name == f"aoa_check_c12_{nb}b_r2_pool"
     t = k.unit.kernel_task()
     assert t.task_fn == "aoa_check_unit_pool_task" and len(t.template_args) == 11      # no header address
-    s = search_device(2, 16, ("no_store",), nb, C, "pool")(name="s", sim=Simulation())
-    assert s.cpp_kernel_name == f"aoa_srch_c12_{nb}b_r2_o1_pool"
+    s = search_device(2, 16, (), nb, C, "pool")(name="s", sim=Simulation())
+    assert s.cpp_kernel_name == f"aoa_srch_c12_{nb}b_r2_pool"
     t = s.seq.kernel_task()
     assert t.task_fn == "aoa_search_seq_nb_pool_task" and len(t.template_args) == 13
     ring = check_device(nb, 8, C)(name="r", sim=Simulation())
@@ -71,13 +73,13 @@ def test_the_pools_unit_closes(point):
         if not (rdir / "csynth.xml").exists():
             kb.csynth(nb, C=C, R=2, store="pool")
     else:
-        top = unit_top(2, A, ("no_store",), nb, C, "pool")
+        top = unit_top(2, A, (), nb, C, "pool")
         root = sb.root_of(A, nb, C)
         rdir = root / f"{top}_proj" / "solution1" / "syn" / "report"
         if not (rdir / "csynth.xml").exists():
             from waveflow.build.composite_gen import tcl_path
 
-            sb.generate(root, 2, A, ("no_store",), nb, C, "pool")
+            sb.generate(root, 2, A, (), nb, C, "pool")
             toolchain.run_vitis_hls(tcl_path(root, top), work_dir=root, capture_output=True)
     t = synth_target(rdir)
     assert t["estimated_period_ns"] < 4.0, t
@@ -109,13 +111,13 @@ def runs():
             out[("check", nb, None, sc)] = kwork(nb, sc, C=C)
         for A in (16, 8):
             root = sb.root_of(A, nb, C)
-            dag, prefixes = sdag(SRUNS, A=A, opts=("no_store",), n_banks=nb, C=C)
+            dag, prefixes = sdag(SRUNS, A=A, opts=(), n_banks=nb, C=C)
             for sc, p in prefixes.items():
                 res = dag.run(BuildConfig(root_dir=root, params={}), through=f"{p}compare")
                 bad = {k: r.message for k, r in res.items() if not r.success}
                 if bad:
                     pytest.fail(f"{p}compare: {bad}")
-                out[("search", nb, A, sc)] = swork(sc, root, A=A, opts=("no_store",), n_banks=nb, C=C)
+                out[("search", nb, A, sc)] = swork(sc, root, A=A, opts=(), n_banks=nb, C=C)
     return out
 
 
@@ -126,7 +128,7 @@ def _system(unit, nb, A, sc):
         return m, m.check_system(sc, nb, C)
     from examples.aoa_detect import search_system as m
 
-    return m, m.search_system(sc, A=A, opts=("no_store",), n_banks=nb, C=C)
+    return m, m.search_system(sc, A=A, opts=(), n_banks=nb, C=C)
 
 
 RUN_IDS = [(*p, sc) for p in POINTS for sc in ("alone12p", "values12p")]

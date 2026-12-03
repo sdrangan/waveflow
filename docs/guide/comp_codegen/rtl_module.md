@@ -4,8 +4,8 @@ parent: Module Code Generation
 nav_order: 5.5
 audience: hls
 applies_to: [HwModule]
-api: [rtl_module, RtlModule, resolve_rtl_module, GenRtlStep, GenWrapperStep, T2pBram, BramIFSlave]
-summary: "The third realization hook. A module declares pre-written Verilog with rtl_module() and it is instantiated beside the generated kernel — never generated from Python. Covers why a memory shared between two tasks cannot live inside a Vitis kernel, the endpoint → C++ parameter → Vitis port-name chain, the rule that the read latency has exactly one source (the .v publishes it, the pragma is derived from it), the declared resource footprint, and the conformance gap nothing static can close."
+api: [rtl_module, RtlModule, resolve_rtl_module, GenRtlStep, GenWrapperStep, T2pBram, BramIFSlave, SystolicArray, add_rtl_if, add_rtl_mod]
+summary: "The third realization hook. A module declares pre-written Verilog with rtl_module() and it is instantiated beside the generated kernel — never generated from Python. Covers why a memory shared between two tasks cannot live inside a Vitis kernel, the endpoint → C++ parameter → Vitis port-name chain, joining hand-written logic to the kernel by streams (the systolic array) and passing an m_axi port through the wrapper, the rule that the read latency has exactly one source (the .v publishes it, the pragma is derived from it), the declared resource footprint, and the conformance gap nothing static can close."
 ---
 
 # A module realized as Verilog
@@ -60,8 +60,9 @@ So the memory lives outside the kernel, in Verilog, and the kernel reaches it th
 
 ## Declaring one
 
-`T2pBram` ([`waveflow/hw/bram.py`](../../../waveflow/hw/bram.py)) is the first and, today, the only
-consumer — a true-dual-port memory with one port written and one port read:
+`T2pBram` ([`waveflow/hw/bram.py`](../../../waveflow/hw/bram.py)) is the first consumer — a
+true-dual-port memory with one port written and one port read (the second, logic joined by streams, is
+[below](#logic-beside-the-kernel-joined-by-streams)):
 
 ```python
 class T2pBram(HwModule):
@@ -89,8 +90,9 @@ the instantiation, which is what a Verilog parameter is for.
 `KeyError`:
 
 1. the hook is **declared** (by identity against the base method, never `hasattr`);
-2. every endpoint's **kind has a Verilog port mapping** — today that table has exactly one row,
-   `BramIFSlave`, and it grows one *verified* kind at a time;
+2. every endpoint's **kind has a Verilog port mapping** — today that table has two rows, `BramIFSlave`
+   and a stream without TLAST (`StreamIFMaster` / `StreamIFSlave`: `tdata`, `tvalid`, `tready`), and
+   it grows one *verified* kind at a time;
 3. every endpoint is in the port map with **every role** of its kind (an unmapped role is a wire
    nobody drives, which at RTL is a hang with no diagnostic);
 4. the named **file exists** and declares a module of that name with those ports;
@@ -119,6 +121,70 @@ a signal-and-half suffix.
 rule: `plans/witness/t2p_bram/rx_top.v` is a hand-written wrapper that elaborated and ran, and its
 kernel instantiation names all 28 nets of a two-interface design. The test compares against that
 file, so it needs no toolchain.
+
+## Logic beside the kernel, joined by streams
+
+The second consumer is not a memory. The systolic engine's array of processing elements at `Pmax` 1
+is hand-written Verilog ([`waveflow/build/rtl/systolic_array.v`](../../../waveflow/build/rtl/systolic_array.v),
+`SystolicArray` in [`waveflow/linalg/systolic_engine.py`](../../../waveflow/linalg/systolic_engine.py)),
+because what it needs — each element's enable registered locally, a valid bit travelling with the
+data, the results drained by a shift chain — is what a Vitis pipeline does not give a 16 x 16 array:
+its stall, clear and drain-select reach every element from one place, and the fanout fails timing at
+4 ns ([`plans/systolic_core_v2.md`](../../../plans/systolic_core_v2.md) has the measurements, Vivado
+2025.1). The feeding and the collecting stay in HLS, and the two halves meet on two streams:
+
+```python
+class SystolicArray(HwModule):
+    def rtl_module(self):
+        return RtlModule(
+            module="systolic_array", files=("systolic_array.v",),
+            ports={"s_in":  {"tdata": "s_in_TDATA",  "tvalid": "s_in_TVALID",  "tready": "s_in_TREADY"},
+                   "m_out": {"tdata": "m_out_TDATA", "tvalid": "m_out_TVALID", "tready": "m_out_TREADY"}},
+            params=(("R", 16), ("C", 16), ...),
+            clock="ap_clk", reset="ap_rst_n")      # logic has a reset; a memory names none
+
+# in SystolicEngine.__post_init__: the array and two joins, each an add_rtl_if, not an add_if
+self.add_rtl_mod(self.array)
+for name, src, dst in (("feed", self.core.e_out, self.array.s_in),
+                       ("sums", self.array.m_out, self.collect.a_in)):
+    iface = StreamIF(name=f"{self.name}_{name}_if", sim=self.sim, clk=self.clk,
+                     bitwidth=bits, has_tlast=False)
+    iface.bind("master", src); iface.bind("slave", dst)
+    self.add_rtl_if(iface)
+```
+
+What changes with a stream join, and what does not:
+
+- **The kernel keeps the joined ports** as boundary ports, exactly as a `bram` port is kept, and the
+  top's spec names them `TopSpec.joined` (here `("feed", "sums")`). They are ports of the kernel and
+  **not pins of the design**: `pin_ports` leaves them out, so the engine's pins are its own (`s_in`,
+  `s_out`, `m_status`) whether its array is RTL or HLS.
+- **The wrapper joins each on three wires** named for the kernel's port (`feed_TDATA`, `feed_TVALID`,
+  `feed_TREADY`), the kernel at one end and the module's mapped ports at the other, and ties the
+  module's `reset` to `ap_rst_n`. A stream without TLAST is the only stream kind with a mapping: a framed
+  stream's message boundary has no meaning to hand-written logic until someone defines one.
+- **Nothing outside the wrapper sees them.** The harness gives a joined port no stand-in, the
+  system's data width ignores its width (the engine's sums are 1,088 bits wide at 16 x 16 with 12-bit operands), the
+  testbench binds no model to it, and the BRAM hazard manifest has no entry for a stream wire.
+- **pysim runs both halves.** `SystolicArray` has its own `run_proc`, the array as a timed latency on
+  the protocol's own model ([`waveflow/linalg/array_protocol.py`](../../../waveflow/linalg/array_protocol.py)),
+  so the HLS tasks around it are simulated, and calibrated, as tasks.
+- **The conformance gap is closed the usual way**: one set of vectors through the Python model, the
+  RTL under xsim and the RTL's C++ model under C simulation
+  ([`waveflow/linalg/array_gate.py`](../../../waveflow/linalg/array_gate.py),
+  `tests/linalg/test_systolic_array_vectors.py`). The C++ model is what C simulation of the whole
+  engine runs, since csim cannot run Verilog: the engine with the option `hls_array` puts it where the
+  Verilog was.
+
+**An `m_axi` port passes through.** A wrapped kernel may also read or write memory (the emitter search's
+unit, `examples/aoa_detect/search_unit.py`, has the engine's wrapper inside a kernel with an `m_axi`
+port). The wrapper then declares every pin of the bundle at Vitis 2025.1's widths (`ARADDR` 64 bits,
+`ARLEN` 8, `WSTRB` a byte enable per byte, the ID and USER pins 1 bit) and connects it straight
+through, so the system top sees the same `m_axi` group it would see without the wrapper.
+
+These are gated without a toolchain in
+[`tests/build/test_wrapper_streams.py`](../../../tests/build/test_wrapper_streams.py); every design
+without a stream join is byte-identical to before (`tests/build/test_system_top_unchanged.py`).
 
 ## Latency comes from one declaration
 
@@ -218,7 +284,11 @@ waveform because [the memory's `$error` cannot be heard](../interface/primitive/
 joining the kernel's `bram` ports to the memory, and those are exactly what a level-1 `$dumpvars` of
 the wrapper captures. They are named by
 [`bram_hazard_manifest`](../../../waveflow/build/wrapper_gen.py), the wrapper's counterpart to
-`trace_manifest`. Reaching *inside* the kernel from a wrapped top is still unbuilt.
+`trace_manifest`. A kernel joined by streams only (below) has nothing for that scan to read, so a
+traced run dumps the kernel *inside* its wrapper instead (`SystemTopSpec.kernel_scope`,
+`<scope>.kernel`), and the trace manifest's names, its tasks' `ap_start` and channels, resolve
+there: that is how the systolic engine's tasks are calibrated at RTL. A kernel with BRAM ports is still
+dumped at the wrapper's scope; reaching inside it as well is unbuilt.
 
 ## See also
 
