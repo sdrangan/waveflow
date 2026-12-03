@@ -882,7 +882,8 @@ vectors, the engines, and the 12-bit-lane unit).
 ### Summary of the fixes (to paste into the cloud session)
 
 Branch `lab/systolic-core`, pushed; record `plans/systolic_core_v2.md` (*Phase 2a fixes*).  Vitis HLS / Vivado / xsim
-2025.1, `xczu48dr-ffvg1517-2-e`, 4 ns.  `origin/main` (c269c714) merged.  **The four fixes done; stopped; no pull
+2025.1, `xczu48dr-ffvg1517-2-e`, 4 ns.  `origin/main` merged (87ced6ae; its last change, PR #407, is the slide deck only,
+merged after the gates ran on c269c714).  **The four fixes done; stopped; no pull
 request.**
 
 1. **The feed port's register slice** -- measured, Vitis's default kept.  New: `HwModule.add_rtl_if(...,
