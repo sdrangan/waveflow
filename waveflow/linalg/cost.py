@@ -223,9 +223,9 @@ def engine_core_structure(core) -> DesignStructure:
 def engine_feed_dsps(feed) -> int:
     """DSP slices of ``EngineFeed``'s two index products, ``T = (m/R)·(n/C)`` and ``T·P``: one for ``T``, and
     ``T·P`` one while ``T`` fits the wide port, two beyond.  csynth 2025.1 sizes ``T`` as ``16 − log2 C`` bits of
-    ``n/C`` and 16 of ``m/R`` -- narrowed to ``16 − log2 R`` only at ``Mmax`` 8 -- exact at all ten measured
-    points (``examples/systolic/array_resources.py``): 3 from 4 x 4 to 16 x 16, 2 at 32 x 32 and at 4 x 8 with
-    ``Mmax`` 8."""
+    ``n/C`` and 16 of ``m/R`` -- narrowed to ``16 − log2 R`` only at ``Mmax`` 8 -- exact at every measured point
+    (``examples/systolic/array_resources.py``): 3 from 4 x 4 to 16 x 16, 2 at 4 x 8 with ``Mmax`` 8 (``T`` 27
+    bits; a 32 x 32 csynth, outside the sizes in use, gave 2 as well)."""
     mr = 16 - _ilog2(int(feed.R)) if int(feed.Mmax) <= 8 else 16
     t = mr + (16 - _ilog2(int(feed.C)))
     return 1 + (1 if t <= DSP_WIDE_PORT else 2)
@@ -234,10 +234,11 @@ def engine_feed_dsps(feed) -> int:
 def engine_array_feed_structure(feed) -> DesignStructure:
     """``EngineFeed`` (``Pmax`` 1, the RTL array's feeder): its index products (:func:`engine_feed_dsps`);
     LUT and FF on the edge word it forms (``R`` lanes of ``A``, ``C`` of ``conj(B)``,
-    ``plans/systolic_core_v2.md``) and on the blocks' depth it addresses."""
+    ``plans/systolic_core_v2.md``).  The blocks' depth is not a term: csynth 2025.1 gives the same feeder at
+    ``Nmax`` 64 and 256 (8 x 8: 2,391 and 2,393 LUT), and a depth term fitted on the sweep's small ``p1`` only
+    destabilizes the fit."""
     s = feed.array_shape
-    basis = LutFfBasis(bases=[int(s.EW), _log2(int(feed.Kmax) * int(feed.Nmax) // int(feed.C))],
-                       names=("edge_bits", "bank_log"))
+    basis = LutFfBasis(bases=[int(s.EW)], names=("edge_bits",))
     return DesignStructure(multipliers=[MultGroup(engine_feed_dsps(feed), INDEX_BITS)], lut_ff_basis=basis)
 
 
@@ -248,8 +249,8 @@ def engine_collect_acc_structure(col) -> DesignStructure:
     about 340 LUT a lane at 12-bit operands, 760 with ``c_gram`` at 16."""
     L, cgn = int(col.L), int(col.Mmax) * int(col.Nmax) // int(col.L)
     # two 16 x 16 index products; the group count m·(n/L), 16 + (16 − log2 L) bits, two slices past the wide
-    # port; the block address from 5 address bits (csynth 2025.1, exact at all ten measured points: 5, and 4
-    # at 32 x 32)
+    # port; the block address from 5 address bits (csynth 2025.1, exact at every measured point: 5 from 4 x 4
+    # to 16 x 16; a 32 x 32 csynth, L 32, gave 4)
     total = 16 + (16 - _ilog2(L))
     n = 2 + (1 if total <= DSP_WIDE_PORT else 2) + (1 if math.ceil(math.log2(cgn)) >= 5 else 0)
     lanes = L * int(col.array_shape.ACCW)

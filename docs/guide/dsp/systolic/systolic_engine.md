@@ -337,6 +337,9 @@ The engine keeps its tasks' shape: the core's place is taken by **`EngineFeed`**
 and the collector by **`EngineCollectAcc`**, which takes the array's exact sums a group at a time and rounds
 each once. The wrapper joins the array to the two tasks inside the engine's top, so the engine's pins are
 unchanged ([Logic beside the kernel](../../comp_codegen/rtl_module.md#logic-beside-the-kernel-joined-by-streams)).
+The two words' lanes go in and out through the generated array utilities (`wf_systolic_traits<FID>::a_lanes`,
+`ba_lanes`, `acc_lanes`; in Python `write_array` / `read_array`), and the words pass ap_int's default 1,024
+bits (1,088 at 16 × 16), so every flow includes `wf_apint.h` first ([lane types](../linalg_common.md)).
 One protocol (`waveflow/linalg/array_protocol.py`: the edge and group words, the array's Python model and its
 schedule) ties the three representations together, bit for bit on shared vectors
 (`waveflow/linalg/array_gate.py`): `matmul_exact`, the Verilog under xsim and the Verilog's C++ model

@@ -104,12 +104,18 @@ class Traits:
         ``(name, register format, lanes)``, an element of its own lane width.
     lane_bits
         The width of each part of a memory element.
+    lanes
+        ``(name, register format, word widths)``: a lane type rendered as a struct ``name`` that packs
+        and unpacks one word of complex register values (``value_type``, the register's bits) through
+        the generated array utils of the element ``mem_format(format, format.W)``, specialized at
+        those word widths -- the RTL systolic array's words (``systolic_traits`` at ``Pmax`` 1).
     """
 
     family: str
     types: tuple[tuple[str, Format], ...]
     mems: tuple[tuple[str, Format], ...] = ()
     lane_bits: int = DEFAULT_LANE_BITS
+    lanes: tuple[tuple[str, Format, tuple[int, ...]], ...] = ()
 
     @property
     def id(self) -> int:
@@ -118,6 +124,8 @@ class Traits:
         for kind, pairs in (("t", self.types), ("m", self.mems)):
             for name, fmt, *lanes in pairs:
                 flat += [kind, name, fmt, *lanes]     # an element's own lanes only when it names them
+        for name, fmt, widths in self.lanes:          # none: the id as before
+            flat += ["l", name, fmt, *(int(w) for w in widths)]
         return format_id(*flat)
 
     def _mem_lanes(self, entry) -> int:
@@ -132,6 +140,11 @@ class Traits:
                 out.append(elem)
         return out
 
+    def lane_elems(self, include_dir: str | None = None) -> list[tuple[type[ComplexField], tuple[int, ...]]]:
+        """The element types of :attr:`lanes` and the word widths each is packed at, in order."""
+        return [(mem_elem_type(fmt, int(fmt.W), include_dir), tuple(int(w) for w in widths))
+                for _name, fmt, widths in self.lanes]
+
     def render(self, include_dir: str | None = None) -> str:
         """The specialization's C++ text."""
         lines = [f"template <> struct {self.family}<{self.id}> {{"]
@@ -139,6 +152,8 @@ class Traits:
         for entry in self.mems:
             ns = _array_utils_namespace(mem_elem_type(entry[1], self._mem_lanes(entry), include_dir))
             lines.append(_MEM_STRUCT.format(name=entry[0], ns=ns))
+        for (name, _fmt, _widths), (elem, _w) in zip(self.lanes, self.lane_elems(include_dir), strict=True):
+            lines.append(_LANE_STRUCT.format(name=name, ns=_array_utils_namespace(elem)))
         lines.append("};")
         return "\n".join(lines)
 
@@ -170,6 +185,32 @@ _MEM_STRUCT = """\
     }};"""
 
 
+_LANE_STRUCT = """\
+    struct {name} {{
+        typedef {ns}::value_type value_type;
+        // Lane k of a word of WBW / (2 * the register's bits) lanes, through the generated array utils.
+        // A lane at a time keeps a pipelined loop free of an array of std::complex, which csynth may split
+        // into pieces it does not partition (Vitis HLS 2025.1, 17-bit lanes).
+        template <int WBW> static void set(ap_uint<WBW>& w, int k, const value_type& v) {{
+#pragma HLS INLINE
+            {ns}::write_array_elem_impl<WBW>::write_lane(w, k, v);
+        }}
+        template <int WBW> static value_type get(const ap_uint<WBW>& w, int k) {{
+#pragma HLS INLINE
+            return {ns}::read_array_elem_impl<WBW>::run_lane(w, k);
+        }}
+        // The whole word from / to WBW / (2 * bits) lanes.
+        template <int WBW> static void pack(const value_type* src, ap_uint<WBW>& w) {{
+#pragma HLS INLINE
+            {ns}::write_array_lane<WBW>(src, &w);
+        }}
+        template <int WBW> static void unpack(const ap_uint<WBW>& w, value_type* dst) {{
+#pragma HLS INLINE
+            {ns}::read_array_lane<WBW>(&w, dst);
+        }}
+    }};"""
+
+
 #: The traits family of the systolic array (``SystolicEngine``'s core): its registers and the exact
 #: types of the array.
 SYSTOLIC_TRAITS = "wf_systolic_traits"
@@ -183,14 +224,24 @@ def check_signed(name: str, *formats: Format) -> None:
         raise ValueError(f"{name}: the formats of A, B and C must be signed")
 
 
-def systolic_traits(a: Format, b: Format, c: Format, Kmax: int) -> Traits:
+def systolic_traits(a: Format, b: Format, c: Format, Kmax: int, rtl_array: tuple[int, int, int] | None = None
+                    ) -> Traits:
     """The traits of a systolic array with these formats: the registers and the exact types of the
     array -- ``ba_t`` (``B`` in the array, one bit wider for the negation), ``p_t`` (one complex
-    product) and ``acc_t`` (a sum of ``Kmax`` products)."""
+    product) and ``acc_t`` (a sum of ``Kmax`` products).  With *rtl_array* ``(R, C, L)`` (``Pmax`` 1,
+    the array as RTL) also its words' lanes (:attr:`Traits.lanes`): ``a_lanes`` (``R`` of ``a_t``, the
+    edge word's X), ``ba_lanes`` (``C`` of ``ba_t``, its B) and ``acc_lanes`` (``L`` of ``acc_t``, the
+    group word); without, the traits and their id as before."""
     from waveflow.linalg import matmul as mm
     from waveflow.utils import complexutils as cx
 
     ba = cx.conj_format(b)
+    acc = mm.acc_format(a, ba, Kmax)
+    lanes = ()
+    if rtl_array is not None:
+        R, C, L = (int(v) for v in rtl_array)
+        lanes = (("a_lanes", a, (2 * int(a.W) * R,)), ("ba_lanes", ba, (2 * int(ba.W) * C,)),
+                 ("acc_lanes", acc, (2 * int(acc.W) * L,)))
     return Traits(
         SYSTOLIC_TRAITS,
         (
@@ -199,8 +250,9 @@ def systolic_traits(a: Format, b: Format, c: Format, Kmax: int) -> Traits:
             ("c_t", c),
             ("ba_t", ba),
             ("p_t", cx.cmult_format(a, ba)),
-            ("acc_t", mm.acc_format(a, ba, Kmax)),
+            ("acc_t", acc),
         ),
+        lanes=lanes,
     )
 
 
@@ -249,7 +301,7 @@ def render_traits_header(
     traits = unique_traits(traits)
     includes = []
     for t in traits:
-        for elem in t.mem_elems(include_dir):
+        for elem in [*t.mem_elems(include_dir), *(e for e, _w in t.lane_elems(include_dir))]:
             inc = f'#include "{_array_utils_filename(elem)}"'
             if inc not in includes:
                 includes.append(inc)

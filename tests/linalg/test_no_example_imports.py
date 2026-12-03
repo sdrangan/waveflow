@@ -46,6 +46,8 @@ MANIFEST = (
         )
     ),
     *(f"waveflow/build/{h}.h" for h in ("wf_lanes", "wf_matrix_io", "wf_linalg_msg")),
+    # ap_int's width limit for the RTL array's words, first in every flow (plans/systolic_core_v2.md)
+    "waveflow/build/wf_apint.h",
     *(f"waveflow/build/legacy/{h}.h" for h in _TASKS),
     *(f"waveflow/build/systolic_engine_{t}_task.h" for t in ("rx", "load", "core", "store", "mem")),
     f"{PLATFORM}/platform.json",

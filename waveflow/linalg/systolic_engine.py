@@ -96,7 +96,7 @@ from waveflow.utils.fixputils import Format
 ENGINE_HEADERS = ("systolic_engine_rx_task.h", "systolic_engine_load_task.h",
                   "systolic_engine_core_task.h", "systolic_engine_store_task.h")
 #: The helper headers they include.
-ENGINE_HELPERS = ("complex_utils.hpp", "wf_cint.h")
+ENGINE_HELPERS = ("complex_utils.hpp", "wf_cint.h", "wf_apint.h")
 #: Where the core's calibrated phases are filed (a ModuleStore, by identity).
 CALIB_DIR = __import__("pathlib").Path(__file__).resolve().parent / "calib"
 #: Width of the internal job and reply streams (each message is two words).
@@ -377,7 +377,10 @@ class _EnginePart(FreeRunMod):
             raise ValueError(f"{self.name}: at Pmax 1 the array is the RTL one, form 4 (form = {self.form}); "
                              f"form 3 is the HLS core's (Pmax > 1)")
         # the accumulator covers a whole K: Kmax products per panel, Pmax panels
-        self.core_traits = systolic_traits(self.a, self.b, self.c, int(self.Kmax) * int(self.Pmax))
+        # at Pmax 1 the array is RTL (or its C++ model): its words' lanes go through generated array utils
+        self.core_traits = systolic_traits(
+            self.a, self.b, self.c, int(self.Kmax) * int(self.Pmax),
+            rtl_array=(int(self.R), int(self.C), int(self.L)) if int(self.Pmax) == 1 else None)
         self.io_traits = systolic_io_traits(self.a, self.b, self.c, int(self.lane_bits),
                                             self.c_lane_bits)
 
@@ -834,7 +837,7 @@ class EngineCollectAcc(EngineCollect):
                           template_args=self._targs(int(self.sob_depth), self.core_traits.id, gid))
 
     def run_iter(self) -> ProcessGen[None]:
-        from waveflow.linalg.array_protocol import unpack_field
+        from waveflow.linalg.array_protocol import group_sums
         from waveflow.utils import complexutils as cx
         from waveflow.utils import fixputils as fx
 
@@ -851,9 +854,7 @@ class EngineCollectAcc(EngineCollect):
             while sum(len(w) for w in got) < total:     # the array writes a tile's groups at a time
                 got.append(np.asarray((yield from self.a_in.get(nwords_max=total)), np.uint64))
             words = np.concatenate([w.reshape(len(w), -1) for w in got])[:total]
-            sr = np.stack([unpack_field(words, 2 * shape.ACCW * l, shape.ACCW) for l in range(L)], 1)
-            si = np.stack([unpack_field(words, 2 * shape.ACCW * l + shape.ACCW, shape.ACCW)
-                           for l in range(L)], 1)
+            sr, si = group_sums(shape, words)       # the lanes through the generated array utils
             if adj:
                 si = -si                                 # conj before the rounding
             cr, ci = np.zeros((m, n), np.int64), np.zeros((m, n), np.int64)
@@ -1208,6 +1209,9 @@ class SystolicEngine(_EnginePart):
         if rtl:
             self.feed, self.sums = self.core.e_out, self.collect.a_in
         self.extra_includes = ["hls_streamofblocks.h"]
+        # The array's words pass ap_int's default 1,024 bits: its width limit, set before the top's
+        # first vendor include (wf_apint.h).  Pmax > 1 has no such word, and its top renders as before.
+        self.prelude_includes = ("wf_apint.h",) if self.array_kind in ("rtl", "hls") else ()
         if flat:
             import simpy
 

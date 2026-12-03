@@ -123,10 +123,11 @@ SEARCH_UNIT = {
 #: **Since ``plans/systolic_core_v2.md`` (Phase 2a, 2026-12-03) v4's unit is the engine's array as RTL**, the
 #: option retired: implemented the same way (Vivado 2025.1, out of context at 4 ns, Default placement;
 #: ``examples/systolic/engine_scale.py impl3``, the wrapper with the array): 16 x 16 **+0.406 ns**, 28,239 LUT,
-#: 90,179 FF, 1,065 DSP, 173.5 BRAM tiles; 8 x 8 PENDING_U8.  Before: the ``no_store`` unit's above.
+#: 90,179 FF, 1,065 DSP, 173.5 BRAM tiles; 8 x 8 **+0.480 ns**, 14,042 / 33,362 / 289 / 166.  Before: the
+#: ``no_store`` unit's above.
 SEARCH_UNIT_V4 = {
     16: {"dsp": 1065, "lut": 28_239, "ff": 90_179, "bram": 173.5, "measured": True},
-    8: {"dsp": 291, "lut": 27_888, "ff": 43_326, "bram": 173, "measured": True},
+    8: {"dsp": 289, "lut": 14_042, "ff": 33_362, "bram": 166, "measured": True},
 }
 #: The resource model in use: ``"v3"`` (the search unit as built, above) or ``"v2"`` (the analytic
 #: unit: the array's DSPs and an estimate of its control).

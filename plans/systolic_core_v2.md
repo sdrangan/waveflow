@@ -505,10 +505,10 @@ exact** (290 cycles at 288 steps; residual 0 on all 18 panels):
 
 | point | record | was (the HLS core) |
 |---|---|---|
-| `r16c16_512` (16 x 16, 512-bit, fed) | `engine_feed-b66cf4ae` | `engine_core-f2ad9941`, 5 + 1.00 steps (293) |
-| `r8c8_256` (8 x 8, 256-bit, fed) | `engine_feed-8d3239a2` | `engine_core-eb8584fc`, 6 + 1.00 steps (294) |
-| `unit16` (the search unit's 16 x 16 engine, `c_gram`, 16-bit) | `engine_feed-fa534799` | `engine_core-c2782dd4`, 5 + 1.00 steps |
-| `unit8` (its 8 x 8 engine) | `engine_feed-9bbbfad8` | none (the default model) |
+| `r16c16_512` (16 x 16, 512-bit, fed) | `engine_feed-6bb1f0b8` | `engine_core-f2ad9941`, 5 + 1.00 steps (293) |
+| `r8c8_256` (8 x 8, 256-bit, fed) | `engine_feed-aa9e2d42` | `engine_core-eb8584fc`, 6 + 1.00 steps (294) |
+| `unit16` (the search unit's 16 x 16 engine, `c_gram`, 16-bit) | `engine_feed-18bef97b` | `engine_core-c2782dd4`, 5 + 1.00 steps |
+| `unit8` (its 8 x 8 engine) | `engine_feed-ff7b0e50` | none (the default model) |
 
 Retired records: `engine_core-725709b9` and `-bfe3696a` (the retired option sets), `-c2782dd4`, `-eb8584fc`,
 `-f2ad9941` (`Pmax`-1 HLS cores). Calibrating a stream-wrapped kernel needed its tasks traced inside the
@@ -546,24 +546,30 @@ At `Pmax` 1 the engine is priced in two halves (`waveflow/linalg/cost.py`, fitte
 
 * **The HLS part per task, on csynth** (Vitis HLS 2025.1), as every engine task is. The two new tasks' models
   (`models/systolic_engine_array_feed_task`, `models/systolic_engine_collect_acc_task`), fitted on the engines
-  built here -- `engine_scale`'s at 4, 8, 16, 32 a side, the resource sweep's `p1` (4 x 8, `Mmax` 8, rebuilt
+  built here -- `engine_scale`'s at 4, 8 and 16 a side, the resource sweep's `p1` (4 x 8, `Mmax` 8, rebuilt
   with the array) and the search unit's engines at 8 and 16 -- with the three `Pmax`-1 fed points held out.
-  DSPs counted, **exact at all ten points**: the feeder's two index products (`T = (m/R)(n/C)` and `T*P`, the
-  latter two slices past the 27-bit port: 3, and 2 at 32 x 32 and at `p1`, where csynth narrows `m/R`), the
-  collector's four or five (`m*(n/L)` two slices past the port: 5, and 4 at 32 x 32). LUT / FF: the feeder on
-  its edge word's bits and the blocks' depth (mean 5.1 % / 1.3 %, worst 11.3 % at the unit's 16 x 16); the
-  collector on its lanes' exact sums, `L*ACCW`, and the same again for an engine with `c_gram` (two roundings)
-  (mean 1.0 % / 1.6 %, worst 6.0 %). The other tasks keep their sweep-fitted models; the engine's own share
+  DSPs counted, **exact at all nine points**: the feeder's two index products (`T = (m/R)(n/C)` and `T*P`, the
+  latter two slices past the 27-bit port: 3, and 2 at `p1`, where csynth narrows `m/R`), the collector's five
+  (`m*(n/L)` two slices past the port; a 32 x 32 csynth, taken before 2a stopped at 16 x 16, gave 4 and 2 as the
+  rules say). LUT / FF: the feeder on
+  its edge word's bits (fit mean 4.8 % / 5.5 %, worst 10.9 % / 17.6 %; the held-out fed points 2.2 % / 1.8 %,
+  worst 6.1 % / 4.9 %; a block-depth term was dropped: `Nmax` 64 and 256 give the same feeder, 2,391 / 2,393 LUT
+  at 8 x 8); the collector on its lanes' exact sums, `L*ACCW`, and the same again for an engine with `c_gram`
+  (two roundings) (fit 1.1 % / 2.1 %, held out 0.9 % / 1.1 %). The other tasks keep their sweep-fitted models; the engine's own share
   drops the core -> collect FIFO (the sums travel the wrapper's wires).
 * **The array per element, on implementation** (Vivado 2025.1, out of context, Default placement, the
   `systolic_array` instance's own utilization): `models/systolic_array`, `ArrayResourceModel` -- 4 DSPs an
   element, no block RAM, LUT and FF fitted on the elements' sums (`R*C*ACCW`), the edges' skew bits and the
-  output FIFOs' group width. PENDING_ARRAY
+  output FIFOs' group width. Fitted on the five implemented arrays (4 x 4, 8 x 8, 16 x 16 at 12-bit operands; the
+  unit's 8 x 8 and 16 x 16 at 16-bit): DSPs exact; in-sample LUT 0.7 % / FF 0.1 % on the mean -- four parameters on
+  five points, so **leave-one-out** is the honest figure: LUT 7.0 % on the mean (25.2 % worst, 4 x 4 from the
+  larger ones), FF 0.8 % (2.9 %). Per element: 48 to 54 LUT and 220 to 302 FF at 12-bit operands (the FIFOs and
+  skew lines shared over fewer elements at 4 x 4), 58 to 67 LUT and 275 to 312 FF at 16-bit.
 * **Where the array is counted**: in the engine's own share (`EngineShareModel`), so the kernel's class model
   (`estimate_system`) and a composed estimate (`add_rm` then `compose`, which walks `sub_comps` only) agree --
   1,044 DSPs at 16 x 16 (20 in the HLS part).
 * **The fed points, scored once** (`fed_measure csynth`, the HLS part against csynth): DSP and BRAM exact at all
-  five, FF 3.8 % on the mean -- and **LUT 14.4 %, missing the 10 % target**: not the new tasks (within 8 % there)
+  five, FF 3.8 % on the mean -- and **LUT 14.3 %, missing the 10 % target**: not the new tasks (within 8 % there)
   but the A loader at 256 and 512-bit words, which the sweep (64 and 128 bits) fitted at a third of csynth's
   (1,948 against 6,138 at `r8c8_256`) -- as it was before, hidden then by the HLS core's 150 k LUT. Refitting it
   on these points would be refitting on a miss (`plans/calib_2025_1.md`, rule 2) and would move every `Pmax` > 1
@@ -618,12 +624,12 @@ new (the array is a child); search-unit tops lose `_o1` (`aoa_srch_c12_<n>b[_a8]
 | `search_unit.SEQ_TAIL_CYCLES` | {16: 282, 8: 254} | {16: 282, 8: 246} |
 | `search_unit.SEQ_FIXED_CYCLES` | {16: 21, 8: 0} | unchanged |
 | `search_unit.SEQ_C12_EXTRA_CYCLES` | (2,16) (3,6), (4,16) (3,6), (2,8) (0,3), (4,8) (24,20) | (-1,2), (-1,2), (0,1), (20,22) |
-| `dse/space.SEARCH_UNIT_V4` | 16: 1,066 DSP / 88,150 LUT / 128,415 FF / 183 BRAM; 8: 291 / 27,888 / 43,326 / 173 | 16: 1,065 / 28,239 / 90,179 / 173.5; 8: PENDING_U8 |
+| `dse/space.SEARCH_UNIT_V4` | 16: 1,066 DSP / 88,150 LUT / 128,415 FF / 183 BRAM; 8: 291 / 27,888 / 43,326 / 173 | 16: 1,065 / 28,239 / 90,179 / 173.5; 8: 289 / 14,042 / 33,362 / 166 |
 | `dse/oracle.search_engine_kw` (v4) | `{"engine": "fed:no_store"}` | `{"engine": "fed"}` |
 | `dut_v4.OPTS`, `dut_rtl.OPTS`, `c12_costs` opts | `("no_store",)` | `()` |
 | `dut_v4` record's `search_unit` | `"fed:no_store"` | `"fed"` |
 | the array's credits (`array_protocol.credits`, new) | 4 | 16 at 4 x 4, 8 at 8 x 8, 4 at 16 x 16 / 32 x 32 |
-| calibration records | `engine_core-725709b9, -bfe3696a, -c2782dd4, -eb8584fc, -f2ad9941` | `engine_feed-b66cf4ae, -8d3239a2, -fa534799, -9bbbfad8` (2 + 1.00 steps) |
+| calibration records | `engine_core-725709b9, -bfe3696a, -c2782dd4, -eb8584fc, -f2ad9941` | `engine_feed-6bb1f0b8, -aa9e2d42, -18bef97b, -ff7b0e50` (2 + 1.00 steps, on the final code) |
 | cost models (new) | -- | `systolic_engine_array_feed_task`, `systolic_engine_collect_acc_task`, `systolic_array` |
 
 **Gates re-pinned:**
@@ -642,7 +648,7 @@ new (the array is a child); search-unit tops lose `_o1` (`aoa_srch_c12_<n>b[_a8]
 | `test_systolic_fed.FED_SEARCH_ENDS` | [590, 1,136, 1,202, 1,748] | [604, 1,127, 1,170, 1,693] |
 | `test_systolic_fed` the search back to back | in 600..1,200 (612) | 566 |
 | `test_systolic_fed` the calibrated panel at 288 steps | r8c8_256 294, r16c16_512 293 | 290, 290 (the feeder) |
-| `test_systolic_fed` the fed points' score | LUT/FF met | DSP/BRAM exact, FF 3.8 %, LUT 14.4 % (missed: the A loader at wide words) |
+| `test_systolic_fed` the fed points' score | LUT/FF met | DSP/BRAM exact, FF 3.8 %, LUT 14.3 % (missed: the A loader at wide words) |
 | `test_engine_resources` | 23 points | `p1` retired (the HLS core it measured) |
 | new | -- | `test_systolic_array_vectors` (23), `test_wrapper_streams` (9), `test_systolic_scale` (rewritten) |
 
@@ -650,5 +656,51 @@ new (the array is a child); search-unit tops lose `_o1` (`aoa_srch_c12_<n>b[_a8]
 RTL runs, `dut_v4.py run`, and the study's caches with the constants above), `c12_costs.py` (now implementing the
 unit with its array), and any record built from `search_impl.json` / `fed_impl.json` (whose `export_design` flow
 now refuses a kernel with the array beside it: `engine_scale.py impl3` implements the units).
+
+### The array's words: one width limit, lanes through the generated utils, the group word's slice
+
+The user's requests on the 1,088-bit group word (2026-12-03, mid-2a): fine as a container, but (1) set
+`AP_INT_MAX_W` in one place every flow includes before `ap_int.h`, (2) pack and unpack the lanes with the
+generated array utils, not by hand, (3) watch the group word's register slice in implementation like the feed
+port's, and report before narrowing it.
+
+1. **`waveflow/build/wf_apint.h`**: `AP_INT_MAX_W` 4096, and an `#error` if it comes after the first
+   `ap_int.h` (`__AP_COMMON_H__` defined). The generated top includes it first, ahead of `hls_task.h`, through a
+   new `TopSpec.prelude_includes` (any module of the graph names it: `SystolicEngine` at `Pmax` 1, so a unit
+   holding one too; empty, every other top renders byte-identically, `test_system_top_unchanged`). C
+   simulation's testbench (`engine_csim.py`) puts the spec's prelude first, and the array's C++-model test
+   (`array_gate.py`) includes it first; the per-flow `-DAP_INT_MAX_W=4096` flags are gone. The word types
+   `static_assert` against the limit. (csynth accepted the wide words without it; C simulation did not.)
+2. **Lane types** (`Traits.lanes`, `waveflow/linalg/formats.py`): at `Pmax` 1 the core traits name `a_lanes`
+   (`R` x `a_t`), `ba_lanes` (`C` x `ba_t`) and `acc_lanes` (`L` x `acc_t`), each a struct whose `pack<W>` /
+   `unpack<W>` call the generated `write_array_lane` / `read_array_lane` of the element `mem_format(f, f.W)`;
+   `LinalgStep` specializes each element's utils at its word's width (384 / 416 / 1,088 at 16 x 16) beside any
+   message widths. The feeder, the collector and the C++ model set and get each lane through them, a lane at a
+   time (`set<W>` / `get<W>`: the utils' `write_lane` / `run_lane`), around `wf_engine::edge_word<FID, R, C>` /
+   `group_word<FID, L>`. (The first version passed arrays of `std::complex` to the utils' array routines; at the
+   unit's 16-bit engine csynth split a 17-bit lane's real part into a piece its partition did not cover, and the
+   feeder's step loop fell to II = 3 -- the calibration caught it, `2 + 3.00 steps` -- where the 12-bit engines'
+   13-bit lanes were unaffected.) In Python `array_protocol.pack_lanes` / `unpack_lanes` are
+   `waveflow.hw.arrayutils.write_array` / `read_array`. The layout is the RTL's (lane `k` at `[2Wk, 2W(k+1))`,
+   real low), so `systolic_array.v` is unchanged. What is still joined by hand is the edge word's two lane
+   words and its FLAG / DRAIN bits (`edge_word::make` / `split`, `array_protocol._place` / `_take`) -- word
+   fields, not lanes. **csynth (Vitis HLS 2025.1) identical** to the hand-packed version: the 16 x 16 fed engine's
+   14 modules and the unit's 16 x 16 engine's 14 the same in resources and latency (307 / 376 BRAM18, 20 / 20 DSP,
+   7,896 / 11,770 FF, 20,985 / 25,669 LUT, 2.92 ns), so the implementations stand.
+   `Pmax` > 1 traits and ids unchanged; `Pmax`-1 ids moved (the lanes are in the traits), so the feeder's four
+   calibrations were re-filed. **Not converted, for the user**: the A, B and C blocks' lane groups between the
+   loaders, the feeder, the collector and the store (`wf_lanes.h`, hand `.range()`, shared with the `Pmax` > 1
+   core) -- converting them changes every engine's HLS. **Found**: `waveflow.linalg.lanes.pack_groups` /
+   `unpack_groups` build a lane's `2W`-bit field in one `uint64`, so for `W` > 32 they drop the top bits
+   (pre-existing; nothing uses them that wide today: the array's 34 to 42-bit sums never went through them).
+3. **The group word's register slice** (`collect_acc/regslice_both_sums`; Vivado 2025.1, Default placement): its
+   load drives 240 / 488 / 960 / 1,232 loads at 4 x 4 / 8 x 8 / 16 x 16 / the 16 x 16 unit (the feed slice 202 /
+   400 / 792 / 1,042). It does not limit: at 16 x 16 it is not among the 20 worst paths (the 20th +0.343 ns; the
+   worst +0.308 in the array's DSPs); at the unit it is the second group, **+0.428 ns** (the array's FIFO-valid
+   register to the slice's 1,232 data enables), behind the collector's `adj` broadcast at +0.406; at 8 x 8 the
+   **feed** slice limits (+0.311 ns, fanout 400); at 4 x 4 a B bank's read (+0.444); at the 8 x 8 unit a B bank's
+   address (+0.480; the sums slice +0.562). Not narrowed. 32 x 32 (a 2,176-bit group word) is out of 2a's scope
+   (the user, 2026-12-03: 2a covers the sizes in use, 4 x 4 to 16 x 16; Phase 1's one run, +0.307 ns, is the
+   scaling record), so its slice is unmeasured: the first place to look if 32 x 32 is taken up.
 
 PENDING_REST

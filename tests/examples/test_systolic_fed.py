@@ -183,7 +183,7 @@ def test_the_cost_model_counts_the_fed_points_exactly():
 def test_the_fitted_terms_at_the_fed_points_are_scored_once():
     """LUT and FF are fitted on the 23 calibration points (and the RTL array's two tasks on the engines of
     ``plans/systolic_core_v2.md``) and not refitted here: scored once at the fed points, each error recomputed.
-    DSP and BRAM exact and FF within the engine's 10 % target (plans/calib_2025_1.md); LUT **misses**, 14.4 % on
+    DSP and BRAM exact and FF within the engine's 10 % target (plans/calib_2025_1.md); LUT **misses**, 14.3 % on
     the mean, since the array left csynth at ``Pmax`` 1: the A loader at 256 and 512-bit words, fitted on the
     sweep's 64 and 128, is a third of csynth's there (as it was), hidden before by the HLS core's 150 k LUT."""
     FM, rec = _fed_points()
@@ -193,7 +193,7 @@ def test_the_fitted_terms_at_the_fed_points_are_scored_once():
             assert (pred[c] - meas[c]) / meas[c] == pytest.approx(p["model_error"][c], abs=1e-4), name
     s = rec["score"]
     assert s["met"] == {"dsp_bram": True, "lut_ff": False}
-    assert s["ff"]["mean"] <= FM.MEAN_TARGET < s["lut"]["mean"] == pytest.approx(0.1436, abs=1e-4)
+    assert s["ff"]["mean"] <= FM.MEAN_TARGET < s["lut"]["mean"] == pytest.approx(0.1426, abs=1e-4)
     for name in ("r8c8_256", "r16c16_512"):        # the miss is the A loader's at the wide words
         t = rec["points"][name]["tasks"]
         assert t["systolic_engine_load_a_task"]["model"]["lut"] < 0.35 * t["systolic_engine_load_a_task"]["csynth"]["lut"]

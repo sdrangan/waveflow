@@ -8,7 +8,8 @@ consumer:
   step: row ``i``'s ``X[rt R + i][kk]``, column ``j``'s ``B[kk][ct C + j]`` (``conj(B)`` for ``MUL_AH`` /
   ``GRAM``), FLAG on each tile's first step, DRAIN on every FLAG but a job's first, and on a job's last
   output the run-out (a FLAG that drains its last tile, then ``L - 1`` empty steps);
-* :func:`edge_words` / :func:`decode_edge` -- those steps as the RTL's edge words and back;
+* :func:`edge_words` / :func:`decode_edge` -- those steps as the RTL's edge words and back, and
+  :func:`group_sums` a group word's sums: the lanes through the generated array utils (``pack_lanes``);
 * :class:`ArrayModel` -- the array: on each FLAG with DRAIN, the tile that ended -- its exact sums,
   ``Xᵀ·B`` over its steps in integers, as :func:`waveflow.linalg.matmul.matmul_exact` sums them -- as ``G``
   group words in the drain order (per tile, ``dn = i + cg·R``);
@@ -31,36 +32,72 @@ def _chunks(bits: int) -> int:
     return -(-int(bits) // 64)
 
 
-def pack_fields(fields, n: int, bits: int) -> np.ndarray:
-    """``(n, k)`` words from bit fields ``[(values, offset, width), ...]`` (each ``values`` ``(n,)`` integers,
-    two's complement in ``width`` bits, ``width`` <= 64)."""
-    out = np.zeros((int(n), _chunks(bits)), np.uint64)
-    for vals, off, width in fields:
-        v = np.asarray(vals, np.int64).astype(np.uint64)
-        if width < 64:
-            v = v & np.uint64((1 << width) - 1)
-        c, sh = off // 64, off % 64
-        out[:, c] |= v << np.uint64(sh) if sh else v
-        if sh and sh + width > 64:
-            out[:, c + 1] |= v >> np.uint64(64 - sh)
-    return out
+def lane_elem(W: int):
+    """The array's lane as the generated array utils move it: a complex value of ``W``-bit stored
+    integers, real low (``ComplexField``; the C++ side's ``wf_systolic_traits<FID>::*_lanes``)."""
+    from waveflow.linalg.formats import mem_elem_type
+    from waveflow.utils.fixputils import Format
+
+    return mem_elem_type(Format(int(W), int(W), True), lane_bits=int(W))
 
 
-def unpack_field(words, off: int, width: int, signed: bool = True) -> np.ndarray:
-    """The ``width``-bit field at bit ``off`` of each word of ``(n, k)`` *words*, as ``int64``."""
+def pack_lanes(re, im, W: int) -> np.ndarray:
+    """``n`` words of ``nl`` lanes each (*re*, *im* ``(n, nl)`` stored integers), through the array utils
+    (:func:`waveflow.hw.arrayutils.write_array`): ``(n, k)`` ``uint64`` chunks of ``2 W nl`` bits."""
+    from waveflow.hw.arrayutils import write_array
+
+    re, im = np.asarray(re, np.int64), np.asarray(im, np.int64)
+    n, nl = re.shape
+    vals = np.zeros(n * nl, dtype=[("re", "<i8"), ("im", "<i8")])
+    vals["re"], vals["im"] = re.reshape(-1), im.reshape(-1)
+    words = np.asarray(write_array(vals, lane_elem(W), word_bw=2 * int(W) * nl), np.uint64)
+    return words.reshape(n, -1)
+
+
+def unpack_lanes(words, W: int, nl: int) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`pack_lanes`' inverse (:func:`waveflow.hw.arrayutils.read_array`): ``(re, im)``, ``(n, nl)``."""
+    from waveflow.hw.arrayutils import read_array
+
     w = np.asarray(words, np.uint64)
-    if w.ndim == 1:
-        w = w.reshape(-1, 1)
-    c, sh = off // 64, off % 64
-    v = w[:, c] >> np.uint64(sh) if sh else w[:, c].copy()
-    if sh and sh + width > 64:
-        v |= w[:, c + 1] << np.uint64(64 - sh)
-    if width < 64:
-        v &= np.uint64((1 << width) - 1)
-    v = v.astype(np.int64)
-    if signed and width < 64:
-        v = np.where(v >= (1 << (width - 1)), v - (1 << width), v)
-    return v
+    w = w.reshape(w.shape[0], -1)
+    n = w.shape[0]
+    arr = w[:, 0] if w.shape[1] == 1 else w
+    v = np.asarray(read_array(arr, lane_elem(W), 2 * int(W) * int(nl), n * int(nl)).val)
+    return v["re"].astype(np.int64).reshape(n, nl), v["im"].astype(np.int64).reshape(n, nl)
+
+
+def _place(out: np.ndarray, sub, off: int, width: int) -> None:
+    """OR *sub* (``(n, ks)`` chunks of a ``width``-bit field) into *out* (``(n, k)``) at bit *off*: how a word
+    holds its fields side by side (the edge word's two lane groups and its two bits)."""
+    sub = np.asarray(sub, np.uint64).reshape(out.shape[0], -1)
+    for c in range(_chunks(width)):
+        v = sub[:, c]
+        top = width - 64 * c
+        if top < 64:
+            v = v & np.uint64((1 << top) - 1)
+        pos = off + 64 * c
+        d, sh = pos // 64, pos % 64
+        out[:, d] |= v << np.uint64(sh) if sh else v
+        if sh and d + 1 < out.shape[1]:
+            out[:, d + 1] |= v >> np.uint64(64 - sh)
+
+
+def _take(words, off: int, width: int) -> np.ndarray:
+    """:func:`_place`'s inverse: the ``width``-bit field at bit *off* of each word, ``(n, ks)`` chunks."""
+    w = np.asarray(words, np.uint64)
+    w = w.reshape(w.shape[0], -1)
+    out = np.zeros((w.shape[0], _chunks(width)), np.uint64)
+    for c in range(out.shape[1]):
+        pos = off + 64 * c
+        d, sh = pos // 64, pos % 64
+        v = w[:, d] >> np.uint64(sh) if sh else w[:, d].copy()
+        if sh and d + 1 < w.shape[1]:
+            v |= w[:, d + 1] << np.uint64(64 - sh)
+        top = width - 64 * c
+        if top < 64:
+            v &= np.uint64((1 << top) - 1)
+        out[:, c] = v
+    return out
 
 
 def credits(R: int, C: int, L: int) -> int:
@@ -124,29 +161,29 @@ class ArrayShape:
 
 def edge_words(s: ArrayShape, x_re, x_im, b_re, b_im, flag, drain) -> np.ndarray:
     """The edge words of ``n`` steps: *x_* ``(n, R)``, *b_* ``(n, C)`` stored integers, *flag* / *drain*
-    ``(n,)``."""
-    x_re, x_im = np.asarray(x_re, np.int64), np.asarray(x_im, np.int64)
-    b_re, b_im = np.asarray(b_re, np.int64), np.asarray(b_im, np.int64)
+    ``(n,)``: X's lanes and B's through the array utils, then FLAG and DRAIN (``wf_engine::edge_word``)."""
+    x_re = np.asarray(x_re, np.int64)
     n = x_re.shape[0]
-    fields = []
-    for i in range(s.R):
-        fields += [(x_re[:, i], 2 * s.AW * i, s.AW), (x_im[:, i], 2 * s.AW * i + s.AW, s.AW)]
-    for j in range(s.C):
-        o = s.XW + 2 * s.BW * j
-        fields += [(b_re[:, j], o, s.BW), (b_im[:, j], o + s.BW, s.BW)]
-    fields += [(np.asarray(flag, np.int64), s.FB, 1), (np.asarray(drain, np.int64), s.FB + 1, 1)]
-    return pack_fields(fields, n, s.EW)
+    out = np.zeros((n, _chunks(s.EW)), np.uint64)
+    _place(out, pack_lanes(x_re, x_im, s.AW), 0, s.XW)
+    _place(out, pack_lanes(b_re, b_im, s.BW), s.XW, s.BWD)
+    _place(out, np.asarray(flag, np.int64).astype(np.uint64), s.FB, 1)
+    _place(out, np.asarray(drain, np.int64).astype(np.uint64), s.FB + 1, 1)
+    return out
 
 
 def decode_edge(s: ArrayShape, words):
     """:func:`edge_words`' inverse: ``(x_re, x_im, b_re, b_im, flag, drain)``."""
-    x_re = np.stack([unpack_field(words, 2 * s.AW * i, s.AW) for i in range(s.R)], 1)
-    x_im = np.stack([unpack_field(words, 2 * s.AW * i + s.AW, s.AW) for i in range(s.R)], 1)
-    b_re = np.stack([unpack_field(words, s.XW + 2 * s.BW * j, s.BW) for j in range(s.C)], 1)
-    b_im = np.stack([unpack_field(words, s.XW + 2 * s.BW * j + s.BW, s.BW) for j in range(s.C)], 1)
-    flag = unpack_field(words, s.FB, 1, signed=False).astype(bool)
-    drain = unpack_field(words, s.FB + 1, 1, signed=False).astype(bool)
+    x_re, x_im = unpack_lanes(_take(words, 0, s.XW), s.AW, s.R)
+    b_re, b_im = unpack_lanes(_take(words, s.XW, s.BWD), s.BW, s.C)
+    flag = _take(words, s.FB, 1)[:, 0].astype(bool)
+    drain = _take(words, s.FB + 1, 1)[:, 0].astype(bool)
     return x_re, x_im, b_re, b_im, flag, drain
+
+
+def group_sums(s: ArrayShape, words) -> tuple[np.ndarray, np.ndarray]:
+    """The exact sums of group words (``OW`` bits each): ``(re, im)``, ``(n, L)`` (``wf_engine::group_word``)."""
+    return unpack_lanes(_take(words, 0, 2 * s.ACCW * s.L), s.ACCW, s.L)
 
 
 def tile_period(kp: int, s: ArrayShape) -> int:
@@ -212,15 +249,15 @@ class ArrayModel:
         return xr.T @ br - xi.T @ bi, xr.T @ bi + xi.T @ br
 
     def group_words(self, re, im) -> np.ndarray:
-        """A tile's ``R x C`` sums as its ``G`` group words, in the drain order (``dn = i + cg R``)."""
+        """A tile's ``R x C`` sums as its ``G`` group words, in the drain order (``dn = i + cg R``): each
+        group's ``L`` lanes through the array utils, zeros to ``OW``."""
         s = self.s
-        order = [(dn % s.R, dn // s.R) for dn in range(s.G)]
-        fields = []
-        for lane in range(s.L):
-            r = np.array([re[i, cg * s.L + lane] for i, cg in order], np.int64)
-            m = np.array([im[i, cg * s.L + lane] for i, cg in order], np.int64)
-            fields += [(r, 2 * s.ACCW * lane, s.ACCW), (m, 2 * s.ACCW * lane + s.ACCW, s.ACCW)]
-        return pack_fields(fields, s.G, s.OW)
+        rows = np.array([dn % s.R for dn in range(s.G)])
+        cols = np.array([[(dn // s.R) * s.L + lane for lane in range(s.L)] for dn in range(s.G)])
+        re, im = np.asarray(re, np.int64), np.asarray(im, np.int64)
+        out = np.zeros((s.G, _chunks(s.OW)), np.uint64)
+        _place(out, pack_lanes(re[rows[:, None], cols], im[rows[:, None], cols], s.ACCW), 0, 2 * s.ACCW * s.L)
+        return out
 
     def step(self, x_re, x_im, b_re, b_im, flag, drain) -> list:
         """Take steps (arrays as :func:`feed_steps`'): ``[(k, group words)]`` for each tile drained, ``k`` the

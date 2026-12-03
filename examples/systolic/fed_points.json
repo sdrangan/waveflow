@@ -756,30 +756,34 @@
   "r16c16_512": {
    "ok": true,
    "failed": null,
-   "seconds": 147.4,
+   "seconds": 130.4,
    "panel_288": 290.0,
-   "date": "2026-12-03"
+   "date": "2026-12-03",
+   "record": "engine_feed-6bb1f0b8"
   },
   "r8c8_256": {
    "ok": true,
    "failed": null,
-   "seconds": 50.0,
+   "seconds": 62.8,
    "panel_288": 290.0,
-   "date": "2026-12-03"
+   "date": "2026-12-03",
+   "record": "engine_feed-aa9e2d42"
   },
   "unit16": {
    "ok": true,
    "failed": null,
-   "seconds": 167.3,
+   "seconds": 135.9,
    "panel_288": 290.0,
-   "date": "2026-12-03"
+   "date": "2026-12-03",
+   "record": "engine_feed-18bef97b"
   },
   "unit8": {
    "ok": true,
    "failed": null,
-   "seconds": 472.4,
+   "seconds": 294.5,
    "panel_288": 290.0,
-   "date": "2026-12-03"
+   "date": "2026-12-03",
+   "record": "engine_feed-ff7b0e50"
   }
  },
  "calibrations_note": "the RTL array's feeder's panel phase (EngineFeed, Pmax 1), xsim 2025.1, plans/systolic_core_v2.md Phase 2a; the HLS core's at r8c8_256 / r16c16_512 were 294 / 293 at 288 steps"

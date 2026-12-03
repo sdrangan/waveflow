@@ -291,6 +291,11 @@ class TopSpec:
     cmd_headers: tuple[str, ...]            # command struct headers to include
     channels: tuple[IntChannel, ...] = ()   # internal edges (empty for a standalone kernel)
     extra_includes: tuple[str, ...] = ()    # extra system headers (e.g. hls_streamofblocks.h)
+    #: Headers included **first**, ahead of ``hls_task.h`` and ``<ap_int.h>``: a configuration a vendor
+    #: header reads at its first inclusion (``wf_apint.h``, ap_int's width limit, for the systolic array's
+    #: words past 1,024 bits).  Declared by any module of the graph (``prelude_includes``); empty -- the
+    #: usual case -- renders the top as before.
+    prelude_includes: tuple[str, ...] = ()
     #: The module a simulator actually elaborates, when it is **not** the kernel.  ``None`` — the
     #: usual case — means the kernel *is* the top.  A design with hand-written RTL beside the kernel
     #: sets it to the wrapper (``<top>_top``), because from that point on the kernel is an internal
@@ -1317,6 +1322,7 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
         cmd_headers=tuple(getattr(comp, "cmd_headers", ())),
         channels=channels,
         extra_includes=tuple(getattr(comp, "extra_includes", ())),
+        prelude_includes=_prelude_includes(comp),
         rtl_top=(wrapper_name(kernel_name(comp))
                  if getattr(comp, "rtl_mods", None) else None),
         joined=rtl_joined_ports(comp),
@@ -1354,6 +1360,22 @@ def rtl_joined_ports(comp) -> tuple[str, ...]:
 # Renderers
 # ---------------------------------------------------------------------------
 
+def _prelude_includes(comp) -> tuple[str, ...]:
+    """The ``prelude_includes`` every module of *comp*'s graph declares, in order, without repeats: a
+    configuring header must precede the top's first vendor include whichever module needs it."""
+    out: list[str] = []
+
+    def visit(m) -> None:
+        for h in getattr(m, "prelude_includes", ()) or ():
+            if h not in out:
+                out.append(h)
+        for child in getattr(m, "sub_comps", {}).values():
+            visit(child)
+
+    visit(comp)
+    return tuple(out)
+
+
 def render_top(spec: TopSpec) -> str:
     """Emit the generated free-running ``ap_ctrl_none`` ``hls::task`` top .cpp for *spec*.
 
@@ -1370,6 +1392,7 @@ def render_top(spec: TopSpec) -> str:
         "// The task BODIES instantiated below are separate artifacts and are not generated here.",
         "// Verify via XSI — ap_ctrl_none Vitis cosim is unreliable.",
     ]
+    lines += [f'#include "{h}"' for h in spec.prelude_includes]
     lines += [f'#include "{h}"' for h in includes]
     lines.append("#include <ap_int.h>")
     lines.append('#include "memmgr.hpp"')

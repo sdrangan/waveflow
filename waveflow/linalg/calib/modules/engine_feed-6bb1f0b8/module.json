@@ -1,5 +1,5 @@
 {
-  "key": "engine_feed-fa534799",
+  "key": "engine_feed-6bb1f0b8",
   "cls_name": "EngineFeed",
   "cls_module": "waveflow.linalg.systolic_engine",
   "params": {
@@ -15,5 +15,5 @@
     "sob_depth": 2,
     "word_bits": 512
   },
-  "signature": "fa534799321caaa8cae19f2df0eb256730d8b8b7e540b6520c5328c027fdcda0"
+  "signature": "6bb1f0b83ec80ac19a97e70d33a1be4bfe6787a2c70ba2c0cbb20956c134ce0d"
 }

@@ -136,6 +136,71 @@ def test_the_timing_is_flat_from_4x4_to_32x32():
     assert eng["r32c32_rtl"]["impl"]["runs"]["default"]["dsp"] == 4114     # 32 x 32 fits the part
 
 
+# -- the array's words: one width limit, the lanes through the generated array utils ---------------------
+def test_the_wide_words_width_limit_is_set_once_first_in_the_top():
+    """``wf_apint.h`` (ap_int's limit, 4,096 bits) is the generated top's first include at ``Pmax`` 1 -- the
+    engine's and a unit's that holds one -- and a ``Pmax`` > 1 top has no prelude (renders as before)."""
+    from waveflow.build.composite_gen import composite_top_spec, render_top
+
+    from examples.aoa_detect.search_unit import search_device, unit_top
+    from waveflow.simulation.simulation import Simulation
+
+    for mod in (EH.engine(**R4), search_device(8, 16)(name=unit_top(8, 16), sim=Simulation())):
+        spec = composite_top_spec(mod, width=int(getattr(mod, "word_bits", 512)))
+        incs = [ln for ln in render_top(spec).splitlines() if ln.startswith("#include")]
+        assert spec.prelude_includes == ("wf_apint.h",) and incs[:2] == ['#include "wf_apint.h"',
+                                                                          '#include "hls_task.h"']
+    assert composite_top_spec(EH.engine(word_bits=128), width=128).prelude_includes == ()
+
+
+def test_the_array_words_lanes_are_lane_types_of_the_traits():
+    """At ``Pmax`` 1 the core traits name the words' lane types (``a_lanes`` R x ``a_t``, ``ba_lanes`` C x
+    ``ba_t``, ``acc_lanes`` L x ``acc_t``, each at its word's width); at ``Pmax`` > 1 none, and the id as before
+    the lanes existed."""
+    from waveflow.linalg.formats import systolic_traits
+
+    e = EH.engine(**EC.FED_POINTS["r16c16_512"])
+    s = e.array_shape
+    lanes = {n: (f.W, w) for n, f, w in e.core_traits.lanes}
+    assert lanes == {"a_lanes": (s.AW, (s.XW,)), "ba_lanes": (s.BW, (s.BWD,)), "acc_lanes": (s.ACCW, (2 * s.ACCW * s.L,))}
+    centre = EH.engine(word_bits=128)
+    assert centre.core_traits.lanes == ()
+    assert centre.core_traits.id == systolic_traits(centre.a, centre.b, centre.c, 8 * 4).id
+    text = e.core_traits.render()
+    assert all(f"struct {n} {{" in text for n in lanes) and "write_array_lane<WBW>" in text
+
+
+def test_the_lane_utils_are_specialized_at_the_words_widths(tmp_path):
+    """``LinalgStep`` generates each lane type's array utils at its word's width (beside any message width
+    the element also has): the 16 x 16 fed engine's 384-bit X, 416-bit B and 1,088-bit group words."""
+    from waveflow.build.build import BuildConfig
+
+    EH.EngineCodegenStep(name="codegen", cfg=EC.FED_POINTS["r16c16_512"]).run(BuildConfig(root_dir=tmp_path, params={}))
+    inc = tmp_path / "include"
+    for hdr, width in (("complex__fixed12_4_array_utils.h", 384), ("complex__fixed13_5_array_utils.h", 416),
+                       ("complex__fixed34_18_array_utils.h", 1088)):
+        assert f"struct write_array_elem_impl<{width}>" in (inc / hdr).read_text(encoding="utf-8"), hdr
+    assert (inc / "wf_apint.h").is_file()
+
+
+def test_the_python_lanes_are_the_array_utils_and_round_trip_wide_sums():
+    """``pack_lanes`` / ``unpack_lanes`` (``write_array`` / ``read_array``) round-trip 34-bit lanes -- wider than
+    the half of a ``uint64`` that ``lanes.pack_groups`` assumes -- and a group word's sums come back exact."""
+    import numpy as np
+
+    from waveflow.linalg.array_protocol import ArrayModel, group_sums, pack_lanes, unpack_lanes
+
+    rng = np.random.default_rng(3)
+    re, im = (rng.integers(-(1 << 33), 1 << 33, (5, 16)) for _ in range(2))
+    back = unpack_lanes(pack_lanes(re, im, 34), 34, 16)
+    assert (back[0] == re).all() and (back[1] == im).all()
+    s = EH.engine(**EC.FED_POINTS["r16c16_512"]).array_shape
+    sums = rng.integers(-(1 << 33), 1 << 33, (2, s.R, s.C))
+    words = ArrayModel(s).group_words(sums[0], sums[1])
+    gr, gi = group_sums(s, words)
+    assert (gr[0] == sums[0][0, :s.L]).all() and (gi[0] == sums[1][0, :s.L]).all()
+
+
 # -- the cost model (examples/systolic/array_resources.json; csynth / Vivado 2025.1) ----------------------
 def _res():
     from examples.systolic import array_resources as AR
@@ -154,8 +219,7 @@ def test_the_array_tasks_models_price_what_the_record_holds():
     AR, rec = _res()
     roles = {n: p["role"] for n, p in rec["points"].items()}
     assert {n for n, r in roles.items() if r == "held"} == set(AR.FED_POINTS)
-    mods = {"r4c4": lambda: ES.engine_module("r4c4", "none"), "r16c16": lambda: ES.engine_module("r16c16", "none"),
-            "r32c32": lambda: ES.engine_module("r32c32", "none")}
+    mods = {"r4c4": lambda: ES.engine_module("r4c4", "none"), "r16c16": lambda: ES.engine_module("r16c16", "none")}
     for n, make in mods.items():
         comps = {type(c).__name__: c for _p, c, _i in walk_modules(make())}
         for task, cls in (("systolic_engine_array_feed_task", "EngineFeed"),
@@ -168,6 +232,22 @@ def test_the_array_tasks_models_price_what_the_record_holds():
         assert all(e["dsp"] == 0 for e in errs.values()), task
         for c in ("lut", "ff"):
             assert statistics.mean(abs(e[c]) for e in errs.values()) <= 0.10, (task, c)
+
+
+def test_the_array_is_priced_per_element_as_implemented():
+    """The array's model (``models/systolic_array``, fitted on the five implemented arrays, Vivado 2025.1): four
+    DSPs an element exactly, and the record's predictions are the filed coefficients' (recomputed)."""
+    from waveflow.linalg import cost
+
+    _AR, rec = _res()
+    impl = {n: p for n, p in rec["points"].items() if "impl" in p}
+    assert set(impl) == {"r4c4", "r8c8", "r16c16", "unit_a8", "unit_a16"}
+    for n, p in impl.items():
+        sh = p["shape"]
+        arr = type("A", (), {k: sh[k] for k in ("R", "C", "L", "AW", "BW", "ACCW")})()
+        pred = cost.array_resource_model().predict(arr)
+        assert pred == p["impl"]["array"]["predicted"], n
+        assert pred["dsp"] == p["impl"]["array"]["dsp"] == 4 * sh["R"] * sh["C"], n
 
 
 def test_a_composed_estimate_of_an_rtl_engine_is_its_kernel_price():
@@ -193,6 +273,32 @@ def _tool(tmp_path_factory, name, need_vivado=True):
     if need_vivado and not toolchain.find_vivado_path():
         pytest.skip("Vivado (xsim) not found; the XSI gate needs it")
     return tmp_path_factory.mktemp(name)
+
+
+@pytest.mark.vitis
+def test_the_width_header_refuses_to_come_late(tmp_path):
+    """``wf_apint.h`` after a ``<ap_int.h>`` stops the compile (the limit is fixed by then); first, a
+    1,088-bit word compiles -- with the Vitis 2025.1 headers, as C simulation compiles."""
+    import shutil
+    import subprocess
+
+    from waveflow.linalg.build import body_path
+
+    inc = toolchain.find_vitis_include_dir()
+    cxx = shutil.which("g++")
+    if inc is None or cxx is None:
+        pytest.skip("the Vitis headers or g++ not found")
+    shutil.copy(body_path("wf_apint.h"), tmp_path / "wf_apint.h")
+    late = tmp_path / "late.cpp"
+    late.write_text('#include <ap_int.h>\n#include "wf_apint.h"\nint main() { return 0; }\n', encoding="utf-8")
+    first = tmp_path / "first.cpp"
+    first.write_text('#include "wf_apint.h"\n#include <ap_int.h>\nint main() { ap_uint<1088> w = 1; return int(w[0]) - 1; }\n',
+                     encoding="utf-8")
+    flags = ["-std=c++14", "-fsyntax-only", f"-I{tmp_path}", f"-I{inc}"]
+    bad = subprocess.run([cxx, *flags, str(late)], capture_output=True, text=True)
+    assert bad.returncode != 0 and "must come before the first" in bad.stderr
+    good = subprocess.run([cxx, *flags, str(first)], capture_output=True, text=True)
+    assert good.returncode == 0, good.stderr[-2000:]
 
 
 @pytest.mark.vitis

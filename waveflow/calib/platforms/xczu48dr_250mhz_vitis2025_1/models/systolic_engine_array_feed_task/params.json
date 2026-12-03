@@ -4,28 +4,24 @@
   "counters": {
     "lut": {
       "basis": [
-        "edge_bits",
-        "bank_log"
+        "edge_bits"
       ],
       "params": {
         "coeffs": [
-          2.0110731532472728,
-          22.142358197509303
+          1.5671938868891466
         ],
-        "intercept": 1143.552239220677
+        "intercept": 1605.1401988896346
       }
     },
     "ff": {
       "basis": [
-        "edge_bits",
-        "bank_log"
+        "edge_bits"
       ],
       "params": {
         "coeffs": [
-          1.500977349389556,
-          22.47157003851046
+          1.5614209017143557
         ],
-        "intercept": 188.348911648171
+        "intercept": 415.18331198015153
       }
     }
   },
@@ -39,11 +35,10 @@
       "r4c4",
       "r8c8",
       "r16c16",
-      "r32c32",
       "p1",
       "unit_a8",
       "unit_a16"
     ],
-    "builds": 7
+    "builds": 6
   }
 }

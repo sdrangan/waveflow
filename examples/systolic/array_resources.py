@@ -8,7 +8,7 @@ it is priced in two halves:
 * the HLS part **per task**, as every engine task is (``waveflow/linalg/cost.py``): the two tasks the array
   brought, ``EngineFeed`` (``systolic_engine_array_feed_task``) and ``EngineCollectAcc``
   (``systolic_engine_collect_acc_task``), their DSPs counted and LUT / FF fitted on the csynth (Vitis HLS
-  2025.1) of the ``Pmax``-1 engines built for this phase -- ``engine_scale``'s at 4, 8, 16 and 32 a side, the
+  2025.1) of the ``Pmax``-1 engines built for this phase -- ``engine_scale``'s at 4, 8 and 16 a side, the
   resource sweep's ``p1`` (4 x 8, under ``<campaign root>/../c2a_res``) and the emitter search's units at 8
   and 16 (16-bit operands) -- with the three ``Pmax``-1 fed points (``r8c8_256``, ``r16c16_512``, ``long128``)
   held out, scored once by ``fed_measure csynth``;
@@ -35,7 +35,8 @@ HERE = Path(__file__).resolve().parent
 RECORD = HERE / "array_resources.json"
 COUNTERS = ("lut", "ff", "dsp", "bram")
 #: The engines measured: name -> (where under which root, the csynth project, how to build the module).
-ENGINE_POINTS = ("r4c4", "r8c8", "r16c16", "r32c32")
+#: The sizes in use, 4 x 4 to 16 x 16 (Phase 1's one 32 x 32 run is the scaling record, ``core_v2.json``).
+ENGINE_POINTS = ("r4c4", "r8c8", "r16c16")
 #: The fed points (``fed_measure.py``): held out -- the tasks are not fitted on them, and ``fed_measure csynth``
 #: scores them once.  Recorded here with their errors.
 FED_POINTS = ("r8c8_256", "r16c16_512", "long128")
@@ -93,6 +94,12 @@ def attribute(mod, sol: Path) -> dict:
         cand = sorted((n for n in rows if n.startswith(pre) and SUBBLOCK_MARKER not in n), key=len)
         if not cand and kt.task_fn in rows:
             cand = [kt.task_fn]
+        if not cand:
+            # a csynth taken before the format id moved (the lane types joined the traits; the hardware the same,
+            # plans/systolic_core_v2.md): the one row of this task's name
+            same = [n for n in rows if n.startswith(kt.task_fn + "_") and SUBBLOCK_MARKER not in n
+                    and "_Pipeline_" not in n]
+            cand = same if len(same) == 1 else []
         if not cand:
             continue
         tasks.append({"path": path, "cls": type(comp).__name__, "task": kt.task_fn, "rtl": cand[0],
