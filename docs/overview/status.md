@@ -3,7 +3,7 @@ title: Results and status
 parent: Overview
 grand_parent: Waveflow
 nav_order: 3
-summary: "What Waveflow has measured and what it has not. Preliminary, on an emitter detector for a Sionna-traced three-sector site (Vitis HLS, Vivado and xsim 2025.1): pysim gives the RTL's answers on 5 of 7 whole designs for about a two-hundredth of the cost; evaluating all 516 designs takes about 18 against 360 tool-hours; an optimizer finds the best design with 2.1 to 3.1 times less tool time; in 44 pilot runs every agent found the optimum, with pysim using 1.1 to 3.5 times less tool time. Agents did well without Waveflow's skills too. What is built but unmeasured, what is next (the scored agent study, the board), and the long-term target, the SALSA array processor."
+summary: "What Waveflow has measured and what it has not. Preliminary, on an emitter detector for a Sionna-traced three-sector site (Vitis HLS, Vivado and xsim 2025.1): pysim gives the RTL's answers on 5 of 7 whole designs for about a two-hundredth of the cost; evaluating all 516 designs takes about 18 against 360 tool-hours; an optimizer finds the best design with 2.1 to 3.1 times less tool time; in 44 pilot runs every agent found the optimum, with pysim using 1.1 to 3.5 times less tool time. Agents did well without Waveflow's skills too. What is built but unmeasured, what is next (the scored agent study, larger designs on the board), and the long-term target, the SALSA array processor."
 ---
 
 # Results and status
@@ -69,8 +69,10 @@ These exist and are tested, but their value has not been measured. We state them
 ## What is next
 
 - **The scored agent study**, pre-registered, then a scaled one: many runs, larger spaces, tighter budgets.
-- **The board.** IP packaging and a validated block design are built; the processor in the block design, the
-  board and the bitstream come next ([Toward the board](../guide/flows/bitstream_ipi.md)).
+- **The board.** Board packaging has started: two accelerators, one controlled over AXI-Lite and one fed by
+  DMA from the processor's DDR, build to overlays and run on an RFSoC4x2 from a PYNQ host, returning the
+  expected results ([Board packaging](../guide/flows/board_packaging.md)). More complex blocks, whole systems and the data
+  converters come next.
 - **More of the system modelled**, such as memory traffic under contention
   ([Model calibration](../guide/calib/index.md)).
 - **Comparisons with other flows** on design time and result quality.

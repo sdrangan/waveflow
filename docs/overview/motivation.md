@@ -38,7 +38,9 @@ costs and whether it is on time.
 ![An AI agent writes the algorithm, the bit-exact model and the RTL, then calls the vendor tools and waits: design is much faster with AI, synthesis and RTL simulation are no faster](figures/talk_ai.png)
 
 So the step that limits design is no longer writing hardware. It is **evaluating** it. The faster agents
-write designs, the more designs there are to evaluate.
+write designs, the more designs there are to evaluate. That is why Waveflow is not another engine from
+specification to RTL: good tools exist for that, and agents now write hardware well. It addresses the step
+after: evaluating what was written.
 
 ## The usual shortcut, and when it fails
 
