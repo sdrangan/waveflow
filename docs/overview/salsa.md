@@ -3,6 +3,7 @@ title: "SALSA: the motivating system"
 parent: Overview
 grand_parent: Waveflow
 nav_order: 6
+nav_exclude: true
 ---
 
 # SALSA — the system Waveflow was built for
@@ -19,8 +20,8 @@ systems must coordinate with incumbent satellite services. Large-scale *reconfig
 like SALSA are also key to integrated sensing-and-communication (ISAC) and to the resiliency of
 commercial and public systems against interference and hostile attack.
 
-SALSA was the **actual motivation** for Waveflow — and it is exactly the kind of system that current
-AI-assisted hardware tools cannot build reliably.
+SALSA was the **actual motivation** for Waveflow: a system whose timing depends on the workload everywhere,
+so that its performance can only be known by simulating it ([Results and status](./status.md#the-long-term-target)).
 
 ## Why SALSA is hard
 

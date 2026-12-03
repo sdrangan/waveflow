@@ -42,7 +42,7 @@ a 15-minute version for a wireless audience is [the talk](https://sdrangan.githu
 
 ## Start here
 
-- **[Overview](./overview/)** — the motivation, what makes Waveflow different, and the flow
+- **[Overview](./overview/)** — why Waveflow, how it works, the results so far, and [how to build with an agent](./overview/agents.md)
 - **[Project status](./overview/status.md)** — what works today, what's next, and the current milestone
 - **[Installation](./guide/installation/)** — install Waveflow from source
 - **[Guide](./guide/)** — systems first: [Waveflow Architecture](./guide/systems/index.md) says what is built, and the [Flow Overview](./guide/systems/flow.md) builds one system a page per step (the DUT, pysim, RTL simulation, verification, calibration, exploration), module by module, with the references beneath it
