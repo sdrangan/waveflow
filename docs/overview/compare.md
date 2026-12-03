@@ -3,126 +3,132 @@ title: Waveflow and other tools
 parent: Overview
 grand_parent: Waveflow
 nav_order: 5
-summary: "Where Waveflow sits among tools for wireless and DSP hardware design, and when to use which: Sionna (link-level and ray-traced simulation; Waveflow uses Sionna RT for channels), MATLAB and Simulink with HDL Coder and Wireless HDL Toolbox (the mature commercial path: a cycle-accurate HDL-ready model of the whole design, designed cycle by cycle, with HDL generated from it), Vitis HLS and other HLS compilers (Waveflow uses Vitis HLS underneath), SystemC and TLM (the closest relative: discrete-event models with timing), Chisel, PyMTL, Amaranth and cocotb (hardware languages and RTL testbenches in Scala or Python), gem5 (processor simulation; Waveflow's processor model is calibrated on it), GNU Radio and RFNoC (running radios). What Waveflow adds is a whole-design simulation calibrated against RTL and checked against it; what it lacks is maturity, a board flow and vendors other than AMD."
+summary: "Where Waveflow sits among tools for wireless and DSP hardware design, by level: algorithm models (Sionna, MATLAB behavioral models), generators to RTL (Vitis HLS, HDL Coder, Chisel, SpinalHDL, Amaranth, PyMTL), timed models above RTL (SystemC and TLM, SimEvents, gem5, PyMTL at cycle level, and Waveflow's pysim), cycle-accurate simulation (RTL simulators with cocotb or Waveflow's XSI testbench, Simulink's HDL-ready model) and runtimes (GNU Radio, RFNoC). Waveflow uses Sionna RT channels, relies on Vitis HLS and RTL simulation as ground truth, and contributes at the timed-model level, where it differs in where the timing comes from: calibrated per block against its own RTL and checked against whole designs, with the hardware generated from the same source. Speed is measured only against RTL simulation."
 ---
 
 # Waveflow and other tools
 
-Waveflow does one thing most tools do not: it simulates a whole hardware design fast, bit-exact, with timing
-**calibrated against each block's RTL and checked against the whole design's**, so that designs whose timing
-depends on the data can be compared on long traces ([How it works](./how_it_works.md)). For most other steps
-it relies on, or sits beside, tools you may already use. This page is our honest view of where it fits. The
-other tools are described briefly and only as they relate to Waveflow; see each one's own documentation for
-what it does fully.
+Tools for hardware design work at different levels, from the algorithm down to the running radio. Most of
+them are not alternatives to Waveflow but neighbours: Waveflow uses some, relies on others as ground truth,
+and contributes at one level. This page places the common tools by level, and says what Waveflow does
+differently at its own. The other tools are described only as they relate to Waveflow; see each one's
+documentation for what it does fully.
 
-## At a glance
-
-| tool | what it is for | relation to Waveflow |
+| level | tools | the timing it gives |
 |---|---|---|
-| **[Sionna](https://nvlabs.github.io/sionna/)** (NVIDIA) | link-level simulation of wireless systems in Python, differentiable and GPU-accelerated; ray-traced channels with Sionna RT | **complement**: algorithm and channel side. Waveflow uses Sionna RT for its channels |
-| **MATLAB and Simulink**, with HDL Coder and Wireless HDL Toolbox | a behavioral golden, a cycle-accurate HDL-ready model of the whole design, HDL generated from it; HDL-ready wireless blocks | **alternative**, commercial and mature: timing exact by construction, from a design made cycle by cycle; Waveflow designs kernels in HLS and calibrates the timing, and expects to simulate long traces faster (not yet measured) |
-| **Vitis HLS** (and other HLS compilers) | C++ to RTL for one kernel | **used underneath**: Waveflow generates the HLS top around each kernel and drives Vitis HLS and Vivado |
-| **SystemC and TLM** | discrete-event C++ models of hardware with timing, for architecture and virtual platforms | **closest relative**: the same idea, with timing calibrated and checked against RTL, in Python |
-| **Chisel, PyMTL, Amaranth, SpinalHDL** | describing RTL in a host language (Scala or Python) | **different level**: they write RTL; Waveflow works above RTL, through HLS |
-| **cocotb** | Python testbenches for RTL simulators | **different job**: testing RTL; Waveflow's RTL tests are generated with the design |
-| **gem5** | cycle-level simulation of processors | **used for calibration**: Waveflow's processor model is calibrated on gem5 |
-| **GNU Radio, RFNoC** | running a software radio; RFNoC runs FPGA blocks on Ettus USRPs | **downstream**: they run radios; Waveflow designs and evaluates the hardware |
+| **1. Algorithm models** | Sionna; MATLAB behavioral models | none: floating point or fixed point, untimed |
+| **2. Generators to RTL** | Vitis HLS, HDL Coder, Chisel, SpinalHDL, Amaranth, PyMTL | known only once the RTL is simulated |
+| **3. Timed models above RTL** | SystemC and TLM, SimEvents, gem5 (processors), PyMTL at cycle level, **Waveflow's pysim** | modelled: the question is where the timing comes from |
+| **4. Cycle-accurate simulation** | RTL simulators (xsim, Verilator, Questa) driven by testbenches (cocotb, Waveflow's XSI testbench); Simulink's HDL-ready model | exact, and slow on long traces |
+| **5. Runtimes** | GNU Radio, RFNoC | the real hardware |
 
-## Sionna
+Waveflow **uses** level 1 (Sionna RT channels in its testbenches), **relies on** levels 2 and 4 (Vitis HLS
+builds every kernel, and RTL simulation is the ground truth its models are calibrated and checked against),
+and **contributes** at level 3.
 
-Sionna is where a wireless algorithm is designed and its performance measured: link-level simulation in
-Python, differentiable, on GPUs, with ray-traced channels from Sionna RT. It answers *does the algorithm
-work?* in floating point. It does not model what the algorithm costs in hardware.
+## 1. Algorithm models
 
-Waveflow starts where Sionna stops: the same algorithm as fixed-point hardware, its resources and its timing.
-The two meet in the channel: Waveflow's [RF environment](../guide/rf/rfenv/index.md) traces scenes with Sionna
-RT and plays them through the hardware simulation, as in the [emitter detector](../examples/aoa_detect/index.md).
+**[Sionna](https://nvlabs.github.io/sionna/)** (NVIDIA) is where a wireless algorithm is designed and its
+performance measured: link-level simulation in Python, differentiable and GPU-accelerated, with ray-traced
+channels from Sionna RT. It works in floating point and models no hardware arithmetic and no timing.
+**MATLAB** behavioral models play the same role in MathWorks' flow, often in fixed point, and usually serve as
+the golden for the hardware model below them.
 
-## MATLAB and Simulink with HDL Coder
+Waveflow meets Sionna in the channel: its [RF environment](../guide/rf/rfenv/index.md) traces a scene with
+Sionna RT and plays it, block by block, into the testbench beside the design's pysim model, as in the
+[emitter detector](../examples/aoa_detect/index.md). Waveflow's own golden is a bit-exact model in plain
+Python, the hardware's arithmetic rather than floating point.
 
-The established commercial path for wireless hardware. A team usually keeps two models:
+## 2. Generators to RTL
 
-- a **behavioral model**, often frame-based, in floating point and then fixed point: the golden. It computes
-  the right numbers but not when they arrive;
-- an **HDL-ready model**, built from streaming, sample-by-sample blocks (Wireless HDL Toolbox provides them
-  for standard waveforms) with valid and ready signals. Its time step is a clock cycle, so it is a
-  cycle-accurate simulation of the whole design, and the HDL that HDL Coder generates from it matches it bit
-  for bit and cycle for cycle, apart from the pipelining HDL Coder adds and reports.
+These turn a higher-level description into RTL:
 
-So a Simulink HDL team does simulate the whole design with its timing, and that timing is exact, not
-estimated. The usual shortcut of [Why Waveflow](./motivation.md) is not where they are stuck. If your team
-already works there, it is a mature, supported flow with a large library.
+- **Vitis HLS** (and other HLS compilers) from C++;
+- **HDL Coder** from MATLAB and Simulink;
+- **Chisel** (Scala), **SpinalHDL** (Scala), **Amaranth** and **PyMTL** (Python), languages that describe the
+  RTL itself, with the host language's abstractions.
 
-The differences from Waveflow:
+None of them says how the design behaves over time until the RTL is simulated (level 4). An HLS compiler's C
+simulation is fast but untimed, and its C/RTL co-simulation runs at RTL speed.
 
-- **The level of design.** The HDL-ready model is the microarchitecture, designed by hand cycle by cycle:
-  every register and every valid signal. In Waveflow a kernel is an HLS body, and the whole design's timing
-  comes from phases calibrated per block against its RTL: approximate, but checked against the RTL of whole
-  designs (on the detector, 5 of 7 designs identical, the delay p99 within 10 cycles). Simulink's timing is
-  exact by construction; Waveflow's is cheaper to change, a parameter of the blocks rather than a cycle-level
-  model to rework.
-- **Speed on long traces, which we expect but have not measured.** A cycle-accurate model does work on every
-  clock cycle. pysim does work only on events: a search of 2,000 cycles is a few events, not 2,000 steps. We
-  expect pysim to be much faster on long traces, and Simulink's cycle-accurate model to be faster than RTL
-  simulation, but we have not compared them.
-- **Open and in Python**, next to Sionna and the rest of the Python ecosystem, where Simulink is commercial.
+Waveflow builds every kernel with **Vitis HLS**: a person or an agent writes the kernel's HLS body, and
+Waveflow generates the rest (the top, the message structs, the testbench) and drives Vitis HLS and Vivado.
+RTL from the other generators is not a supported path for a kernel today. Waveflow's own adaptors are
+hand-written RTL with a pysim model beside them, so the mechanism exists, but bringing your own RTL block
+would be an extension.
 
-For queues and shared resources Simulink also has SimEvents, a discrete-event simulator. Like SystemC (below),
-its timing is what the modeller writes into it, not tied to the generated hardware.
+## 3. Timed models above RTL
 
-Waveflow is far younger, and its library far smaller.
+The level where a whole design can be simulated with its timing, faster than RTL, by modelling the timing
+rather than simulating every gate:
 
-## Vitis HLS and other HLS compilers
+- **SystemC with TLM** (IEEE 1666): transaction-level discrete-event models in C++, loosely or approximately
+  timed, the standard for architecture exploration and virtual platforms. In C++ they can be faster than
+  pysim.
+- **SimEvents**: MathWorks' discrete-event simulator, for queues and shared resources.
+- **gem5**: an event-driven simulator of processors, with models from fast and roughly timed to detailed and
+  cycle-level.
+- **PyMTL** at its functional and cycle levels, in Python.
+- **Waveflow's pysim**: a discrete-event simulation of the whole design in Python, bit-exact, with timed
+  transactions ([How it works](./how_it_works.md)).
 
-An HLS compiler turns C++ into RTL for one kernel. Its C simulation is fast but untimed; its C/RTL
-co-simulation is timed but runs at RTL speed. It says little about a design of many kernels sharing units
-and memory.
+What separates them is **where the timing comes from**:
 
-Waveflow uses Vitis HLS: an agent or a person writes each kernel's HLS body, and Waveflow generates the rest
-(the top, the message structs, the testbench), synthesizes it, simulates the RTL, and calibrates pysim from
-it. Today only AMD's Vitis HLS and Vivado 2025.1 are supported.
+| tool | timing from | tied to the hardware? |
+|---|---|---|
+| SystemC and TLM, SimEvents | written by the modeller, or estimated | no: a separate model, kept in step by hand |
+| gem5 | the processor model's authors | a model of a processor, not of your design |
+| **Waveflow's pysim** | **calibrated per block against the block's own RTL**, composed with nothing fitted to the design | **yes**: checked against the RTL of whole designs (on the detector, 5 of 7 designs identical, the delay p99 within 10 cycles), and the HLS around each kernel and its testbench generated from the same description |
 
-## SystemC and TLM
+That is Waveflow's claim: not a faster discrete-event simulator, but one whose timing is measured from the
+hardware and checked against it, and whose hardware comes from the same source. The same idea applies to
+software: Waveflow's [processor model](../guide/cpu/index.md), a loosely-timed Cortex-A53 that runs software
+beside the hardware in pysim, is calibrated against gem5, which plays for it the role RTL plays for a hardware
+block.
 
-SystemC (IEEE 1666) with transaction-level modelling is the standard way to model hardware above RTL in a
-discrete-event simulation, for architecture exploration and virtual platforms. It is Waveflow's closest
-relative: pysim is a discrete-event simulation with timed transactions too.
+## 4. Cycle-accurate simulation
 
-What Waveflow adds is the link to the hardware. In a transaction-level model, timing is usually written by
-hand or estimated. In Waveflow each block's timing is fitted against its own RTL automatically, the design's
-timing is composed from the blocks', and the whole design is checked against its RTL word for word. The same
-Python description also generates the HLS around each kernel. Waveflow is in Python rather than C++, and far
-less mature than the SystemC ecosystem.
+**RTL simulators** (Vivado's xsim, Verilator, Questa and others) run the hardware itself, every clock cycle:
+exact, and slow on long traces. **cocotb** writes their testbenches in Python; Waveflow's RTL step does the
+same job with xsim, driven through its XSI interface by C++ testbench parts generated with the design
+([Simulating at RTL](../guide/systems/rtl.md)). Verilator, which compiles the RTL, is much faster than an
+event-driven simulator, but it still steps every cycle.
 
-## Chisel, PyMTL, Amaranth and cocotb
+**Simulink's HDL-ready model** also belongs here. In the HDL Coder flow a team keeps the behavioral golden
+(level 1) and an HDL-ready model built from streaming, sample-by-sample blocks (Wireless HDL Toolbox provides
+them for standard waveforms) with valid and ready signals. Its time step is a clock cycle, so it is a
+cycle-accurate simulation of the whole design, and the HDL generated from it matches it bit for bit and cycle
+for cycle, apart from the pipelining HDL Coder adds and reports. A Simulink HDL team therefore does simulate
+the whole design with exact timing; it is a mature, supported, commercial flow with a large library. The
+differences from Waveflow:
 
-Chisel (Scala), PyMTL and Amaranth (Python) and similar languages describe RTL in a general-purpose language,
-with its abstractions; PyMTL also models hardware at the functional and cycle levels. cocotb writes RTL
-testbenches in Python. These are the tools for designing and testing at the register level.
+- **The level of design.** The HDL-ready model is the microarchitecture, designed by hand cycle by cycle. In
+  Waveflow a kernel is an HLS body and the design's timing is calibrated: approximate but checked, and changed
+  by a parameter of the blocks rather than by reworking a cycle-level model.
+- **Speed on long traces, expected but not measured.** A cycle-accurate model does work on every clock cycle;
+  pysim only on events (a search of 2,000 cycles is a few events). We expect pysim to be much faster, and
+  Simulink's model to be faster than RTL simulation, but we have not compared them.
 
-Waveflow works a level higher: kernels in HLS, composed by streams, memories and buses, with a calibrated
-simulation of the whole. A team that designs RTL directly would use one of these instead.
+Against RTL simulation, the speed is measured: on the detector, about 12 s of pysim against about 0.7 hours
+of xsim per design for 2,000 blocks (Vitis HLS, Vivado and xsim 2025.1;
+[Results and status](./status.md)).
 
-## gem5
+## 5. Runtimes
 
-gem5 simulates processors cycle by cycle. Waveflow does not compete with it: it uses gem5 to calibrate its
-[processor model](../guide/cpu/index.md), a loosely-timed Cortex-A53 that runs software beside the hardware
-in pysim.
-
-## GNU Radio and RFNoC
-
-GNU Radio runs software radios from blocks; RFNoC puts FPGA blocks into that graph on Ettus USRPs. They are
-for running a radio. Waveflow is for designing and evaluating the hardware of one before it exists; its board
-flow (a bitstream for an RFSoC) is not finished.
+**GNU Radio** runs software radios, from blocks, on CPUs; **RFNoC** puts FPGA blocks into that graph on Ettus
+USRPs, verified in RTL simulation. They are for running a radio, not for evaluating a hardware design before it
+is built, and neither has a timed model of the hardware. Waveflow's own path to a board (a bitstream for an
+RFSoC) is not finished: IP packaging and a validated block design are built.
 
 ## Where Waveflow is weaker
 
 - **Early research software.** One team, a small block library, results so far on one design and marked
-  preliminary ([Results and status](./status.md)).
+  preliminary.
 - **One vendor, one version.** AMD FPGAs and RFSoCs, Vitis HLS and Vivado 2025.1.
-- **No board flow yet.** IP packaging and a validated block design are built; the bitstream is not.
-- **Built around HLS.** A kernel is an HLS body; Waveflow's flow is not built for kernels written by hand in
-  RTL.
+- **Built around HLS.** A kernel is an HLS body; RTL from other generators or written by hand is not a
+  supported path for a kernel.
+- **No board flow yet.**
+- **Speed is measured only against RTL simulation**, not against SystemC or Simulink.
 
 ## When to use which
 
@@ -130,6 +136,8 @@ flow (a bitstream for an RFSoC) is not finished.
 - **Getting a standard waveform onto an FPGA** with supported IP: MATLAB and Simulink with HDL Coder, or the
   vendor's IP.
 - **Choosing an architecture** whose timing depends on the data (shared units, queues, bursts), and exploring
-  it over many designs on realistic traces, by hand or with an agent: **Waveflow**.
+  it over many designs on realistic traces with timing you can check against the hardware, by hand or with an
+  agent: **Waveflow**.
 - **Modelling a whole system-on-chip** with processors and software in C++: SystemC and TLM, gem5.
-- **Writing RTL by hand**: Chisel, PyMTL, Amaranth or an HDL, with cocotb to test it.
+- **Designing at the register level**: Chisel, SpinalHDL, Amaranth, PyMTL or an HDL, with cocotb to test it.
+- **Running a radio**: GNU Radio, RFNoC.
