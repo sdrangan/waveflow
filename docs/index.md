@@ -1,6 +1,7 @@
 ---
 title: Waveflow
 nav_order: 1
+summary: "Waveflow, a Python framework for wireless and DSP hardware design on AMD FPGAs and RFSoCs: AI writes hardware quickly but synthesis and RTL simulation are slow, so Waveflow adds a fast, bit-exact simulation of the whole design, calibrated per block against RTL and checked against it. Preliminary results on a Sionna-traced emitter detector; built to be used through an AI coding agent."
 has_children: true
 ---
 
@@ -12,7 +13,9 @@ AI now writes hardware quickly, but synthesis and RTL simulation, which say what
 whether it is on time, are as slow as ever. When timing depends on the data (shared units, queues, bursts of
 traffic), the only way to know is to simulate the whole design on long traces, and every design needs its own
 run. **Waveflow adds a fast, calibrated simulation of the whole design**, bit-exact and checked against the
-RTL, so a person or an agent can evaluate many designs ([Motivation](./overview/motivation.md)).
+RTL, so a person or an agent can evaluate many designs ([Motivation](./overview/motivation.md)). Waveflow is not
+another way to generate RTL; it is a way to evaluate designs, written by people or by agents, quickly and
+against the hardware.
 
 Waveflow is a Python-native framework for **algorithm–hardware co-design**. Its flagship domain is
 **wireless**, but it fits any project that realizes complex signal-processing algorithms in hardware (FPGA or

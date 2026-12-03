@@ -4,6 +4,7 @@ parent: Overview
 grand_parent: Waveflow
 nav_order: 6
 nav_exclude: true
+summary: "SALSA (Spectrally Agile Large-Scale Arrays), the NTIA-funded NYU project Waveflow was started for: 1,000-plus-element arrays for the FR3 band (6 to 24 GHz), processed by a tile-based array of FIR, FFT, systolic and processor elements shared by several concurrent, reconfigurable flows (communication, sensing, angle of arrival, nulling), so that timing depends on the workload everywhere. How its tiles, tasklets and flows map onto Waveflow modules."
 ---
 
 # SALSA — the system Waveflow was built for
