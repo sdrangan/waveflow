@@ -39,8 +39,9 @@ pytest -m vitis
 pytest -m xsi
 
 # Run only the processor-model ground-truth gates (plans/cpu_model.md): gem5 v25.1 HPI in Docker
-# (ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1) from a build at WAVEFLOW_GEM5_ROOT, McPAT at
-# WAVEFLOW_MCPAT_ROOT, the Vitis 2025.1 aarch64 gcc.  Like -m xsi, a skip fails the session.
+# (ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1), McPAT, the Vitis 2025.1 aarch64 gcc; the tools at
+# their pinned versions come from `waveflow tools install gem5 mcpat` (`waveflow tools status` says where
+# they are looked for; WAVEFLOW_GEM5_ROOT / WAVEFLOW_MCPAT_ROOT override).  Like -m xsi, a skip fails the session.
 # The usual dev loop excludes them too: pytest -m "not vitis and not xsi and not gem5 and not sionna"
 pytest -m gem5
 

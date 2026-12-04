@@ -19,7 +19,6 @@ reported separately, per configuration.
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
@@ -30,13 +29,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from waveflow.cpu.calib.tools import (  # noqa: F401
+    MCPAT_COMMIT,
+    default_mcpat_root,
+    missing_hint,
+)
+
 #: McPAT's smallest supported node (``cacti/technology.cc`` at ``74d4759f``).
 TECH_NODE_NM = 22
-MCPAT_COMMIT = "74d4759f3ba2dff8f5a69e07a68efdb46b42fb8c"
-
-
-def default_mcpat_root() -> Path:
-    return Path(os.environ.get("WAVEFLOW_MCPAT_ROOT", Path.home() / "ali/tools/mcpat"))
 
 
 @dataclass(frozen=True)
@@ -250,7 +250,7 @@ class Mcpat:
 
     def unavailable(self) -> str | None:
         if not self.exe.is_file():
-            return f"no McPAT build at {self.exe} (set WAVEFLOW_MCPAT_ROOT)"
+            return missing_hint("mcpat", self.exe, "WAVEFLOW_MCPAT_ROOT")
         if not self.template.is_file():
             return f"no template at {self.template}"
         return None
