@@ -3,7 +3,7 @@ title: How it works
 parent: Overview
 grand_parent: Waveflow
 nav_order: 2
-summary: "How Waveflow evaluates hardware designs fast: pysim, a discrete-event simulation of the whole design, bit-exact and timed by models calibrated once per block against its own RTL. Why that pays (synthesis adds up per block, RTL simulation multiplies per design: about 18 against 360 tool-hours for 516 designs), why its numbers can be trusted (golden, pysim and RTL compared word for word; per-block calibration composed with nothing fitted; one Python source for the simulation, the generated HLS and the testbench), and what is built: pysim, csynth, RTL simulation under Vivado's simulator and a validated block design; on the board, the first accelerators run on an RFSoC4x2."
+summary: "How Waveflow evaluates hardware designs fast: pysim, a discrete-event simulation of the whole design, bit-exact and timed by models calibrated once per block against its own RTL. Why that pays (synthesis adds up per block, RTL simulation multiplies per design: about 10 s against 0.7 hours a design), why its numbers can be trusted (golden, pysim and RTL compared word for word; per-block calibration composed with nothing fitted, giving the RTL's counts and block-error rates on whole designs; one Python source for the simulation, the generated HLS and the testbench), and what is built: pysim, csynth, RTL simulation under Vivado's simulator and a validated block design; on the board, the first accelerators run on an RFSoC4x2."
 ---
 
 # How it works
@@ -30,10 +30,10 @@ the end. pysim also runs the hardware beside the rest of the system: a ray-trace
 Synthesis and calibration are paid **once per block configuration**: every design reuses them. RTL
 simulation is paid **once per design**, and the number of designs is the product of the choices.
 
-![67 block configurations against 516 designs: to evaluate every design takes about 360 hours with the traditional flow and about 18 hours with Waveflow](figures/talk_costs.png)
+![What each step costs on the detector: a block built once (a 16 by 16 search unit, 17 minutes), the whole design calibrated once (52 minutes), and one design simulated for 2,000 blocks in about 0.7 hours at RTL against about 10 seconds in pysim, about 250 times less](figures/talk_costs.png)
 
-A search that simulates only some designs gains less: 2.1 to 3.1 times on the detector, because synthesis,
-the same with or without pysim, is most of what is left ([Results and status](./status.md)).
+A search that simulates only some designs gains less: 2.4 to 3.4 times on the detector (provisional), because
+synthesis, about 8 hours with or without pysim, is most of what is left ([Results and status](./status.md)).
 
 ## Why its numbers can be trusted
 
@@ -47,8 +47,8 @@ than assumed:
   handshakes at its own ports, and fitted against its RTL in a harness generated from those ports. A design's
   timing is composed from its blocks' records, with nothing fitted to the design, and checked against the
   whole design's RTL ([Timing and resources](../guide/systems/calibration.md)). When a composition misses,
-  the miss names what is not yet modelled. On the detector, 5 of 7 whole designs gave identical counts and a
-  delay p99 within 10 cycles of the RTL's.
+  the miss names what is not yet modelled. On the detector, three reference designs of the study gave the RTL's
+  counts, decisions and block-error rates exactly, and a delay p99 within 10 cycles.
 - **One source.** Each block is described once in Python: its messages, its ports, its parameters and its
   behaviour. From that description come pysim, the message structs and the HLS top around the kernel's own
   HLS body, the RTL testbench and the calibration harness. There is no second model of the design to drift

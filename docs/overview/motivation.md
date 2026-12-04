@@ -24,7 +24,7 @@ A wireless algorithm reaches a chip in five steps, usually split between two tea
 - **Performance** (rate, SNR, BLER, MSE, ...) comes from the floating-point model and then the **bit-exact**
   model: the hardware's exact arithmetic, fast enough for long traces. This is where tools such as
   [Sionna](https://nvlabs.github.io/sionna/) live.
-- **Resources** (does it fit the chip?) come from **synthesis**: minutes to an hour a block.
+- **Resources** (does it fit the chip?) come from **synthesis**: minutes a block (3 to 17 in the example).
 - **Timing** (is every answer on time?) comes from **RTL simulation**, every clock cycle of the whole design:
   about 40 minutes for 17 ms of signal in the example.
 
