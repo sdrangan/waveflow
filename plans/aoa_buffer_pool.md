@@ -1056,3 +1056,140 @@ pysim's advantage over RTL on the full trace falls from 3.0-4.3 to **2.1-3.1** t
 measured, against about half an hour estimated). Synthesis is about 9 hours in every arm either way (the search
 unit 1.0 h, not 2.3, but the small blocks 6 minutes each, not 2.5). Against RTL on 500 blocks pysim's lead is
 1.2 to 1.6 times. Who wins and what each arm finds is unchanged.
+
+## The study on the systolic core v2 (2026-12-03, the lab, branch `lab/c12-v2`)
+
+The systolic core v2 is on main (PR #408, `cb526d77`): at `Pmax` 1 the search unit's engine is the RTL array
+(`systolic_array.v`) between the HLS feeder and collector, the `no_store` option retired, the unit re-fitted in
+pysim (`units.ENGINE_FED_CYCLES` 1,745 / 4,000 cycles at 16 x 16 / 8 x 8, +30 / +20 on the HLS core). The cloud
+re-runs the study on it (cache v9); the lab's two measurements on the new core. Vitis HLS / Vivado / xsim 2025.1
+throughout, the lab machine (8 cores), otherwise idle; every build root under `/tmp/claude-1000/wf/c12v2/`, deleted
+once recorded.
+
+### 1. The C = 12 costs again, from empty roots on the idle machine
+
+`python -m examples.aoa_detect.c12_costs --root ... --keep-before before_core_v2 --items search8 search16 cal_search
+cal_dut cal_controller cal_window xbar512 xbar256 cal_check` (16:14 to 17:08, one item at a time, each in a fresh
+root). Each re-timed entry of `examples/aoa_detect/c12_costs.json` keeps the one it replaced under
+`before_core_v2` (`c12_costs.py --keep-before`, new); the entries not re-timed are unchanged. (Each new entry first
+listed this run's own launching shell as another tool process -- its command line named the tools; `_others` now
+excludes every ancestor, and the nine entries are corrected, with a note: no other tool process at any start.)
+
+**The search unit: csynth, then implementation out of context at 4 ns** (the paper's ring shape, 2 x 512, R = 4;
+now `core_impl`, the wrapper and its RTL array, default placement -- the HLS core's was `export_design -flow impl`):
+
+| | csynth | implementation | total | implemented LUT / FF / DSP / BRAM tiles; WNS |
+|---|---|---|---|---|
+| 16 x 16, core v2 (`aoa_srch_c12_2b_r4`) | 47 s | 996 s | **1,043 s** | 28,256 / 90,286 / 1,065 / 173.5; **+0.235 ns** |
+| 16 x 16, HLS core, `no_store` (`aoa_srch_c12_2b_r4_o1`) | 333 s | 3,277 s | 3,610 s | 88,123 / 129,362 / 1,066 / 183; +0.044 |
+| 8 x 8, core v2 (`aoa_srch_c12_2b_a8_r4`) | 44 s | 501 s | **545 s** | 14,032 / 33,361 / 289 / 166; **+0.517** |
+| 8 x 8, HLS core, `no_store` (`aoa_srch_c12_2b_a8_r4_o1`) | 71 s | 1,298 s | 1,369 s | 27,907 / 43,322 / 291 / 172.5; +0.274 |
+
+The unit takes 0.29 (16 x 16) and 0.40 (8 x 8) of the HLS core's tool time, and a third (16 x 16) or half (8 x 8)
+of its LUTs (FF 0.70, 0.77); the DSPs are the same; both close 4 ns with more slack. (csynth's estimate no longer
+holds the array: 16 x 16 35,248 LUT / 43 DSP, against 226,322 / 1,067 on the HLS core.)
+
+**The calibration harnesses** (the C = 12 gates' systems through `compare`; seconds by step kind):
+
+| harness | core v2 | csynth | system top | xsim | points | HLS core |
+|---|---|---|---|---|---|---|
+| search unit (Part C) | **692** | 237 | 211 | 243 | 2 x 512: 16 x 16 182, 8 x 8 166; 4 x 256: 186, 160 | 1,660 (869 / 211 / 578; 596, 231, 603, 230) |
+| the whole DUT (Part D): the pool without catch-up, 200 blocks of load 0.25 | **279** | 147 | 27 | 105 | 458,660 cycles: **4,377 cycles a second** of xsim alone | 728 (432 / 27 / 269): 1,706 cycles a second |
+
+**The others, unchanged by the core, re-timed** (each within a second of before): the controller 27.6 s (27.6), the
+256-bit window 66.3 (66.1), the check unit's harness 222.8 (222.3), the crossbar at 512 bits 183.8 (183.3) and at
+256 bits 171.3 (172.0). Not re-timed: the captures' harnesses, the check unit, the controllers and the dispatcher.
+
+**For the re-pricing** (not done here: the cloud re-prices on v9): `replay_site.py` reads the blocks' and
+harnesses' seconds from the file, so the replay moves with it, but its xsim speed is a constant
+(`XSIM_C12_MEASURED`, 1,706 cycles a second, the same design and trace as `cal_dut`'s: 4,377 now). The agents'
+tables (`dse/agent/g1/`, `python -m examples.aoa_detect.dse.agent.table`) were priced from the old file:
+`test_aoa_agent.py`'s two `test_the_service_charges_what_the_replay_charges` fail on this branch until they are
+rebuilt (the RTL arm 77,601 s through the service against 74,210 s in the replay at 50%; both pass on the old file).
+
+### 2. The paper's whole DUTs at RTL against pysim on the core v2
+
+The pool with catch-up at R = 2, the ring with catch-up at R = 4 (16 credits), and the pool with catch-up at R = 2
+with two search units -- 2 x 512, 16 x 16, one check unit, two words a cycle; 1,000 blocks of `siteg` (full load),
+seed 1, at the RTL's 2,083 cycles a block (2,125,060 cycles) -- against pysim at the same pacing (`dut_rtl.model`,
+on main `cb526d77`: model v9's search unit). `dut_rtl.CORE_V2_RUNS` (new: `SIX_RUNS[0]`, `[2]`, `SEVEN_RUNS[0]`);
+the three side by side; record `examples/aoa_detect/dut_rtl_core_v2.json` (each run's measure and its flow's
+steps). `compare` clean against the device pysim, all three.
+
+| | pool, R = 2 | ring, R = 4, 16 credits | pool, R = 2, two search units |
+|---|---|---|---|
+| notifications, state messages (RTL = pysim) | 939 | 948 | 951 |
+| search / check jobs and results | 474 / 465 | 480 / 468 | 479 / 472 |
+| decisions (the same set) | 928 | 932 | 938 |
+| counters read back (blocks, notified, dropped) | 1,000, 939, 0 | 1,000, 948, 0 | 1,000, 951, 0 |
+| block error (miss + false alarm), against the golden, RTL = pysim | **1.429%** (1.429 + 0) | **1.196%** (0.106 + 1.090) | **1.111%** (1.111 + 0) |
+| block delay median, RTL = pysim | 59 | 55 | 59 |
+| p90, RTL / pysim | 2,694.0 / 2,708.4 | 4,209.3 / 4,205.0 | 2,452.0 / 2,449.0 |
+| **p99, RTL / pysim** | **6,569.76 / 6,566.00** (+3.8) | **6,613.00 / 6,609.26** (+3.7) | **4,701.80 / 4,711.04** (-9.2) |
+| the flow (csynth, system top, xsim 2025.1) | 1,432 s (162, 30, 1,230: 1,728 cycles a second) | 1,442 s (161, 30, 1,240: 1,714) | 1,839 s (162, 31, 1,636: 1,299) |
+| on the HLS core (v7 at RTL, *At RTL: the paper's two designs*) | 941 / 930 / 1.481%; p99 6,487.39 | 949 / 932 / 1.249% (v8: 948 / 932 / 1.296%, the knife edge) | 951 / 938 / 1.111%; p99 4,680.12 |
+
+- **Exact in every count, the decisions, both rates and the median, all three -- the ring too**: on the HLS core it
+  parted from v8 on the knife edge at block 328 (*Model v8 at RTL*, 2); the core v2's searches, about 30 cycles
+  longer in both, move the edge, and RTL and pysim fall on the same side. (pysim's ring has 4 late reads; the RTL's
+  are not counted apart, its decisions are the same.)
+- **The p99 within 10 cycles of pysim's** (0.2%), the p90 within 15.
+- **xsim at full load is 6.3 to 6.5 times faster than on the HLS core** (1,230 s against 7,711 s for the pool; 1,636
+  against 10,612 for two search units), three runs side by side here, four there.
+- **Per job, as on the HLS core, not all explained** (not gated). Notifications: 713, 795, 707 exact; the rest one
+  to 13, 10, 12 cycles sooner at RTL (the controller over bursts of messages; 13, 19, 29 beyond the bar's -5), one
+  each a cycle later. Answers: checks alone or queued -7 to +7, searches alone +2 to +8, queued -13 to +9 (three at
+  -12, -13); overlapping another reader -20 to +8 in the pool (one check +23); the ring's checks overlapping a
+  search +13 to +16 (34) and +32 to +35 (33), one +54, and searches queued behind an overlap -53 to -56 (5), -35 to
+  -37 (3), +48, +49, as the HLS core's ring; with two search units 15 checks overlapping at -26 to -39 and 5
+  searches at -27 to -32, as v8's R = 1 run, and the cluster of searches alone at the unit's port again, 34 at -13
+  to -17 (the HLS core's: 36 at -14 to -17).
+- **Two search units: 10 searches on the other unit** at RTL (on the HLS core, none): four pairs notified in the
+  same block whose units are swapped, and two alone -- the dispatch's first-free choice between the two units; the
+  units are identical, the decisions the same.
+
+**Gated** (`tests/examples/test_aoa_dut_core_v2.py`, `-m xsi`, 6 gates; `WANT_XSI_GATES` 628 -> 634): the counts and
+the decisions exact (`_dut_bar.check_counts`), the rates and the median exact (`check_rates`), the p99 within 10
+cycles of pysim's and pinned. Run on the lab's roots before they were deleted: **6 passed** (34 minutes: the
+three system simulations re-run, alone, about 10, 10 and 14 minutes each); from empty roots about 1.5 hours.
+
+### 3. The whole DUTs out of context at 4 ns (`dut_impl.py`, Vivado 2025.1, one at a time)
+
+The three designs above, each implemented out of context on `xczu48dr-ffvg1517-2-e` at 4 ns, Vivado 2025.1, one at
+a time (17:40 to 19:16), from the system tops of step 2; record `examples/aoa_detect/dut_impl.json` (the entries
+replaced keep theirs under `before_core_v2`, `dut_impl.py report --keep-before`, new; and each block as Vivado
+counts it, the hierarchy report's rows, under `blocks`, new); against `dse.space.resources` (block RAM in RAMB36
+units, a RAMB18 a half).
+
+| design | LUT | FF | DSP | RAMB36 + RAMB18 (RAMB36 units) | WNS / WHS | Vivado |
+|---|---|---|---|---|---|---|
+| **pool, catch-up, R = 2** | 49,008 (model 33,801: **x1.450**) | 117,726 (94,926: **x1.240**) | 1,191 (1,131: x1.053) | 265 + 116 = 323 (302: x1.070) | **+0.279 ns** / +0.004 ns | 1,491 s |
+| on the HLS core | 108,386 (93,712: x1.157) | 155,364 (x1.167) | 1,192 | 274 + 107 = 327.5 | -0.419 / +0.021 | 2,699 s |
+| **ring, catch-up, R = 4** | 50,179 (33,801: **x1.485**) | 120,008 (94,926: **x1.264**) | 1,191 (x1.053) | 393 + 117 = 451.5 (416: x1.085) | **-0.069 ns** / +0.019 ns | 1,733 s |
+| **pool, catch-up, R = 2, two search units** | 78,102 (63,171: **x1.236**) | 208,821 (185,829: x1.124) | 2,256 (2,196: x1.027) | 402 + 199 = 501.5 (475.5: x1.055) | **+0.137 ns** / +0.007 ns | 2,237 s |
+| on the HLS core | 196,441 (x1.073) | 283,713 (x1.082) | 2,258 | 420 + 181 = 510.5 | +0.050 / +0.010 | 4,086 s |
+
+- **The pool closes 4 ns now** (+0.279 ns; -0.419 on the HLS core), its worst path inside the search unit's feeder
+  (`systolic_engine_array_feed_task` to an `eng_b` block RAM's address); **the pool with two search units closes**
+  with more slack (+0.137; +0.050). Hold met everywhere, by 4 to 19 ps.
+- **The ring misses by 69 ps**: 4 failing endpoints (-0.226 ns in all), every one in the ring capture's sample task --
+  `word_energy` (`src/aoa_capture_task.h`), the 16 antennas' re^2 + im^2 summed in a cycle: a DSP product into
+  seven CARRY8, 12 levels, 63% route. The search unit is off the critical path in two of three; the capture's word
+  energy is the worst path in the ring and in the pool with two units (13 levels). Not changed here.
+- **Each search unit is the unit alone** (Vivado's hierarchy rows: 28,222 to 28,706 LUT, 90,493 to 90,997 FF, 1,065
+  DSP, 357 BRAM_18K in every design; alone 28,256 / 90,286 / 1,065, step 1).
+- **Vivado is now 24 to 49% above the resource model in LUT and 12 to 26% in FF** (3 to 9% in DSP and block RAM). It
+  counts the search units (the measured unit, `space.SEARCH_UNIT_V4`: right), the check unit (3,300 LUT against
+  2,239 to 2,405) and a crossbar share (2,262 against 1,269 to 1,597), but **not the rest of the DUT**, which in the
+  three designs is nearly constant: **17,248 / 17,773 / 17,645 LUT and 22,587 / 24,117 / 23,156 FF, 64 DSP** -- the
+  capture (11,814 to 12,197 LUT, 14,090 to 15,580 FF, the 64 DSPs of its word energy), the memory reader and writer
+  (about 3,600 LUT, 6,900 FF) and the controller (1,343). On the HLS core the unit's 88,000 LUT hid the same
+  missing term as +16%. A constant term for the rest (about 17,500 LUT and 23,000 FF a design; the capture's
+  block RAM is already counted) would bring all three within 5% (LUT +2 to +5%, FF -2 to 0%): the model's re-fit is
+  open (not done here).
+- **The per-instance attribution (`instances`) is wrong for the search unit's two pieces**: `core_impl`'s wrapper
+  puts the HLS kernel and the RTL array a level deeper than the hierarchy report (`-hierarchical_depth 2`), so
+  `system_synth.attribute` prices them from the primitive census, which counts each DSP48E2's eight sub-primitives
+  (9,585 "DSP" for 1,065) and LUT cells rather than LUTs (42,047 against the unit's 28,222). The totals and the
+  `blocks` rows are right. To fix in the framework (not done): the report's depth from the inventory's deepest
+  path, and the census's `DSP` prefix limited to `DSP48E2` / `DSP58`.
