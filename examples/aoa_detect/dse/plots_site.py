@@ -36,7 +36,9 @@ GROUPS = [  # (store, catch_up, label, colour)
 ]
 MARK = {"ring": "o", "pool": "^"}
 FAIL = "#c8c8c8"
-LOADS = (("siteg", "Full load"),)
+from examples.aoa_detect.dse.scan import STUDY_LOAD, STUDY_WL
+
+LOADS = ((STUDY_WL, "Full load" if STUDY_LOAD == 1.0 else f"Load {STUDY_LOAD:g}"),)
 JITTER = 0.5
 
 
@@ -116,7 +118,7 @@ def front_plot(path=OUT / "site_front.png") -> None:
 
 
 def error_plot(path=OUT / "site_error.png") -> None:
-    rs = rows("siteg")
+    rs = rows(STUDY_WL)
     x = np.array([100 * r["util"] for r in rs]) + _jit(len(rs))
     y = np.array([100 * max(r["error"], 1e-4) for r in rs])
     fig, ax = plt.subplots(figsize=(7.2, 4.8), dpi=160)

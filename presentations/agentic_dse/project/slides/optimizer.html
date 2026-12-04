@@ -1,12 +1,14 @@
 <section id="optimizer">
 <p class="kick">The evidence · Question 2</p>
-<h2>The same optimizer: 2 to 3 times less tool time</h2>
-<img class="rise d1" src="/_blob/cc405b793a22dee2a7e2cfc42e8a8b70" alt="Share of optimizer runs whose pick is within 5% of the best, against tool hours, at three resource levels" style="width:1664px;height:420px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<h2>The same optimizer: 2.4 to 3.4× less tool time</h2>
+<p class="chip c-p" style="position:absolute;left:1592px;top:150px">provisional</p>
+<img class="rise d1" src="/_blob/75ff5b2c5f4addcac4a7049242e827ba" alt="Share of optimizer runs whose pick is within 5% of the best, against tool hours, at three resource levels" style="width:1664px;height:420px;object-fit:contain;background:#FFFFFF;border-radius:12px">
 <div class="row">
-<div class="card rise d2"><h3>pysim: 16 to 19 tool-hours</h3><p class="sm">against 34 to 59 at RTL, to find the best design (TPE, 30 runs an arm)</p></div>
-<div class="card rise d3"><h3>Why not 20 times?</h3><p class="sm">The optimizer simulates only some designs, and synthesis (about 9 h) is the same in both</p></div>
-<div class="card slow rise d4"><h3>Short RTL runs mislead</h3><p class="sm">200-block traces found the best in only 7% and 3% of runs</p></div>
+<div class="card rise d2"><h3>pysim: 15 to 16 tool-hours</h3><p class="sm">against 37 to 57 at RTL on 2,000 blocks, to find the best design (TPE, 30 runs an arm)</p></div>
+<div class="card rise d3"><h3>Why not 250 times?</h3><p class="sm">The optimizer simulates only some designs, and synthesis (about 8 h) is the same in both</p></div>
+<div class="card slow rise d4"><h3>Short RTL runs miss it</h3><p class="sm">On 200 or 500 blocks the best design (4.92%) looks like 6.4 to 7.0%: never found at 65% and 80%</p></div>
 </div>
+<p class="foot">Provisional: RTL simulation charged at full load's xsim speed until load 0.75's is measured, which favours pysim slightly. Load 0.75, seed 1; Vitis HLS, Vivado and xsim 2025.1</p>
 <img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
-<aside>Optuna's TPE, the same black-box optimizer, searching the space at each of three resource levels, 30 runs per arm, every step charged its measured tool time. Green is pysim: it reaches the best design with 2.1 to 3.1 times less tool time than RTL on the full trace, blue. Its simulation is only 0.2 of those hours; the rest is synthesis, about 9 hours in every arm, calibration and confirming five designs at RTL. Orange dashed is the cheap RTL proxy, 200-block traces: it picks designs without catch-up, whose short-trace error looks fine, and they fail the full trace.</aside>
+<aside>Optuna's TPE, the same black-box optimizer, searching the space at each of three resource levels, 30 runs per arm, every step charged its measured tool time. Green is pysim: it reaches the best design in 15.1, 16.0 and 16.4 tool-hours, against 36.9, 51.9 and 56.5 at RTL on the full trace, blue: 2.4 to 3.4 times less. Its simulation is only 0.2 of those hours; the rest is synthesis, about 8 hours in every arm, calibration, and confirming five designs at RTL. Orange dashed is the cheap RTL proxy, 200-block traces. At 65% and 80% the best design is the pool with two search units without catch-up, 4.92% on 2,000 blocks, just under the 5% bar; on its first 200 or 500 blocks it looks like 6.4 to 7.0%, so the short-trace arms reject it and settle on a design 32% slower: they never find the best. Say that this result is provisional: RTL simulation is charged at the xsim speed measured at full load, because load 0.75's has not been measured yet. Full load's is slightly slower, so this favours pysim a little.</aside>
 </section>

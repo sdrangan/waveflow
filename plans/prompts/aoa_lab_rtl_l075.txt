@@ -1,0 +1,25 @@
+Lab session (after lab/capture-energy is done and merged into origin/claude/tender-dijkstra-vg12rz by the cloud; fresh context: read before acting): the study's designs at RTL against pysim at load 0.75. Vitis HLS / Vivado / xsim 2025.1, part xczu48dr-ffvg1517-2-e, 4 ns (250 MHz). Name the tool version beside every measured number.
+
+READ FIRST
+- plans/aoa_buffer_pool.md, "Model v9 and the move to load 0.75": the selection rule moved the study from full load to load 0.75 (workload siteg_load0.75, examples.aoa_detect.dse.scan.STUDY_WL); every pysim number of the study is now at that load.
+- plans/aoa_buffer_pool.md, "The study on the systolic core v2" (step 2) and "The capture's word energy at 4 ns": how the paper's three DUTs were run at full load (dut_rtl.CORE_V2_RUNS, dut_rtl_core_v2.json, tests/examples/test_aoa_dut_core_v2.py), and the capture as it now is.
+- docs/examples/aoa_detect/site_study.md: the designs below and their pysim numbers at load 0.75.
+
+THE RUNS (1,000 blocks of siteg_load0.75, seed 1, at the RTL's 2,083 cycles a block, against pysim model v9 at the same pacing; dut_rtl's flow through compare; all 2 x 512 banks, 16 x 16 lanes, one check unit, two words a cycle)
+1. the pool with catch-up, R = 2, one search unit (the paper's);
+2. the ring with catch-up, R = 4, 16 credits, one search unit (the paper's);
+3. the pool with catch-up, R = 2, two search units;
+4. the pool WITHOUT catch-up, R = 2, two search units (the front's fast end and the replay's optimum at 65% and 80%: 4.92% block error on seed 1's 2,000 blocks in pysim -- the 5% bar is near, so report its RTL block error to the hundredth);
+5. if time allows: the ring without catch-up, R = 4, 4 credits, two search units (the front's fastest step).
+Add them as dut_rtl.L075_RUNS (the same form as CORE_V2_RUNS), record in examples/aoa_detect/dut_rtl_l075.json (each run's measure and its flow's steps), and gate them like test_aoa_dut_core_v2.py (counts and decisions exact, rates and median exact, p99 within 10 cycles and pinned) in tests/examples/test_aoa_dut_l075.py, raising WANT_XSI_GATES by the gates added.
+
+ALSO MEASURE
+- xsim's speed at load 0.75: each run's system_xsi seconds and cycles, and say how many runs were side by side on the 8 cores; if the machine allows, time one-search-unit and two-search-unit runs alone too. The cloud re-prices the replay with them (it charges full load's speed until then).
+
+SET UP
+git fetch origin; git switch -c lab/rtl-l075 origin/claude/tender-dijkstra-vg12rz. Work and push on lab/rtl-l075 only. Record in plans/aoa_buffer_pool.md, a new section "At RTL at load 0.75". No pull request.
+
+STOPS (report and wait): a run that is not exact in its counts or decisions (trace the first difference before anything else, as before); anything needing a Waveflow framework change.
+
+DELIVERABLE
+The section with every measurement, and a short summary the user can paste into the cloud session: per design the counts, decisions, block error (RTL and pysim), p50 / p90 / p99 (RTL and pysim), xsim seconds and cycles a second, and the gates' results.

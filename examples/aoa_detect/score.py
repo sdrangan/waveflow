@@ -425,7 +425,10 @@ class BlockScore:
         return self.false_alarms / max(1, self.empty)
 
     def summary(self) -> dict:
-        az, dl = np.asarray(self.az_err_deg), np.asarray(self.delay_cycles)
+        az, dl = np.asarray(self.az_err_deg, float), np.asarray(self.delay_cycles)
+        # a block whose reference has no azimuth (NaN) is left out of the azimuth error: one did at load 0.75,
+        # seed 3, and made the whole run's median NaN (found 2026-12-04)
+        az = az[~np.isnan(az)]
         q = lambda x, p: float(np.percentile(x, p)) if x.size else None
         return {"occupied": self.occupied, "empty": self.empty, "miss_rate": self.miss_rate,
                 "fa_rate": self.fa_rate, "wrong_sector": self.wrong_sector / max(1, len(self.az_err_deg)),

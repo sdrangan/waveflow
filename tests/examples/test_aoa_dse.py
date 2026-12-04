@@ -81,3 +81,12 @@ def test_v3_times_the_search_unit_as_measured():
         assert system_kw(Design(A=A), "pysim")["engine"] == "fed"
     with pytest.raises(ValueError):
         system_kw(Design(A=16), "truth")
+
+
+def test_a_front_step_must_be_faster_than_float_rounding():
+    """Two designs of one timing (an extra check unit) differ in the mean p99 by float rounding: one step."""
+    from examples.aoa_detect.dse.scan import front_steps
+
+    rows = [{"util": 0.28, "p99": 6597.0}, {"util": 0.529, "p99": 4422.850000001},
+            {"util": 0.544, "p99": 4422.849999991}, {"util": 0.6, "p99": 4000.0}]
+    assert front_steps(rows) == 3

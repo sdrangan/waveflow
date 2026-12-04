@@ -18,12 +18,13 @@ import numpy as np
 
 from examples.aoa_detect.dse import oracle
 from examples.aoa_detect.dse.oracle import CACHE, SITE_VERSION, _load, _run
-from examples.aoa_detect.dse.scan import block_error
+from examples.aoa_detect.dse.scan import STUDY_WL, block_error
 from examples.aoa_detect.dse.space import Design
 
 DESIGN = Design(n_banks=2, A=16, n_search=2, n_check=1, R=2, n_cred=16, catch_up=True, wpc=2, store="pool")
-KS, SEEDS, B, WL = (2, 4, 8), (1, 2, 3), 2000, "siteg"
-OUT = CACHE.parent / SITE_VERSION / "pool_holds.jsonl"
+KS, SEEDS, B, WL = (2, 4, 8), (1, 2, 3), 2000, STUDY_WL
+#: one file a workload (full load's is ``pool_holds.jsonl``, before the study moved to load 0.75)
+OUT = CACHE.parent / SITE_VERSION / ("pool_holds.jsonl" if WL == "siteg" else f"pool_holds.{WL}.jsonl")
 
 
 def _one(a):
@@ -40,7 +41,7 @@ def table() -> list[dict]:
         if k == 1:
             rs = [sweep[(DESIGN.key, s, B)] for s in SEEDS if (DESIGN.key, s, B) in sweep]
         else:
-            rs = [r for r in have if r["pool_holds"] == k and r["seed"] in SEEDS]
+            rs = [r for r in have if r["pool_holds"] == k and r["seed"] in SEEDS and r["workload"] == WL]
         if len(rs) < len(SEEDS):
             continue
         g = [r["blk"]["golden"] for r in rs]

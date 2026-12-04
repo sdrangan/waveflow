@@ -25,7 +25,11 @@ without catch-up), ``cal_controller`` (Part B), ``cal_check`` and ``cal_search``
 at 16 x 16 and 8 x 8), ``cal_window`` (Part C: two readers on the 256-bit window), ``cal_dut`` (Part D: one whole
 DUT, the pool without catch-up on 200 blocks of load 0.25 -- the run ``replay_site`` scales xsim by).
 
-    python -m examples.aoa_detect.c12_costs --root /a/scratch/dir [--items search16 check ...]
+    python -m examples.aoa_detect.c12_costs --root /a/scratch/dir [--items search16 check ...] [--keep-before KEY]
+
+``--keep-before KEY`` keeps each replaced entry's values under ``KEY`` in its new entry (``before_core_v2``: the
+measurements before ``plans/systolic_core_v2.md``), so the change is visible beside the new numbers; an entry
+that already holds ``KEY`` carries it forward, so a re-run keeps the first.
 """
 from __future__ import annotations
 
@@ -274,7 +278,14 @@ def _others() -> list[str]:
     """Tool processes not started by this run (the machine must be otherwise idle)."""
     out = subprocess.run(["ps", "-eo", "pid,user,args"], capture_output=True, text=True,
                          check=False).stdout.splitlines()
-    mine = {str(os.getpid()), str(os.getppid())}
+    mine, pid = set(), os.getpid()                   # this run and every process above it (its launcher's
+    while pid > 1 and str(pid) not in mine:          # command line may name the tools)
+        mine.add(str(pid))
+        try:
+            pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            break
+    mine.add(str(os.getppid()))
     return [ln.strip()[:160] for ln in out
             if any(t in ln for t in ("vivado", "vitis_hls", "xsim", "xelab")) and ln.split()[0] not in mine]
 
@@ -283,6 +294,8 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", required=True, help="an empty scratch directory (each item gets a fresh root in it)")
     ap.add_argument("--items", nargs="*", default=list(BLOCKS) + list(HARNESSES))
+    ap.add_argument("--keep-before", default=None, metavar="KEY",
+                    help="keep each replaced entry's values under KEY in its new entry (e.g. before_core_v2)")
     a = ap.parse_args(argv)
     base = Path(a.root).resolve()
     data = json.loads(OUT.read_text()) if OUT.exists() else {}
@@ -305,10 +318,15 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
                 "load_at_start": round(load0, 2), "other_tool_processes_at_start": others,
                 "source": f"examples/aoa_detect/c12_costs.py --items {item}, root {root}; Vitis HLS / Vivado / xsim "
                           f"2025.1, {os.cpu_count()} cores"}
+        section = "blocks" if item in BLOCKS else "calibration"
+        prev = data[section].get(item)
         if item in BLOCKS:
-            data["blocks"][item] = {**got, **meta}
+            entry = {**got, **meta}
         else:
-            data["calibration"][item] = {"points": got, **(_summary(got) if got else {}), **meta}
+            entry = {"points": got, **(_summary(got) if got else {}), **meta}
+        if a.keep_before and prev:
+            entry[a.keep_before] = prev.get(a.keep_before) or {k: v for k, v in prev.items() if k != a.keep_before}
+        data[section][item] = entry
         OUT.write_text(json.dumps(data, indent=1, default=str) + "\n", encoding="utf-8")
         print(item, "error" if err else "ok", wall, "s", err or "", flush=True)
 

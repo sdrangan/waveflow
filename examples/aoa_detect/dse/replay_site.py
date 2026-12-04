@@ -35,7 +35,7 @@ from examples.aoa_detect.dse import replay
 from examples.aoa_detect.dse.costs import COST, XSIM_V3
 from examples.aoa_detect.dse.costs import synth_cost as _C8_SYNTH
 from examples.aoa_detect.dse.oracle import _load
-from examples.aoa_detect.dse.scan import block_error
+from examples.aoa_detect.dse.scan import STUDY_WL, block_error
 from examples.aoa_detect.dse.space import Design, designs, resources
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -43,7 +43,7 @@ SPACE_SITE = {"store": ("ring", "pool"), "n_banks": (2, 4), "A": (8, 16), "n_sea
               "n_check": (1, 2, 4), "R": (1, 2, 4, 8), "n_cred": (4, 16), "catch_up": (False, True),
               "wpc": (2,)}
 LEVELS_SITE = (0.5, 0.65, 0.8)
-FULL, SHORT, SEED, VERSION = 2000, (500, 200), 1, "v8"
+FULL, SHORT, SEED, VERSION = 2000, (500, 200), 1, "v9"
 BLOCK_CYCLES = 2083
 
 
@@ -58,19 +58,38 @@ def _capture_impl() -> dict:
 
 
 CAPTURE_IMPL = _capture_impl()
-#: The whole-DUT xsim run at C = 12 timed alone on the idle machine: the pool, 2 x 512, 16 x 16, one search
-#: and one check unit, 458,660 cycles at **1,706 cycles a second** (``c12_costs.json``, ``cal_dut``; xsim 2025.1).
-#: Until 2026-12-02 the replay took 1,162, the same run timed beside another (``dut_rtl_pool.json``).
-XSIM_C12_MEASURED = {"design": Design(n_banks=2, A=16, n_search=1, n_check=1, R=2, n_cred=16, catch_up=False,
-                                      wpc=2, store="pool"), "cycles_per_s": 1706.0}
+#: xsim at C = 12 **at full load, on the systolic core v2** (2026-12-04, the user's decision on the lab's
+#: ``lab/c12-v2``): the paper's three DUTs at RTL, 1,000 blocks of ``siteg`` (2,125,060 cycles), xsim 2025.1 on the
+#: lab machine, three runs side by side on its 8 cores (``examples/aoa_detect/dut_rtl_core_v2.json``, each run's
+#: ``system_xsi`` step): one 16 x 16 search unit 1,229.5 s (pool) and 1,239.5 s (ring), two 1,636.2 s. Each step's
+#: elaboration (``XSIM_V3``, charged apart in the build) is taken out, and the seconds a cycle fitted as a base
+#: plus a share per search unit; an 8 x 8 unit's share is a quarter of a 16 x 16 one's (``XSIM_V3``'s estimate).
+#: Before, the replay took 1,706 cycles a second for every design -- the pool without catch-up at load 0.25 on
+#: the HLS core (``c12_costs.json``'s ``cal_dut``; 4,377 on the core v2) -- although its traces are at full
+#: load, where xsim is slower: on the HLS core 6.3 to 6.5 times slower than on the core v2.
+XSIM_C12_RECORD = Path(__file__).resolve().parents[1] / "dut_rtl_core_v2.json"
 
 
-def _v3_s_per_cycle(d: Design) -> float:
+def _xsim_c12_full() -> dict:
     x = XSIM_V3
+    pts = []
+    for v in json.loads(XSIM_C12_RECORD.read_text()).values():
+        d = v["run"]["design"]
+        elab = x["elaborate"] + d["n_search"] * x["unit_elaborate"][d["A"]]
+        pts.append((d["n_search"], (v["xsim"]["seconds"] - elab) / v["xsim"]["cycles"]))
+    n = np.array([p[0] for p in pts], float)
+    y = np.array([p[1] for p in pts])
+    unit, base = np.polyfit(n, y, 1)
+    return {"s_per_cycle": float(base), "unit_s_per_cycle": {16: float(unit), 8: float(unit) / 4},
+            "points": pts}
+
+
+XSIM_C12_FULL = _xsim_c12_full()
+
+
+def _xsim_s_per_cycle(d: Design) -> float:
+    x = XSIM_C12_FULL
     return x["s_per_cycle"] + d.n_search * x["unit_s_per_cycle"][d.A]
-
-
-XSIM_C12_SCALE = (1.0 / XSIM_C12_MEASURED["cycles_per_s"]) / _v3_s_per_cycle(XSIM_C12_MEASURED["design"])
 
 
 def valid(d: Design) -> bool:
@@ -162,7 +181,7 @@ def calib_cost(kind: tuple) -> float:
 
 def rtl_cost(d: Design, blocks: int) -> float:
     x = XSIM_V3
-    sim = blocks * BLOCK_CYCLES * _v3_s_per_cycle(d) * XSIM_C12_SCALE
+    sim = blocks * BLOCK_CYCLES * _xsim_s_per_cycle(d)
     return COST["dut_csynth"] + x["system_top"] + x["elaborate"] + d.n_search * x["unit_elaborate"][d.A] + sim
 
 
@@ -181,7 +200,7 @@ def table(model: str, blocks: int | None = None) -> dict:
     blocks = FULL if blocks is None else blocks
     if blocks not in _TABLES:
         rows = {}
-        for (key, seed, _b), r in _load("pysim", "siteg", blocks, version=VERSION).items():
+        for (key, seed, _b), r in _load("pysim", STUDY_WL, blocks, version=VERSION).items():
             if seed != SEED:
                 continue
             d = Design(**r["design"])
@@ -219,7 +238,9 @@ def _job(args):
     return replay.run_study(*args)
 
 
-OUT = Path(__file__).resolve().parent / "cache" / "replay" / f"site_{VERSION}"
+#: the study's load in the name when it is not full load (``site_v9`` is full load's, before the move to 0.75)
+OUT = Path(__file__).resolve().parent / "cache" / "replay" / (f"site_{VERSION}" if STUDY_WL == "siteg"
+                                                              else f"site_{VERSION}_{STUDY_WL}")
 
 
 def main(argv=None) -> None:
@@ -238,7 +259,8 @@ def main(argv=None) -> None:
         rows = list(ex.map(_job, jobs))
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "runs.jsonl").write_text("".join(json.dumps(r, default=float) + "\n" for r in rows))
-    replay.plot(rows, replay.IMAGES / f"replay_site_{VERSION}.png")
+    replay.plot(rows, replay.IMAGES / (f"replay_site_{VERSION}.png" if STUDY_WL == "siteg"
+                                       else f"replay_site_{VERSION}_{STUDY_WL}.png"))
     s = replay.summarize(rows)
     (OUT / "summary.json").write_text(json.dumps(s, indent=1, default=float))
     print(json.dumps(s, indent=1, default=float))

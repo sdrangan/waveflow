@@ -35,8 +35,9 @@ derive from it, instead of drifting apart across notebooks, HDL fragments and bu
 On an [emitter detector](./examples/aoa_detect/index.md) for a three-sector site traced with NVIDIA Sionna RT
 (Vitis HLS, Vivado and xsim 2025.1):
 
-- the simulator gives the RTL's answers on 5 of 7 whole designs at full load, for about a two-hundredth of the
-  cost per design;
+- the simulator gives the RTL's answers on three reference designs of the study (every count, decision and
+  block-error rate, the delay p99 within 10 cycles), for about a two-hundred-and-fiftieth of the cost per design;
+- the same optimizer finds the best design with 2.4 to 3.4 times less tool time (provisional);
 - AI agents using it reached the best design with 1.1 to 3.5 times less tool time, in 44 pilot runs.
 
 The details and the caveats are in [Agentic design-space exploration](./evaluation/agentic_dse/index.md), and

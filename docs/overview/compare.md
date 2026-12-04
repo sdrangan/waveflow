@@ -82,7 +82,7 @@ What separates them is **where the timing comes from**:
 |---|---|---|
 | SystemC and TLM, SimEvents | written by the modeller, or estimated | no: a separate model, kept in step by hand |
 | gem5 | the processor model's authors | a model of a processor, not of your design |
-| **Waveflow's pysim** | **calibrated per block against the block's own RTL**, composed with nothing fitted to the design | **yes**: checked against the RTL of whole designs (on the detector, 5 of 7 designs identical, the delay p99 within 10 cycles), and the HLS around each kernel and its testbench generated from the same description |
+| **Waveflow's pysim** | **calibrated per block against the block's own RTL**, composed with nothing fitted to the design | **yes**: checked against the RTL of whole designs (on the detector, three reference designs of the study identical in every count and block-error rate, the delay p99 within 10 cycles), and the HLS around each kernel and its testbench generated from the same description |
 
 That is Waveflow's claim: not a faster discrete-event simulator, but one whose timing is measured from the
 hardware and checked against it, and whose hardware comes from the same source. The same idea applies to
@@ -113,8 +113,8 @@ differences from Waveflow:
   pysim only on events (a search of 2,000 cycles is a few events). We expect pysim to be much faster, and
   Simulink's model to be faster than RTL simulation, but we have not compared them.
 
-Against RTL simulation, the speed is measured: on the detector, about 12 s of pysim against about 0.7 hours
-of xsim per design for 2,000 blocks (Vitis HLS, Vivado and xsim 2025.1;
+Against RTL simulation, the speed is measured: on the detector, about 10 s of pysim against about 0.7 hours
+of xsim per design for 2,000 blocks, about 250 times (Vitis HLS, Vivado and xsim 2025.1;
 [Results and status](./status.md)).
 
 ## 5. Runtimes
