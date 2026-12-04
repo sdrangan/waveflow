@@ -86,7 +86,7 @@ class AoaSiteAdaptor(DseAdaptor):
             "workloads": [
                 {"name": "site", "fixes": {}, "valid_for": ["block_error", "miss_rate", "fa_rate",
                                                             "t_delay_p50", "t_delay_p90", "t_delay_p99"],
-                 "description": "the three-sector ray-traced site at full load, seed 1"},
+                 "description": "the three-sector ray-traced site at load 0.75 (arrivals at three quarters of full load), seed 1"},
                 {"name": "accuracy", "fixes": {}, "valid_for": ["golden_miss_rate", "golden_fa_rate"],
                  "description": "the same trace, the golden alone against the truth"},
             ],
@@ -131,7 +131,7 @@ class AoaSiteAdaptor(DseAdaptor):
                                 "xczu48dr (LUT, FF, DSP, BRAM)"},
             ],
             "modelled": [],
-            "workloads": {"site": "the three-sector ray-traced site at full load (seed 1); its first 200, 500 "
+            "workloads": {"site": "the three-sector ray-traced site at load 0.75 (seed 1); its first 200, 500 "
                                   "or 2,000 blocks (`blocks`)",
                           "accuracy": "the golden on the same trace, against the truth: what the detector "
                                       "loses with no hardware"},

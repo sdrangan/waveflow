@@ -65,7 +65,10 @@ MODEL_VERSION = "v3"
 #: (neither change touches the ring; checked byte for byte but the wall time), every pool record re-run.
 #: ``"v8"``: v7 with the ring's catch-up end of block by R (``capture.RING_CU_SCAN_C12``; the user's
 #: decision, 2026-12-01): the ring's catch-up records at R = 2 and 4 re-run, the rest v7's, copied.
-SITE_VERSION = "v8"
+#: ``"v9"``: v8 on the systolic core v2 (``plans/systolic_core_v2.md``, Phase 2a, merged 2026-12-03): the
+#: search unit's measured cycles (``units.ENGINE_FED_CYCLES``, ``SearchUnit.LATE_CYCLES``), its sequencer fit and
+#: resources (``space.SEARCH_UNIT_V4``) moved, so every record is re-run.
+SITE_VERSION = "v9"
 CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
 TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
@@ -183,11 +186,12 @@ _ref_blocks: dict = {}
 
 
 def search_engine_kw(A: int, v4: bool = False) -> dict:
-    """How the search unit is timed at side *A*: as measured -- v3's as built (``fed``), v4's with the
-    engine's store compiled out (``fed:no_store``, which closes 4 ns at 16 x 16; ``space.SEARCH_UNIT_V4``)."""
+    """How the search unit is timed at side *A*: as measured (``fed``: ``units.ENGINE_FED_CYCLES``).  Since
+    ``plans/systolic_core_v2.md`` the fed engine's array is RTL and one unit serves v3 and v4 (v4's
+    ``fed:no_store`` and the option are retired; v3's HLS-core unit is no longer built)."""
     if A not in ENGINE_FED_CYCLES:
         raise ValueError(f"the fed search unit is measured at A in {sorted(ENGINE_FED_CYCLES)}, not {A}")
-    return {"engine": "fed:no_store" if v4 else "fed"}
+    return {"engine": "fed"}
 
 
 def system_kw(d: Design, model: str) -> dict:

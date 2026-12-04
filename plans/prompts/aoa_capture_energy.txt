@@ -1,0 +1,23 @@
+Lab session (start from origin/claude/tender-dijkstra-vg12rz, which holds main, lab/c12-v2 and this file; fresh context: read before acting): make the ring capture close 4 ns. Vitis HLS / Vivado / xsim 2025.1, part xczu48dr-ffvg1517-2-e, 4 ns (250 MHz). Name the tool version beside every measured number.
+
+READ FIRST
+- plans/aoa_buffer_pool.md, "The study on the systolic core v2" (step 3): the paper's ring (catch-up, R = 4, 16 credits, 2 x 512, one 16 x 16 search unit, one check unit) misses 4 ns by 69 ps out of context, 4 failing endpoints (-0.226 ns in all), every one in the ring capture's sample task: word_energy (examples/aoa_detect/src/aoa_capture_task.h), the 16 antennas' re^2 + im^2 summed in one cycle -- a DSP product into seven CARRY8, 12 levels, 63% route -- into acc[j] in the same iteration. The pool with two search units has the same path as its worst (13 levels, +0.137 ns). The pool with one unit closes (+0.279).
+- examples/aoa_detect/dut_impl.py and dut_impl.json (the three DUTs, their critical paths), dut_rtl.py (CORE_V2_RUNS), tests/examples/test_aoa_dut_core_v2.py (the 6 gates), capture.py (the capture's pysim and its end-of-block timing).
+- docs/guide/vectorization/hls/loop_optimization.md (the timing rule "do not decide, compute and commit in one iteration") and the AGENTS.md / CLAUDE.md rules (nothing generated is hand-edited).
+
+THE GOAL
+The capture's word energy off the critical path in every capture variant (ring and pool, 2 x 512 and 4 x 256, catch-up on and off): e.g. the energy computed in a balanced, registered adder tree one or two iterations ahead of its accumulation into acc[j], the accumulation and the end-of-block decision unchanged in value. Bit-exact: the same energies, the same notifications. If the capture's latency to its notification changes (a cycle or two at the end of a block), update the capture's pysim timing (capture.py) with a test, and say exactly which constants moved and by how much.
+
+TARGETS (Vivado 2025.1, default flow, out of context at 4 ns)
+- the paper's three DUTs (dut_impl.py --which for the three CORE_V2_RUNS designs, one at a time; about 15 GB each): WNS >= +0.10 ns in all three, the capture no longer the worst path;
+- the capture alone (each variant's harness): its WNS and resources before and after;
+- the paper's three DUTs at RTL against pysim (the 6 gates of test_aoa_dut_core_v2.py, -m xsi): exact as now; if the latency moved, the gates' pinned p99s re-measured and pysim updated so that they stay exact;
+- every capture gate (-m xsi, -m vitis) passing.
+
+SET UP
+git fetch origin; git switch -c lab/capture-energy origin/claude/tender-dijkstra-vg12rz. Work and push on lab/capture-energy only. Record in plans/aoa_buffer_pool.md, a new section "The capture's word energy at 4 ns". No pull request. One whole-DUT implementation at a time.
+
+STOPS (report and wait): any change to the capture's values (energies, notifications, decisions); a target that cannot be met (say what is achievable and why); anything needing a Waveflow framework change.
+
+DELIVERABLE
+The section in plans/aoa_buffer_pool.md with every measurement, and at the end a short summary the user can paste into the cloud session: the WNS of the three DUTs before and after, the capture's resources before and after, whether the latency moved and which constants changed, the gates' results.

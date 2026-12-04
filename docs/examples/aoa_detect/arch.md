@@ -41,24 +41,26 @@ at 4 ns, each device gated against pysim in xsim 2025.1):
 | Front end | `aoa_capture_1b_cu`: the capture's two stages (the samples, the end of the block), in one adaptor with the ring's window, the header window and the register bank | `capture.capture_kernel`, `src/aoa_capture_task.h` | 2.90 ns; 32 |
 | Controller | `aoa_ctl_2s2c`: the controller and both pools' dispatcher and arbiter (a pool of one is wired straight) | `controller.controller_device`, `src/aoa_controller_task.h` | 2.70 ns; 0 |
 | Vector unit | `aoa_check_1b`: the unit and its `MemRStream` | `units.check_device`, `src/aoa_check_unit_task.h` | 2.92 ns; 62 |
-| Systolic unit | `aoa_srch`: the sequencer, one `SystolicEngine` (16 × 16, 512-bit words, `GRAM`, `Kmax` 256) and its `MemRStream` | `search_unit.py`, `src/aoa_search_seq_task.h` | 2.92 ns; 1,067 |
-| Systolic unit, 8 × 8 | `aoa_srch_a8`: the same at `A = 8` (256-bit words, the ring's re-worded by the sequencer) | `search_unit.search_device(8, 8)` | 2.92 ns; 291 |
+| Systolic unit | `aoa_srch`: the sequencer, one `SystolicEngine` (16 × 16, 512-bit words, `GRAM`, `Kmax` 256; its array RTL beside the top, `plans/systolic_core_v2.md`) and its `MemRStream` | `search_unit.py`, `src/aoa_search_seq_task.h` | 2.92 ns; 43 + 1,024 in the array |
+| Systolic unit, 8 × 8 | `aoa_srch_a8`: the same at `A = 8` (256-bit words, the ring's re-worded by the sequencer) | `search_unit.search_device(8, 8)` | 2.92 ns; 35 + 256 |
 | Systolic unit, stand-in | `aoa_srch_<table>`: the unit's reads and the golden's result at the modelled time (designs 1 to 5 below) | `search_standin.py`, `src/aoa_search_standin_task.h` | 2.92 ns; 0 |
 | Front end, $C = 12$ | `aoa_capture_c12_2b_cu_g1` (2 × 512) and `aoa_capture_c12_4b_cu_g1` (4 × 256): two sample words a cycle, the decide stage gated by sector | `capture.capture_kernel(..., C=12)`, `src/aoa_capture_task.h` | 2.87 ns; 64 |
 | Controller, $C = 12$ | `aoa_ctl_c12_2s2c` | `controller.controller_device(2, 2, 12)` | 2.70 ns; 0 |
 | Vector unit, $C = 12$ | `aoa_check_c12_2b`, `aoa_check_c12_4b` | `units.check_device(n_banks, R, 12)` | 2.92 ns; 62, 34 |
-| Systolic unit, $C = 12$ | `aoa_srch_c12_<n>b_o1` (16 × 16) and `aoa_srch_c12_<n>b_a8_o1` (8 × 8): v4's unit, the engine's store compiled out, the block forwarded, split or joined to the engine's word | `search_unit.search_device(R, A, ("no_store",), n_banks, 12)` | 2.92 ns; 1,067, 291 |
+| Systolic unit, $C = 12$ | `aoa_srch_c12_<n>b` (16 × 16) and `aoa_srch_c12_<n>b_a8` (8 × 8): v4's unit, the block forwarded, split or joined to the engine's word (until 2026-12-03 the engine's store compiled out, `_o1`; now the array as RTL) | `search_unit.search_device(R, A, (), n_banks, 12)` | 2.92 ns; 43 + 1,024, 35 + 256 |
 
 The controller's slave adaptor for the host is not built: its thresholds are constant tables (the
 golden's, generated) and its results a stream to the testbench, as the study needs. **The systolic unit**
 (`search_unit.py`, `plans/aoa_devices_rtl.md` Part D) runs the search as two commands of **one** engine --
 the Gram matrix (`GRAM`: the block read once, rounded to its own register, `c_gram`) and the scan (`MUL`,
 `W` in 32-bit lanes) -- and folds `W` into `p` and the largest direction as it streams out, one job at a
-time: **2,033 cycles a search** from the job to its result at RTL, every result the golden's, every
-cycle pysim's (`search_system.py`; xsim 2025.1). At 8 × 8 (`A = 8`) a search takes **4,554**, the
-block entering the engine at half the ring's rate. Two 16 × 16 engines a unit would double its DSPs, so the
+time: **2,063 cycles a search** from the job to its result at RTL, every result the golden's, every
+cycle pysim's (`search_system.py`; xsim 2025.1; the engine's array as RTL since `plans/systolic_core_v2.md`,
+2,033 on the HLS core). At 8 × 8 (`A = 8`) a search takes **4,574** (4,554), the block entering the engine at half
+the ring's rate. Two 16 × 16 engines a unit would double its DSPs, so the
 two commands share one, as the study prices it. `SystolicEngine` itself is characterized at 8 × 8 and
-16 × 16 (`examples/systolic/aoa_points.py`: the search on the fed engine, 612 cycles back to back). The whole DUT is `examples/aoa_detect/dut_system.py`, its
+16 × 16 (`examples/systolic/aoa_points.py`: the search on the fed engine, 566 cycles back to back; 612 on the
+HLS core). The whole DUT is `examples/aoa_detect/dut_system.py`, its
 gate `tests/examples/test_aoa_dut_xsi.py`: against pysim within the shared front's order, five designs
 ranked alike ([First results](results.md#the-whole-dut-at-rtl-against-pysim)). At $C = 12$ (the three-sector
 site, `plans/aoa_site_c12_rtl.md`) each device was rebuilt and gated against pysim again, and the whole DUT

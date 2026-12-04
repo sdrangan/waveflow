@@ -23,6 +23,7 @@ import numpy as np
 
 from examples.aoa_detect.dse import oracle
 from examples.aoa_detect.dse.oracle import CACHE, SITE_VERSION, _run
+from examples.aoa_detect.dse.scan import STUDY_WL
 from examples.aoa_detect.dse.space import Design
 
 _P = dict(A=16, n_check=1, n_cred=16, catch_up=True, wpc=2)
@@ -39,8 +40,9 @@ PFA_GATE = (1e-4, 3e-4, 1e-3, 3e-3, 1e-2)          # 1e-3 the default
 #: departure threshold and a stream never leaves (block error 99%, a first grid's lesson).
 DEPART_RATIO = (0.96, 0.98, 1.0, 1.02, 1.04)
 DEFAULT = {"pfa_gate": 1e-3, "depart_gate_ratio": 1.0}
-TUNE, TEST, B, WL = (4, 5, 6), (1, 2, 3), 2000, "siteg"
-OUT = CACHE.parent / SITE_VERSION / "thresholds.jsonl"
+TUNE, TEST, B, WL = (4, 5, 6), (1, 2, 3), 2000, STUDY_WL
+#: one file a workload (full load's is ``thresholds.jsonl``, before the study moved to load 0.75)
+OUT = CACHE.parent / SITE_VERSION / ("thresholds.jsonl" if WL == "siteg" else f"thresholds.{WL}.jsonl")
 
 
 def _one(a):

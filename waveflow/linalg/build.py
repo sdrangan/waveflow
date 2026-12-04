@@ -132,14 +132,19 @@ class LinalgStep(Buildable):
         if not result.success:
             return result
         include_dir = self._output_dir.as_posix()
-        seen: list = []
+        # each element once, at every word width any trait asks of it: the message words for a memory
+        # element, a lane type's own words (the RTL array's, Traits.lanes) -- one element may be both
+        elems: list = []
+        widths: list[set] = []
         for t in self._traits:
-            for elem in t.mem_elems(include_dir):
-                if elem not in seen:
-                    seen.append(elem)
-                    gen_array_utils(
-                        elem, self._word_bits, cfg=config, streamutils_dir=include_dir
-                    )
+            for elem, ws in [*((e, self._word_bits) for e in t.mem_elems(include_dir)),
+                             *t.lane_elems(include_dir)]:
+                if elem not in elems:
+                    elems.append(elem)
+                    widths.append(set())
+                widths[elems.index(elem)] |= {int(w) for w in ws}
+        for elem, ws in zip(elems, widths, strict=True):
+            gen_array_utils(elem, sorted(ws), cfg=config, streamutils_dir=include_dir)
         return result
 
 

@@ -188,11 +188,11 @@
     "mode": "SAMD",
     "direct": false
    },
-   "generate_s": 26.3,
-   "synth_s": 54.198,
-   "impl_s": 75.08,
-   "wall_s": 188.7,
-   "total_s": 183.3,
+   "generate_s": 26.4,
+   "synth_s": 54.402,
+   "impl_s": 75.176,
+   "wall_s": 187.2,
+   "total_s": 183.8,
    "impl": {
     "lut": 5450,
     "lutram": 0,
@@ -206,10 +206,46 @@
    "whs_ns": 0.042,
    "tool": "vivado 2025.1",
    "error": null,
-   "started": "2026-12-01T18:26:21",
-   "load_at_start": 1.11,
+   "started": "2026-12-03T16:58:52",
+   "load_at_start": 0.95,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items xbar512, root /tmp/claude-1000/wf/costs/xbar512; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items xbar512, root /tmp/claude-1000/wf/c12v2/costs/xbar512; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "from_design": "ringcu_2b_a16_1s1c_r4_c16_s1_b1000",
+    "config": {
+     "name": "xbar_dut_ringcu_2b_a16_1s1c_r4_c16_s1_b1000",
+     "n_si": 4,
+     "data_width": 512,
+     "addr_width": 32,
+     "id_width": 2,
+     "part": "xczu48dr-ffvg1517-2-e",
+     "mode": "SAMD",
+     "direct": false
+    },
+    "generate_s": 26.3,
+    "synth_s": 54.198,
+    "impl_s": 75.08,
+    "wall_s": 188.7,
+    "total_s": 183.3,
+    "impl": {
+     "lut": 5450,
+     "lutram": 0,
+     "srl": 14,
+     "ff": 2438,
+     "bram": 0,
+     "uram": 0,
+     "dsp": 0
+    },
+    "wns_ns": 0.342,
+    "whs_ns": 0.042,
+    "tool": "vivado 2025.1",
+    "error": null,
+    "started": "2026-12-01T18:26:21",
+    "load_at_start": 1.11,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items xbar512, root /tmp/claude-1000/wf/costs/xbar512; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   },
   "xbar256": {
    "from_design": "poolcu_4b_a16_1s1c_r2_s1_b1000",
@@ -224,10 +260,10 @@
     "direct": false
    },
    "generate_s": 26.4,
-   "synth_s": 48.619,
-   "impl_s": 69.757,
-   "wall_s": 172.0,
-   "total_s": 172.0,
+   "synth_s": 48.726,
+   "impl_s": 68.904,
+   "wall_s": 171.3,
+   "total_s": 171.3,
    "impl": {
     "lut": 2438,
     "lutram": 0,
@@ -241,104 +277,216 @@
    "whs_ns": 0.043,
    "tool": "vivado 2025.1",
    "error": null,
-   "started": "2026-12-01T18:29:30",
-   "load_at_start": 2.12,
+   "started": "2026-12-03T17:01:59",
+   "load_at_start": 1.53,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items xbar256, root /tmp/claude-1000/wf/costs/xbar256; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items xbar256, root /tmp/claude-1000/wf/c12v2/costs/xbar256; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "from_design": "poolcu_4b_a16_1s1c_r2_s1_b1000",
+    "config": {
+     "name": "xbar_dut_poolcu_4b_a16_1s1c_r2_s1_b1000",
+     "n_si": 4,
+     "data_width": 256,
+     "addr_width": 32,
+     "id_width": 2,
+     "part": "xczu48dr-ffvg1517-2-e",
+     "mode": "SAMD",
+     "direct": false
+    },
+    "generate_s": 26.4,
+    "synth_s": 48.619,
+    "impl_s": 69.757,
+    "wall_s": 172.0,
+    "total_s": 172.0,
+    "impl": {
+     "lut": 2438,
+     "lutram": 0,
+     "srl": 14,
+     "ff": 1398,
+     "bram": 0,
+     "uram": 0,
+     "dsp": 0
+    },
+    "wns_ns": 0.703,
+    "whs_ns": 0.043,
+    "tool": "vivado 2025.1",
+    "error": null,
+    "started": "2026-12-01T18:29:30",
+    "load_at_start": 2.12,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items xbar256, root /tmp/claude-1000/wf/costs/xbar256; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   },
   "search8": {
-   "top": "aoa_srch_c12_2b_a8_r4_o1",
+   "top": "aoa_srch_c12_2b_a8_r4",
    "params": {
     "A": 8,
     "n_banks": 2,
     "R": 4,
     "store": "ring",
-    "opts": [
-     "no_store"
-    ]
+    "opts": []
    },
-   "codegen_s": 0.0,
-   "csynth_s": 70.8,
-   "impl_s": 1297.9,
+   "codegen_s": 0.1,
+   "csynth_s": 44.2,
+   "impl_s": 501.0,
    "csynth_estimate": {
-    "bram": 450,
-    "dsp": 291,
-    "ff": 83531,
-    "lut": 77086,
+    "bram": 428,
+    "dsp": 35,
+    "ff": 16382,
+    "lut": 26066,
     "est_clock_ns": 2.92
    },
    "impl": {
-    "lut": 27907,
-    "ff": 43322,
-    "dsp": 291,
-    "bram": 345,
-    "uram": 0,
-    "srl": 2703,
-    "cp_post_synth_ns": 2.965,
-    "cp_post_impl_ns": 3.726,
-    "timing_met": true,
-    "tool": "Xilinx Vivado v.2025.1",
+    "lut": 14032,
+    "ff": 33361,
+    "dsp": 289,
+    "bram_tiles": 166.0,
+    "wns_ns": 0.517,
     "tns_ns": 0.0,
-    "timing_report": "aoa_srch_c12_2b_a8_r4_o1_timing_routed.rpt",
-    "wns_ns": 0.274,
-    "bram_tiles": 172.5,
-    "ramb36": 136,
-    "ramb18": 73
+    "timing_met": true,
+    "flow": "core_impl (the wrapper and its RTL), default placement"
    },
-   "total_s": 1368.7,
-   "wall_s": 1368.7,
+   "total_s": 545.3,
+   "wall_s": 545.6,
    "error": null,
-   "started": "2026-12-01T18:32:22",
-   "load_at_start": 1.31,
+   "started": "2026-12-03T16:14:30",
+   "load_at_start": 0.22,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items search8, root /tmp/claude-1000/wf/costs/search8; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items search8, root /tmp/claude-1000/wf/c12v2/costs/search8; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "top": "aoa_srch_c12_2b_a8_r4_o1",
+    "params": {
+     "A": 8,
+     "n_banks": 2,
+     "R": 4,
+     "store": "ring",
+     "opts": [
+      "no_store"
+     ]
+    },
+    "codegen_s": 0.0,
+    "csynth_s": 70.8,
+    "impl_s": 1297.9,
+    "csynth_estimate": {
+     "bram": 450,
+     "dsp": 291,
+     "ff": 83531,
+     "lut": 77086,
+     "est_clock_ns": 2.92
+    },
+    "impl": {
+     "lut": 27907,
+     "ff": 43322,
+     "dsp": 291,
+     "bram": 345,
+     "uram": 0,
+     "srl": 2703,
+     "cp_post_synth_ns": 2.965,
+     "cp_post_impl_ns": 3.726,
+     "timing_met": true,
+     "tool": "Xilinx Vivado v.2025.1",
+     "tns_ns": 0.0,
+     "timing_report": "aoa_srch_c12_2b_a8_r4_o1_timing_routed.rpt",
+     "wns_ns": 0.274,
+     "bram_tiles": 172.5,
+     "ramb36": 136,
+     "ramb18": 73
+    },
+    "total_s": 1368.7,
+    "wall_s": 1368.7,
+    "error": null,
+    "started": "2026-12-01T18:32:22",
+    "load_at_start": 1.31,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items search8, root /tmp/claude-1000/wf/costs/search8; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   },
   "search16": {
-   "top": "aoa_srch_c12_2b_r4_o1",
+   "top": "aoa_srch_c12_2b_r4",
    "params": {
     "A": 16,
     "n_banks": 2,
     "R": 4,
     "store": "ring",
-    "opts": [
-     "no_store"
-    ]
+    "opts": []
    },
    "codegen_s": 0.0,
-   "csynth_s": 333.3,
-   "impl_s": 3276.8,
+   "csynth_s": 47.3,
+   "impl_s": 995.8,
    "csynth_estimate": {
-    "bram": 534,
-    "dsp": 1067,
-    "ff": 247400,
-    "lut": 226322,
+    "bram": 491,
+    "dsp": 43,
+    "ff": 20139,
+    "lut": 35248,
     "est_clock_ns": 2.92
    },
    "impl": {
-    "lut": 88123,
-    "ff": 129362,
-    "dsp": 1066,
-    "bram": 366,
-    "uram": 0,
-    "srl": 4394,
-    "cp_post_synth_ns": 2.652,
-    "cp_post_impl_ns": 3.956,
-    "timing_met": true,
-    "tool": "Xilinx Vivado v.2025.1",
+    "lut": 28256,
+    "ff": 90286,
+    "dsp": 1065,
+    "bram_tiles": 173.5,
+    "wns_ns": 0.235,
     "tns_ns": 0.0,
-    "timing_report": "aoa_srch_c12_2b_r4_o1_timing_routed.rpt",
-    "wns_ns": 0.044,
-    "bram_tiles": 183.0,
-    "ramb36": 146,
-    "ramb18": 74
+    "timing_met": true,
+    "flow": "core_impl (the wrapper and its RTL), default placement"
    },
-   "total_s": 3610.1,
-   "wall_s": 3610.2,
+   "total_s": 1043.1,
+   "wall_s": 1043.1,
    "error": null,
-   "started": "2026-12-01T18:55:10",
-   "load_at_start": 1.36,
+   "started": "2026-12-03T16:23:36",
+   "load_at_start": 1.7,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items search16, root /tmp/claude-1000/wf/costs/search16; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items search16, root /tmp/claude-1000/wf/c12v2/costs/search16; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "top": "aoa_srch_c12_2b_r4_o1",
+    "params": {
+     "A": 16,
+     "n_banks": 2,
+     "R": 4,
+     "store": "ring",
+     "opts": [
+      "no_store"
+     ]
+    },
+    "codegen_s": 0.0,
+    "csynth_s": 333.3,
+    "impl_s": 3276.8,
+    "csynth_estimate": {
+     "bram": 534,
+     "dsp": 1067,
+     "ff": 247400,
+     "lut": 226322,
+     "est_clock_ns": 2.92
+    },
+    "impl": {
+     "lut": 88123,
+     "ff": 129362,
+     "dsp": 1066,
+     "bram": 366,
+     "uram": 0,
+     "srl": 4394,
+     "cp_post_synth_ns": 2.652,
+     "cp_post_impl_ns": 3.956,
+     "timing_met": true,
+     "tool": "Xilinx Vivado v.2025.1",
+     "tns_ns": 0.0,
+     "timing_report": "aoa_srch_c12_2b_r4_o1_timing_routed.rpt",
+     "wns_ns": 0.044,
+     "bram_tiles": 183.0,
+     "ramb36": 146,
+     "ramb18": 74
+    },
+    "total_s": 3610.1,
+    "wall_s": 3610.2,
+    "error": null,
+    "started": "2026-12-01T18:55:10",
+    "load_at_start": 1.36,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items search16, root /tmp/claude-1000/wf/costs/search16; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   }
  },
  "calibration": {
@@ -368,12 +516,12 @@
      {
       "step": "ctl_c12_2s2c_script_system_rtl",
       "kind": "system_rtl",
-      "seconds": 0.05
+      "seconds": 0.06
      },
      {
       "step": "ctl_c12_2s2c_script_system_xsi",
       "kind": "system_xsi",
-      "seconds": 9.05
+      "seconds": 9.01
      },
      {
       "step": "ctl_c12_2s2c_script_compare",
@@ -392,15 +540,76 @@
     "csynth": 18.4,
     "pysim": 0.1,
     "system_rtl": 0.1,
-    "system_xsi": 9.1,
+    "system_xsi": 9.0,
     "compare": 0.0
    },
-   "wall_s": 28.6,
+   "wall_s": 28.2,
    "error": null,
-   "started": "2026-12-01T21:24:54",
-   "load_at_start": 0.66,
+   "started": "2026-12-03T16:57:17",
+   "load_at_start": 1.28,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items cal_controller, root /tmp/claude-1000/wf/costs/cal_controller; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items cal_controller, root /tmp/claude-1000/wf/c12v2/costs/cal_controller; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "points": {
+     "2 + 2 units": [
+      {
+       "step": "codegen",
+       "kind": "codegen",
+       "seconds": 0.02
+      },
+      {
+       "step": "ctl_c12_2s2c_script_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 18.44
+      },
+      {
+       "step": "ctl_c12_2s2c_script_pysim",
+       "kind": "pysim",
+       "seconds": 0.05
+      },
+      {
+       "step": "ctl_c12_2s2c_script_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 0.05
+      },
+      {
+       "step": "ctl_c12_2s2c_script_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 9.05
+      },
+      {
+       "step": "ctl_c12_2s2c_script_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ]
+    },
+    "seconds_per_point": {
+     "2 + 2 units": 27.6
+    },
+    "seconds": 27.6,
+    "by_kind": {
+     "codegen": 0.0,
+     "scenario": 0.0,
+     "csynth": 18.4,
+     "pysim": 0.1,
+     "system_rtl": 0.1,
+     "system_xsi": 9.1,
+     "compare": 0.0
+    },
+    "wall_s": 28.6,
+    "error": null,
+    "started": "2026-12-01T21:24:54",
+    "load_at_start": 0.66,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items cal_controller, root /tmp/claude-1000/wf/costs/cal_controller; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   },
   "cal_window": {
    "points": {
@@ -413,7 +622,7 @@
      {
       "step": "csynth",
       "kind": "csynth",
-      "seconds": 29.97
+      "seconds": 30.02
      },
      {
       "step": "bwc2pp256_pysim",
@@ -423,12 +632,12 @@
      {
       "step": "bwc2pp256_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.35
+      "seconds": 26.4
      },
      {
       "step": "bwc2pp256_system_xsi",
       "kind": "system_xsi",
-      "seconds": 9.74
+      "seconds": 9.89
      },
      {
       "step": "bwc2pp256_compare",
@@ -438,23 +647,78 @@
     ]
    },
    "seconds_per_point": {
-    "two readers, 256 bits": 66.1
+    "two readers, 256 bits": 66.3
    },
-   "seconds": 66.1,
+   "seconds": 66.3,
    "by_kind": {
     "scenario": 0.0,
     "csynth": 30.0,
     "pysim": 0.0,
     "system_rtl": 26.4,
-    "system_xsi": 9.7,
+    "system_xsi": 9.9,
     "compare": 0.0
    },
-   "wall_s": 66.3,
+   "wall_s": 66.6,
    "error": null,
-   "started": "2026-12-01T19:55:49",
-   "load_at_start": 1.11,
+   "started": "2026-12-03T16:57:45",
+   "load_at_start": 1.12,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items cal_window, root /tmp/claude-1000/wf/costs/cal_window; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items cal_window, root /tmp/claude-1000/wf/c12v2/costs/cal_window; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "points": {
+     "two readers, 256 bits": [
+      {
+       "step": "bwc2pp256_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 29.97
+      },
+      {
+       "step": "bwc2pp256_pysim",
+       "kind": "pysim",
+       "seconds": 0.03
+      },
+      {
+       "step": "bwc2pp256_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.35
+      },
+      {
+       "step": "bwc2pp256_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 9.74
+      },
+      {
+       "step": "bwc2pp256_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ]
+    },
+    "seconds_per_point": {
+     "two readers, 256 bits": 66.1
+    },
+    "seconds": 66.1,
+    "by_kind": {
+     "scenario": 0.0,
+     "csynth": 30.0,
+     "pysim": 0.0,
+     "system_rtl": 26.4,
+     "system_xsi": 9.7,
+     "compare": 0.0
+    },
+    "wall_s": 66.3,
+    "error": null,
+    "started": "2026-12-01T19:55:49",
+    "load_at_start": 1.11,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items cal_window, root /tmp/claude-1000/wf/costs/cal_window; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   },
   "cal_capture": {
    "points": {
@@ -1388,7 +1652,7 @@
      {
       "step": "csynth",
       "kind": "csynth",
-      "seconds": 35.92
+      "seconds": 36.07
      },
      {
       "step": "chk_c12_2b_late12_pysim",
@@ -1398,12 +1662,12 @@
      {
       "step": "chk_c12_2b_late12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.32
+      "seconds": 26.37
      },
      {
       "step": "chk_c12_2b_late12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 11.09
+      "seconds": 11.14
      },
      {
       "step": "chk_c12_2b_late12_compare",
@@ -1423,12 +1687,12 @@
      {
       "step": "chk_c12_2b_values12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.41
+      "seconds": 26.38
      },
      {
       "step": "chk_c12_2b_values12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 11.08
+      "seconds": 11.09
      },
      {
       "step": "chk_c12_2b_values12_compare",
@@ -1450,7 +1714,7 @@
      {
       "step": "csynth",
       "kind": "csynth",
-      "seconds": 35.57
+      "seconds": 35.63
      },
      {
       "step": "chk_c12_4b_late12_pysim",
@@ -1460,12 +1724,12 @@
      {
       "step": "chk_c12_4b_late12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.34
+      "seconds": 26.38
      },
      {
       "step": "chk_c12_4b_late12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 11.16
+      "seconds": 11.41
      },
      {
       "step": "chk_c12_4b_late12_compare",
@@ -1490,7 +1754,7 @@
      {
       "step": "chk_c12_4b_values12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 11.36
+      "seconds": 11.39
      },
      {
       "step": "chk_c12_4b_values12_compare",
@@ -1500,25 +1764,174 @@
     ]
    },
    "seconds_per_point": {
-    "2 banks": 111.1,
-    "4 banks": 111.2
+    "2 banks": 111.3,
+    "4 banks": 111.5
    },
-   "seconds": 222.3,
+   "seconds": 222.8,
    "by_kind": {
     "codegen": 0.0,
     "scenario": 0.0,
-    "csynth": 71.5,
+    "csynth": 71.7,
     "pysim": 0.6,
-    "system_rtl": 105.3,
-    "system_xsi": 44.8,
+    "system_rtl": 105.6,
+    "system_xsi": 45.0,
     "compare": 0.0
    },
-   "wall_s": 223.5,
+   "wall_s": 224.1,
    "error": null,
-   "started": "2026-12-01T20:32:13",
-   "load_at_start": 1.41,
+   "started": "2026-12-03T17:04:50",
+   "load_at_start": 1.63,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items cal_check, root /tmp/claude-1000/wf/costs/cal_check; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items cal_check, root /tmp/claude-1000/wf/c12v2/costs/cal_check; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "points": {
+     "2 banks": [
+      {
+       "step": "codegen",
+       "kind": "codegen",
+       "seconds": 0.02
+      },
+      {
+       "step": "chk_c12_2b_late12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 35.92
+      },
+      {
+       "step": "chk_c12_2b_late12_pysim",
+       "kind": "pysim",
+       "seconds": 0.1
+      },
+      {
+       "step": "chk_c12_2b_late12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.32
+      },
+      {
+       "step": "chk_c12_2b_late12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 11.09
+      },
+      {
+       "step": "chk_c12_2b_late12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      },
+      {
+       "step": "chk_c12_2b_values12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "chk_c12_2b_values12_pysim",
+       "kind": "pysim",
+       "seconds": 0.16
+      },
+      {
+       "step": "chk_c12_2b_values12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.41
+      },
+      {
+       "step": "chk_c12_2b_values12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 11.08
+      },
+      {
+       "step": "chk_c12_2b_values12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ],
+     "4 banks": [
+      {
+       "step": "codegen",
+       "kind": "codegen",
+       "seconds": 0.02
+      },
+      {
+       "step": "chk_c12_4b_late12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 35.57
+      },
+      {
+       "step": "chk_c12_4b_late12_pysim",
+       "kind": "pysim",
+       "seconds": 0.14
+      },
+      {
+       "step": "chk_c12_4b_late12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.34
+      },
+      {
+       "step": "chk_c12_4b_late12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 11.16
+      },
+      {
+       "step": "chk_c12_4b_late12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      },
+      {
+       "step": "chk_c12_4b_values12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "chk_c12_4b_values12_pysim",
+       "kind": "pysim",
+       "seconds": 0.21
+      },
+      {
+       "step": "chk_c12_4b_values12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.35
+      },
+      {
+       "step": "chk_c12_4b_values12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 11.36
+      },
+      {
+       "step": "chk_c12_4b_values12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ]
+    },
+    "seconds_per_point": {
+     "2 banks": 111.1,
+     "4 banks": 111.2
+    },
+    "seconds": 222.3,
+    "by_kind": {
+     "codegen": 0.0,
+     "scenario": 0.0,
+     "csynth": 71.5,
+     "pysim": 0.6,
+     "system_rtl": 105.3,
+     "system_xsi": 44.8,
+     "compare": 0.0
+    },
+    "wall_s": 223.5,
+    "error": null,
+    "started": "2026-12-01T20:32:13",
+    "load_at_start": 1.41,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items cal_check, root /tmp/claude-1000/wf/costs/cal_check; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   },
   "cal_search": {
    "points": {
@@ -1529,57 +1942,57 @@
       "seconds": 0.04
      },
      {
-      "step": "srch_c12_2b_o1_late12_scenario",
+      "step": "srch_c12_2b_late12_scenario",
       "kind": "scenario",
       "seconds": 0.0
      },
      {
       "step": "csynth",
       "kind": "csynth",
-      "seconds": 349.54
+      "seconds": 62.32
      },
      {
-      "step": "srch_c12_2b_o1_late12_pysim",
+      "step": "srch_c12_2b_late12_pysim",
       "kind": "pysim",
       "seconds": 0.11
      },
      {
-      "step": "srch_c12_2b_o1_late12_system_rtl",
+      "step": "srch_c12_2b_late12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.34
+      "seconds": 26.4
      },
      {
-      "step": "srch_c12_2b_o1_late12_system_xsi",
+      "step": "srch_c12_2b_late12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 66.08
+      "seconds": 25.76
      },
      {
-      "step": "srch_c12_2b_o1_late12_compare",
+      "step": "srch_c12_2b_late12_compare",
       "kind": "compare",
       "seconds": 0.0
      },
      {
-      "step": "srch_c12_2b_o1_values12_scenario",
+      "step": "srch_c12_2b_values12_scenario",
       "kind": "scenario",
       "seconds": 0.0
      },
      {
-      "step": "srch_c12_2b_o1_values12_pysim",
+      "step": "srch_c12_2b_values12_pysim",
       "kind": "pysim",
       "seconds": 0.23
      },
      {
-      "step": "srch_c12_2b_o1_values12_system_rtl",
+      "step": "srch_c12_2b_values12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.33
+      "seconds": 26.41
      },
      {
-      "step": "srch_c12_2b_o1_values12_system_xsi",
+      "step": "srch_c12_2b_values12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 126.86
+      "seconds": 40.29
      },
      {
-      "step": "srch_c12_2b_o1_values12_compare",
+      "step": "srch_c12_2b_values12_compare",
       "kind": "compare",
       "seconds": 0.0
      }
@@ -1591,57 +2004,57 @@
       "seconds": 0.04
      },
      {
-      "step": "srch_c12_2b_a8_o1_late12_scenario",
+      "step": "srch_c12_2b_a8_late12_scenario",
       "kind": "scenario",
       "seconds": 0.0
      },
      {
       "step": "csynth",
       "kind": "csynth",
-      "seconds": 85.86
+      "seconds": 59.21
      },
      {
-      "step": "srch_c12_2b_a8_o1_late12_pysim",
+      "step": "srch_c12_2b_a8_late12_pysim",
       "kind": "pysim",
       "seconds": 0.11
      },
      {
-      "step": "srch_c12_2b_a8_o1_late12_system_rtl",
+      "step": "srch_c12_2b_a8_late12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.35
+      "seconds": 26.39
      },
      {
-      "step": "srch_c12_2b_a8_o1_late12_system_xsi",
+      "step": "srch_c12_2b_a8_late12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 30.09
+      "seconds": 19.26
      },
      {
-      "step": "srch_c12_2b_a8_o1_late12_compare",
+      "step": "srch_c12_2b_a8_late12_compare",
       "kind": "compare",
       "seconds": 0.0
      },
      {
-      "step": "srch_c12_2b_a8_o1_values12_scenario",
+      "step": "srch_c12_2b_a8_values12_scenario",
       "kind": "scenario",
       "seconds": 0.0
      },
      {
-      "step": "srch_c12_2b_a8_o1_values12_pysim",
+      "step": "srch_c12_2b_a8_values12_pysim",
       "kind": "pysim",
-      "seconds": 0.23
+      "seconds": 0.25
      },
      {
-      "step": "srch_c12_2b_a8_o1_values12_system_rtl",
+      "step": "srch_c12_2b_a8_values12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.33
+      "seconds": 26.45
      },
      {
-      "step": "srch_c12_2b_a8_o1_values12_system_xsi",
+      "step": "srch_c12_2b_a8_values12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 62.34
+      "seconds": 33.83
      },
      {
-      "step": "srch_c12_2b_a8_o1_values12_compare",
+      "step": "srch_c12_2b_a8_values12_compare",
       "kind": "compare",
       "seconds": 0.0
      }
@@ -1653,57 +2066,57 @@
       "seconds": 0.04
      },
      {
-      "step": "srch_c12_4b_o1_late12_scenario",
+      "step": "srch_c12_4b_late12_scenario",
       "kind": "scenario",
       "seconds": 0.0
      },
      {
       "step": "csynth",
       "kind": "csynth",
-      "seconds": 350.15
+      "seconds": 63.53
      },
      {
-      "step": "srch_c12_4b_o1_late12_pysim",
+      "step": "srch_c12_4b_late12_pysim",
       "kind": "pysim",
       "seconds": 0.15
      },
      {
-      "step": "srch_c12_4b_o1_late12_system_rtl",
+      "step": "srch_c12_4b_late12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.41
+      "seconds": 26.38
      },
      {
-      "step": "srch_c12_4b_o1_late12_system_xsi",
+      "step": "srch_c12_4b_late12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 69.41
+      "seconds": 26.69
      },
      {
-      "step": "srch_c12_4b_o1_late12_compare",
+      "step": "srch_c12_4b_late12_compare",
       "kind": "compare",
       "seconds": 0.0
      },
      {
-      "step": "srch_c12_4b_o1_values12_scenario",
+      "step": "srch_c12_4b_values12_scenario",
       "kind": "scenario",
       "seconds": 0.0
      },
      {
-      "step": "srch_c12_4b_o1_values12_pysim",
+      "step": "srch_c12_4b_values12_pysim",
       "kind": "pysim",
       "seconds": 0.29
      },
      {
-      "step": "srch_c12_4b_o1_values12_system_rtl",
+      "step": "srch_c12_4b_values12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.39
+      "seconds": 26.34
      },
      {
-      "step": "srch_c12_4b_o1_values12_system_xsi",
+      "step": "srch_c12_4b_values12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 130.36
+      "seconds": 42.22
      },
      {
-      "step": "srch_c12_4b_o1_values12_compare",
+      "step": "srch_c12_4b_values12_compare",
       "kind": "compare",
       "seconds": 0.0
      }
@@ -1715,84 +2128,359 @@
       "seconds": 0.04
      },
      {
-      "step": "srch_c12_4b_a8_o1_late12_scenario",
+      "step": "srch_c12_4b_a8_late12_scenario",
       "kind": "scenario",
       "seconds": 0.0
      },
      {
       "step": "csynth",
       "kind": "csynth",
-      "seconds": 83.86
+      "seconds": 51.98
      },
      {
-      "step": "srch_c12_4b_a8_o1_late12_pysim",
+      "step": "srch_c12_4b_a8_late12_pysim",
       "kind": "pysim",
       "seconds": 0.15
      },
      {
-      "step": "srch_c12_4b_a8_o1_late12_system_rtl",
+      "step": "srch_c12_4b_a8_late12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.37
+      "seconds": 26.38
      },
      {
-      "step": "srch_c12_4b_a8_o1_late12_system_xsi",
+      "step": "srch_c12_4b_a8_late12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 31.45
+      "seconds": 20.05
      },
      {
-      "step": "srch_c12_4b_a8_o1_late12_compare",
+      "step": "srch_c12_4b_a8_late12_compare",
       "kind": "compare",
       "seconds": 0.0
      },
      {
-      "step": "srch_c12_4b_a8_o1_values12_scenario",
+      "step": "srch_c12_4b_a8_values12_scenario",
       "kind": "scenario",
       "seconds": 0.0
      },
      {
-      "step": "srch_c12_4b_a8_o1_values12_pysim",
+      "step": "srch_c12_4b_a8_values12_pysim",
       "kind": "pysim",
-      "seconds": 0.29
+      "seconds": 0.31
      },
      {
-      "step": "srch_c12_4b_a8_o1_values12_system_rtl",
+      "step": "srch_c12_4b_a8_values12_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.39
+      "seconds": 26.4
      },
      {
-      "step": "srch_c12_4b_a8_o1_values12_system_xsi",
+      "step": "srch_c12_4b_a8_values12_system_xsi",
       "kind": "system_xsi",
-      "seconds": 61.71
+      "seconds": 34.31
      },
      {
-      "step": "srch_c12_4b_a8_o1_values12_compare",
+      "step": "srch_c12_4b_a8_values12_compare",
       "kind": "compare",
       "seconds": 0.0
      }
     ]
    },
    "seconds_per_point": {
-    "2 banks, 16 x 16": 595.5,
-    "2 banks, 8 x 8": 231.3,
-    "4 banks, 16 x 16": 603.2,
-    "4 banks, 8 x 8": 230.3
+    "2 banks, 16 x 16": 181.6,
+    "2 banks, 8 x 8": 165.5,
+    "4 banks, 16 x 16": 185.6,
+    "4 banks, 8 x 8": 159.6
    },
-   "seconds": 1660.3,
+   "seconds": 692.3,
    "by_kind": {
     "codegen": 0.0,
     "scenario": 0.0,
-    "csynth": 869.4,
+    "csynth": 237.0,
     "pysim": 1.5,
-    "system_rtl": 210.9,
-    "system_xsi": 578.3,
+    "system_rtl": 211.2,
+    "system_xsi": 242.5,
     "compare": 0.0
    },
-   "wall_s": 1663.5,
+   "wall_s": 697.4,
    "error": null,
-   "started": "2026-12-01T20:35:56",
-   "load_at_start": 1.12,
+   "started": "2026-12-03T16:40:59",
+   "load_at_start": 1.5,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items cal_search, root /tmp/claude-1000/wf/costs/cal_search; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items cal_search, root /tmp/claude-1000/wf/c12v2/costs/cal_search; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "points": {
+     "2 banks, 16 x 16": [
+      {
+       "step": "codegen",
+       "kind": "codegen",
+       "seconds": 0.04
+      },
+      {
+       "step": "srch_c12_2b_o1_late12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 349.54
+      },
+      {
+       "step": "srch_c12_2b_o1_late12_pysim",
+       "kind": "pysim",
+       "seconds": 0.11
+      },
+      {
+       "step": "srch_c12_2b_o1_late12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.34
+      },
+      {
+       "step": "srch_c12_2b_o1_late12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 66.08
+      },
+      {
+       "step": "srch_c12_2b_o1_late12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      },
+      {
+       "step": "srch_c12_2b_o1_values12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "srch_c12_2b_o1_values12_pysim",
+       "kind": "pysim",
+       "seconds": 0.23
+      },
+      {
+       "step": "srch_c12_2b_o1_values12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.33
+      },
+      {
+       "step": "srch_c12_2b_o1_values12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 126.86
+      },
+      {
+       "step": "srch_c12_2b_o1_values12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ],
+     "2 banks, 8 x 8": [
+      {
+       "step": "codegen",
+       "kind": "codegen",
+       "seconds": 0.04
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_late12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 85.86
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_late12_pysim",
+       "kind": "pysim",
+       "seconds": 0.11
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_late12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.35
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_late12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 30.09
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_late12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_values12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_values12_pysim",
+       "kind": "pysim",
+       "seconds": 0.23
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_values12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.33
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_values12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 62.34
+      },
+      {
+       "step": "srch_c12_2b_a8_o1_values12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ],
+     "4 banks, 16 x 16": [
+      {
+       "step": "codegen",
+       "kind": "codegen",
+       "seconds": 0.04
+      },
+      {
+       "step": "srch_c12_4b_o1_late12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 350.15
+      },
+      {
+       "step": "srch_c12_4b_o1_late12_pysim",
+       "kind": "pysim",
+       "seconds": 0.15
+      },
+      {
+       "step": "srch_c12_4b_o1_late12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.41
+      },
+      {
+       "step": "srch_c12_4b_o1_late12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 69.41
+      },
+      {
+       "step": "srch_c12_4b_o1_late12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      },
+      {
+       "step": "srch_c12_4b_o1_values12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "srch_c12_4b_o1_values12_pysim",
+       "kind": "pysim",
+       "seconds": 0.29
+      },
+      {
+       "step": "srch_c12_4b_o1_values12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.39
+      },
+      {
+       "step": "srch_c12_4b_o1_values12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 130.36
+      },
+      {
+       "step": "srch_c12_4b_o1_values12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ],
+     "4 banks, 8 x 8": [
+      {
+       "step": "codegen",
+       "kind": "codegen",
+       "seconds": 0.04
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_late12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 83.86
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_late12_pysim",
+       "kind": "pysim",
+       "seconds": 0.15
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_late12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.37
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_late12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 31.45
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_late12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_values12_scenario",
+       "kind": "scenario",
+       "seconds": 0.0
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_values12_pysim",
+       "kind": "pysim",
+       "seconds": 0.29
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_values12_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.39
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_values12_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 61.71
+      },
+      {
+       "step": "srch_c12_4b_a8_o1_values12_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ]
+    },
+    "seconds_per_point": {
+     "2 banks, 16 x 16": 595.5,
+     "2 banks, 8 x 8": 231.3,
+     "4 banks, 16 x 16": 603.2,
+     "4 banks, 8 x 8": 230.3
+    },
+    "seconds": 1660.3,
+    "by_kind": {
+     "codegen": 0.0,
+     "scenario": 0.0,
+     "csynth": 869.4,
+     "pysim": 1.5,
+     "system_rtl": 210.9,
+     "system_xsi": 578.3,
+     "compare": 0.0
+    },
+    "wall_s": 1663.5,
+    "error": null,
+    "started": "2026-12-01T20:35:56",
+    "load_at_start": 1.12,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items cal_search, root /tmp/claude-1000/wf/costs/cal_search; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   },
   "cal_dut": {
    "points": {
@@ -1800,32 +2488,32 @@
      {
       "step": "codegen",
       "kind": "codegen",
-      "seconds": 0.11
+      "seconds": 0.12
      },
      {
       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_scenario",
       "kind": "scenario",
-      "seconds": 0.07
+      "seconds": 0.08
      },
      {
       "step": "csynth",
       "kind": "csynth",
-      "seconds": 431.58
+      "seconds": 146.93
      },
      {
       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_pysim",
       "kind": "pysim",
-      "seconds": 0.88
+      "seconds": 0.9
      },
      {
       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_system_rtl",
       "kind": "system_rtl",
-      "seconds": 26.49
+      "seconds": 26.47
      },
      {
       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_system_xsi",
       "kind": "system_xsi",
-      "seconds": 268.82
+      "seconds": 104.84
      },
      {
       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_compare",
@@ -1835,24 +2523,85 @@
     ]
    },
    "seconds_per_point": {
-    "pool_2b_a16_1s1c_r2_s1_b200": 727.9
+    "pool_2b_a16_1s1c_r2_s1_b200": 279.3
    },
-   "seconds": 727.9,
+   "seconds": 279.3,
    "by_kind": {
     "codegen": 0.1,
     "scenario": 0.1,
-    "csynth": 431.6,
+    "csynth": 146.9,
     "pysim": 0.9,
     "system_rtl": 26.5,
-    "system_xsi": 268.8,
+    "system_xsi": 104.8,
     "compare": 0.0
    },
-   "wall_s": 728.9,
+   "wall_s": 280.4,
    "error": null,
-   "started": "2026-12-01T21:03:40",
-   "load_at_start": 1.62,
+   "started": "2026-12-03T16:52:36",
+   "load_at_start": 1.1,
    "other_tool_processes_at_start": [],
-   "source": "examples/aoa_detect/c12_costs.py --items cal_dut, root /tmp/claude-1000/wf/costs/cal_dut; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   "source": "examples/aoa_detect/c12_costs.py --items cal_dut, root /tmp/claude-1000/wf/c12v2/costs/cal_dut; Vitis HLS / Vivado / xsim 2025.1, 8 cores",
+   "before_core_v2": {
+    "points": {
+     "pool_2b_a16_1s1c_r2_s1_b200": [
+      {
+       "step": "codegen",
+       "kind": "codegen",
+       "seconds": 0.11
+      },
+      {
+       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_scenario",
+       "kind": "scenario",
+       "seconds": 0.07
+      },
+      {
+       "step": "csynth",
+       "kind": "csynth",
+       "seconds": 431.58
+      },
+      {
+       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_pysim",
+       "kind": "pysim",
+       "seconds": 0.88
+      },
+      {
+       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_system_rtl",
+       "kind": "system_rtl",
+       "seconds": 26.49
+      },
+      {
+       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_system_xsi",
+       "kind": "system_xsi",
+       "seconds": 268.82
+      },
+      {
+       "step": "dut_pool_2b_a16_1s1c_r2_s1_b200_compare",
+       "kind": "compare",
+       "seconds": 0.0
+      }
+     ]
+    },
+    "seconds_per_point": {
+     "pool_2b_a16_1s1c_r2_s1_b200": 727.9
+    },
+    "seconds": 727.9,
+    "by_kind": {
+     "codegen": 0.1,
+     "scenario": 0.1,
+     "csynth": 431.6,
+     "pysim": 0.9,
+     "system_rtl": 26.5,
+     "system_xsi": 268.8,
+     "compare": 0.0
+    },
+    "wall_s": 728.9,
+    "error": null,
+    "started": "2026-12-01T21:03:40",
+    "load_at_start": 1.62,
+    "other_tool_processes_at_start": [],
+    "source": "examples/aoa_detect/c12_costs.py --items cal_dut, root /tmp/claude-1000/wf/costs/cal_dut; Vitis HLS / Vivado / xsim 2025.1, 8 cores"
+   },
+   "other_tool_processes_note": "corrected 2026-12-03: the one process listed was this run's own launching shell (its command line named the tools); c12_costs._others now excludes every ancestor"
   }
  }
 }

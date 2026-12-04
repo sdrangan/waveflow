@@ -63,6 +63,8 @@ class RtlModule:
       numbers ride on the instantiation.
     * ``clock`` — the module's clock port, tied to the kernel's ``ap_clk`` by the wrapper.  Named
       here because a hand-written module chose its own spelling.
+    * ``reset`` — the module's active-low reset port, tied to the kernel's ``ap_rst_n``; ``None`` (a
+      memory) for a module with no reset.
     """
 
     module: str
@@ -70,6 +72,7 @@ class RtlModule:
     ports: dict = field(default_factory=dict)
     params: tuple[tuple[str, int], ...] = ()
     clock: str = "clk"
+    reset: str | None = None
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,12 @@ class PortMapping:
 #: which is the whole reason :attr:`RtlModule.clock` exists.
 BRAM_ROLES = ("addr", "en", "din", "dout", "we")
 
+#: An AXI-Stream link without side channels, as Vitis drives an ``hls::stream<ap_uint<W>>`` port of
+#: kind ``axis``: the payload, the valid and the ready (``<port>_TDATA`` / ``_TVALID`` / ``_TREADY``).
+#: The second row (``plans/systolic_core_v2.md``: the systolic array as RTL beside its feeder): a
+#: module joined to the kernel by streams.  A framed stream (TLAST) is not in it.
+STREAM_ROLES = ("tdata", "tvalid", "tready")
+
 
 def rtl_port_mapping(ep) -> PortMapping:
     """The Verilog port mapping for endpoint *ep*'s **kind**, or a refusal that names the kind.
@@ -113,12 +122,16 @@ def rtl_port_mapping(ep) -> PortMapping:
     proven to land on Verilog ports, and it deserves to be told that in those words.
     """
     from waveflow.hw.bram import BramIFSlave
+    from waveflow.hw.interface import StreamIFMaster, StreamIFSlave
 
     if isinstance(ep, BramIFSlave):
         return PortMapping(roles=BRAM_ROLES, needs_read_latency=True)
+    if isinstance(ep, (StreamIFMaster, StreamIFSlave)) and not getattr(ep, "has_tlast", False):
+        return PortMapping(roles=STREAM_ROLES)
     raise LoweringError(
         f"{type(ep).__name__} has no Verilog port mapping, so a module carrying one cannot be "
-        f"realized as 'rtl_module'. Mapped endpoint kinds: BramIFSlave. The hook is general and the "
+        f"realized as 'rtl_module'. Mapped endpoint kinds: BramIFSlave, StreamIFMaster / "
+        f"StreamIFSlave without TLAST. The hook is general and the "
         f"table grows one VERIFIED kind at a time (plans/rtl_module.md S1) — adding a row means "
         f"knowing the exact port names Vitis emits for that kind, which is a measurement, not a "
         f"guess."
@@ -289,6 +302,11 @@ def resolve_rtl_module(mod) -> RtlModule:
     if rtl.clock not in declared_ports:
         raise LoweringError(
             f"{name}.rtl_module() names the clock port {rtl.clock!r}, which module {rtl.module!r} "
+            f"does not declare. Its ports are {sorted(declared_ports)}."
+        )
+    if rtl.reset is not None and rtl.reset not in declared_ports:
+        raise LoweringError(
+            f"{name}.rtl_module() names the reset port {rtl.reset!r}, which module {rtl.module!r} "
             f"does not declare. Its ports are {sorted(declared_ports)}."
         )
     for attr, pmap in sorted(rtl.ports.items()):

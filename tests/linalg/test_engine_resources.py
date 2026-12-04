@@ -23,6 +23,10 @@ from waveflow.utils.fixputils import Format, OMode, QMode
 RECORD = Path(__file__).resolve().parents[2] / "examples" / "systolic" / "engine_resources.json"
 REC = json.loads(RECORD.read_text(encoding="utf-8"))
 COUNTERS = ("lut", "ff", "dsp", "bram")
+#: Points whose kernel is no longer built as measured: ``p1`` (``Pmax`` 1) is the RTL array's engine since
+#: ``plans/systolic_core_v2.md`` Phase 2a; its row is the HLS core's, kept as that core's data.
+RETIRED = {n for n, p in REC["points"].items() if p.get("retired")}
+LIVE = sorted(set(REC["points"]) - RETIRED)
 
 
 def _kernel(name: str):
@@ -46,7 +50,11 @@ def test_the_record_is_the_platforms():
     assert len(REC["points"]) == 23
 
 
-@pytest.mark.parametrize("name", sorted(REC["points"]))
+def test_only_the_pmax_one_point_is_retired():
+    assert RETIRED == {"p1"} and REC["points"]["p1"]["kernel"]["params"]["Pmax"] == 1
+
+
+@pytest.mark.parametrize("name", LIVE)
 def test_dsp_and_bram_are_counted_exactly(name):
     """Every point, the held-out ones too: the multiplies and the 2025.1 binding of the buffers and
     FIFOs (:func:`cost.engine_bram18`) give csynth's DSP and BRAM18 with no fitted parameter."""
@@ -56,8 +64,8 @@ def test_dsp_and_bram_are_counted_exactly(name):
 
 def test_the_filed_models_price_what_the_record_holds():
     """The record's predictions are the filed models' (recomputed, not read back)."""
-    for name, p in REC["points"].items():
-        assert _kernel_price(name) == p["predicted"], name
+    for name in LIVE:
+        assert _kernel_price(name) == REC["points"][name]["predicted"], name
 
 
 def test_the_held_out_score_is_recomputed_and_meets_the_targets():

@@ -152,6 +152,8 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap.add_argument("what", choices=("run", "report"))
     ap.add_argument("--which", nargs="*", type=int, default=[0, 1, 2])
     ap.add_argument("--root", default=str(HERE / "impl_dut"), help="where the Vivado runs go")
+    ap.add_argument("--keep-before", default=None, metavar="KEY",
+                    help="report: keep each replaced entry's values under KEY in its new entry (e.g. before_core_v2)")
     a = ap.parse_args(argv)
     runs = [designs()[i] for i in a.which]
     if a.what == "run":
@@ -171,9 +173,18 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
             print(r.name, "no result")
             continue
         res = json.loads(f.read_text())
+        prev = data.get(r.name)
         data[r.name] = {k: v for k, v in res.items() if k not in ("instances", "attributed_total", "dir")}
         data[r.name]["instances"] = res["instances"]
+        hier = Path(res["dir"]) / "util_hier_impl.rpt"
+        if hier.is_file():                  # each block as Vivado counts it: the report's rows below the top
+            from waveflow.utils.vivado_report import parse_utilization_hierarchical
+            rows = parse_utilization_hierarchical(hier.read_text(encoding="utf-8"))
+            data[r.name]["blocks"] = {x["instance"]: x["counters"] for x in rows if x["depth"] == 1}
         data[r.name]["against_model"] = compare(res, r)
+        if a.keep_before and prev:          # an entry that holds KEY already carries it forward (a re-run keeps the first)
+            data[r.name][a.keep_before] = prev.get(a.keep_before) or {
+                k: v for k, v in prev.items() if k not in (a.keep_before, "instances")}
         print(r.name, json.dumps(data[r.name]["against_model"]), flush=True)
     OUT.write_text(json.dumps(data, indent=1, default=str) + "\n", encoding="utf-8")
 

@@ -1,7 +1,8 @@
 """The ring's readers at C = 12, and the 256-bit window (``plans/aoa_site_c12_rtl.md``, Part C).
 
 * **The check unit** (``units.check_device(n_banks, C=12)``) and **the search unit** (``search_unit.
-  search_device(8, A, ("no_store",), n_banks, 12)``, v4's ``fed:no_store``) read a channel's block of the ring
+  search_device(8, A, (), n_banks, 12)``, v4's ``fed``: the engine's RTL array, ``plans/systolic_core_v2.md``)
+  read a channel's block of the ring
   in 2 banks of 512 bits or 4 of 256 (``RingLayout(C=12, wpc=2)``: channel ``j`` in bank ``j % n_banks``),
   the search sequencer's block re-worded to its engine's word either way (joined at 4 x 256 on 16 x 16).
   ``late12`` (as C = 8's ``late``: a job alone, a slot overwritten during its read) and ``values12`` (every
@@ -41,9 +42,10 @@ def test_the_search_device_at_twelve_channels(nb, A):
     from examples.aoa_detect.search_unit import search_device, unit_top
     from waveflow.simulation.simulation import Simulation
 
-    dev = search_device(8, A, ("no_store",), nb, C)(name="s", sim=Simulation())
-    assert dev.cpp_kernel_name == unit_top(8, A, ("no_store",), nb, C) == \
-        f"aoa_srch_c12_{nb}b" + ("" if A == 16 else "_a8") + "_o1"
+    dev = search_device(8, A, (), nb, C)(name="s", sim=Simulation())
+    assert dev.cpp_kernel_name == unit_top(8, A, (), nb, C) == \
+        f"aoa_srch_c12_{nb}b" + ("" if A == 16 else "_a8")
+    assert dev.eng.array_kind == "rtl"
     kt = dev.seq.kernel_task()
     assert kt.task_fn == "aoa_search_seq_nb_task"
     assert kt.template_args[3:6] == (C, nb, dev.layout.bank_bits)
@@ -159,16 +161,18 @@ def test_two_readers_on_a_256_bit_window_take_pysims_time(tmp_path):
             assert abs(q - r) <= 0.02 * r, (window, rtl, pys)
 
 
-#: The search unit's job alone at C = 12 (v4's ``fed:no_store``), from its job's acceptance to its result
-#: (xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at 4 ns), recorded 2026-11-30, by ``(n_banks, A)``.
-SEARCH_ALONE = {(2, 16): 2036, (2, 8): 4557, (4, 16): 2340, (4, 8): 4646}
+#: The search unit's job alone at C = 12 (v4's ``fed``, the RTL array), from its job's acceptance to its result
+#: (xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at 4 ns), recorded 2026-12-03 (``plans/systolic_core_v2.md``,
+#: Phase 2a; on the ``no_store`` core 2,036, 4,557, 2,340, 4,646, 2026-11-30), by ``(n_banks, A)``.
+SEARCH_ALONE = {(2, 16): 2064, (2, 8): 4575, (4, 16): 2368, (4, 8): 4664}
 #: ``late12``'s results against the device's pysim: 8 x 8 on 2 x 512 (re-worded) keeps C = 8's over-count of
-#: its ``LATE`` jobs (``search_unit.SEQ_FIXED_CYCLES``; C = 8's gate allows 37); elsewhere within 2.
-SEARCH_LATE_WITHIN = {(2, 16): 2, (2, 8): 37, (4, 16): 2, (4, 8): 2}
+#: its ``LATE`` jobs (``search_unit.SEQ_FIXED_CYCLES``; C = 8's gate allows 45, 37 on the HLS core); elsewhere
+#: within 2.
+SEARCH_LATE_WITHIN = {(2, 16): 2, (2, 8): 43, (4, 16): 2, (4, 8): 2}
 
 
 def test_the_studys_model_takes_the_units_time_alone():
-    """``units.SearchUnit`` (``fed:no_store``) and ``units.CheckUnit`` at C = 12, a job alone on a ``UnitBench``:
+    """``units.SearchUnit`` (``fed``) and ``units.CheckUnit`` at C = 12, a job alone on a ``UnitBench``:
     the RTL's cycles (``SEARCH_ALONE``, ``CHECK_ALONE``), within a cycle."""
     from examples.aoa_detect.dse.oracle import WORKLOADS
     from examples.aoa_detect.ring import RingLayout
@@ -179,7 +183,7 @@ def test_the_studys_model_takes_the_units_time_alone():
     (n0, re0, im0), = list(Workload(timing_workload(seed=11, **WORKLOADS["siteg"])).blocks(1))
     for nb in (2, 4):
         lay = RingLayout(C=C, n_banks=nb, R=8, wpc=2)
-        cases = [(("search", {"A": A, "engine": "fed:no_store"}), ArrivalJob(tx_id=1, channel=11, slot=0, block=n0),
+        cases = [(("search", {"A": A, "engine": "fed"}), ArrivalJob(tx_id=1, channel=11, slot=0, block=n0),
                   SEARCH_ALONE[(nb, A)]) for A in (16, 8)]
         cases.append((("check", {}), DepartureJob(tx_id=1, channel=11, slot=0, block=n0, ell=7), CHECK_ALONE[nb]))
         for unit, job, want in cases:
@@ -199,7 +203,7 @@ def search_runs(request):
     if not find_vivado_path():
         pytest.skip("XSI gate prerequisite missing: Vivado (xsim) and Vitis HLS")
     nb, A = request.param
-    opts = ("no_store",)
+    opts = ()
     dag, prefixes = build_dag(RUNS_C12, A=A, opts=opts, n_banks=nb, C=C)
     rootdir = sb.root_of(A, nb, C)
     for sc in RUNS_C12:
@@ -227,7 +231,7 @@ def test_the_search_unit_at_rtl(search_runs, scenario):
     assert cmp["trace_mismatches"] == [], cmp["trace_mismatches"][:3]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        s = search_system(scenario, A=A, opts=("no_store",), n_banks=nb, C=C)
+        s = search_system(scenario, A=A, opts=(), n_banks=nb, C=C)
     res = np.concatenate([np.asarray(b, np.uint64).reshape(-1, 2)
                           for b in read_burst_bundle(work / "xsi_run" / "vectors" / "res")])
     check(res, s.sc, where="XSI: ")

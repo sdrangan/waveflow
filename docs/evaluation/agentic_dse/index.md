@@ -2,7 +2,7 @@
 title: Agentic design-space exploration
 parent: Evaluation
 nav_order: 4
-summary: "Whether an agent explores a hardware design space better with Waveflow's simulator than with the traditional tools alone. Preliminary: the simulator gives the RTL's answers on whole designs at full load (every count and block-error rate identical in 5 of 7, the delay p99 within 10 cycles) for about a two-hundredth of the cost; the same optimizer finds the best design with 2.1 to 3.1 times less tool time; and in 44 pilot runs every agent found the optimum, the Waveflow arm with 1.1 to 3.5 times less tool time, for under a dollar a run. The scored study is next, and the replay makes it cheap to run at scale."
+summary: "Whether an agent explores a hardware design space better with Waveflow's simulator than with the traditional tools alone. Preliminary: the simulator gives the RTL's answers on whole designs (on the systolic core v2, the paper's three designs identical in every count and block-error rate, the delay p99 within 10 cycles) for about a two-hundred-and-fiftieth of the cost; the same optimizer finds the best design with 2.4 to 3.4 times less tool time; and in 44 pilot runs every agent found the optimum, the Waveflow arm with 1.1 to 3.5 times less tool time, for under a dollar a run. The scored study is next, and the replay makes it cheap to run at scale."
 ---
 
 # Agentic design-space exploration
@@ -26,9 +26,9 @@ algorithm's bit-exact model, HLS estimates, synthesis and RTL simulation), once 
 
 | question | answer so far | measured with |
 |---|---|---|
-| **Does pysim give the RTL's answers?** | On 5 of 7 whole designs at full load (1,000 blocks), every notification, every decision and the block-error rate are identical, and the block delay p99 is within 10 cycles of 4,674 to 12,837. The other 2 part on a cycle-level knife edge, 1 or 2 notifications in 900. | Vitis HLS, Vivado and xsim 2025.1 ([1](#1-the-simulator-gives-the-rtls-answers)) |
-| **What does it save per design?** | About **12 s** of pysim against **about 0.7 hours** of RTL simulation for 2,000 blocks: about 200 times. | [the site study's costs](../../examples/aoa_detect/site_study.md#what-each-step-costs-at-c--12) |
-| **Does it make the search cheaper?** | The same optimizer finds the best design in **16 to 19 tool-hours** with pysim, against **34 to 59** at RTL: **2.1 to 3.1 times less**, every cost measured. | TPE replayed, 30 runs an arm ([2](#2-the-simulator-makes-the-search-cheaper)) |
+| **Does pysim give the RTL's answers?** | On the systolic core v2, the paper's 3 whole designs at full load (1,000 blocks): every notification, every decision and the block-error rate identical, the block delay p99 within 10 cycles of 4,702 to 6,613. On the earlier HLS core, 5 of 7 the same; the other 2 parted on a cycle-level knife edge, 1 or 2 notifications in 900. | Vitis HLS, Vivado and xsim 2025.1 ([1](#1-the-simulator-gives-the-rtls-answers)) |
+| **What does it save per design?** | About **10 s** of pysim against **about 0.7 hours** of RTL simulation for 2,000 blocks: about 250 times. | [the site study's costs](../../examples/aoa_detect/site_study.md#what-each-step-costs-at-c--12) |
+| **Does it make the search cheaper?** | The same optimizer finds the best design in **15 to 16 tool-hours** with pysim, against **37 to 57** at RTL: **2.4 to 3.4 times less**, every cost measured (xsim at full load's speed). | TPE replayed, 30 runs an arm ([2](#2-the-simulator-makes-the-search-cheaper)) |
 | **Do agents use it?** | **44 of 44** pilot agents found the measured optimum. With pysim they needed **1.1 to 3.5 times less tool time**, for **$0.26 to $0.79** a run. | Claude Opus 5.5 in Claude Code ([3](#3-agents-use-it)) |
 | **Can it run at scale?** | Every tool answer comes from measured tables (the replay), so an agent run needs no FPGA tools, takes 1 to 4 minutes and costs under a dollar. | [scaling it up](#scaling-it-up) |
 
@@ -46,11 +46,13 @@ arrivals and checked for departures, and the azimuth is estimated. It is built f
 - catch-up on or off.
 
 The objective, at each of three resource levels (50%, 65% and 80% of the part), is the lowest block delay
-p99 with a block error (missed plus falsely reported blocks, against the golden) of at most 5%.
+p99 with a block error (missed plus falsely reported blocks, against the golden) of at most 5%, at **load
+0.75** -- the heaviest traffic at which the space has a front of three steps (the study's rule; until
+2026-12-04 the study ran at full load).
 
-![Resource level against block delay p99 at full load, each design coloured by store and catch-up](../../examples/aoa_detect/images/site_front.png)
+![Resource level against block delay p99 at load 0.75, each design coloured by store and catch-up](../../examples/aoa_detect/images/site_front.png)
 
-*The design space at full load in pysim: each point a design; coloured where the block error is within 5%;
+*The design space at load 0.75 in pysim (model v9): each point a design; coloured where the block error is within 5%;
 the step line is the front ([the site study](../../examples/aoa_detect/site_study.md#the-front)).*
 
 **The two arms** share everything but one tool:
@@ -78,6 +80,20 @@ justifies. So a run that "spends" 48 tool-hours takes minutes of wall time, give
 and needs no FPGA licence.
 
 ## 1. The simulator gives the RTL's answers
+
+**On the systolic core v2** (model v9, the lab 2026-12-03; `examples/aoa_detect/dut_rtl_core_v2.json`, gated
+by `tests/examples/test_aoa_dut_core_v2.py`), the paper's three designs at RTL against pysim on 1,000 blocks
+at full load, seed 1:
+
+| design | notifications, RTL = pysim | decisions | block error, RTL and pysim | p99, RTL − pysim |
+|---|---|---|---|---|
+| pool, $R = 2$ (the paper's) | 939 | 928, the same set | 1.429% | +4 cycles |
+| ring, $R = 4$ (the paper's) | 948 | 932, the same set | 1.196% | +4 cycles |
+| pool, $R = 2$, 2 search units | 951 | 938, the same set | 1.111% | −9 cycles |
+
+*Vitis HLS, Vivado and xsim 2025.1, `xczu48dr` at 4 ns. At the study's load 0.75 these runs are next.*
+
+**On the HLS core** (models v7 and v8), before the core was replaced:
 
 Seven whole designs of the space (the capture, the search and check units, the controller and the crossbar,
 about 2.1 million cycles each) run at RTL against pysim on 1,000 blocks at full load. The harness is
@@ -118,8 +134,8 @@ the site at full load, seed 1. Block delay from each block's last sample to its 
 - **The ranking holds**: five ring designs on 500 blocks gave the same order at RTL and in pysim (Spearman
   1.0; [timing fidelity](../timing_fidelity/index.md) for the method).
 
-**The cost:** these runs took **5,792 to 10,612 s of xsim** each (1.6 to 2.9 hours, several side by side on
-8 cores). pysim runs the same design in seconds.
+**The cost:** these runs took **5,792 to 10,612 s of xsim** each on the HLS core (1.6 to 2.9 hours, several
+side by side on 8 cores); on the core v2, 1,230 to 1,636 s. pysim runs the same design in seconds.
 
 ## 2. The simulator makes the search cheaper
 
@@ -128,20 +144,27 @@ level, once measuring designs at RTL and once in pysim. Every step is charged it
 (`examples/aoa_detect/dse/replay_site.py`;
 [the full study](../../examples/aoa_detect/site_study.md#the-optimization-replayed-rtl-against-pysim)).
 
-![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](../../examples/aoa_detect/images/replay_site_v8.png)
+![The share of runs whose pick is within 5% of the best, against tool time, at three resource levels](../../examples/aoa_detect/images/replay_site_v9_siteg_load0.75.png)
 
 | arm | at ≤ 50%: tool hours, runs finding the best | at ≤ 65% | at ≤ 80% |
 |---|---|---|---|
-| **pysim, TPE**, then 5 confirmed at RTL | **16.0 h**, 93% | **18.7 h**, 100% | **19.0 h**, 100% |
-| RTL, 2,000 blocks | 33.8 h, 93% | 54.2 h, 100% | 59.3 h, 100% |
-| RTL, 200 blocks, then 5 confirmed | 16.4 h, 97% | 23.3 h, **7%** | 24.8 h, **3%** |
+| **pysim, TPE**, then 5 confirmed at RTL | **15.1 h**, 100% | **16.0 h**, 93% | **16.4 h**, 97% |
+| RTL, 2,000 blocks | 36.9 h, 100% | 51.9 h, 93% | 56.5 h, 97% |
+| RTL, 500 blocks, then 5 confirmed | 19.4 h, 80% | 25.4 h, **0%** | 26.6 h, **0%** |
+| RTL, 200 blocks, then 5 confirmed | 15.4 h, 83% | 17.8 h, **0%** | 18.2 h, **0%** |
 
-- **pysim finds the best design with 2.1 to 3.1 times less tool time.** Its simulation is 0.2 of those
-  hours; the rest is synthesis (about 9 hours in every arm), calibration (3.3 to 3.6) and confirming five
-  designs at RTL. Every cost is measured at C = 12 (Vitis HLS, Vivado and xsim 2025.1, from empty build roots).
-  Synthesis caps the gain: it is the same in both arms.
-- **A cheaper RTL proxy misleads.** RTL on 200-block traces is nearly as cheap, but it picks designs without
-  catch-up, whose short-trace error is inside the bar. None of them passes the confirmation.
+*Model v9, load 0.75, seed 1; median tool hours of 30 runs.*
+
+- **pysim finds the best design with 2.4 to 3.4 times less tool time.** Its simulation is 0.2 of those
+  hours; the rest is synthesis (about 8 hours in every arm), calibration (3.2 to 3.8) and confirming five
+  designs at RTL. Every cost is measured at C = 12 on the systolic core v2 (Vitis HLS, Vivado and xsim 2025.1).
+  xsim is charged at its full-load speed, slightly more than at load 0.75 (not yet measured): that favours the
+  pysim arm a little. Synthesis caps the gain: it is the same in both arms.
+- **A cheaper RTL proxy misleads.** On 200 or 500 blocks the best design (the pool with two search units
+  without catch-up, 4.92% on 2,000 blocks) shows 6.4% and 7.0%, so the short-trace arms reject it and settle
+  on a design 32% slower in p99: they never find the best at 65% and 80%.
+- **The best design sits at the bar.** At 65% and 80% it is 0.08 points under 5% on seed 1, and over it on one
+  of three seeds at 10,000 blocks: the replay finds what the rule asks, and the rule's edge is sharp.
 
 ## 3. Agents use it
 
@@ -162,7 +185,8 @@ changes the picture:
 That study is paused while its architecture is reworked.
 
 **The site study's pilots** (this page's design problem; `examples/aoa_detect/dse/agent/run.py --pilot`,
-2026-12-01): one run per arm, the pre-registered budget.
+2026-12-01): one run per arm, the pre-registered budget. They ran on the earlier tables (model v7, full load,
+the HLS core's costs); the tables are now rebuilt at load 0.75 on model v9, and the scored runs use those.
 
 ![Site study pilots: each arm's tool hours by tool](images/site_pilots.png)
 

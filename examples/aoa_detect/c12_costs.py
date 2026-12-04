@@ -7,8 +7,9 @@ each number with its source, and the user re-prices from it.
 **Blocks** (csynth and out-of-context implementation, each in a root of its own, every step's wall time):
 
 * ``search16`` / ``search8``: the search unit (the sequencer, its ``SystolicEngine``, its reader) at 16 x 16 and
-  8 x 8, two banks of 512 bits, R = 4, the ring (the paper's ring), ``no_store`` -- csynth, then
-  ``export_design -flow impl`` (``examples/systolic/fed_impl.py``, as ``search_impl.py`` at C = 8);
+  8 x 8, two banks of 512 bits, R = 4, the ring (the paper's ring), ``no_store`` as recorded in ``c12_costs.json``
+  (since ``plans/systolic_core_v2.md`` the engine's array is RTL and the option retired: to be re-measured) --
+  csynth, then ``export_design -flow impl`` (``examples/systolic/fed_impl.py``, as ``search_impl.py`` at C = 8);
 * ``check``: the check unit, the same bank shape and R;
 * ``controller11`` / ``controller21``: the controller's device with its pools at (1, 1) and (2, 1) search and check
   units (the dispatcher and the arbiter inside it at (2, 1));
@@ -24,7 +25,11 @@ without catch-up), ``cal_controller`` (Part B), ``cal_check`` and ``cal_search``
 at 16 x 16 and 8 x 8), ``cal_window`` (Part C: two readers on the 256-bit window), ``cal_dut`` (Part D: one whole
 DUT, the pool without catch-up on 200 blocks of load 0.25 -- the run ``replay_site`` scales xsim by).
 
-    python -m examples.aoa_detect.c12_costs --root /a/scratch/dir [--items search16 check ...]
+    python -m examples.aoa_detect.c12_costs --root /a/scratch/dir [--items search16 check ...] [--keep-before KEY]
+
+``--keep-before KEY`` keeps each replaced entry's values under ``KEY`` in its new entry (``before_core_v2``: the
+measurements before ``plans/systolic_core_v2.md``), so the change is visible beside the new numbers; an entry
+that already holds ``KEY`` carries it forward, so a re-run keeps the first.
 """
 from __future__ import annotations
 
@@ -59,10 +64,30 @@ def _vitis(tcl: Path, work: Path) -> None:
         raise RuntimeError(f"csynth {tcl}: {(r.stdout or '')[-2000:]}")
 
 
-def _impl(root: Path, top: str, params: dict) -> dict:
-    """``export_design -flow impl`` in the csynth project under *root*, and its report."""
+def _impl(root: Path, top: str, params: dict, module=None) -> dict:
+    """``export_design -flow impl`` in the csynth project under *root*, and its report.  A *module* with
+    hand-written RTL beside its kernel (the search unit's array, ``plans/systolic_core_v2.md``) is implemented
+    with it instead -- its wrapper and the RTL's sources, synthesized then placed and routed out of context
+    (``examples/systolic/core_impl.py``, Default placement) -- since ``export_design`` sees the kernel alone."""
     from examples.systolic import fed_impl as FI
 
+    if module is not None and getattr(module, "rtl_mods", None):
+        from examples.systolic import core_impl as CI
+        from examples.systolic.systolic_measure import _resources
+
+        def flow():
+            CI.write_wrapper(root, module)
+            s = CI.synth(root, top, threads=4)
+            if not s["ok"]:
+                raise RuntimeError(f"synth {top}: see {root / 'impl' / 'synth.log'}")
+            return CI.run(root, "default", 4)
+
+        _r, secs = _timed(flow)
+        run = CI.report(root)["runs"]["default"]
+        impl = {k: run.get(k) for k in ("lut", "ff", "dsp", "bram_tiles", "wns_ns", "tns_ns")}
+        impl["timing_met"] = (run.get("wns_ns") or -1) >= 0
+        impl["flow"] = "core_impl (the wrapper and its RTL), default placement"
+        return {"impl_s": secs, "csynth_estimate": _resources(root / f"{top}_proj"), "impl": impl}
     r, secs = _timed(FI.run, "", root, top)
     if not r["ok"]:
         raise RuntimeError(f"impl {top}: see {root / 'impl.log'}")
@@ -70,21 +95,26 @@ def _impl(root: Path, top: str, params: dict) -> dict:
     return {"impl_s": secs, "csynth_estimate": rep["csynth"], "impl": rep["impl"]}
 
 
-def _block(root: Path, gen, csynth_tcl: Path, top: str, params: dict) -> dict:
+def _block(root: Path, gen, csynth_tcl: Path, top: str, params: dict, module=None) -> dict:
     _r, gen_s = _timed(gen)
     _r, syn_s = _timed(_vitis, csynth_tcl, root)
-    out = {"top": top, "params": params, "codegen_s": gen_s, "csynth_s": syn_s, **_impl(root, top, params)}
+    out = {"top": top, "params": params, "codegen_s": gen_s, "csynth_s": syn_s,
+           **_impl(root, top, params, module)}
     out["total_s"] = round(out["codegen_s"] + out["csynth_s"] + out["impl_s"], 1)
     return out
 
 
 def search(root: Path, A: int) -> dict:
     from examples.aoa_detect import search_build as sb
+    from examples.aoa_detect.search_unit import search_device
+    from waveflow.simulation.simulation import Simulation
 
-    opts = ("no_store",)
+    opts = ()                 # the RTL array, the engine's default at Pmax 1 (no_store retired)
     top = sb.top_spec(R, A, opts, NB, C).top_name
+    module = search_device(R, A, opts, NB, C)(name=top, sim=Simulation())
     return _block(root, lambda: sb.generate(root, R=R, A=A, opts=opts, n_banks=NB, C=C),
-                  sb.tcl_path(root, top), top, {"A": A, "n_banks": NB, "R": R, "store": "ring", "opts": list(opts)})
+                  sb.tcl_path(root, top), top, {"A": A, "n_banks": NB, "R": R, "store": "ring", "opts": list(opts)},
+                  module)
 
 
 def check(root: Path) -> dict:
@@ -205,7 +235,7 @@ def cal_search(root: Path) -> dict:
 
     out = {}
     for nb, A in ((2, 16), (2, 8), (4, 16), (4, 8)):
-        dag, prefixes = build_dag(RUNS_C12, A=A, opts=("no_store",), n_banks=nb, C=C)
+        dag, prefixes = build_dag(RUNS_C12, A=A, opts=(), n_banks=nb, C=C)
         out[f"{nb} banks, {A} x {A}"] = _run(dag, root / f"b{nb}_a{A}", [f"{prefixes[s]}compare" for s in RUNS_C12])
     return out
 
@@ -248,7 +278,14 @@ def _others() -> list[str]:
     """Tool processes not started by this run (the machine must be otherwise idle)."""
     out = subprocess.run(["ps", "-eo", "pid,user,args"], capture_output=True, text=True,
                          check=False).stdout.splitlines()
-    mine = {str(os.getpid()), str(os.getppid())}
+    mine, pid = set(), os.getpid()                   # this run and every process above it (its launcher's
+    while pid > 1 and str(pid) not in mine:          # command line may name the tools)
+        mine.add(str(pid))
+        try:
+            pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            break
+    mine.add(str(os.getppid()))
     return [ln.strip()[:160] for ln in out
             if any(t in ln for t in ("vivado", "vitis_hls", "xsim", "xelab")) and ln.split()[0] not in mine]
 
@@ -257,6 +294,8 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", required=True, help="an empty scratch directory (each item gets a fresh root in it)")
     ap.add_argument("--items", nargs="*", default=list(BLOCKS) + list(HARNESSES))
+    ap.add_argument("--keep-before", default=None, metavar="KEY",
+                    help="keep each replaced entry's values under KEY in its new entry (e.g. before_core_v2)")
     a = ap.parse_args(argv)
     base = Path(a.root).resolve()
     data = json.loads(OUT.read_text()) if OUT.exists() else {}
@@ -279,10 +318,15 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
                 "load_at_start": round(load0, 2), "other_tool_processes_at_start": others,
                 "source": f"examples/aoa_detect/c12_costs.py --items {item}, root {root}; Vitis HLS / Vivado / xsim "
                           f"2025.1, {os.cpu_count()} cores"}
+        section = "blocks" if item in BLOCKS else "calibration"
+        prev = data[section].get(item)
         if item in BLOCKS:
-            data["blocks"][item] = {**got, **meta}
+            entry = {**got, **meta}
         else:
-            data["calibration"][item] = {"points": got, **(_summary(got) if got else {}), **meta}
+            entry = {"points": got, **(_summary(got) if got else {}), **meta}
+        if a.keep_before and prev:
+            entry[a.keep_before] = prev.get(a.keep_before) or {k: v for k, v in prev.items() if k != a.keep_before}
+        data[section][item] = entry
         OUT.write_text(json.dumps(data, indent=1, default=str) + "\n", encoding="utf-8")
         print(item, "error" if err else "ok", wall, "s", err or "", flush=True)
 

@@ -2453,7 +2453,8 @@
       "AP_SAT"
      ]
     }
-   }
+   },
+   "retired": "Pmax 1 is the RTL array since plans/systolic_core_v2.md Phase 2a (2026-12-03): this row measured the HLS core it replaced, kept as that core's data (its fit uses it); the engine at p1 is priced by examples/systolic/array_resources.py"
   },
   "p8": {
    "top": {

@@ -24,12 +24,12 @@ from examples.aoa_detect.dse import replay_site as rs
 from examples.aoa_detect.dse.agent.adaptor import BLOCKS, AoaSiteAdaptor
 from examples.aoa_detect.dse.costs import COST, XSIM_V3
 from examples.aoa_detect.dse.oracle import _load
-from examples.aoa_detect.dse.scan import block_error
+from examples.aoa_detect.dse.scan import STUDY_WL, block_error
 from examples.aoa_detect.dse.space import Design, designs, resources
 from examples.dse_cg.service import eval_key
 
 OUT = Path(__file__).resolve().parent / "g1"
-SEED, VERSION = 1, "v8"
+SEED, VERSION = 1, "v9"
 
 
 def _metrics(r: dict) -> dict:
@@ -53,7 +53,7 @@ def build() -> dict:
     OUT.mkdir(parents=True, exist_ok=True)
     synth, rtl, pys, gold = {}, {}, {}, {}
     space = designs("v4") + designs("v4_pool")
-    recs = {b: _load("pysim", "siteg", b, version=VERSION) for b in BLOCKS}
+    recs = {b: _load("pysim", STUDY_WL, b, version=VERSION) for b in BLOCKS}
     for d in space:
         p = a.fill(_params(d))
         assert a.legal(p) is None, (p, a.legal(p))
@@ -89,11 +89,11 @@ def build() -> dict:
     from examples.aoa_detect.golden import AoaGolden, GoldenConfig
 
     for b in BLOCKS:
-        blocks, _t, _r = workload(SEED, b, "siteg")
+        blocks, _t, _r = workload(SEED, b, STUDY_WL)
         t0 = time.perf_counter()
-        AoaGolden(GoldenConfig(C=12, **golden_kw("siteg"))).run(blocks)
+        AoaGolden(GoldenConfig(C=12, **golden_kw(STUDY_WL))).run(blocks)
         secs = time.perf_counter() - t0
-        (tp, _th, _ta), gp = oracle._ref_blocks[(SEED, b, "siteg")]
+        (tp, _th, _ta), gp = oracle._ref_blocks[(SEED, b, STUDY_WL)]
         row = {"status": "ok", "golden_miss_rate": float((tp & ~gp).sum() / max(1, tp.sum())),
                "golden_fa_rate": float((gp & ~tp).sum() / max(1, (~tp).sum()))}
         for d in space:

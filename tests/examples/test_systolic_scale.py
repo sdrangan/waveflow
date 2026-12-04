@@ -1,109 +1,81 @@
-"""The systolic engine's scaling options (``waveflow.linalg.systolic_engine.CORE_OPTIONS``;
-``plans/aoa_devices_rtl.md``, "the engine's timing against the array's size"): ``no_store``,
-``systolic_drain``, ``free_run``, each off by default.
+"""The systolic engine's array as RTL (``plans/systolic_core_v2.md``): at ``Pmax`` 1 the processing elements
+are hand-written Verilog beside the HLS (``waveflow/build/rtl/systolic_array.v``), fed by ``EngineFeed`` and
+collected by ``EngineCollectAcc``; at ``Pmax`` > 1 the HLS core as it was.  The option ``hls_array`` puts the
+RTL's C++ model in its place (what C simulation runs).  The scaling options of ``plans/aoa_devices_rtl.md``
+(``no_store``, ``systolic_drain``, ``free_run``) and the probe ``hls_rows`` are retired.
 
-* fast: an engine without options is the engine as it was (its core's template arguments, its module
-  identity, its steps); an option is a bit of the core's ``OPT``, moves the core's identity and nothing
-  else's, and is refused where it cannot apply; pysim is exact with every option set (tasks and flat);
-  the systolic unit takes them;
-* ``-m vitis``: each option, and all three, bit-exact under C simulation against the model;
-* ``-m xsi``: every option at RTL, bit-exact through ``compare``.
+* fast: which array an engine gets and its structure (the wrapper joins the array's two streams inside, so
+  the engine's pins are unchanged); the model option and the refusals; pysim through the tasks bit-exact
+  at the array's sizes; the Phase 1 record (``examples/systolic/core_v2.json``) -- every build exact at RTL,
+  the targets met in every placement, the timing flat from 4 x 4 to 32 x 32;
+* ``-m vitis``: the C++ model (``hls_array``) under C simulation against the model, at 4 x 4 and 16 x 16;
+* ``-m xsi``: the RTL array at 4 x 4 and the C++ model synthesized at 8 x 8, through ``compare``.
 """
 from __future__ import annotations
+
+import json
 
 import pytest
 
 from examples.systolic import engine_csim as EC
 from examples.systolic import engine_harness as EH
+from examples.systolic import engine_scale as ES
 from waveflow.linalg.systolic_engine import (
     CORE_OPTIONS,
+    EngineArrayHls,
+    EngineCollectAcc,
+    EngineCore,
+    EngineFeed,
+    SystolicArray,
     SystolicEngine,
     with_core_options,
 )
-from waveflow.simulation.simulation import Simulation
 from waveflow.toolchain import toolchain
 
-ALL = ("free_run", "no_store", "systolic_drain")
 AB = dict(a=EH.reg(12, 4), b=EH.reg(12, 4))
+R4 = dict(Mmax=16, Kmax=256, Nmax=256, Pmax=1, R=4, C=4, L=4, word_bits=128, **AB)
 
 
-def _eng(cfg, *opts):
-    return EH.engine(**cfg, cls=with_core_options(SystolicEngine, *opts))
+def _hls(cfg):
+    return EH.engine(**cfg, cls=with_core_options(SystolicEngine, "hls_array"))
 
 
-@pytest.mark.parametrize("cfg", [dict(word_bits=128), EC.FED_POINTS["r8c8_256"], EC.FED_POINTS["r16c16_512"]])
-def test_without_options_the_core_is_as_it_was(cfg):
-    """No option: the same class, eleven template arguments (no ``GID``, no ``OPT``), no options on the
-    core instance (so its module identity is unchanged), and today's run-out."""
-    assert with_core_options(SystolicEngine) is SystolicEngine
+@pytest.mark.parametrize("cfg", [R4, EC.FED_POINTS["r8c8_256"], EC.FED_POINTS["r16c16_512"]])
+def test_pmax_one_has_the_rtl_array(cfg):
+    from waveflow.build.composite_gen import composite_top_spec
+
     e = EH.engine(**cfg)
-    assert type(e) is SystolicEngine and e.core_options == () and "core_options" not in vars(e.core)
+    assert e.array_kind == "rtl" and type(e) is SystolicEngine
+    assert type(e.core) is EngineFeed and type(e.collect) is EngineCollectAcc
+    assert isinstance(e.array, SystolicArray) and list(e.rtl_mods.values()) == [e.array]
+    spec = composite_top_spec(e, width=int(e.word_bits))
+    assert spec.joined == ("feed", "sums") and spec.rtl_top == "systolic_engine_top"
+    assert [p.name for p in spec.pin_ports] == ["s_in", "s_out", "m_status"]     # the engine's pins
+    assert e.core.kernel_task().task_fn == "systolic_engine_array_feed_task"
     assert len(e.core.kernel_task().template_args) == 11
-    L, R, C = int(e.L), int(e.R), int(e.C)
-    assert e.core.steps(int(e.Mmax), 4, int(e.Nmax), True, True) - e.core.steps(int(e.Mmax), 4, int(e.Nmax)) \
-        == L + R * C // L
 
 
-def test_an_option_is_a_bit_of_opt_and_names_gid_too():
-    e = _eng(EC.FED_POINTS["r8c8_256"], "systolic_drain")
-    targs = e.core.kernel_task().template_args
-    assert len(targs) == 13 and targs[-2:] == (0, CORE_OPTIONS["systolic_drain"])
-    e = _eng(EC.FED_POINTS["r8c8_256"], *ALL)
-    assert e.core.kernel_task().template_args[-1] == 7 and e.core.core_option_bits == 7
-    assert type(e).__name__ == "SystolicEngineFreeRunNoStoreSystolicDrain"
+def test_pmax_above_one_keeps_the_hls_core():
+    e = EH.engine(word_bits=128)                       # the centre: Pmax 4
+    assert e.array_kind == "core" and type(e.core) is EngineCore and not getattr(e, "rtl_mods", None)
+    assert e.core.kernel_task().task_fn == "systolic_engine_core_task"
+    assert len(e.core.kernel_task().template_args) == 11  # no GID, no OPT: the core as it was
 
 
-def test_with_c_gram_the_options_follow_its_gid():
-    from examples.aoa_detect.golden import AoaGolden
-    from examples.aoa_detect.search_unit import ENGINES, formats, unit_engine
-
-    g = AoaGolden()
-    f = formats(g)
-    cls = unit_engine(g)
-    plain = cls(name="e", sim=Simulation(), a=f["a"], b=f["b"], c=f["c"], **ENGINES[8])
-    opt = with_core_options(cls, "no_store")(name="e", sim=Simulation(), a=f["a"], b=f["b"], c=f["c"], **ENGINES[8])
-    gid = plain.core.kernel_task().template_args[-1]
-    assert len(plain.core.kernel_task().template_args) == 12
-    assert opt.core.kernel_task().template_args[-2:] == (gid, 1)
-
-
-def test_one_class_per_option_set_and_the_refusals():
-    assert with_core_options(SystolicEngine, "no_store", "free_run") is with_core_options(
-        SystolicEngine, "free_run", "no_store", "free_run")
-    with pytest.raises(ValueError, match="unknown core options"):
-        with_core_options(SystolicEngine, "fast")
-    with pytest.raises(ValueError, match="no_store needs Pmax = 1"):
-        _eng(dict(word_bits=128), "no_store")            # the centre has Pmax 4: panels to keep
+def test_the_model_option_and_the_refusals():
+    e = _hls(R4)
+    assert e.array_kind == "hls" and isinstance(e.array_t, EngineArrayHls) and not getattr(e, "rtl_mods", None)
+    assert set(CORE_OPTIONS) == {"hls_array"}
+    for retired in ("no_store", "systolic_drain", "free_run", "hls_rows", "rtl_array"):
+        with pytest.raises(ValueError, match="unknown core options"):
+            with_core_options(SystolicEngine, retired)
+    with pytest.raises(ValueError, match="hls_array models the RTL array"):
+        _hls(dict(word_bits=128))                      # Pmax 4
+    with pytest.raises(ValueError, match="form 4"):
+        EH.engine(**{**R4, "form": 3})
 
 
-def test_the_systolic_drain_runs_out_r_steps_longer():
-    base, sd = EH.engine(**EC.FED_POINTS["r16c16_512"]), _eng(EC.FED_POINTS["r16c16_512"], "systolic_drain")
-    for last, run_out in ((True, True), (True, False)):
-        d = sd.core.steps(16, 256, 16, last, run_out) - base.core.steps(16, 256, 16, last, run_out)
-        assert d == (16 if run_out else 0)
-
-
-def test_an_option_moves_the_core_identity_and_not_the_others():
-    from waveflow.calib.phases import module_identity
-
-    base, opt = EH.engine(**EC.FED_POINTS["r8c8_256"]), _eng(EC.FED_POINTS["r8c8_256"], "free_run")
-    assert module_identity(base.core).key != module_identity(opt.core).key
-    for part in ("rx", "load_a", "load_b", "collect", "store"):
-        assert module_identity(getattr(base, part)).key == module_identity(getattr(opt, part)).key, part
-
-
-def test_no_store_drops_the_partial_sums_from_the_cost_model():
-    from waveflow.linalg.cost import engine_core_structure
-
-    def partials(e):
-        b = engine_core_structure(e.core).lut_ff_basis
-        return dict(zip(b.names, b.bases))["partials"]
-
-    cfg = dict(EC.FED_POINTS["r16c16_512"])
-    assert partials(EH.engine(**cfg)) > 0 and partials(_eng(cfg, "no_store")) == 0
-
-
-def _pysim(e, kind):
+def _pysim(cfg, kind):
     import tempfile
     from pathlib import Path
 
@@ -111,31 +83,188 @@ def _pysim(e, kind):
     from waveflow.hw.harness import harness
 
     root = Path(tempfile.mkdtemp())
-    s = harness(e, workload=kind, n_cycles=600_000)
+    s = harness(EH.engine(**cfg), workload=kind, n_cycles=400_000)
     s.write_scenario(root)
     s.run()
     gather_recordings(s, root, root / "traces")
     return golden_mismatches(root / "traces", s.golden_outputs())
 
 
-@pytest.mark.parametrize("pysim", ["tasks", "flat"])
-@pytest.mark.parametrize("case", ["r8c8_256:" + ",".join(ALL), "r8c8_256:systolic_drain",
-                                  "centre:systolic_drain,free_run"])
-def test_pysim_is_exact_with_the_options(case, pysim):
-    point, opts = case.split(":")
-    cfg, kind = (dict(word_bits=128), "test") if point == "centre" else (EC.FED_POINTS[point], "fed")
-    e = with_core_options(SystolicEngine, *opts.split(","))(name=EH.KERNEL, sim=Simulation(), pysim=pysim,
-                                                             **{**EH.CENTRE, **cfg})
-    assert not _pysim(e, kind)
+@pytest.mark.parametrize("cfg", [R4, EC.FED_POINTS["r8c8_256"], EC.FED_POINTS["r16c16_512"]],
+                         ids=["r4c4", "r8c8", "r16c16"])
+def test_pysim_through_the_array_is_exact(cfg):
+    """The feeder's edge words, the array's exact sums at its RTL schedule, the collector's rounding:
+    every output the golden's on the ``fed`` workload (GRAM, MUL_AH at full Kmax, keep_a, kp = 1)."""
+    assert _pysim(cfg, "fed") == []
 
 
-def test_the_unit_takes_the_options():
+# -- the Phase 1 record (examples/systolic/core_v2.json; Vitis HLS / Vivado / xsim 2025.1) ----------------
+def _record():
+    from examples.systolic import engine_scale as ES
+
+    return json.loads(ES.V2_OUT.read_text(encoding="utf-8"))
+
+
+def test_every_phase1_build_was_bit_exact_at_rtl():
+    rec = _record()
+    for kind in ("engine", "unit"):
+        for k, r in rec[kind].items():
+            assert r["compare_ok"] is True, k
+
+
+def _wns(rec, name):
+    return {r: v["wns_ns"] for r, v in rec[name]["impl"]["runs"].items()}
+
+
+def test_the_rtl_array_met_the_targets_in_every_placement():
+    """Out of context at 4 ns (Vivado 2025.1): Default >= +0.15 ns and every placement >= +0.10 ns, the
+    engine and the unit at 8 x 8 and 16 x 16 -- where the HLS core with its store compiled out failed."""
+    rec = _record()
+    for kind, names in (("engine", ("r8c8_rtl", "r16c16_rtl")), ("unit", ("unit_a8_rtl", "unit_a16_rtl"))):
+        for name in names:
+            w = _wns(rec[kind], name)
+            assert set(w) == {"default", "alt", "net", "explore"}, name
+            assert w["default"] >= 0.15 and min(w.values()) >= 0.10, (name, w)
+    assert min(_wns(rec["engine"], "r16c16_ns").values()) < 0          # the baseline did not
+    assert min(_wns(rec["unit"], "unit_a16_ns").values()) < 0
+
+
+def test_the_timing_is_flat_from_4x4_to_32x32():
+    eng = _record()["engine"]
+    default = [eng[f"r{n}c{n}_rtl"]["impl"]["runs"]["default"]["wns_ns"] for n in (4, 8, 16, 32)]
+    assert default == [0.363, 0.408, 0.364, 0.307]
+    assert eng["r32c32_rtl"]["impl"]["runs"]["default"]["dsp"] == 4114     # 32 x 32 fits the part
+
+
+# -- the array's words: one width limit, the lanes through the generated array utils ---------------------
+def test_the_wide_words_width_limit_is_set_once_first_in_the_top():
+    """``wf_apint.h`` (ap_int's limit, 4,096 bits) is the generated top's first include at ``Pmax`` 1 -- the
+    engine's and a unit's that holds one -- and a ``Pmax`` > 1 top has no prelude (renders as before)."""
+    from waveflow.build.composite_gen import composite_top_spec, render_top
+
     from examples.aoa_detect.search_unit import search_device, unit_top
+    from waveflow.simulation.simulation import Simulation
 
-    assert search_device(8, 16, ()) is search_device(8, 16)
-    assert unit_top(8, 16, ALL) == "aoa_srch_o7" and unit_top(8, 8, ("systolic_drain",)) == "aoa_srch_a8_o2"
-    dev = search_device(8, 8, ALL)(name="srch", sim=Simulation())
-    assert dev.eng.core.core_options == ALL and dev.eng.core.kernel_task().template_args[-1] == 7
+    for mod in (EH.engine(**R4), search_device(8, 16)(name=unit_top(8, 16), sim=Simulation())):
+        spec = composite_top_spec(mod, width=int(getattr(mod, "word_bits", 512)))
+        incs = [ln for ln in render_top(spec).splitlines() if ln.startswith("#include")]
+        assert spec.prelude_includes == ("wf_apint.h",) and incs[:2] == ['#include "wf_apint.h"',
+                                                                          '#include "hls_task.h"']
+    assert composite_top_spec(EH.engine(word_bits=128), width=128).prelude_includes == ()
+
+
+def test_the_array_words_lanes_are_lane_types_of_the_traits():
+    """At ``Pmax`` 1 the core traits name the words' lane types (``a_lanes`` R x ``a_t``, ``ba_lanes`` C x
+    ``ba_t``, ``acc_lanes`` L x ``acc_t``, each at its word's width); at ``Pmax`` > 1 none, and the id as before
+    the lanes existed."""
+    from waveflow.linalg.formats import systolic_traits
+
+    e = EH.engine(**EC.FED_POINTS["r16c16_512"])
+    s = e.array_shape
+    lanes = {n: (f.W, w) for n, f, w in e.core_traits.lanes}
+    assert lanes == {"a_lanes": (s.AW, (s.XW,)), "ba_lanes": (s.BW, (s.BWD,)), "acc_lanes": (s.ACCW, (2 * s.ACCW * s.L,))}
+    centre = EH.engine(word_bits=128)
+    assert centre.core_traits.lanes == ()
+    assert centre.core_traits.id == systolic_traits(centre.a, centre.b, centre.c, 8 * 4).id
+    text = e.core_traits.render()
+    assert all(f"struct {n} {{" in text for n in lanes) and "write_array_lane<WBW>" in text
+
+
+def test_the_lane_utils_are_specialized_at_the_words_widths(tmp_path):
+    """``LinalgStep`` generates each lane type's array utils at its word's width (beside any message width
+    the element also has): the 16 x 16 fed engine's 384-bit X, 416-bit B and 1,088-bit group words."""
+    from waveflow.build.build import BuildConfig
+
+    EH.EngineCodegenStep(name="codegen", cfg=EC.FED_POINTS["r16c16_512"]).run(BuildConfig(root_dir=tmp_path, params={}))
+    inc = tmp_path / "include"
+    for hdr, width in (("complex__fixed12_4_array_utils.h", 384), ("complex__fixed13_5_array_utils.h", 416),
+                       ("complex__fixed34_18_array_utils.h", 1088)):
+        assert f"struct write_array_elem_impl<{width}>" in (inc / hdr).read_text(encoding="utf-8"), hdr
+    assert (inc / "wf_apint.h").is_file()
+
+
+def test_the_python_lanes_are_the_array_utils_and_round_trip_wide_sums():
+    """``pack_groups`` / ``unpack_groups`` (``write_array`` / ``read_array``) round-trip 34-bit lanes -- a lane's
+    two parts wider than a ``uint64`` -- and a group word's sums come back exact."""
+    import numpy as np
+
+    from waveflow.linalg.array_protocol import ArrayModel, group_sums
+    from waveflow.linalg.lanes import pack_groups, unpack_groups
+
+    rng = np.random.default_rng(3)
+    re, im = (rng.integers(-(1 << 33), 1 << 33, (5, 16)) for _ in range(2))
+    back = unpack_groups(pack_groups(re, im, 34), 34, 16)
+    assert (back[0] == re).all() and (back[1] == im).all()
+    s = EH.engine(**EC.FED_POINTS["r16c16_512"]).array_shape
+    sums = rng.integers(-(1 << 33), 1 << 33, (2, s.R, s.C))
+    words = ArrayModel(s).group_words(sums[0], sums[1])
+    gr, gi = group_sums(s, words)
+    assert (gr[0] == sums[0][0, :s.L]).all() and (gi[0] == sums[1][0, :s.L]).all()
+
+
+# -- the cost model (examples/systolic/array_resources.json; csynth / Vivado 2025.1) ----------------------
+def _res():
+    from examples.systolic import array_resources as AR
+
+    return AR, json.loads(AR.RECORD.read_text(encoding="utf-8"))
+
+
+def test_the_array_tasks_models_price_what_the_record_holds():
+    """The feeder and the collector, each point's csynth against the filed models (recomputed): DSPs exact
+    everywhere, LUT and FF within the engine's 10 % on the mean, the fed points held out."""
+    import statistics
+
+    from waveflow.calib.module_key import walk_modules
+    from waveflow.linalg import cost
+
+    AR, rec = _res()
+    roles = {n: p["role"] for n, p in rec["points"].items()}
+    assert {n for n, r in roles.items() if r == "held"} == set(AR.FED_POINTS)
+    mods = {"r4c4": lambda: ES.engine_module("r4c4", "none"), "r16c16": lambda: ES.engine_module("r16c16", "none")}
+    for n, make in mods.items():
+        comps = {type(c).__name__: c for _p, c, _i in walk_modules(make())}
+        for task, cls in (("systolic_engine_array_feed_task", "EngineFeed"),
+                          ("systolic_engine_collect_acc_task", "EngineCollectAcc")):
+            pred = type(comps[cls]).get_rm(cost.platform()).predict(comps[cls])
+            want = rec["points"][n]["tasks"][task]["predicted"]
+            assert {c: int(pred.get(c, 0)) for c in want} == want, (n, task)
+    for task in cost.ARRAY_TASKS:
+        errs = rec["errors"][task]
+        assert all(e["dsp"] == 0 for e in errs.values()), task
+        for c in ("lut", "ff"):
+            assert statistics.mean(abs(e[c]) for e in errs.values()) <= 0.10, (task, c)
+
+
+def test_the_array_is_priced_per_element_as_implemented():
+    """The array's model (``models/systolic_array``, fitted on the five implemented arrays, Vivado 2025.1): four
+    DSPs an element exactly, and the record's predictions are the filed coefficients' (recomputed)."""
+    from waveflow.linalg import cost
+
+    _AR, rec = _res()
+    impl = {n: p for n, p in rec["points"].items() if "impl" in p}
+    assert set(impl) == {"r4c4", "r8c8", "r16c16", "unit_a8", "unit_a16"}
+    for n, p in impl.items():
+        sh = p["shape"]
+        arr = type("A", (), {k: sh[k] for k in ("R", "C", "L", "AW", "BW", "ACCW")})()
+        pred = cost.array_resource_model().predict(arr)
+        assert pred == p["impl"]["array"]["predicted"], n
+        assert pred["dsp"] == p["impl"]["array"]["dsp"] == 4 * sh["R"] * sh["C"], n
+
+
+def test_a_composed_estimate_of_an_rtl_engine_is_its_kernel_price():
+    """``add_rm`` then ``compose`` counts the RTL array once, in the engine's own share (``compose`` walks
+    ``sub_comps``, which the array is not), as the kernel's class model does."""
+    from waveflow.calib.resource_model import compose
+    from waveflow.hw.hw_module import HwModule
+    from waveflow.linalg import cost
+
+    e = EH.engine(**EC.FED_POINTS["r16c16_512"])
+    kernel = dict(type(e).get_rm(cost.platform()).predict(e))
+    HwModule._RM_CACHE.clear()
+    e.add_rm(cost.platform())
+    est = compose(e)
+    assert {c: est.total[c] for c in ("lut", "ff", "dsp", "bram")} == {c: kernel[c] for c in ("lut", "ff", "dsp", "bram")}
+    assert kernel["dsp"] == 20 + 4 * 16 * 16                     # the HLS part's 20 and four an element
 
 
 # -- the toolchain gates ------------------------------------------------------------------------------
@@ -147,93 +276,48 @@ def _tool(tmp_path_factory, name, need_vivado=True):
     return tmp_path_factory.mktemp(name)
 
 
-#: (point, options, workload): each option alone and all three at the fed 8 x 8 point; the drain and the
-#: free run on the centre (Pmax 4: tiles through the store, its writes from the rows); all three at 16 x 16.
-CSIM_CASES = [("r8c8_256", (o,), "fed") for o in ALL] + [
-    ("r8c8_256", ALL, "fed"), ("centre", ("systolic_drain",), "test"), ("centre_ab", ("systolic_drain",), "fed"),
-    ("centre", ("free_run",), "test"), ("centre", ("free_run", "systolic_drain"), "test"),
-    ("r16c16_512", ALL, "fed")]
+@pytest.mark.vitis
+def test_the_width_header_refuses_to_come_late(tmp_path):
+    """``wf_apint.h`` after a ``<ap_int.h>`` stops the compile (the limit is fixed by then); first, a
+    1,088-bit word compiles -- with the Vitis 2025.1 headers, as C simulation compiles."""
+    import shutil
+    import subprocess
 
+    from waveflow.linalg.build import body_path
 
-def _cfg(point):
-    return {"centre": dict(word_bits=128), "centre_ab": dict(word_bits=128, **AB)}.get(point) or EC.FED_POINTS[point]
+    inc = toolchain.find_vitis_include_dir()
+    cxx = shutil.which("g++")
+    if inc is None or cxx is None:
+        pytest.skip("the Vitis headers or g++ not found")
+    shutil.copy(body_path("wf_apint.h"), tmp_path / "wf_apint.h")
+    late = tmp_path / "late.cpp"
+    late.write_text('#include <ap_int.h>\n#include "wf_apint.h"\nint main() { return 0; }\n', encoding="utf-8")
+    first = tmp_path / "first.cpp"
+    first.write_text('#include "wf_apint.h"\n#include <ap_int.h>\nint main() { ap_uint<1088> w = 1; return int(w[0]) - 1; }\n',
+                     encoding="utf-8")
+    flags = ["-std=c++14", "-fsyntax-only", f"-I{tmp_path}", f"-I{inc}"]
+    bad = subprocess.run([cxx, *flags, str(late)], capture_output=True, text=True)
+    assert bad.returncode != 0 and "must come before the first" in bad.stderr
+    good = subprocess.run([cxx, *flags, str(first)], capture_output=True, text=True)
+    assert good.returncode == 0, good.stderr[-2000:]
 
 
 @pytest.mark.vitis
-@pytest.mark.parametrize("point, opts, kind", CSIM_CASES, ids=lambda v: v if isinstance(v, str) else "+".join(v))
-def test_csim_options_match_the_model(tmp_path_factory, point, opts, kind):
+@pytest.mark.parametrize("point", ["r4c4", "r16c16_512"])
+def test_csim_the_array_model_matches_the_model(tmp_path_factory, point):
     root = _tool(tmp_path_factory, f"csim_{point}", need_vivado=False)
-    cfg = dict(_cfg(point), cls=with_core_options(SystolicEngine, *opts))
-    r = EC.run(cfg, kind, root)                  # every word against the model's, counts first
-    assert r["m_status"] == len(EH.engine(**cfg).golden(kind)["m_status"])
-
-
-#: (point, options, workload) at RTL: each option alone and all three at the fed 8 x 8 point, the drain and
-#: the free run together on the centre.
-XSI_CASES = [("r8c8_256", (o,), "fed") for o in ALL] + [
-    ("r8c8_256", ALL, "fed"), ("centre", ("free_run", "systolic_drain"), "test")]
+    cfg = R4 if point == "r4c4" else EC.FED_POINTS[point]
+    r = EC.run(cfg, "fed", root)                 # every word against the model's, counts first
+    assert r["m_status"] == len(EH.engine(**cfg).golden("fed")["m_status"])
 
 
 @pytest.mark.xsi
-@pytest.mark.parametrize("point, opts, kind", XSI_CASES, ids=lambda v: v if isinstance(v, str) else "+".join(v))
-def test_xsi_options_are_exact(tmp_path_factory, point, opts, kind):
-    root = _tool(tmp_path_factory, f"scale_{point}")
-    cfg = dict(_cfg(point), cls=with_core_options(SystolicEngine, *opts))
-    res = EH.build_dag(cfg, workload=kind, n_cycles=600_000).run(EH.build_config(root), through="compare")
+@pytest.mark.parametrize("point, model", [("r4c4", False), ("r8c8_256", True)], ids=["rtl_r4c4", "hls_r8c8"])
+def test_xsi_the_array_is_exact(tmp_path_factory, point, model):
+    root = _tool(tmp_path_factory, f"array_{point}")
+    cfg = R4 if point == "r4c4" else EC.FED_POINTS[point]
+    if model:
+        cfg = dict(cfg, cls=with_core_options(SystolicEngine, "hls_array"))
+    res = EH.build_dag(cfg, workload="fed", n_cycles=600_000).run(EH.build_config(root), through="compare")
     bad = {k: r.message[-2000:] for k, r in res.items() if not r.success}
     assert not bad, bad
-
-
-# -- the measurements (examples/systolic/engine_scale.json; Vitis HLS / Vivado / xsim 2025.1) ----------------
-def _record():
-    import json
-
-    from examples.systolic import engine_scale as ES
-
-    return json.loads(ES.OUT.read_text(encoding="utf-8"))
-
-
-def test_every_measured_build_was_bit_exact_at_rtl():
-    rec = _record()
-    for k, r in rec["engine"].items():
-        if "build" in r:
-            assert all(run["ok"] for run in r["build"]["runs"].values()), k
-    for k, r in rec["unit"].items():
-        assert all(s["ok"] for s in r["build"]["scenarios"].values()), k
-
-
-def test_the_options_cycles_a_search_as_measured():
-    """The search back to back on the engine (``aoa_pair``'s second Gram's end to its last scan's): the
-    default's 2,118 and 612, ``no_store`` +2, ``systolic_drain`` +14 at 8 x 8 and +32 at 16 x 16, ``free_run``
-    -2, all three as the drain."""
-    eng = _record()["engine"]
-    want = {"r8c8": {"ns": 2120, "sd": 2132, "fr": 2116, "all": 2132},
-            "r16c16": {"ns": 614, "sd": 644, "fr": 610, "all": 644}}
-    for point, tags in want.items():
-        for tag, cycles in tags.items():
-            ends = eng[f"{point}_{tag}"]["build"]["runs"]["aoa_pair"]["ends"]
-            assert ends[3] - ends[1] == cycles, (point, tag, ends)
-
-
-@pytest.mark.parametrize("A", [16, 8])
-def test_the_study_prices_an_optioned_unit_from_the_measurement(A):
-    from examples.aoa_detect import units as U
-    from examples.aoa_detect.golden import AoaGolden, GoldenConfig
-    from examples.aoa_detect.system import AoaSystem
-
-    rec = _record()["unit"]
-    for tag, name in (("ns", "no_store"), ("sd", "systolic_drain"), ("fr", "free_run"), ("all", "all")):
-        assert U.ENGINE_FED_OPT_CYCLES[name][A] == rec[f"unit_a{A}_{tag}"]["build"]["after_block"], (tag, A)
-        s = AoaSystem(golden=AoaGolden(GoldenConfig()), n_search=1, n_check=1, A=A, lanes=A, n_banks=1,
-                      front="shared", engine=f"fed:{name}")
-        assert s.units["search"][0].compute_cycles() == U.ENGINE_FED_OPT_CYCLES[name][A]
-
-
-@pytest.mark.parametrize("point", ["r8c8", "r16c16"])
-def test_the_all_three_core_phase_is_calibrated(point):
-    """The core with all three options, its panel phase fitted at RTL at each search point and filed by its
-    own identity (xsim 2025.1): ``6 + 1.00 · steps``, a 288-step panel 294 cycles."""
-    from examples.systolic import engine_scale as ES
-
-    e = EH.engine(**ES.POINTS[point], cls=with_core_options(SystolicEngine, *ALL))
-    assert round(e.core.panel.predict(steps=288)["panel"]) == 294

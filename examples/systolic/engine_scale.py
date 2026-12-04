@@ -1,8 +1,8 @@
-"""engine_scale.py -- ``SystolicEngine``'s timing against the array's size: the core's scaling options
-(``waveflow.linalg.systolic_engine.CORE_OPTIONS``: ``no_store``, ``systolic_drain``, ``free_run``)
-measured alone and together, on the engine and on the emitter search's systolic unit
-(``examples/aoa_detect/search_unit.py``), and the engine with all three across array sizes
-(``plans/aoa_devices_rtl.md``, "the engine's timing against the array's size").
+"""engine_scale.py -- ``SystolicEngine``'s timing against the array's size, on the engine and on the emitter
+search's systolic unit (``examples/aoa_detect/search_unit.py``), across array sizes.  First the scaling
+options of ``plans/aoa_devices_rtl.md`` (retired; their record stays in ``engine_scale.json``), then the
+array as RTL (``plans/systolic_core_v2.md``: the default at ``Pmax`` 1, tag ``none``; ``hlsa`` its C++ model
+as HLS), whose record is ``core_v2.json`` (:func:`report_v2`).
 
     python -m examples.systolic.engine_scale build  --root DIR [--points r8c8 ...] [--opts none all ...]
     python -m examples.systolic.engine_scale units  --root DIR [--sides 8 16] [--opts ...]
@@ -45,8 +45,9 @@ POINTS = {
     "r32c32": dict(Mmax=32, Kmax=256, Nmax=256, Pmax=1, R=32, C=32, L=32, word_bits=512, **AB),
 }
 #: The option sets, by tag.
-TAGS = {"none": (), "ns": ("no_store",), "sd": ("systolic_drain",), "fr": ("free_run",),
-        "all": ("free_run", "no_store", "systolic_drain")}
+TAGS = {"none": (),
+        # the RTL array's C++ model as HLS tasks (plans/systolic_core_v2.md, candidate (b))
+        "hlsa": ("hls_array",)}
 #: The systolic unit's build directory and top, by side and tag.
 UNIT_SIDES = (8, 16)
 
@@ -192,6 +193,92 @@ def worst_path(proj: Path, top: str) -> dict:
             "levels": grab(r"Logic Levels:\s+(\d+)", int), "cells": grab(r"Logic Levels:\s+\d+\s+\(([^)]*)\)")}
 
 
+def impl3(name: str, root: Path, top: str, module=None, parallel: int = 3, threads: int = 4,
+          runs=None) -> dict:
+    """``core_impl``'s flow on build *name*: one synthesis, then the three placements (``default``,
+    ``explore``, ``alt``), *parallel* at a time; *module* the engine or unit the top was built from
+    (its wrapper is rendered beside the build when it has RTL beside it)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from examples.systolic import core_impl as CI
+
+    d = Path(root) / name
+    if module is not None and getattr(module, "rtl_mods", None):
+        CI.write_wrapper(d, module)
+    if (d / "impl" / "post_synth.dcp").is_file() and (d / "impl" / "synth.json").is_file():
+        s = json.loads((d / "impl" / "synth.json").read_text())        # synthesized already: reuse
+    else:
+        s = CI.synth(d, top, threads=4)   # 4: synthesis's helper processes take about 2.5 GB each
+    if not s["ok"]:
+        return {"name": name, "synth": s}
+    todo = [r for r in (runs or list(CI.RUNS)) if not (d / "impl" / r / "timing.rpt").is_file()]
+    with ThreadPoolExecutor(max_workers=parallel) as ex:
+        done = list(ex.map(lambda r: CI.run(d, r, threads), todo))
+    return {"name": name, "synth": s, "runs": done, "report": CI.report(d)}
+
+
+def engine_module(point: str, tag: str):
+    """The engine *point* with option set *tag*, as its build made it."""
+    from waveflow.simulation.simulation import Simulation
+
+    cfg = dict(POINTS[point])
+    return engine_cls(tag)(name=EH.KERNEL, sim=Simulation(), **{**EH.CENTRE, **cfg})
+
+
+def unit_module(A: int, tag: str):
+    """The systolic unit at side *A* with option set *tag*, named for its top."""
+    from examples.aoa_detect.search_unit import search_device, unit_top
+    from waveflow.simulation.simulation import Simulation
+
+    return search_device(8, A, TAGS[tag])(name=unit_top(8, A, TAGS[tag]), sim=Simulation())
+
+
+V2_OUT = HERE / "core_v2.json"
+
+
+def report_v2(root: Path) -> dict:
+    """``plans/systolic_core_v2.md``'s record: per build (the engine at each point, the unit at each
+    side, each option set built), its csynth, its step loop, its cycles at RTL (the engine's command
+    ends on the search's workloads; the unit's job alone and back to back) and ``core_impl``'s three
+    placements (WNS, failing endpoints, WHS, LUT / FF / DSP / BRAM, the worst paths) ->
+    ``examples/systolic/core_v2.json``."""
+    from examples.aoa_detect.search_unit import ENGINES, unit_top
+    from examples.systolic.systolic_measure import _resources
+
+    root = Path(root)
+    data = json.loads(V2_OUT.read_text(encoding="utf-8")) if V2_OUT.exists() else {}
+    for kind, names in (("engine", [(build_dir(p, t), EH.KERNEL, _params(POINTS[p], t))
+                                    for p in POINTS for t in TAGS]),
+                        ("unit", [(unit_dir(A, t), unit_top(8, A, TAGS[t]),
+                                   {"A": A, **{k: v for k, v in ENGINES[A].items()}, "opts": list(TAGS[t])})
+                                  for A in UNIT_SIDES for t in TAGS])):
+        sect = data.setdefault(kind, {})
+        for name, top, params in names:
+            d = root / name
+            proj = d / f"{top}_proj"
+            if not (proj / _CSYNTH).is_file():
+                continue
+            rec = {"top": top, "params": params, "csynth": _resources(proj), "step_loop": _step_loop(proj)}
+            if (d / "build.json").is_file():
+                b = json.loads((d / "build.json").read_text(encoding="utf-8"))
+                if kind == "engine":
+                    rec["ends"] = {w: r.get("ends") for w, r in b.get("runs", {}).items()}
+                    rec["compare_ok"] = all(r.get("ok") for r in b.get("runs", {}).values())
+                    pair = rec["ends"].get("aoa_pair")
+                    if pair and len(pair) == 4:
+                        rec["search_b2b"] = pair[3] - pair[1]
+                else:
+                    rec.update({k: b.get(k) for k in ("alone", "after_block", "back_to_back")})
+                    rec["compare_ok"] = all(r.get("ok") for r in b.get("scenarios", {}).values())
+            if (d / "impl.json").is_file():
+                rec["impl"] = json.loads((d / "impl.json").read_text(encoding="utf-8"))
+            sect[name] = rec
+    data["tool"] = "Vitis HLS / Vivado / xsim 2025.1, xczu48dr-ffvg1517-2-e at 4 ns"
+    data["date"] = date.today().isoformat()
+    V2_OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return data
+
+
 def impl(name: str, root: Path, top: str) -> dict:
     from examples.systolic import fed_impl as FI
 
@@ -252,11 +339,13 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     from examples.aoa_detect.search_unit import unit_top
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("what", choices=("build", "units", "impl", "report"))
+    ap.add_argument("what", choices=("build", "units", "impl", "impl3", "report", "report_v2"))
     ap.add_argument("--root", required=True)
     ap.add_argument("--points", nargs="*", default=[])
     ap.add_argument("--sides", nargs="*", type=int, default=[])
     ap.add_argument("--opts", nargs="*", default=list(TAGS)[1:], choices=list(TAGS))
+    ap.add_argument("--parallel", type=int, default=3, help="impl3: placements at a time")
+    ap.add_argument("--runs", nargs="*", default=None, help="impl3: the placements (default all three)")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
     if a.what == "build":
@@ -267,6 +356,15 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
         for A in a.sides:
             for tag in a.opts:
                 build_unit(A, tag, root)
+    elif a.what == "impl3":      # plans/systolic_core_v2.md: three placements, one flow for all
+        for point in a.points:
+            for tag in a.opts:
+                print(impl3(build_dir(point, tag), root, EH.KERNEL, engine_module(point, tag),
+                            parallel=a.parallel, runs=a.runs), flush=True)
+        for A in a.sides:
+            for tag in a.opts:
+                print(impl3(unit_dir(A, tag), root, unit_top(8, A, TAGS[tag]), unit_module(A, tag),
+                            parallel=a.parallel, runs=a.runs), flush=True)
     elif a.what == "impl":
         for point in a.points:
             for tag in a.opts:
@@ -274,6 +372,9 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
         for A in a.sides:
             for tag in a.opts:
                 print(impl(unit_dir(A, tag), root, unit_top(8, A, TAGS[tag])), flush=True)
+    elif a.what == "report_v2":
+        d = report_v2(root)
+        print(len(d.get("engine", {})), "engine builds,", len(d.get("unit", {})), "unit builds", flush=True)
     else:
         d = report(root)
         print(len(d["engine"]), "engine builds,", len(d["unit"]), "unit builds", flush=True)

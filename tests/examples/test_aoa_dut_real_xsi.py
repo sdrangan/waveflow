@@ -104,8 +104,10 @@ def test_the_p99_decision_time_is_the_models(work):
     assert abs(a - b) <= 0.01 * b, (a, b)
 
 
-#: The run's result messages and the last one's cycle (xsim 2025.1), recorded 2026-11-29.  Exact.
-WANT_LAST = (305, 419675)
+#: The run's result messages and the last one's cycle (xsim 2025.1), recorded 2026-12-03 with the engine's array
+#: as RTL (``plans/systolic_core_v2.md``, Phase 2a: a search 30 cycles longer; 419,675 on the HLS core,
+#: 2026-11-29).  Exact.
+WANT_LAST = (305, 419705)
 
 
 @pytest.mark.xsi

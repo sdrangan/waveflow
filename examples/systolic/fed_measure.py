@@ -2,7 +2,7 @@
 timed phase calibrated at the fed point (``plans/systolic_engine_fed.md``).
 
     python -m examples.systolic.fed_measure csynth    --root DIR [--points ...]   # csynth each point
-    python -m examples.systolic.fed_measure calibrate --root DIR [--points ...]   # file the core's phase
+    python -m examples.systolic.fed_measure calibrate --root DIR [--points ...]   # file the feeder's phase
       -> examples/systolic/fed_points.json
 
 The points (Vitis HLS 2025.1, ``xczu48dr-ffvg1517-2-e`` at 4 ns, the search's sizes ``Mmax`` 16,
@@ -11,9 +11,11 @@ The points (Vitis HLS 2025.1, ``xczu48dr-ffvg1517-2-e`` at 4 ns, the search's si
 words) -- and all three together, ``r16c16_512`` (and ``r8c8_256``, the 8 x 8 gate point), against the
 engine as built at 16 x 16 (``aoa_points.json``'s ``r16c16l16``).  For each, csynth's estimate (the
 clock, DSP, LUT, FF, BRAM), csynth's wall time, and what the engine's cost model
-(``SystolicEngine.get_rm``, ``waveflow.linalg.cost``) predicts for it.  ``calibrate`` runs the harness's
-calibration (``engine_harness.build_dag(calibrate=True)``) at a point, fitting the core's ``panel``
-phase at RTL and filing it in ``waveflow/linalg/calib``.
+(``SystolicEngine.get_rm``, ``waveflow.linalg.cost``) predicts for it -- at ``Pmax`` 1 the HLS part, which
+is what csynth sees (the RTL array beside it is priced on implementation, ``array_resources.py``).
+``calibrate`` runs the harness's calibration (``engine_harness.build_dag(calibrate=True)``) at a point of
+:func:`calib_points`, fitting the panel phase of the RTL array's feeder (``EngineFeed``) at RTL and filing it
+in ``waveflow/linalg/calib`` (``plans/systolic_core_v2.md``, Phase 2a; the HLS core's before).
 """
 from __future__ import annotations
 
@@ -41,17 +43,43 @@ POINTS = {
 }
 
 
+def unit_point(A: int) -> dict:
+    """The emitter search unit's engine at side *A* (``examples/aoa_detect/search_unit.py``: ``c_gram``,
+    ``a = b`` the stored 16-bit integers), as a configuration of the harness's engine."""
+    from examples.aoa_detect import search_unit as SU
+    from examples.aoa_detect.golden import AoaGolden
+
+    g = AoaGolden()
+    f = SU.formats(g)
+    return dict(SU.ENGINES[int(A)], a=f["a"], b=f["b"], c=f["c"], cls=SU.unit_engine(g))
+
+
+#: The RTL run's length where the default 200,000 cycles is too short: the unit's 8 x 8 engine (16-bit
+#: operands, 256-bit words) runs the calibration workload in about 520,000.
+CALIB_CYCLES = {"unit8": 800_000}
+
+
+def calib_points() -> dict:
+    """Where the RTL array's feeder is calibrated (``Pmax`` 1, ``plans/systolic_core_v2.md`` Phase 2a): the
+    two fed points and the search unit's engine at 16 and 8 a side."""
+    return {"r16c16_512": POINTS["r16c16_512"], "r8c8_256": POINTS["r8c8_256"],
+            "unit16": unit_point(16), "unit8": unit_point(8)}
+
+
 def _json_cfg(cfg: dict) -> dict:
     return {k: [v.W, v.int_bits] if hasattr(v, "int_bits") else v for k, v in cfg.items()}
 
 
 def predict(name: str) -> dict:
-    """The engine's cost model (its kernel's, whole) at point *name*."""
+    """The engine's cost model at point *name*: what csynth synthesizes -- the kernel, whole, less the RTL
+    array beside it at ``Pmax`` 1 (priced against implementation, ``array_resources.py``)."""
     from waveflow.linalg import cost
 
     k = EH.engine(**POINTS[name])
     pred = dict(type(k).get_rm(cost.platform()).predict(k))
-    return {c: round(pred[c]) for c in ("dsp", "lut", "ff", "bram") if c in pred}
+    arr = cost.engine_array_of(k)            # in the engine's own share; not in csynth
+    less = cost.array_resource_model().predict(arr) if arr is not None else {}
+    return {c: round(pred[c] - less.get(c, 0)) for c in ("dsp", "lut", "ff", "bram")}
 
 
 def _csynth_log(r: Path) -> dict:
@@ -80,9 +108,15 @@ def tasks(name: str, proj: Path) -> dict:
     rows = {n: normalize_resources(r) for n, r in parser.module_info.items()}
     top = normalize_resources(parser.total_resources)
     out, used = {}, {c: 0 for c in COUNTERS}
+    arr = cost.engine_array_of(k)
+    apred = {c: int(cost.array_resource_model().predict(arr).get(c, 0)) for c in COUNTERS} if arr is not None \
+        else None
     for path, comp, model in type(k).get_rm(cost.platform()).parts(k):
         pred = {c: int(model.predict(comp).get(c, 0)) for c in COUNTERS}
         if getattr(comp, "sub_comps", None):
+            if comp is k and apred is not None:      # the array is in the share; csynth has none of it
+                out["array"] = {"model": apred}
+                pred = {c: pred[c] - apred[c] for c in COUNTERS}
             out["share"] = {"model": pred}
             continue
         kt = comp.kernel_task()
@@ -116,10 +150,11 @@ def calibrate(name: str, root: Path) -> dict:
     r = root / name
     r.mkdir(parents=True, exist_ok=True)
     t = time.time()
-    res = EH.build_dag(POINTS[name], workload="fed", calibrate=True).run(EH.build_config(r),
-                                                                        through="calib_phases")
+    cfg = calib_points()[name]
+    res = EH.build_dag(cfg, workload="fed", calibrate=True, n_cycles=CALIB_CYCLES.get(name, 200_000)).run(
+        EH.build_config(r), through="calib_phases")
     bad = {k: v.message[-1500:] for k, v in res.items() if not v.success}
-    core = EH.engine(**POINTS[name]).core
+    core = EH.engine(**cfg).core
     return {"ok": not bad, "failed": bad or None, "seconds": round(time.time() - t, 1),
             "panel_288": round(core.panel.predict(steps=288)["panel"], 2) if not bad else None}
 
@@ -128,16 +163,22 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("what", choices=("csynth", "calibrate"))
     ap.add_argument("--root", required=True)
-    ap.add_argument("--points", nargs="*", default=list(POINTS))
+    ap.add_argument("--points", nargs="*", default=None,
+                    help="default: every csynth point, or every calibration point (calib_points)")
     a = ap.parse_args(argv)
+    a.points = a.points or list(POINTS if a.what == "csynth" else calib_points())
     root = Path(a.root).resolve()
     data = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     conf = EH.build_config(root)
     data.setdefault("tool", conf.vitis_version)
     data.setdefault("points", {})
     for name in a.points:
-        rec = csynth(name, root) if a.what == "csynth" else {"calibration": calibrate(name, root)}
-        data["points"][name] = {**data["points"].get(name, {}), **rec, "date": date.today().isoformat()}
+        if a.what == "csynth":
+            rec = csynth(name, root)
+            data["points"][name] = {**data["points"].get(name, {}), **rec, "date": date.today().isoformat()}
+        else:       # the feeder's calibrations, by point (the unit engines are no csynth point)
+            rec = {**calibrate(name, root), "date": date.today().isoformat()}
+            data.setdefault("calibrations", {})[name] = rec
         OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
         print(name, json.dumps(rec)[:600], flush=True)
     if a.what == "csynth":

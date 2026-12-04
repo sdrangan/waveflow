@@ -120,10 +120,23 @@ SEARCH_UNIT = {
 #: ns, 27,888 / 43,326 / 291 / 345.  One cycle a command more (``units.ENGINE_FED_OPT_CYCLES``).  The
 #: user's decision (2026-11-30): the study's v4 uses it; whether it becomes SystolicEngine's default
 #: everywhere is a separate task.
+#: **Since ``plans/systolic_core_v2.md`` (Phase 2a, 2026-12-03) v4's unit is the engine's array as RTL**, the
+#: option retired: implemented the same way (Vivado 2025.1, out of context at 4 ns, Default placement;
+#: ``examples/systolic/engine_scale.py impl3``, the wrapper with the array): 16 x 16 **+0.406 ns**, 28,239 LUT,
+#: 90,179 FF, 1,065 DSP, 173.5 BRAM tiles; 8 x 8 **+0.480 ns**, 14,042 / 33,362 / 289 / 166.  Before: the
+#: ``no_store`` unit's above.
 SEARCH_UNIT_V4 = {
-    16: {"dsp": 1066, "lut": 88_150, "ff": 128_415, "bram": 183, "measured": True},
-    8: {"dsp": 291, "lut": 27_888, "ff": 43_326, "bram": 173, "measured": True},
+    16: {"dsp": 1065, "lut": 28_239, "ff": 90_179, "bram": 173.5, "measured": True},
+    8: {"dsp": 289, "lut": 14_042, "ff": 33_362, "bram": 166, "measured": True},
 }
+#: The rest of a C = 12 design (2026-12-04, the user's decision on the lab's ``lab/c12-v2``): what the model above
+#: does not count -- the capture (its 64 word-energy DSPs), the memory reader and writer, the controller --
+#: measured nearly constant in the paper's three DUTs implemented out of context (Vivado 2025.1, 4 ns,
+#: ``examples/aoa_detect/dut_impl.json``): 17,248 / 17,773 / 17,645 LUT, 22,587 / 24,117 / 23,156 FF, 64 DSP. Their
+#: means are added to every C = 12 design; the capture's block RAM is counted already (``ring_ramb36``). With it
+#: the model is within 5% of Vivado in LUT (2 to 5% high), FF (-1.5 to +0.4%) and DSP (0.3% high) on all three
+#: (before: LUT 24 to 49% low, FF 12 to 26% low). Block RAM stays 5.5 to 8.5% low (not changed here).
+REST_C12 = {"lut": 17_555, "ff": 23_287, "dsp": 64}
 #: The resource model in use: ``"v3"`` (the search unit as built, above) or ``"v2"`` (the analytic
 #: unit: the array's DSPs and an estimate of its control).
 RESOURCE_MODEL = {"version": "v3"}
@@ -167,6 +180,9 @@ def resources(d: Design, C: int | None = None, B: int = 256, n_rx: int = 16,
         "ff": round((935 + w * (2895 - 935)) * masters / 4 + d.n_search * u["ff"] + check_lut),
         "bram": d.n_search * u["bram"] + ring_ramb36(d, C, B, n_rx),
     }
+    if d.wpc == V4["wpc"]:
+        for k, v in REST_C12.items():
+            used[k] += v
     util = max(used[k] / PART[k] for k in PART)
     return {**used, "util": util}
 
@@ -190,5 +206,5 @@ def _resources_v2(d: Design, C: int = 8, B: int = 256, n_rx: int = 16) -> dict:
     return {**used, "util": util}
 
 
-__all__ = ["PART", "RESOURCE_MODEL", "RING_BANK_EXTRA", "SEARCH_UNIT", "SEARCH_UNIT_V4", "SPACE", "ring_ramb36", "SPACE_V4", "SPACE_V4_POOL", "V4", "Design", "designs",
+__all__ = ["PART", "RESOURCE_MODEL", "REST_C12", "RING_BANK_EXTRA", "SEARCH_UNIT", "SEARCH_UNIT_V4", "SPACE", "ring_ramb36", "SPACE_V4", "SPACE_V4_POOL", "V4", "Design", "designs",
            "resources"]

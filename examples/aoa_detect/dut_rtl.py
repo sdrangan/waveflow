@@ -42,7 +42,8 @@ HERE = Path(__file__).resolve().parent
 LOGS = HERE / "logs"
 C = 12
 FREQ = 250e6
-OPTS = ("no_store",)               # v4's search unit (``oracle.search_engine_kw``)
+OPTS = ()                          # the search unit's engine: the RTL array, its default at Pmax 1
+                                   # (plans/systolic_core_v2.md; v4's no_store, retired, was ("no_store",))
 SAMPLES_START = 400                # the thresholds go in before the first block
 CTL_LINK_DEPTH, POOL_LINK_DEPTH, STRAIGHT_LINK_DEPTH = 64, 4, 64
 XBAR = {"latency_init": 2.0, "latency_travel": 2.0, "latency_read_return": 1.0}
@@ -602,7 +603,10 @@ def report(runs) -> list:
 #: R = 1 with two search units.
 V8_RUNS = (SIX_RUNS[2], DutRun(Design(n_banks=2, A=16, n_search=2, n_check=1, R=1, n_cred=16, catch_up=True, wpc=2,
                                       store="pool"), workload="siteg", n_blocks=1000))
-RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS, "v8": V8_RUNS}
+#: The paper's designs on the systolic core v2 (``plans/aoa_buffer_pool.md``, *The study on the systolic core
+#: v2*): the pool with catch-up at R = 2, the ring with catch-up at R = 4, and the pool with two search units.
+CORE_V2_RUNS = (SIX_RUNS[0], SIX_RUNS[2], SEVEN_RUNS[0])
+RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS, "v8": V8_RUNS, "core_v2": CORE_V2_RUNS}
 
 
 def main(argv=None) -> None:     # pragma: no cover - long runs, by hand

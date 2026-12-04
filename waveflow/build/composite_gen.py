@@ -69,6 +69,9 @@ class ExtPort:
     #: the wrapper's signal table — three places that would then each need to know the product rather
     #: than the two factors.
     axi4s: bool = False
+    #: AXIS only: the port's ``register_mode`` where the design names one (a stream joined to RTL,
+    #: :meth:`~waveflow.hw.hw_module.HwModule.add_rtl_if`); ``None``, Vitis's default (``both``).
+    register_mode: str | None = None
 
     @property
     def xsi_prefix(self) -> str:
@@ -291,12 +294,21 @@ class TopSpec:
     cmd_headers: tuple[str, ...]            # command struct headers to include
     channels: tuple[IntChannel, ...] = ()   # internal edges (empty for a standalone kernel)
     extra_includes: tuple[str, ...] = ()    # extra system headers (e.g. hls_streamofblocks.h)
+    #: Headers included **first**, ahead of ``hls_task.h`` and ``<ap_int.h>``: a configuration a vendor
+    #: header reads at its first inclusion (``wf_apint.h``, ap_int's width limit, for the systolic array's
+    #: words past 1,024 bits).  Declared by any module of the graph (``prelude_includes``); empty -- the
+    #: usual case -- renders the top as before.
+    prelude_includes: tuple[str, ...] = ()
     #: The module a simulator actually elaborates, when it is **not** the kernel.  ``None`` — the
     #: usual case — means the kernel *is* the top.  A design with hand-written RTL beside the kernel
     #: sets it to the wrapper (``<top>_top``), because from that point on the kernel is an internal
     #: instance: the snapshot, the ``.f`` and the shared library are all named for the wrapper, and a
     #: testbench that bound to the kernel's name would load a design that is not the one being run.
     rtl_top: str | None = None
+    #: The AXI-Stream boundary ports joined to hand-written RTL **inside** the wrapper
+    #: (``add_rtl_if`` on a stream, ``plans/systolic_core_v2.md``): ports of the kernel, not pins of
+    #: the elaborated design -- as a ``bram`` port is.  Empty for every design without one.
+    joined: tuple[str, ...] = ()
 
     @property
     def elab_top(self) -> str:
@@ -313,7 +325,7 @@ class TopSpec:
         This is what keeps the BFM untouched by ``plans/rtl_module.md`` S3: the testbench still sees
         only AXI-Stream, because that is genuinely all there is.
         """
-        return tuple(p for p in self.ports if p.kind != "bram")
+        return tuple(p for p in self.ports if p.kind != "bram" and p.name not in self.joined)
 
     @property
     def internal_streams(self) -> tuple[str, ...]:
@@ -571,7 +583,8 @@ def _channel_trace(ch: IntChannel, tasks: tuple[TaskInst, ...]) -> dict:
     return entry
 
 
-def _axis_port(name: str, width: int, kind: str = "axis_in", *, axi4s: bool = False) -> ExtPort:
+def _axis_port(name: str, width: int, kind: str = "axis_in", *, axi4s: bool = False,
+               register_mode: str | None = None) -> ExtPort:
     """An AXIS boundary port.  *kind* (``axis_in``/``axis_out``) does not change the emitted C++ — a
     kernel's ``hls::stream&`` is the same either way — but it records the DIRECTION, which is what a
     testbench needs to know whether to model a master or a slave against it.
@@ -598,8 +611,9 @@ def _axis_port(name: str, width: int, kind: str = "axis_in", *, axi4s: bool = Fa
     """
     decl = (f"hls::stream<streamutils::axi4s_word<{width}> >& {name}" if axi4s
             else f"hls::stream<ap_uint<{width}> >& {name}")
-    return ExtPort(decl, (f"#pragma HLS INTERFACE axis port={name}",),
-                   name=name, kind=kind, bundle=None, width=width, axi4s=axi4s)
+    mode = f" register_mode={register_mode}" if register_mode is not None else ""
+    return ExtPort(decl, (f"#pragma HLS INTERFACE axis port={name}{mode}",),
+                   name=name, kind=kind, bundle=None, width=width, axi4s=axi4s, register_mode=register_mode)
 
 
 def _maxi_port(name: str, width: int, *, const: bool, bundle: str = "gmem0",
@@ -1052,7 +1066,7 @@ def bundle_map(boundary) -> dict[str, str]:
 
 
 def _boundary_port(name: str, kind: str, width: int, bundle: str | None, ep=None, *,
-                   framed: bool = False) -> ExtPort:
+                   framed: bool = False, register_mode: str | None = None) -> ExtPort:
     """Map one boundary (name, kind, bundle) to its :class:`ExtPort` (decl + interface pragmas).
 
     *bundle* comes from :func:`bundle_map` (the assembler's policy) for the m_axi kinds, and is
@@ -1072,7 +1086,8 @@ def _boundary_port(name: str, kind: str, width: int, bundle: str | None, ep=None
         # one) working unchanged rather than needing the attribute added to it.
         # A kernel's framed port at a top (`KernelTask.framed`) carries TLAST too.
         return _axis_port(name, width, kind=kind,
-                          axi4s=framed or bool(getattr(ep, "boundary_tlast", False)))
+                          axi4s=framed or bool(getattr(ep, "boundary_tlast", False)),
+                          register_mode=register_mode)
     if kind in ("maxi_read", "maxi_write"):
         if bundle is None:
             raise LoweringError(f"_boundary_port: m_axi port {name!r} has no bundle (see bundle_map)")
@@ -1241,6 +1256,7 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
 
     ports: list[ExtPort] = []
     bundles = bundle_map(comp.boundary)
+    reg_modes = rtl_joined_register_modes(comp)
     for entry in comp.boundary:
         name, ep = _unpack_boundary(entry)
         bundle = bundles.get(name)
@@ -1257,7 +1273,8 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
                     f"composite_top_spec: port_widths names {name!r}, a {kind} port; only AXIS "
                     f"boundary ports take a per-port width.")
             w = int(port_widths.pop(name))
-        ports.append(_boundary_port(name, kind, w, bundle, ep, framed=id(ep) in framed_eps))
+        ports.append(_boundary_port(name, kind, w, bundle, ep, framed=id(ep) in framed_eps,
+                                    register_mode=reg_modes.get(id(ep))))
     if port_widths:
         raise LoweringError(
             f"composite_top_spec: port_widths names {sorted(port_widths)}, which are not boundary "
@@ -1313,14 +1330,70 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
         cmd_headers=tuple(getattr(comp, "cmd_headers", ())),
         channels=channels,
         extra_includes=tuple(getattr(comp, "extra_includes", ())),
+        prelude_includes=_prelude_includes(comp),
         rtl_top=(wrapper_name(kernel_name(comp))
                  if getattr(comp, "rtl_mods", None) else None),
+        joined=rtl_joined_ports(comp),
     )
+
+
+def rtl_joined_eps(comp) -> set[int]:
+    """The ids of *comp*'s endpoints on a **stream** wrapper wire (``add_rtl_if``): the kernel-side
+    ends of the streams joining it to hand-written RTL beside it.  A ``bram`` wire is not counted
+    here -- its port is kind ``bram`` and every consumer already skips it by kind."""
+    from waveflow.hw.interface import StreamIF
+
+    out: set[int] = set()
+    for iface in (getattr(comp, "rtl_ifs", None) or {}).values():
+        if isinstance(iface, StreamIF):
+            out.update(id(ep) for ep in iface.endpoints.values())
+    return out
+
+
+def rtl_joined_register_modes(comp) -> dict[int, str]:
+    """The ``register_mode`` of each kernel-side endpoint of a stream wrapper wire whose
+    :meth:`~waveflow.hw.hw_module.HwModule.add_rtl_if` named one, by endpoint id; ``{}`` for a design
+    with none (every design before them: its ports render as they did)."""
+    modes = getattr(comp, "rtl_if_register_modes", None) or {}
+    if not modes:
+        return {}
+    ifs = getattr(comp, "rtl_ifs", None) or {}
+    return {id(ep): mode for name, mode in modes.items() for ep in ifs[name].endpoints.values()}
+
+
+def rtl_joined_ports(comp) -> tuple[str, ...]:
+    """The names of *comp*'s boundary ports joined to RTL by a stream (:func:`rtl_joined_eps`), in
+    boundary order; ``()`` for a design with none."""
+    joined = rtl_joined_eps(comp)
+    if not joined:
+        return ()
+    names = []
+    for entry in comp.boundary:
+        name, ep = _unpack_boundary(entry)
+        if id(ep) in joined:
+            names.append(name)
+    return tuple(names)
 
 
 # ---------------------------------------------------------------------------
 # Renderers
 # ---------------------------------------------------------------------------
+
+def _prelude_includes(comp) -> tuple[str, ...]:
+    """The ``prelude_includes`` every module of *comp*'s graph declares, in order, without repeats: a
+    configuring header must precede the top's first vendor include whichever module needs it."""
+    out: list[str] = []
+
+    def visit(m) -> None:
+        for h in getattr(m, "prelude_includes", ()) or ():
+            if h not in out:
+                out.append(h)
+        for child in getattr(m, "sub_comps", {}).values():
+            visit(child)
+
+    visit(comp)
+    return tuple(out)
+
 
 def render_top(spec: TopSpec) -> str:
     """Emit the generated free-running ``ap_ctrl_none`` ``hls::task`` top .cpp for *spec*.
@@ -1338,6 +1411,7 @@ def render_top(spec: TopSpec) -> str:
         "// The task BODIES instantiated below are separate artifacts and are not generated here.",
         "// Verify via XSI — ap_ctrl_none Vitis cosim is unreliable.",
     ]
+    lines += [f'#include "{h}"' for h in spec.prelude_includes]
     lines += [f'#include "{h}"' for h in includes]
     lines.append("#include <ap_int.h>")
     lines.append('#include "memmgr.hpp"')
@@ -2440,9 +2514,10 @@ def tb_top_spec(tb, dut=None) -> TbSpec:
     # participant endpoint -> the DUT boundary port it faces.  Precomputed because a model's ports
     # are resolved as a set, not in the order the boundary happens to be walked.
     boundary_of: dict[int, tuple[str, ExtPort]] = {}
+    joined_eps = rtl_joined_eps(dut)
     for entry in dut.boundary:
         name, dep = _unpack_boundary(entry)
-        if kind_of_endpoint(dep) == "bram":
+        if kind_of_endpoint(dep) == "bram" or id(dep) in joined_eps:
             continue                                   # wrapper-internal: see _is_wrapper_internal
         port = _boundary_port(name, kind_of_endpoint(dep), 0, bundles.get(name))
         for peer in peers.get(id(dep), []):
@@ -2462,7 +2537,7 @@ def tb_top_spec(tb, dut=None) -> TbSpec:
         name, ep = _unpack_boundary(entry)
         bundle = bundles.get(name)
         kind = kind_of_endpoint(ep)
-        if kind == "bram":
+        if kind == "bram" or id(ep) in joined_eps:
             # NOT a pin on the elaborated design: the wrapper joins this port to a memory inside the
             # synthesized scope, so there is nothing here for a testbench to drive and no BFM to look
             # up.  Skipping it is what keeps the BFM library untouched (plans/rtl_module.md S3) —
