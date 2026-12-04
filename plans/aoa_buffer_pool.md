@@ -1419,3 +1419,32 @@ Before, the base commit `a9bf6ecf` (worktree); after, this branch. Same tools, s
 - **The fast suite** (`-m "not vitis and not xsi and not gem5 and not sionna"`) has only this machine's known
   failures (`test_init_project` 4, `test_dse_cg_run_agent` 3, `test_markov_figures` 2, `test_retrieval_eval`,
   `test_usage_index`, `test_xsi_workspace_copies`).
+
+## Model v10: the capture's +1 cycle (2026-12-04, the cloud; the user's go)
+
+The capture's registered energy tree (above) adds one cycle at every C = 12 end of block (`END_CYCLES_C12`
+68 / 54, `END_CYCLES_POOL_C12` 45). The whole cache was re-run as **v10** (`oracle.SITE_VERSION`; the site
+version is now compared as a number, `"v10" < "v5"` as text would have dropped the per-block metric):
+loads 1.0, 0.75 and 0.5, seeds 1 to 3, 2,000 blocks; the 500- and 200-block traces, the top 10 at 10,000
+blocks, the pool's holds and the thresholds at 0.75. pysim; the cycle models from Vitis HLS / Vivado / xsim
+2025.1.
+
+- **The rule** (`scan.summarize_v5`, `RULE_V5` now on v10): **still load 0.75**. At 0.75: qualifying 30 / 109
+  / 149, front 3 steps, best p99 6,596 / 2,847 / 2,847 (v9 6,595 / 2,846 / 2,846). Full load: 30 / 87 / 117
+  (v9 86 / 116: one ring design's mean error falls under 5%), front 2, fails as before. Load 0.5: as v9, the
+  p99s +1.
+- **Per record** (1,944 at each load): the median p99 moves +1.0 cycle; every error the same within 0.3 points
+  at 0.75 (1.2 at full load), no record's qualification flips. Single records at saturated designs move up to
+  ±350 cycles in p99 (a queue's tail shifts a cycle and reorders); the means over seeds of the paper's
+  designs, the front, the top 10 and the holds all move by exactly +1 cycle, errors identical to the
+  hundredth.
+- **The azimuth** now includes seed 3 (`score.py` drops the one block whose reference has no azimuth): median
+  0.96° against 1.00° over seeds 1 and 2.
+- **The replay** (`replay_site --seeds 30 --trials 150`): the same picks and shares as v9. pysim 15.1 / 16.2 /
+  16.5 h, RTL-2000 36.9 / 51.9 / 56.5 h (2.4 to 3.4×); the 200- and 500-block arms still never find the best
+  at 65% and 80%. The pysim arm's simulation is 0.2 to 0.3 h: its recorded run times are longer in v10 (median
+  15.7 s against 10.0 s at 0.75) because the cloud machine is slower this session and ran four at once on four
+  cores (alone, 13 to 15 s today against 10 to 11 s in v9's records); the replay charges each record's own.
+- **The agents' tables** rebuilt on v10 (`agent/table.py`); the aoa tests pass (206, no vendor tools).
+- **Not yet at load 0.75**: the RTL runs and xsim's speed (`plans/prompts/aoa_lab_rtl_l075.txt`); the replay
+  still charges full load's xsim speed.
