@@ -1,0 +1,102 @@
+{
+ "rule": {
+  "levels": [
+   0.3,
+   0.5,
+   0.8
+  ],
+  "max_loss": 0.01,
+  "min_qualifying": 20,
+  "min_front": 5,
+  "blocks": 1000
+ },
+ "site": true,
+ "loads": {
+  "1": {
+   "workload": "site",
+   "designs": 360,
+   "jobs_per_block": 0.782,
+   "qualifying": {
+    "0.3": 0,
+    "0.5": 0,
+    "0.8": 0
+   },
+   "best_p99": {
+    "0.3": null,
+    "0.5": null,
+    "0.8": null
+   },
+   "front": 0,
+   "passes": false
+  },
+  "0.75": {
+   "workload": "site_load0.75",
+   "designs": 360,
+   "jobs_per_block": 0.763,
+   "qualifying": {
+    "0.3": 0,
+    "0.5": 0,
+    "0.8": 0
+   },
+   "best_p99": {
+    "0.3": null,
+    "0.5": null,
+    "0.8": null
+   },
+   "front": 0,
+   "passes": false
+  },
+  "0.5": {
+   "workload": "site_load0.5",
+   "designs": 360,
+   "jobs_per_block": 0.616,
+   "qualifying": {
+    "0.3": 0,
+    "0.5": 0,
+    "0.8": 0
+   },
+   "best_p99": {
+    "0.3": null,
+    "0.5": null,
+    "0.8": null
+   },
+   "front": 0,
+   "passes": false
+  },
+  "0.35": {
+   "workload": "site_load0.35",
+   "designs": 360,
+   "jobs_per_block": 0.497,
+   "qualifying": {
+    "0.3": 0,
+    "0.5": 0,
+    "0.8": 0
+   },
+   "best_p99": {
+    "0.3": null,
+    "0.5": null,
+    "0.8": null
+   },
+   "front": 0,
+   "passes": false
+  },
+  "0.25": {
+   "workload": "site_load0.25",
+   "designs": 360,
+   "jobs_per_block": 0.374,
+   "qualifying": {
+    "0.3": 0,
+    "0.5": 0,
+    "0.8": 97
+   },
+   "best_p99": {
+    "0.3": null,
+    "0.5": null,
+    "0.8": 4744
+   },
+   "front": 1,
+   "passes": false
+  }
+ },
+ "chosen_load": null
+}
