@@ -1,16 +1,18 @@
 <section id="fidelity">
 <p class="kick">The evidence · Question 1</p>
-<h2>pysim against RTL: 5 of 7 designs exact</h2>
-<div class="row" style="gap:48px;align-items:flex-start">
-<img class="rise d1" src="/_blob/e6690088d3d8193f5ce1b835d6ce6f06" alt="Block delay p99, RTL minus pysim, for five whole designs: within 10 cycles; block error identical" style="width:1040px;height:448px;object-fit:contain;background:#FFFFFF;border-radius:12px">
-<div style="flex:1;display:flex;flex-direction:column;gap:20px">
-<div class="rise d2"><p class="txt" style="font-weight:600">5 of 7 whole designs</p><p class="sm">Every decision and block-error rate identical; p99 delay within 10 cycles of 4,674 to 12,837</p></div>
-<div class="rise d3"><p class="txt" style="font-weight:600">2 of 7 on a knife edge</p><p class="sm">1 or 2 notifications in 900 differ: a few cycles either side of a read</p></div>
-<div class="rise d4"><p class="txt" style="font-weight:600">The ranking holds</p><p class="sm">Five designs ranked the same at RTL and in pysim</p></div>
+<h2>pysim against RTL: the paper's 3 designs exact</h2>
+<table class="tbl rise d1">
+<tr><th style="width:34%">Whole design, 1,000 blocks</th><th class="num">notifications, RTL = pysim</th><th class="num">decisions, the same set</th><th class="num">block error, RTL = pysim</th><th class="num">p99 delay, RTL / pysim</th></tr>
+<tr><td>Pool, R = 2</td><td class="num">939</td><td class="num">928</td><td class="num">1.429%</td><td class="num">6,570 / 6,566</td></tr>
+<tr><td>Ring, R = 4</td><td class="num">948</td><td class="num">932</td><td class="num">1.196%</td><td class="num">6,613 / 6,609</td></tr>
+<tr><td>Pool, R = 2, two search units</td><td class="num">951</td><td class="num">938</td><td class="num">1.111%</td><td class="num">4,702 / 4,711</td></tr>
+</table>
+<div class="row" style="gap:28px">
+<div class="card rise d2"><h3>Exact where the metric reads</h3><p class="sm">Every count, every decision, the block-error rate; p99 within 10 cycles</p></div>
+<div class="card rise d3"><h3>Each RTL run: 20 to 27 min</h3><p class="sm">1,230 to 1,636 s of xsim for 1,000 blocks. pysim: seconds.</p></div>
+<div class="card slow rise d4"><h3>Next: at load 0.75</h3><p class="sm">These runs are at full load; the study's load-0.75 designs at RTL are next</p></div>
 </div>
-</div>
-<p class="big rise d5">Each RTL run: 1.6 to 2.9 hours. pysim: seconds.</p>
-<p class="foot">Whole designs, 1,000 blocks at full load (about 2.1 million cycles each); Vitis HLS, Vivado and xsim 2025.1</p>
+<p class="foot">Search unit on the RTL systolic array (core v2); 1,000 blocks at full load, seed 1, about 2.1 million cycles each; Vitis HLS, Vivado and xsim 2025.1, xczu48dr at 4 ns</p>
 <img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
-<aside>Seven whole designs, each run at RTL and in pysim on 1,000 blocks at full load. Where they agree, they agree on everything the metric reads: the same notifications, the same decisions, the same block-error rates, and the 99th-percentile delay within 10 cycles. Where they part, it is a knife edge: one answer arrives a cycle after a block ends at RTL and 12 cycles after in pysim, either side of the moment the capture reads its answers. pysim is right on average, not cycle-exact. Five ring designs on 500 blocks gave the same ranking, Spearman 1.0.</aside>
+<aside>The paper's three designs, each run as the whole design at RTL and in pysim on the same 1,000 blocks at full load. They agree on everything the metric reads: the same notifications, the same set of decisions, the same block-error rate to the third decimal, and the 99th-percentile delay within 10 cycles. Per job, a few answers differ by up to tens of cycles, where two readers share the memory, not enough to move a decision. pysim is right on average, not cycle-exact. These runs are at full load, before the study moved to load 0.75; at load 0.75 the same designs at RTL are next. Each RTL run took 1,230 to 1,636 seconds of xsim 2025.1, three side by side on an 8-core machine.</aside>
 </section>

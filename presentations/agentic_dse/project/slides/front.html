@@ -1,0 +1,16 @@
+<section id="front">
+<p class="kick">The example · The design space</p>
+<h2>516 designs at load 0.75: the front</h2>
+<div class="row" style="gap:48px;align-items:flex-start">
+<img class="rise d1" src="/_blob/c5505606c9eb9381266e4c08e317a41a" alt="Resource level against block delay p99 at load 0.75, each design coloured by store and catch-up where its block error is within 5%, with the front of three steps" style="width:880px;height:636px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<div style="flex:1;display:flex;flex-direction:column;gap:22px">
+<div class="rise d2"><p class="txt" style="font-weight:600">The paper's two designs</p><p class="sm">Pool, R = 2: block error 1.64%, p99 6,595 cycles, 28% of the part<br>Ring, R = 4: 1.73%, 6,671 cycles, 39%</p></div>
+<div class="rise d3"><p class="txt" style="font-weight:600">At equal memory, the ring loses</p><p class="sm">The ring at the pool's memory: 9.12%. It needs twice the memory to qualify.</p></div>
+<div class="rise d4"><p class="txt" style="font-weight:600">The fast end sits at the bar</p><p class="sm">Two designs without catch-up, 4.70% and 4.86%, just under 5%: each crosses it on one seed of three at 10,000 blocks</p></div>
+<div class="rise d5"><p class="txt" style="font-weight:600">Why load 0.75</p><p class="sm">The rule takes the heaviest load whose front has 3 steps; full load's has 2</p></div>
+</div>
+</div>
+<p class="foot">pysim, model v9, 3 seeds × 2,000 blocks; its cycle models measured with Vitis HLS, Vivado and xsim 2025.1, xczu48dr at 4 ns</p>
+<img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
+<aside>The whole space in pysim. Each point is a design, the mean of three seeds; coloured where the block error, missed plus falsely reported blocks against the golden, is within 5%; the step line is the front of resource level against the 99th-percentile delay. The study runs at load 0.75: its rule takes the heaviest load whose front has at least three steps, and at full load, with the resource model now counting the rest of the design, the front has two. The paper compares one ring and one pool, alike in everything but the memory: the pool at R = 2, 1.64% block error, a p99 of 6,595 cycles, 28% of the part; the ring at R = 4, 1.73%, 6,671 cycles, 39%. The ring at the pool's memory has 9.12%: its reads come back late. Be honest about the fast end of the front: it is two designs without catch-up, at 4.70% and 4.86%, just under the bar; at 10,000 blocks each crosses 5% on one seed of three. The designs with catch-up are well inside it.</aside>
+</section>
