@@ -6,6 +6,12 @@ with NVIDIA (Jakob Hoydis) on agentic design-space exploration at scale (`plans/
 Nothing here is built. **The partitioning problem (below) is open on purpose**: it needs experiments, not a
 decision on paper.
 
+**Revised 2026-12-04** (cloud session `session_01HnWt85GX1xSoy8CqoN2zH9`): **the algorithm itself is part of
+the design space** (W1). The greedy loop below is one candidate among several families; the study is how a
+domain expert with no hardware knowledge, working with an agent, explores algorithms and hardware together.
+The new section *The algorithm as a design layer* holds the framing, the fidelity ladder, the arms and what a
+result must show to its audiences.
+
 ## Why
 
 The present detector assumes **one emitter per fixed frequency channel** and reports its strongest
@@ -33,9 +39,10 @@ So `X` is low rank, and each rank-1 term is a signature times an interval-suppor
 channels of the present study go away: which frequencies are occupied, and from which directions, is the
 output.
 
-## The algorithm (greedy; to be settled in stage 1)
+## The first candidate algorithm: greedy GLRT and deflation
 
-Per block (acquisition), a greedy loop:
+One family of several (W1; *The algorithm as a design layer*), the one built on the detection paper. Per block
+(acquisition), a greedy loop:
 
 1. **The beam-frequency map** `P(theta, f) = |a(theta)^H x_f|^2` on a direction grid: one matrix product
    `(L x n_rx)(n_rx x n_fft)`. A source occupies a **rectangle** of it: its band, around its direction.
@@ -84,6 +91,92 @@ rich multipath, low SNR -- reporting where each option fails.
 The **hardware-software partition** -- which steps are HLS kernels, which VecUnit programs, which software on
 the processor, and how often acquisition runs against tracking -- is also decided by experiment, in stage 2.
 
+## The algorithm as a design layer (2026-12-04)
+
+### Decisions (user, 2026-12-04)
+
+| | decision |
+|---|---|
+| W1 | **The decomposition algorithm is a design variable**, not fixed in stage 1. The domain expert proposes families; the agent explores them together with the hardware. |
+| W2 | **The persona is a wireless systems engineer with no hardware engineer beside them** (early-phase design), working through an agent. The study's claim is about what that person can decide, and how well. |
+| W3 | **The update each frame is part of the problem**: sources appear, move and leave, and the decomposition is warm-started from the last frame. |
+
+### The key move: a fixed set of calibrated blocks
+
+Neither the expert nor the agent writes HLS per algorithm. A candidate is written as a **golden** (numpy)
+plus a **program over Waveflow's calibrated blocks**: `SsrFft` (the FFT), the systolic engine (matrix
+products), `VecUnit` programs (normalizations, least squares, gradient steps, deflation) and the A53 model
+(control, track management). A candidate so written gets cycles, resources and latency under load **with no
+new hardware**: exploring algorithms becomes software work with hardware-grade costs. The blocks are
+**frozen for a study**; an extension an agent asks for is recorded as a finding, not built mid-study.
+
+### The layers of the space
+
+| layer | examples | who proposes |
+|---|---|---|
+| algorithm family | the greedy GLRT and deflation (above); OMP or group-OMP with the interval structure; MUSIC or ESPRIT per band plus the GLRT; a low-rank factorization (alternating least squares, NMF) with interval penalties; sparse Bayesian learning; atomic-norm methods; unrolled or learned versions trained over Sionna scenes | the expert (a collaborator for the learned ones) |
+| algorithm knobs | the direction grid, the rank, iterations, the deflation rule, the re-acquisition schedule, the warm start | the agent sweeps |
+| numerics | fixed-point formats per step | the agent, against the bit-exact model |
+| mapping and architecture | which step on which block, how many units, lanes, buffers | the agent, in pysim |
+
+### The fidelity ladder
+
+The agent moves candidates up, cheapest first, and drops most early:
+
+| level | tool | cost a point | settles |
+|---|---|---|---|
+| L0 | floating-point golden over the Sionna scene ensemble | ms, GPU-parallel | accuracy (GOSPA); drops families that fail in rich multipath or overlapping bands |
+| L1 | operation counts per frame | free | real-time feasibility at the frame rate |
+| L2 | fixed-point golden on the blocks (`VecUnit` interpreter, the systolic model) and calibrated timing | seconds | the loss to fixed point; cycles a frame |
+| L3 | pysim of the whole system over long frame sequences | seconds to minutes | the **latency tail when the number of sources and iterations vary per frame**; acquisition and tracking sharing units; buffering |
+| L4 | csynth and RTL (the lab machine) | hours | the finalists confirmed |
+
+L3 matters because the work is data-dependent (W3): a frame with five new sources costs far more than one
+whose tracks are warm. Designs are **chosen on training scenes and scored on held-out scenes**.
+
+### The arms
+
+All arms: the same agent, model and effort, the same expert-proposed families, the same budget, scored on
+the chosen design's held-out accuracy and its **RTL** cost (L4, by the lab).
+
+| arm | tools | the baseline it stands for |
+|---|---|---|
+| A | the golden and operation counts | today's early-phase practice: FLOP spreadsheets |
+| B | A, plus HLS and RTL tools, no Waveflow: the agent writes its own HLS and testbench | vibe coding from scratch, today's practice for researchers with an agent |
+| C | the full ladder (Waveflow) | the claim |
+| O | a black-box optimizer (TPE, random) on C's knobs | "would a dumb search do as well?" |
+
+Arm B is expensive (real synthesis); it may run on fewer families or a smaller budget, but without it the
+study does not answer its most common objection. Run the **strongest available model** in every arm: the
+claim must survive a model upgrade.
+
+**Stop points.** If A's ranking (by operation counts) picks the same algorithm and mapping as C within the
+noise, report that and stop: the premise fails. If B reaches C's designs at similar cost, report that too.
+
+### What a result must show, by audience
+
+- **Wireless systems engineers in industry** (early-phase design without a hardware engineer): a case where
+  the spreadsheet choice (A) is wrong -- misses real time, or wastes area -- and C sees it before any HLS;
+  costs they can trust (RTL-checked, error bars); the expert in control of the families. They will ask how a
+  ranking on the FPGA platform transfers to an ASIC: show the ranking's robustness to the calibration (re-run
+  with perturbed or second-platform costs), and do not claim ASIC numbers.
+- **Hardware engineers** (tired of "AI did hardware" papers): lead with the evaluation, not the agent. Code is
+  cheap now; evaluating a design is not, and a better model does not make RTL simulation faster. The
+  contribution is a simulator validated against RTL with stated error, and the calibration that says when to
+  trust it; the agent is its user. Arm O, the RTL ground truth of every winner and the reported negative
+  results are what this audience reads.
+- **Wireless researchers new to hardware** (for whom vibe coding has worked): arm B is their practice. Show
+  what it misses -- a self-written testbench passes, the design misses its latency tail under bursty frames,
+  or the exploration covers two algorithms where C covers ten -- and that C needs no hardware knowledge.
+
+### A gap in the blocks (to settle before stage 2)
+
+`VecUnit`'s instruction set (`docs/guide/dsp/vecunit/isa.md`) has arithmetic, dot products, strided loads and
+stores, a scalar divide and queue operations, but **no compare, maximum, select, branch or square root**. The
+GLRT's binary search, "repeat until nothing is detected" and any argmax cannot run on it today. Either extend
+`VecUnit` (compare and select; proposed, as an extension in the repository's usual form) or fix that these
+steps run on the processor model. Decide before the blocks are frozen.
+
 ## Workloads
 
 From `waveflow.rfenv` (Sionna RT; the ray-traced site of the present study is the first):
@@ -127,14 +220,14 @@ it is proposed as an extension following the closest existing block (`AGENTS.md`
 
 0. **Read the method**: the paper and Ali Rasteh's code, if it is available; reproduce its 1-D results in the
    golden.
-1. **The algorithm, in the golden only** (numpy, floating point, then fixed point): the workloads, the metric
-   fixed, the partitioning experiments, the baselines; acquisition and tracking iteration counts chosen. The
-   wireless result stands on its own here.
+1. **The algorithms, in the golden only** (numpy, floating point, then fixed point): the workloads, the metric
+   fixed, the expert's candidate families (W1) and the partitioning experiments, the baselines; acquisition
+   and tracking iteration counts chosen. Ladder levels L0 and L1. The wireless result stands on its own here.
 2. **The mapping, in pysim**: the hardware-software partition by experiment; each block alone in its harness,
    then the system; pysim against the golden bit for bit.
 3. **At RTL**: each block's HLS, calibration, then whole designs against pysim, as in the present study.
 4. **The design study**: the design space across environments and loads, in pysim; the replay; the agentic
-   study at scale.
+   study at scale, with the arms A, B, C and O of *The algorithm as a design layer*.
 
 ## For a collaboration at scale (NVIDIA)
 
@@ -151,6 +244,9 @@ live backend) before handing them over.
 
 ## Open questions
 
+- Which algorithm families enter the study (W1), and which the collaborator owns (the learned ones).
+- `VecUnit`'s compare and select, or those steps on the processor (*A gap in the blocks*).
+- Arm B's budget and scope.
 - The sector's bandwidth and `n_fft`; whether the present four channels become one wideband FFT per sector.
 - Whether sources persist across blocks (which justifies tracking), and whether they move.
 - Under multipath, whether `U` holds one steering vector per source or a mixture (one angle to refine, or
