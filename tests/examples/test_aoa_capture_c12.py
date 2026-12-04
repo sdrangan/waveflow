@@ -321,15 +321,16 @@ def test_the_sample_path_never_stalls(runs, run):
 
 
 #: The cycle each system's last notification reached its sink, and its reader's last word, xsim 2025.1
-#: (Vitis HLS 2025.1, ``xczu48dr`` at 4 ns), recorded 2026-11-29.  Exact: a cycle that moves is a
-#: behaviour change.
+#: (Vitis HLS 2025.1, ``xczu48dr`` at 4 ns), recorded 2026-11-29; every notification a cycle later from
+#: 2026-12-03, the sample loop's registered energy tree (``plans/aoa_buffer_pool.md``, *The capture's word
+#: energy at 4 ns*; the read-back unchanged).  Exact: a cycle that moves is a behaviour change.
 WANT_LAST: dict[str, tuple[int, int]] = {
-    "cap_c12_2bcu_siteg": (32859, 82892), "cap_c12_2b_siteg": (32845, 82892),
-    "cap_c12_2bcuc1_siteg_nocredit": (1621, 82892),
-    "cap_c12_2bcu_gate12": (16209, 59013), "cap_c12_2b_gate12": (12030, 59013),
-    "cap_c12_4bcu_siteg": (32860, 112076), "cap_c12_4b_siteg": (32846, 112076),
-    "cap_c12_4bcuc1_siteg_nocredit": (1622, 112076),
-    "cap_c12_4bcu_gate12": (16210, 88197), "cap_c12_4b_gate12": (12031, 88197),
+    "cap_c12_2bcu_siteg": (32860, 82892), "cap_c12_2b_siteg": (32846, 82892),
+    "cap_c12_2bcuc1_siteg_nocredit": (1622, 82892),
+    "cap_c12_2bcu_gate12": (16210, 59013), "cap_c12_2b_gate12": (12031, 59013),
+    "cap_c12_4bcu_siteg": (32861, 112076), "cap_c12_4b_siteg": (32847, 112076),
+    "cap_c12_4bcuc1_siteg_nocredit": (1623, 112076),
+    "cap_c12_4bcu_gate12": (16211, 88197), "cap_c12_4b_gate12": (12032, 88197),
 }
 
 

@@ -107,12 +107,13 @@ def test_at_r_2_and_4_the_pool_cannot_run_out(nb, R):
 def test_the_end_of_block_model_is_the_pools():
     """Measured at RTL (xsim 2025.1): the ring's model without catch-up less 9 cycles, +1 at 4 x 256, no
     credit term; with catch-up, 14 to 17 cycles more by the bank count and R (re-measured after the catch-up
-    fix: 17 at 2 x 512 from R = 4 and at 4 x 256 from R = 2)."""
-    assert end_cycles_of(False, 2, 16, C, "pool") == 44
-    assert end_cycles_of(False, 4, 1, C, "pool") == 45
-    assert end_cycles_of(False, 2, 16, C) == 53                      # the ring's, as it was
+    fix: 17 at 2 x 512 from R = 4 and at 4 x 256 from R = 2).  Every value one cycle more from 2026-12-03, the
+    sample loop's registered energy tree (``plans/aoa_buffer_pool.md``, *The capture's word energy at 4 ns*)."""
+    assert end_cycles_of(False, 2, 16, C, "pool") == 45
+    assert end_cycles_of(False, 4, 1, C, "pool") == 46
+    assert end_cycles_of(False, 2, 16, C) == 54                      # the ring's, as it was
     assert [end_cycles_of(True, nb, 16, C, "pool", R) for nb in (2, 4) for R in (1, 2, 4, 8)] == \
-        [59, 59, 61, 61, 59, 62, 62, 62]
+        [60, 60, 62, 62, 60, 63, 63, 63]
 
 
 @pytest.mark.parametrize("nb", [2, 4])
@@ -418,7 +419,7 @@ def test_no_bufalloc_comes_after_the_next_blocks_first_word(runs, ran, run):
 def test_back_to_back_each_block_waits_for_its_bufalloc(runs, ran, run):
     """With the blocks back to back every block after the first waits for its BufAlloc: the sample task
     takes the block's first two beats, then waits, and takes the third within two cycles of the BufAlloc's
-    cycle in the model (``END_CYCLES_POOL_C12``, its first send slot) -- 45 / 56 cycles after the previous
+    cycle in the model (``END_CYCLES_POOL_C12``, its first send slot) -- 46 / 57 cycles after the previous
     block's last word at 2 x 512, with none / twelve answers drained (one more at 4 x 256).  pysim counts
     each wait (``alloc_late``) but does not hold the source back."""
     work, s = runs[run], ran[run]
@@ -455,19 +456,22 @@ def test_each_notification_is_at_the_pools_end_of_block(runs, ran, run):
 
 #: Each run's last notification and its reader's last word, xsim 2025.1 (Vitis HLS 2025.1, ``xczu48dr`` at
 #: 4 ns), recorded 2026-11-30; the catch-up runs re-recorded 2026-12-01 after the catch-up fix (a cycle later
-#: where its holds loop is a stage deeper: 2 x 512 at R = 4 and 8, 4 x 256 at R = 2; ``pulse12`` new).
+#: where its holds loop is a stage deeper: 2 x 512 at R = 4 and 8, 4 x 256 at R = 2; ``pulse12`` new); every
+#: run re-recorded 2026-12-03 for the sample loop's registered energy tree (``plans/aoa_buffer_pool.md``, *The
+#: capture's word energy at 4 ns*): each notification a cycle later, ``tight12``'s last 8 (its 8 blocks back to
+#: back, each waiting a cycle longer for its BufAlloc), the read-back unchanged.
 #: Exact: a cycle that moves is a behaviour change.
 WANT_LAST: dict[str, tuple[int, int]] = {
-    "cap_c12_2b_pool_r4_siteg": (32835, 55852), "cap_c12_2b_pool_r4_churn12": (24531, 34696),
-    "cap_c12_2b_pool_r4_tight12": (12730, 22500), "cap_c12_2b_pool_r1_full12": (24513, 32136),
-    "cap_c12_4b_pool_r4_siteg": (32836, 59500), "cap_c12_4b_pool_r4_churn12": (24532, 41992),
-    "cap_c12_4b_pool_r4_tight12": (12738, 29796), "cap_c12_4b_pool_r1_full12": (24514, 37000),
-    "cap_c12_2bcu_pool_r4_siteg": (32852, 55852), "cap_c12_2bcu_pool_r4_hold12": (20354, 34056),
-    "cap_c12_2bcu_pool_r1_nohold12": (9935, 26044), "cap_c12_2bcu_pool_r2_hold12": (20352, 34056),
-    "cap_c12_2bcu_pool_r8_hold12": (20354, 34056), "cap_c12_2bcu_pool_r2_pulse12": (49510, 63218),
-    "cap_c12_4bcu_pool_r4_siteg": (32853, 59500), "cap_c12_4bcu_pool_r4_hold12": (20355, 37704),
-    "cap_c12_4bcu_pool_r1_nohold12": (9935, 29996), "cap_c12_4bcu_pool_r2_hold12": (20355, 37704),
-    "cap_c12_4bcu_pool_r8_hold12": (20355, 37704), "cap_c12_4bcu_pool_r2_pulse12": (49513, 66866),
+    "cap_c12_2b_pool_r4_siteg": (32836, 55852), "cap_c12_2b_pool_r4_churn12": (24532, 34696),
+    "cap_c12_2b_pool_r4_tight12": (12738, 22500), "cap_c12_2b_pool_r1_full12": (24514, 32136),
+    "cap_c12_4b_pool_r4_siteg": (32837, 59500), "cap_c12_4b_pool_r4_churn12": (24533, 41992),
+    "cap_c12_4b_pool_r4_tight12": (12746, 29796), "cap_c12_4b_pool_r1_full12": (24515, 37000),
+    "cap_c12_2bcu_pool_r4_siteg": (32853, 55852), "cap_c12_2bcu_pool_r4_hold12": (20355, 34056),
+    "cap_c12_2bcu_pool_r1_nohold12": (9936, 26044), "cap_c12_2bcu_pool_r2_hold12": (20353, 34056),
+    "cap_c12_2bcu_pool_r8_hold12": (20355, 34056), "cap_c12_2bcu_pool_r2_pulse12": (49511, 63218),
+    "cap_c12_4bcu_pool_r4_siteg": (32854, 59500), "cap_c12_4bcu_pool_r4_hold12": (20356, 37704),
+    "cap_c12_4bcu_pool_r1_nohold12": (9936, 29996), "cap_c12_4bcu_pool_r2_hold12": (20356, 37704),
+    "cap_c12_4bcu_pool_r8_hold12": (20356, 37704), "cap_c12_4bcu_pool_r2_pulse12": (49514, 66866),
 }
 
 

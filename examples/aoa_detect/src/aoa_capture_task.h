@@ -142,6 +142,51 @@ inline ap_uint<36> word_energy(const cu::value_type x[NRX]) {
     return e;
 }
 
+/// |x|^2 of one sample word as a balanced tree with registers between its levels: the same value as
+/// word_energy (unsigned sums, exact at every level), for the two-words-a-cycle bodies (C = 12).
+/// word_energy's adds, two chained straight off the squares' DSP outputs, were the capture's worst path
+/// at 4 ns (plans/aoa_buffer_pool.md, *The capture's word energy at 4 ns*).  Here each antenna's
+/// re^2 + im^2 (32 bits) is registered as it leaves the DSPs -- one add after a DSP in a cycle -- then
+/// the 16 -> 8 -> 4 -> 2 -> 1 tree (33 to 36 bits) two levels a cycle from registers: l0, l2 and l4 bound
+/// to fabric adds of one cycle's latency, l1 and l3 chained into the level after.  The sample loop's
+/// iteration is one cycle longer than with word_energy (6 against 5, Vitis HLS 2025.1), so the block's
+/// message and every C = 12 notification a cycle later (capture.END_CYCLES_C12, END_CYCLES_POOL_C12).
+inline ap_uint<36> word_energy_tree(const cu::value_type x[NRX]) {
+#pragma HLS INLINE
+    ap_uint<32> l0[NRX];
+#pragma HLS ARRAY_PARTITION variable=l0 complete dim=1
+#pragma HLS BIND_OP variable=l0 op=add impl=fabric latency=1
+    ap_uint<33> l1[NRX / 2];
+#pragma HLS ARRAY_PARTITION variable=l1 complete dim=1
+    ap_uint<34> l2[NRX / 4];
+#pragma HLS ARRAY_PARTITION variable=l2 complete dim=1
+#pragma HLS BIND_OP variable=l2 op=add impl=fabric latency=1
+    ap_uint<35> l3[NRX / 8];
+#pragma HLS ARRAY_PARTITION variable=l3 complete dim=1
+    ap_uint<36> l4;
+#pragma HLS BIND_OP variable=l4 op=add impl=fabric latency=1
+    for (int k = 0; k < NRX; k++) {
+#pragma HLS UNROLL
+        const ap_int<32> re2 = x[k].re * x[k].re;
+        const ap_int<32> im2 = x[k].im * x[k].im;
+        l0[k] = (ap_uint<32>)((ap_uint<31>)re2 + (ap_uint<31>)im2);
+    }
+    for (int k = 0; k < NRX / 2; k++) {
+#pragma HLS UNROLL
+        l1[k] = (ap_uint<33>)l0[2 * k] + l0[2 * k + 1];
+    }
+    for (int k = 0; k < NRX / 4; k++) {
+#pragma HLS UNROLL
+        l2[k] = (ap_uint<34>)l1[2 * k] + l1[2 * k + 1];
+    }
+    for (int k = 0; k < NRX / 8; k++) {
+#pragma HLS UNROLL
+        l3[k] = (ap_uint<35>)l2[2 * k] + l2[2 * k + 1];
+    }
+    l4 = (ap_uint<36>)l3[0] + l3[1];
+    return l4;
+}
+
 /// The slot's header word at the bank width.
 template <int BW>
 ap_uint<BW> header_word(ap_uint<32> n) {
@@ -272,8 +317,8 @@ samples:
         const ap_uint<16> a = base + k * RL::CHW + sm;   // the beat's one address in both banks
         ring_b0[a] = w0;
         ring_b1[a] = w1;
-        acc[2 * k] += word_energy(&x[0]);
-        acc[2 * k + 1] += word_energy(&x[NRX]);
+        acc[2 * k] += word_energy_tree(&x[0]);
+        acc[2 * k + 1] += word_energy_tree(&x[NRX]);
     }
 }
 
@@ -329,8 +374,8 @@ samples:
                     }
                 }
             }
-            acc[2 * k] += word_energy(&x[0]);
-            acc[2 * k + 1] += word_energy(&x[NRX]);
+            acc[2 * k] += word_energy_tree(&x[0]);
+            acc[2 * k + 1] += word_energy_tree(&x[NRX]);
         }
         bank_write2<0, NBEAT>(ring_b0, t, base, pk);
         bank_write2<1, NBEAT>(ring_b1, t, base, pk);
@@ -571,8 +616,8 @@ samples:
         cu::write_array_lane<WORD>(&x[NRX], &w1, NRX);
         ring_b0[cb[2 * k] + sm] = w0;
         ring_b1[cb[2 * k + 1] + sm] = w1;
-        acc[2 * k] += word_energy(&x[0]);
-        acc[2 * k + 1] += word_energy(&x[NRX]);
+        acc[2 * k] += word_energy_tree(&x[0]);
+        acc[2 * k + 1] += word_energy_tree(&x[NRX]);
     }
 }
 
@@ -622,8 +667,8 @@ samples:
                     }
                 }
             }
-            acc[2 * k] += word_energy(&x[0]);
-            acc[2 * k + 1] += word_energy(&x[NRX]);
+            acc[2 * k] += word_energy_tree(&x[0]);
+            acc[2 * k + 1] += word_energy_tree(&x[NRX]);
         }
         bank_write2<0, NBEAT>(ring_b0, t, base, pk);
         bank_write2<1, NBEAT>(ring_b1, t, base, pk);

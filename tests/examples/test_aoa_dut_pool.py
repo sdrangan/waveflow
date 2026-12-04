@@ -37,8 +37,11 @@ def test_the_counts_and_decisions_are_pysims(measured, run):
 
 #: The RTL's block delay p99 (cycles from a block's last word to its answer's commit -- the controller's state
 #: message; against the golden), xsim 2025.1, recorded 2026-12-01 (v7; before, the commit was taken at the
-#: controller's take of the result, 7 cycles earlier than pysim's stamp).
-WANT_P99 = {"pool_2b_a16_1s1c_r2_s1_b200": 4186.69, "poolcu_2b_a16_1s1c_r2_s1_b200": 4202.69}
+#: controller's take of the result, 7 cycles earlier than pysim's stamp).  Re-recorded 2026-12-04 (on the
+#: systolic core v2, with the capture's registered energy tree, ``plans/aoa_buffer_pool.md``, *The capture's
+#: word energy at 4 ns*): the core v2 alone had moved them to 4,246.49 and 4,262.49 (this file failed at the
+#: merge), the energy tree to 4,249.73 and 4,262.49 (pysim's 4,248.53 and 4,263.53, each +1.00).
+WANT_P99 = {"pool_2b_a16_1s1c_r2_s1_b200": 4249.73, "poolcu_2b_a16_1s1c_r2_s1_b200": 4262.49}
 
 
 @pytest.mark.xsi
@@ -53,21 +56,23 @@ def test_the_per_block_metric_is_pysims(measured, run):
 
 
 #: Each design's residuals, RTL - pysim (xsim 2025.1, v7): the notifications', and the answers' by kind and
-#: class, ``{residual: count}``.
+#: class, ``{residual: count}``.  Re-recorded 2026-12-04 (the core v2 and the energy tree, as ``WANT_P99``):
+#: against the core v2 alone every notification's residual as was, each answer's -1 or +3 (at RTL a unit's
+#: answer moves 0 or 4 cycles with its notification's one, pysim's 1).
 WANT_RESIDUALS = {
     "pool_2b_a16_1s1c_r2_s1_b200": {
-        "notif": {-5: 1, -2: 5, -1: 2, 0: 69},
-        "check/alone": {0: 1, 1: 3, 2: 9, 3: 7, 4: 7}, "check/overlap": {-18: 1, -17: 1, -16: 1, -15: 1, 1: 1, 3: 1},
+        "notif": {-5: 2, -3: 1, -2: 5, -1: 3, 0: 66},
+        "check/alone": {1: 9, 2: 7, 3: 8, 4: 3}, "check/overlap": {-18: 1, -17: 1, -16: 1, -15: 1, 0: 1, 2: 1},
+        "check/queued": {1: 2, 2: 1}, "check/queued+overlap": {-7: 1},
+        "search/alone": {2: 10, 3: 7, 4: 6, 5: 9}, "search/overlap": {1: 1, 2: 1, 3: 1, 4: 1},
+        "search/queued": {3: 1, 4: 1, 6: 1}, "search/queued+overlap": {-15: 1}},
+    "poolcu_2b_a16_1s1c_r2_s1_b200": {
+        "notif": {-5: 2, -3: 1, -2: 5, -1: 3, 0: 66},
+        "check/alone": {0: 1, 1: 3, 2: 9, 3: 7, 4: 7},
+        "check/overlap": {-18: 1, -17: 1, -16: 1, -15: 1, 1: 1, 3: 1},
         "check/queued": {2: 2, 3: 1}, "check/queued+overlap": {-6: 1},
         "search/alone": {2: 9, 3: 10, 4: 7, 5: 6}, "search/overlap": {1: 1, 2: 1, 3: 1, 4: 1},
         "search/queued": {3: 1, 4: 1, 5: 1}, "search/queued+overlap": {-14: 1}},
-    "poolcu_2b_a16_1s1c_r2_s1_b200": {
-        "notif": {-5: 1, -2: 5, -1: 2, 0: 69},
-        "check/alone": {-1: 1, 0: 1, 1: 8, 2: 3, 3: 8, 4: 6},
-        "check/overlap": {-18: 1, -17: 1, -16: 1, -15: 1, 2: 1, 4: 1},
-        "check/queued": {-1: 1, 3: 1, 4: 1}, "check/queued+overlap": {-9: 1},
-        "search/alone": {2: 6, 3: 9, 4: 10, 5: 7}, "search/overlap": {1: 1, 2: 1, 3: 1, 4: 1},
-        "search/queued": {4: 1, 5: 1, 6: 1}, "search/queued+overlap": {-13: 1}},
 }
 
 
@@ -79,8 +84,9 @@ def test_each_job_differs_only_as_explained(measured, run):
     assert B.residuals(m) == WANT_RESIDUALS[run.name], B.residuals(m)
 
 
-#: Each run's last notification (the controller's take) and its counters' last word, xsim 2025.1.
-WANT_LAST = {"pool_2b_a16_1s1c_r2_s1_b200": (404023, 457680), "poolcu_2b_a16_1s1c_r2_s1_b200": (404038, 457680)}
+#: Each run's last notification (the controller's take) and its counters' last word, xsim 2025.1; the
+#: notification a cycle later from 2026-12-04 (the energy tree).
+WANT_LAST = {"pool_2b_a16_1s1c_r2_s1_b200": (404024, 457680), "poolcu_2b_a16_1s1c_r2_s1_b200": (404039, 457680)}
 
 
 @pytest.mark.xsi

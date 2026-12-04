@@ -43,9 +43,12 @@ def test_the_counts_and_decisions_are_pysims(measured, run):
 
 
 #: The RTL's block delay p99 (cycles from a block's last word to its answer's commit, against the golden), xsim
-#: 2025.1, recorded 2026-12-03 on the core v2; pysim's 6,566.00, 6,609.26 and 4,711.04.
-WANT_P99 = {"poolcu_2b_a16_1s1c_r2_s1_b1000": 6569.76, "ringcu_2b_a16_1s1c_r4_c16_s1_b1000": 6613.0,
-            "poolcu_2b_a16_2s1c_r2_s1_b1000": 4701.8}
+#: 2025.1, recorded 2026-12-03 on the core v2; pysim's 6,567.00, 6,610.26 and 4,712.04.  Re-recorded the same day
+#: with the capture's registered energy tree (``plans/aoa_buffer_pool.md``, *The capture's word energy at 4 ns*):
+#: every notification a cycle later, pysim's p99 +1.00 in all three, the RTL's 6,569.76 -> 6,573.0, 6,613.0 (as
+#: was) and 4,701.8 -> 4,706.2.
+WANT_P99 = {"poolcu_2b_a16_1s1c_r2_s1_b1000": 6573.0, "ringcu_2b_a16_1s1c_r4_c16_s1_b1000": 6613.0,
+            "poolcu_2b_a16_2s1c_r2_s1_b1000": 4706.2}
 
 
 @pytest.mark.xsi
