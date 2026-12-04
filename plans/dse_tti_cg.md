@@ -1,6 +1,6 @@
 # Plan: CG whitening per TTI on shared systolic and vector units -- architecture exploration in Sionna and pysim
 
-**Status: written 2026-12-04, not started.** From a conversation with the user (cloud session
+**Status: written 2026-12-04, not started; the user's answers to Section 8 folded in the same day (T8-T12).** From a conversation with the user (cloud session
 `session_01HnWt84WpDQCZEYFCciU8ji`, branch `ccr-afb17ab3-pm89ag`). It **revives** the CG study of
 `plans/dse_matrix_sched.md` (E0 and E1 done, PR #341; E2 never started) with a new framing of the
 timing, and replaces that plan's next step. **The first step is Phase A: architecture exploration with
@@ -44,13 +44,17 @@ point, which RTL cannot give and an untimed model cannot score.
 | T5 | **Out-of-cell interference, frequency dependent**, is part of the scenario: relevant to today's spectrum-sharing research, and it raises the load (whitening per sub-band), so the study can fill several units. |
 | T6 | **The systolic core is being changed** (`plans/systolic_core_v2.md`, branch `lab/systolic-core`). Its calibrated costs are taken **after** that work; until then Phase A uses timing models as parameters, and its numbers are provisional. |
 | T7 | **The first step is architecture exploration in Sionna and pysim** (Phase A). |
+| T8 | **Channel estimation is a power method that finds the directions of arrival** from the channel estimates of several SRS occasions (the dominant spatial subspace of their sample covariance). **It is to be experimented with first, especially in rich multipath** (step A2a). |
+| T9 | **The numerology of a standard 3.5 GHz deployment:** n78, 30 kHz SCS, 100 MHz carrier, 273 PRBs (3,276 subcarriers), 0.5 ms slot (the TTI), TDD. *Proposed:* a DDDSU-type pattern (DDDDDDDSUU as the alternative); to confirm. |
+| T10 | **A miss reuses the set's previous matrix** (stale); with none, no whitening (D3). *Read from the user's "yes"; to confirm.* |
+| T11 | **Where the channels and slots live** (on chip, external memory) is decided in the architecture planning, once the parameters are concrete. |
+| T12 | **The interference model** (how many interfering sites, what occupies part of the band) is decided later. |
 
 Carried over from `plans/dse_matrix_sched.md` unless the user says otherwise: **D1** (pre-silicon: no
 hardware in the loop), **D4** (the closest computed superset of an RB's user set, by a fixed rule), **D6**
 (the scheduler sees each user's SNR and the channel correlations), **D8** (the matrix scheduler runs on the
 A53 model, and its run time counts). **D3** (a miss means no whitening) and **D5** (partial solves are
-discarded) are to re-confirm: with TTIs, a miss could instead reuse the previous TTI's matrix (Section 8,
-item 3). **D7** (a 5 ms window) is replaced by T1.
+discarded) are replaced by T10: a miss reuses the set's previous matrix. **D7** (a 5 ms window) is replaced by T1.
 
 ## 3. The engine: a re-entrant line on shared units
 
@@ -60,9 +64,11 @@ item 3). **D7** (a 5 ms window) is replaced by T1.
   `(I + H Hᴴ) X = B` in the factored form, `H = Ĥ(S, b)` (`N_rx × m`, `m = 8·|S|`), `c` right-hand sides
   (`plans/dse_matrix_sched.md` E0). Per iteration: `T = Hᴴ D` and `S = D + H T` on arrays, then the norms,
   `dᴴs`, two divides and three axpys per column on the vector unit.
-- **Channel-estimation job:** a power (subspace) iteration giving a low-rank factor of a user's channel
-  from its SRS, per sub-band: a product on an array, then normalization (and orthogonalization at rank > 1)
-  on the vector unit, a few iterations. Its exact form is open (Section 8, item 1).
+- **Channel-estimation job (T8):** a power (subspace) iteration finding a user's directions of arrival
+  from the channel estimates of several SRS occasions: a product with their sample covariance on an array,
+  then normalization (and orthogonalization at rank > 1) on the vector unit, a few iterations. Its rank and
+  iteration count come from step A2a; in rich multipath both may grow and vary by user, which makes the
+  job's service time data-dependent.
 - **Precedence:** a CG job for TTI `n` can start only once the channel estimates it uses are done.
 
 ### Why its timing is not simple, even without memory contention
@@ -123,7 +129,11 @@ frequency responses on a band's grid) and the LTBF receiver (`plans/ltbf_dse/ltb
   a CPU is enough), whose UEs occupy **only part of the band** -- a neighbour's scheduled RBs, or a sharing
   user (another operator, an incumbent) on some sub-bands. The interference covariance then differs by
   sub-band, so whitening is per `(S, b)`: the number of sub-bands `N_b` multiplies the load.
-- **Time.** A run is a sequence of TTIs. The channel evolves by each path's Doppler (the `PathSet` keeps it);
+- **Numerology (T9).** n78, 30 kHz SCS, 100 MHz, 273 PRBs, 0.5 ms slots, TDD. The Denver helper's default
+  band (792 subcarriers at 120 kHz) is replaced by this grid (`channel()` takes any `freqs`). **TDD makes the
+  load bursty by itself:** SRS and uplink data come only in uplink slots, so the jobs arrive once every few
+  slots, and the engine has the downlink slots to catch up.
+- **Time.** A run is a sequence of TTIs (slots). The channel evolves by each path's Doppler (the `PathSet` keeps it);
   the Denver drops hold two snapshots 10 ms apart, enough to check the evolution. SRS arrives on its period.
 - **Traffic and the user scheduler.** A proportional-fair scheduler in Python, per TTI, over bursty arrivals:
   it gives the user sets per RB and so the candidate sets, which persist and correlate across TTIs. That
@@ -144,6 +154,7 @@ separately and joined afterwards (as E2's "deadline applied afterwards").
 |---|---|---|
 | A0 | The open items of Section 8 answered by the user | the answers recorded here |
 | A1 | **The scenario.** Interfering sites traced in the Denver scene; partial-band occupancy; the TTI sequence with Doppler evolution and periodic SRS; the proportional-fair scheduler | a run of 1,000 TTIs produces per-TTI user sets and channels; the interference visibly differs by sub-band |
+| A2a | **The direction-of-arrival experiment (T8).** The power method on the channel estimates of several SRS occasions, against the traced paths' true arrival directions and against an exact eigendecomposition, **over scenes from line of sight to rich multipath** (the Denver drops' LoS and NLoS users, angular spread, number of significant paths). Measured: the subspace error and the SINR loss of the whitening built on it, against the rank, the iterations, the number of SRS occasions and the users' speed (staleness). Expected: in rich multipath the dominant eigenvalues are close, so the power method converges slowly (its rate is the ratio of the (r+1)-th to the r-th eigenvalue) and a higher rank is needed | per scene class, the rank and iterations that reach a loss target, and how they vary by user: the channel-estimation job's size distribution for A3. If the method fails in rich multipath at any affordable rank, stop and report: the job's form changes |
 | A2 | **The untimed algorithm.** Channel estimation by the power method; the CG whitening per `(S, b)`; the closest-superset rule; the miss rule; the genie and the SINR loss. Brackets: every job on time (upper), none (lower) | the brackets over held-out runs; the loss from a miss large enough to matter (else the study is weak: stop and report) |
 | A3 | **The load.** Per TTI, the job list with each job's array and vector work (from op counts), its precedence and its deadline; its statistics: mean, variance, correlation across TTIs, the set-size mix | the load's distribution, and the provisioning a naive average-rate estimate gives |
 | A4 | **The engines in pysim**, B1, P, R (and R+X if A0 says so): composites of the existing pysim blocks, each unit with a **flat timing model** -- numbers from the golden, cycles from a timing model given as a parameter (`plans/dse_matrix_sched.md` Section 7, item 6; the FFT's flat pysim, `docs/guide/dsp/ssr_fft/timing.md`). The systolic timing parameterized until T6 lands; the vector unit from `VecTiming` (`waveflow/vecunit/calib.py`); the stream blocks from `waveflow/streams/timing.py` | B1's pysim reproduces E1's RTL cycles (7,663 a job at `m = 32`, `t = 4`; the pool within 0.4%); every engine runs 10,000 TTIs in minutes; the fast pysim equal to the full one on a short run |
@@ -197,17 +208,19 @@ them moves the miss rate beyond the proxy's noise, Phase D is not worth running 
 
 ## 8. Open -- to settle with the user before A1
 
-1. **The channel estimation:** what the power method factors (each user's SRS snapshots, a covariance),
-   its rank, its iterations, per sub-band or wideband, and how often (every TTI for the scheduled users, or
-   on the SRS period).
-2. **Sizes and the clock:** the TTI length (0.5 ms at 30 kHz, 0.125 ms at 120 kHz), RBs and sub-bands `N_b`,
-   antennas, users a cell, the largest set; the target clock (250 MHz on the xczu48dr, as before).
-3. **What a miss costs:** reuse the previous TTI's matrix for that set (stale), or no whitening (D3).
-4. **Where the channels and slots live:** on chip, or external memory (R+X); what else uses that port.
-5. **Arrays:** one array used twice an iteration, or the two products on different arrays; the array size
-   (waits for T6).
-6. **The interference model:** how many interfering sites, and what occupies part of the band (a
-   neighbour's scheduler, a sharing incumbent); fixed per run or varying by TTI.
+Answered 2026-12-04: channel estimation (T8), numerology (T9), a miss (T10); deferred: where the channels
+and slots live (T11), the interference model (T12). Still open:
+
+1. **The TDD pattern** (T9): DDDSU or DDDDDDDSUU, and the SRS period.
+2. **Sizes:** sub-bands `N_b`, antennas, users a cell, the largest set, SRS occasions a DoA estimate uses;
+   the target clock (250 MHz on the xczu48dr, as before).
+3. **A visit's granularity** (a Phase A knob, and a question for the systolic core v2): both of a CG
+   iteration's products, `T = Hᴴ D` then `H T`, use `H`. **One product a visit** lets each go to any free
+   array but streams `H` from the slot store twice an iteration; **both products in one visit** loads `H`
+   once (half the slot-store traffic, likely the shared bottleneck) but holds the array longer. The second
+   needs an array that keeps an operand across two commands, which depends on T6.
+4. **The channel-estimation cadence:** every SRS occasion, or less often (a DoA changes slowly); per
+   sub-band or wideband. A2a informs it.
 
 ## 9. Files to read
 
