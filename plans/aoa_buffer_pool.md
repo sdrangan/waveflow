@@ -1193,3 +1193,44 @@ units, a RAMB18 a half).
   (9,585 "DSP" for 1,065) and LUT cells rather than LUTs (42,047 against the unit's 28,222). The totals and the
   `blocks` rows are right. To fix in the framework (not done): the report's depth from the inventory's deepest
   path, and the census's `DSP` prefix limited to `DSP48E2` / `DSP58`.
+
+## Model v9 and the move to load 0.75 (2026-12-04, the cloud; the user's decisions)
+
+Cache v9 re-runs everything on the systolic core v2 (main `cb526d77`; `units.ENGINE_FED_CYCLES` 1,745 / 4,000).
+At full load against v8: the same 116 designs qualify at 80%, the best design at each level the same, p99 about
++50 cycles across the space (the unit's +30 a job), block error +0.09 points; at load 0.75 three pools at R = 1
+(one search unit) cross the 5% bar (4.56 -> 5.10%), at load 0.5 three more. The top 10 at 10,000 blocks, the
+hold depth and the thresholds move by tens of cycles and tenths of a point.
+
+The user's decisions on the lab's `lab/c12-v2` (above), merged into the cloud branch:
+
+1. **The replay's xsim at full load** (`replay_site.XSIM_C12_FULL`): the paper's three DUTs' `system_xsi`
+   seconds less their elaboration, fitted as a base plus a share per search unit -- 1,784 cycles a second with one
+   16 x 16 unit, 1,359 with two, about 920 with four (an 8 x 8 unit a quarter of a 16 x 16 one's share). Before:
+   1,706 for every design, from `cal_dut` at load 0.25 on the HLS core (4,377 on the core v2), although the
+   traces are full load's, where the HLS core's xsim was 6.3 to 6.5 times slower than the core v2's.
+2. **The resource model's rest of a C = 12 design** (`space.REST_C12`: 17,555 LUT, 23,287 FF, 64 DSP, the means
+   of the three DUTs' capture, reader, writer and controller in `dut_impl.json`): LUT within -2 to -5%, FF -1.5
+   to +0.4%, DSP +0.3% of Vivado; block RAM still 5.5 to 8.5% low (not changed).
+3. **The ring's capture at 4 ns**: the lab (`plans/prompts/aoa_capture_energy.txt`).
+
+**Then the rule moved the study to load 0.75.** With (2), the 2- and 4-bank pools at R = 2 both cost 28.0%
+(DSP-bound; before 27.6% and 28.0%), so full load's front has two steps. `scan.front_steps` also counted two
+designs of one timing (an extra check unit) as two steps by float rounding; a step must now be faster by half a
+cycle. Front steps at loads 1.0 / 0.75 / 0.5: 2 / 3 / 4, so the rule, as written, takes **load 0.75** (the
+user's decision against changing the rule to keep full load). `scan.STUDY_WL` drives `top10` (ten designs
+chosen at 0.75), `pool_holds`, `thresholds` (one file a workload), the replay
+(`cache/replay/site_v9_siteg_load0.75`), the agents' tables and the figures. Full load's v9 records are kept.
+
+At load 0.75 (pysim, model v9, seeds 1 to 3, 2,000 blocks): 30 / 109 / 149 qualify at 50 / 65 / 80% (92 ring,
+57 pool at 80%); the paper's pool at R = 2 1.64% at p99 6,595 (28%), its ring at R = 4 1.73% at 6,671 (39%); the
+ring at R = 2 9.12%. The front: the pool at 28%, then the pool with two search units **without catch-up** (4.70%,
+3,489, 53%) and the ring at R = 4 without catch-up, 4 credits (4.86%, 2,846, 55%) -- both under the bar on the
+mean, over it on one seed at 10,000 blocks (5.02%, 5.19%). The replay: pysim 15.1 / 16.0 / 16.4 tool-hours,
+RTL on 2,000 blocks 36.9 / 51.9 / 56.5 (2.4 to 3.4 times); on 200 and 500 blocks the best design (the pool
+without catch-up, 4.92% on seed 1) shows 6.4% and 7.0%, and the short-trace arms never find it at 65% and 80%.
+Written up in `docs/examples/aoa_detect/site_study.md` and `docs/evaluation/agentic_dse/`.
+
+**Open:** the paper's designs at RTL at load 0.75 and xsim's speed there (the replay charges full load's,
+slightly more, which favours pysim a little); the ring's capture at 4 ns; the score's azimuth now leaves out a
+reference block with no azimuth (one at load 0.75, seed 3, had made that run's median NaN).
