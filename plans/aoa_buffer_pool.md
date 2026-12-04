@@ -1448,3 +1448,8 @@ blocks, the pool's holds and the thresholds at 0.75. pysim; the cycle models fro
 - **The agents' tables** rebuilt on v10 (`agent/table.py`); the aoa tests pass (206, no vendor tools).
 - **Not yet at load 0.75**: the RTL runs and xsim's speed (`plans/prompts/aoa_lab_rtl_l075.txt`); the replay
   still charges full load's xsim speed.
+
+**Deferred (the user's decision, 2026-12-04).** The RTL runs at load 0.75, xsim's speed there, the ring's
+cascade-height trial and the 2,081-cycle notification of the pool's full-load record wait until the study is
+published, to be run once on the Waveflow of that day (`plans/prompts/aoa_lab_rtl_l075.txt`); whatever the lab
+finished before stopping is on `lab/rtl-l075`.

@@ -470,9 +470,10 @@ synthesis option (`-max_bram_cascade_height 4`) is being tried by the lab.
 
 ## What is next
 
-- **The paper's designs at RTL at load 0.75** -- the pool and the ring, the pool with two search units, and
-  the front's fast end without catch-up -- against pysim, and xsim's speed at that load for the replay.
-- **The ring's memory at 4 ns**: the block-RAM cascade-height trial (above).
+- **Deferred until publication** (the user's decision, 2026-12-04; `plans/prompts/aoa_lab_rtl_l075.txt`): the
+  paper's designs and the front's fast end at RTL at load 0.75 against pysim, and xsim's speed at that load for
+  the replay, run once on the Waveflow of the day.
+- **The ring's memory at 4 ns**: the block-RAM cascade-height trial (above), deferred with the runs.
 - **The agentic study on the site** (`plans/aoa_site_replay.md`, `docs/evaluation/agentic_dse/`): the tables
   are rebuilt at load 0.75 on model v10.
 - **Records made before the corrections**: the C = 8 study (v3), the site's v4 to v8 records, and v9 (before the
