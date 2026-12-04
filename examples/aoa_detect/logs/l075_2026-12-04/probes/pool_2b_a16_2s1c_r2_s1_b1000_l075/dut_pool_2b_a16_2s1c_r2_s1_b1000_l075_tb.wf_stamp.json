@@ -1,0 +1,18 @@
+{
+ "digest": "8715f269d181e5574c54794ffaf3a8a2af9d65551b720ded7d4d8f9c31563ca3",
+ "inputs": {
+  "run.sh": "fcd99b9220285e1e4b0364d5b464b7bbe59dfc92c9a472b4b5ced13fce18919d",
+  "WF_TB_CXXFLAGS": "e12d8a8fcb5c6105873346f327c3bb9bfed82aad1c723db0154e483f3554980e",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/xsi_loader.cpp": "cbae087ba7cd973313e6ac71fae928256e153230c05388fa7b719764a4d7e214",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/xsi_loader.h": "b1507173590f88a1cd7f3c9b680fa44f8d03487e6013dd925f4705c0d5435c07",
+  "<xsi.h>": "toolchain",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/xsi_shared_lib.h": "a050335dbb51ffb3f71c2c912321dfe9dab13308b7035afccde3b07291345438",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_tb.cpp": "f056e9ba1d1a321dab948d40913c17a7ddc7c2c6592d1c20d43429106dfe00e2",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_tb_harness.h": "2b25e7615f9d75d093a02416694e12dd4071ac532ff2babf3f037bac9338a269",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_ports.h": "b90acc29187996a9b179cbce0db4d619e4587147fa3c4814d435a2b0600be762",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/xsi_mm_host.h": "0986150ede2df427b0048e1f19e23628131065dcee58347e5050fa2d6b720078",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/xsi_bfm.h": "f93323c1e6168e3b50baf3cce02e34ff37495e760ed0e1e7fbc2006255ca26ad",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/xsi_simobj.h": "e435e33d3551bd0f69220c0932d721ef3144f5ab616983f4030838c56a8da811",
+  "/tmp/claude-1000/s/567253581847/scratchpad/l075/rtl_dut/pool_2b_a16_2s1c_r2_s1_b1000_l075/xsi_work/dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_dut_pool_2b_a16_2s1c_r2_s1_b1000_l075_probes/xsi_bundle.h": "a23c50a449eb460d4878418320f4861ad66d5b4ca51e7f78c5b6a6d78031e88d"
+ }
+}

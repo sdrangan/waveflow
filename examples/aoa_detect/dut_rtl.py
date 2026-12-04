@@ -18,6 +18,8 @@ decisions, word for word, are what make that pairing hold.
     python -m examples.aoa_detect.dut_rtl run --design pool                # the two gated pool designs
     python -m examples.aoa_detect.dut_rtl run --design six --which 0 1     # the study's six (step 3)
     python -m examples.aoa_detect.dut_rtl report --design six              # -> logs/dut_rtl_<name>.json
+    python -m examples.aoa_detect.dut_rtl run --design l075 --which 0 --rerun-xsim --log-suffix _alone   # xsim alone
+    python -m examples.aoa_detect.dut_rtl report --design l075 --record dut_rtl_l075.json --side-by-side 5
 """
 from __future__ import annotations
 
@@ -49,6 +51,10 @@ CTL_LINK_DEPTH, POOL_LINK_DEPTH, STRAIGHT_LINK_DEPTH = 64, 4, 64
 XBAR = {"latency_init": 2.0, "latency_travel": 2.0, "latency_read_return": 1.0}
 SRC_DIR, WORK_DIR = "src", "xsi_work"
 XSIM_TIMEOUT = 8 * 3600
+#: The workloads whose runs were named before the workload entered the name: the default (load 0.25) and full
+#: load.  Any other workload is named in the run's name (``siteg_load0.75`` -> ``_l075``), so a design's runs
+#: on two workloads build in two roots and are recorded and gated apart.
+_UNNAMED_WL = ("siteg_load0.25", "siteg")
 
 
 @dataclass(frozen=True)
@@ -66,7 +72,9 @@ class DutRun:
     def name(self) -> str:
         d = self.design
         return (f"{d.store}{'cu' if d.catch_up else ''}_{d.n_banks}b_a{d.A}_{d.n_search}s{d.n_check}c_r{d.R}"
-                + ("" if d.store == "pool" else f"_c{d.n_cred}") + f"_s{self.seed}_b{self.n_blocks}")
+                + ("" if d.store == "pool" else f"_c{d.n_cred}") + f"_s{self.seed}_b{self.n_blocks}"
+                + ("" if self.workload in _UNNAMED_WL
+                   else "_" + self.workload.replace("siteg_load", "l").replace(".", "")))
 
     @property
     def top(self) -> str:
@@ -336,16 +344,18 @@ def build_dag(run: DutRun, work_dir=WORK_DIR) -> tuple[BuildDag, str]:
     return dag, f"{run.top}_"
 
 
-def run_flow(run: DutRun) -> dict:
-    """The run's system flow through ``compare``, its steps' wall times (``logs/dut_rtl_<name>_run.json``)."""
+def run_flow(run: DutRun, rerun_xsim: bool = False, log_suffix: str = "") -> dict:
+    """The run's system flow through ``compare``, its steps' wall times (``logs/dut_rtl_<name><log_suffix>_run.json``).
+    *rerun_xsim*: the system simulation run again although fresh (to time it alone, say), and ``compare`` after it."""
     dag, p = build_dag(run)
     t0 = time.time()
-    res = dag.run(BuildConfig(root_dir=run.root, params={}), through=f"{p}compare")
+    res = dag.run(BuildConfig(root_dir=run.root, params={}), through=f"{p}compare",
+                  force=[f"{p}system_xsi"] if rerun_xsim else False)
     out = {"ok": all(r.success for r in res.values()), "seconds": round(time.time() - t0, 1),
            "failed": {n: (r.message or "")[-1500:] for n, r in res.items() if not r.success},
            "steps": {n: round(getattr(r, "elapsed_seconds", 0) or 0, 1) for n, r in res.items()}}
     LOGS.mkdir(exist_ok=True)
-    (LOGS / f"dut_rtl_{run.name}_run.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    (LOGS / f"dut_rtl_{run.name}{log_suffix}_run.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     return out
 
 
@@ -606,7 +616,41 @@ V8_RUNS = (SIX_RUNS[2], DutRun(Design(n_banks=2, A=16, n_search=2, n_check=1, R=
 #: The paper's designs on the systolic core v2 (``plans/aoa_buffer_pool.md``, *The study on the systolic core
 #: v2*): the pool with catch-up at R = 2, the ring with catch-up at R = 4, and the pool with two search units.
 CORE_V2_RUNS = (SIX_RUNS[0], SIX_RUNS[2], SEVEN_RUNS[0])
-RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS, "v8": V8_RUNS, "core_v2": CORE_V2_RUNS}
+
+
+def _l075(store: str, catch_up: bool, R: int, n_search: int = 1, n_cred: int = 16) -> DutRun:
+    return DutRun(Design(n_banks=2, A=16, n_search=n_search, n_check=1, R=R, n_cred=n_cred, catch_up=catch_up, wpc=2,
+                         store=store), workload="siteg_load0.75", n_blocks=1000)
+
+
+#: The study at load 0.75 (``plans/aoa_buffer_pool.md``, *At RTL at load 0.75*; ``dse.scan.STUDY_WL``), 1,000
+#: blocks of ``siteg_load0.75``, seed 1: (1) the pool with catch-up at R = 2 and (2) the ring with catch-up at R =
+#: 4, 16 credits (the paper's two), (3) the pool with catch-up at R = 2 with two search units, (4) the same pool
+#: without catch-up (the front's fast end, the replay's optimum at 65% and 80%), (5) the ring without catch-up at
+#: R = 4, 4 credits, two search units (the front's fastest step).
+L075_RUNS = (_l075("pool", True, 2), _l075("ring", True, 4), _l075("pool", True, 2, n_search=2),
+             _l075("pool", False, 2, n_search=2), _l075("ring", False, 4, n_search=2, n_cred=4))
+RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS, "v8": V8_RUNS, "core_v2": CORE_V2_RUNS,
+            "l075": L075_RUNS}
+
+
+def record(runs, path: Path, ms: list, side_by_side: int | None = None) -> None:
+    """Each run's measure (*ms*, :func:`report`'s) and its flow's steps (``logs/dut_rtl_<name>_run.json``; a
+    timing of the system simulation alone, ``..._alone_run.json``, beside it) into *path*, an entry a run by
+    name; the entries of other runs kept.  *side_by_side*: how many flows ran at once on the machine."""
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    for run, m in zip(runs, ms):
+        e = dict(m)
+        for key, sfx in (("flow", ""), ("flow_xsim_alone", "_alone")):
+            f = LOGS / f"dut_rtl_{run.name}{sfx}_run.json"
+            if f.exists():
+                e[key] = json.loads(f.read_text(encoding="utf-8"))
+        if side_by_side is not None:
+            e["flow"]["side_by_side"] = side_by_side
+        elif "flow" in data.get(run.name, {}) and "side_by_side" in data[run.name]["flow"]:
+            e["flow"]["side_by_side"] = data[run.name]["flow"]["side_by_side"]
+        data[run.name] = e
+    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
 
 
 def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
@@ -614,18 +658,27 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
     ap.add_argument("what", choices=("run", "report"))
     ap.add_argument("--design", choices=sorted(RUN_SETS), default="pool")
     ap.add_argument("--which", nargs="*", type=int, default=None, help="indices into the set")
+    ap.add_argument("--rerun-xsim", action="store_true",
+                    help="run: the system simulation again although fresh (its timing alone: with --log-suffix _alone)")
+    ap.add_argument("--log-suffix", default="", help="run: the run log's name suffix (logs/dut_rtl_<name><sfx>_run.json)")
+    ap.add_argument("--record", default=None, metavar="FILE",
+                    help="report: also write each run's measure and its flow's steps into FILE (e.g. dut_rtl_l075.json)")
+    ap.add_argument("--side-by-side", type=int, default=None, help="report --record: how many flows ran at once")
     a = ap.parse_args(argv)
     runs = RUN_SETS[a.design]
     runs = [runs[i] for i in a.which] if a.which is not None else list(runs)
     if a.what == "run":
         for run in runs:
-            r = run_flow(run)
+            r = run_flow(run, rerun_xsim=a.rerun_xsim, log_suffix=a.log_suffix)
             print(run.name, r["ok"], r["seconds"], "s", r["failed"] or "", flush=True)
         return
-    for m in report(runs):
+    ms = report(runs)
+    for m in ms:
         print(json.dumps({k: m[k] for k in ("counts", "same_decisions", "notif_rtl_minus_pysim",
                                             "answer_rtl_minus_pysim", "decision_rtl_minus_pysim")}))
         print(json.dumps(m["block"]))
+    if a.record:
+        record(runs, HERE / a.record, ms, a.side_by_side)
 
 
 if __name__ == "__main__":     # pragma: no cover

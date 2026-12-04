@@ -1,0 +1,5 @@
+/home/wirelesslab914/sundeep/waveflow-rtl075/waveflow/hw/hw_freerun.py:285: LoopDepthWarning: srch0: link 'srch0_eng_in_if' is on a cycle and carried a 256-word burst through depth 2. pysim admits such a burst whole once the link is empty; RTL stalls its writer after 2 words, which on a cycle can deadlock where pysim did not. Give the link a depth of at least 256 words (a feedback link holds whole frames), or show the loop live at RTL.
+  self.loop_depth_hazards = warn_loop_depth_hazards(self)
+/home/wirelesslab914/sundeep/waveflow-rtl075/waveflow/hw/hw_freerun.py:285: LoopDepthWarning: srch1: link 'srch1_eng_in_if' is on a cycle and carried a 256-word burst through depth 2. pysim admits such a burst whole once the link is empty; RTL stalls its writer after 2 words, which on a cycle can deadlock where pysim did not. Give the link a depth of at least 256 words (a feedback link holds whole frames), or show the loop live at RTL.
+  self.loop_depth_hazards = warn_loop_depth_hazards(self)
+poolcu_2b_a16_2s1c_r2_s1_b1000_l075 True 3746.7 s 
