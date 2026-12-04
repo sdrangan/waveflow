@@ -603,7 +603,10 @@ def report(runs) -> list:
 #: R = 1 with two search units.
 V8_RUNS = (SIX_RUNS[2], DutRun(Design(n_banks=2, A=16, n_search=2, n_check=1, R=1, n_cred=16, catch_up=True, wpc=2,
                                       store="pool"), workload="siteg", n_blocks=1000))
-RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS, "v8": V8_RUNS}
+#: The paper's designs on the systolic core v2 (``plans/aoa_buffer_pool.md``, *The study on the systolic core
+#: v2*): the pool with catch-up at R = 2, the ring with catch-up at R = 4, and the pool with two search units.
+CORE_V2_RUNS = (SIX_RUNS[0], SIX_RUNS[2], SEVEN_RUNS[0])
+RUN_SETS = {"pool": POOL_RUNS, "six": SIX_RUNS, "seven": SEVEN_RUNS, "v8": V8_RUNS, "core_v2": CORE_V2_RUNS}
 
 
 def main(argv=None) -> None:     # pragma: no cover - long runs, by hand

@@ -354,7 +354,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: five builds become two -- the RTL array at 4 x 4 and its C++ model synthesized at 8 x 8
 #: (tests/examples/test_systolic_scale.py, 5 -> 2) -- and the RTL array against the model on shared vectors, five
 #: shapes and two on the schedule's cycle (tests/linalg/test_systolic_array_vectors.py, +7).
-WANT_XSI_GATES = 628
+#: 628 + 6 -> 634 on 2026-12-03 (plans/aoa_buffer_pool.md, *The study on the systolic core v2*): the paper's three
+#: whole DUTs on the core v2, 1,000 blocks at full load, exact in every count, decision and rate
+#: (tests/examples/test_aoa_dut_core_v2.py).
+WANT_XSI_GATES = 634
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
