@@ -1234,3 +1234,188 @@ Written up in `docs/examples/aoa_detect/site_study.md` and `docs/evaluation/agen
 **Open:** the paper's designs at RTL at load 0.75 and xsim's speed there (the replay charges full load's,
 slightly more, which favours pysim a little); the ring's capture at 4 ns; the score's azimuth now leaves out a
 reference block with no azimuth (one at load 0.75, seed 3, had made that run's median NaN).
+
+## The capture's word energy at 4 ns (2026-12-03/04, the lab, branch `lab/capture-energy`)
+
+The brief: take the capture's word energy off the critical path in every capture variant, bit-exact, and say what moved.
+Vitis HLS / Vivado / xsim 2025.1, `xczu48dr-ffvg1517-2-e` at 4 ns, default flow, out of context; builds under `/tmp`,
+deleted once recorded.
+
+**In short:**
+- The four C = 12 sample bodies sum each word's energy in a registered, balanced tree. The values are unchanged; the
+  cost is one cycle at every block's end (`END_CYCLES_C12` 67/53 -> 68/54, `END_CYCLES_POOL_C12` 44 -> 45) and about
+  1,300 FF.
+- The word energy is now off the critical path everywhere.
+  - Pool with catch-up: +0.279 -> +0.206, the search unit's feeder as before.
+  - Pool with two search units: +0.137 -> +0.137, now in a search unit.
+  - Ring: -0.069 -> **+0.049**. Its limit is now its own ring memory (BRAM cascades and their bus write enables), so
+    the ring misses the +0.10 target. **Stopped there**: reaching it needs a synthesis setting or a framework change
+    (below).
+- All gates pass, re-pinned where the cycle moved: the capture's 186 + 44, and the DUTs' 6 + 8. The pool DUT's 8 had
+  already failed 4 at the base commit (the core v2).
+
+### The change: a registered, balanced tree (`word_energy_tree`)
+
+`src/aoa_capture_task.h`: the four `C = 12` sample bodies (`samples_2x512`, `samples_4x256`, `samples_pool_2x512`,
+`samples_pool_4x256`) sum each word's energy in a balanced tree with registers between its levels:
+- each antenna's `re^2 + im^2` (32 bits) is registered as it leaves the DSPs, so a cycle holds one add after a DSP;
+- then the 16 -> 8 -> 4 -> 2 -> 1 tree (33 to 36 bits), two levels a cycle from registers.
+
+`l0`, `l2` and `l4` are bound to fabric adds with one cycle's latency (`BIND_OP ... impl=fabric latency=1`); `l1` and
+`l3` are chained into the level after. The accumulation into `acc[j]` and the end of the block are unchanged.
+
+The value is word_energy's: unsigned sums, exact at every level (an antenna's term is at most 2^31, a word's at most
+2^35). The C = 8 bodies keep `word_energy`, and their RTL is unchanged.
+
+The sample loop, csynth 2025.1, the same in all four bodies (64 DSP, II = 1):
+
+| | states | the energy's cycles (HLS's estimate) | the loop |
+|---|---|---|---|
+| `word_energy` (before) | 5 | the squares; the DSP output into two adds (2.38 ns, 8 squares a state late in HLS's own balancing: the path that failed, a DSP into seven CARRY8); three adds (2.78); the 6:1 select and the 48-bit accumulate (2.66) | 1,539 cycles (2 x 512), 1,540 (4 x 256) |
+| `word_energy_tree` (after) | **6** | the squares; one add (1.23); two levels (2.69); two levels (2.67); the accumulate (2.84) | **1,540, 1,541** |
+
+The shapes tried on the way (csynth only, the 2 x 512 ring):
+- every level registered: 8 states;
+- the first level bound to the DSPs: 96 DSP, 7 states;
+- the first level left unbound: HLS made a 4-cycle `mac_muladd`, 9 states;
+- keeping 5 states (the first level registered, the rest chained, with the accumulators' dependence distance of 6
+  declared): 6 and 7 states.
+
+Within HLS's 2.92 ns budget the five adds after the DSPs (four tree levels and the accumulate) do not fit in two
+states once the first level is registered. **So one cycle a block is the price.**
+
+### The latency: one cycle at every C = 12 block's end; pysim's constants moved
+
+The block's message, and so every C = 12 notification and the pool's BufAlloc, leaves one cycle later, in every
+variant. `capture.py`:
+
+| constant | before | after |
+|---|---|---|
+| `END_CYCLES_C12` | `{True: 67, False: 53}` | `{True: 68, False: 54}` |
+| `END_CYCLES_POOL_C12` | 44 | 45 |
+
+- The rest are relative and unchanged: `RING_CU_SCAN_C12`, `FOUR_BANK_C12_CYCLES`, `CREDIT_C12_CYCLES`,
+  `POOL_CU_C12_CYCLES`.
+- So `end_cycles_of` is +1 at C = 12 in every variant (ring and pool, both bank counts, catch-up on and off).
+- The test: `test_aoa_capture_pool.py::test_the_end_of_block_model_is_the_pools` pins the new values (45, 46, 54, and
+  60 to 63 with catch-up).
+- C = 8 is untouched (`END_CYCLES`, `FOUR_BANK_CYCLES`, `CREDIT_CYCLES`).
+
+At RTL (xsim 2025.1) the shift is exactly one cycle:
+- Every C = 12 capture run's last notification is one cycle later, and the read-back is unchanged.
+- `tight12` (back to back) is 8 cycles later: each of its 8 blocks waits a cycle longer for its BufAlloc (46 / 57 cycles
+  after the previous block's last word, the model's 44 / 56).
+- Against pysim with the new constants, each notification is exactly where it was:
+  - the ring: 52 of 60 exact, 8 a cycle later at RTL;
+  - the pool: 496 of 554 exact, the rest a cycle later;
+  - the pool with catch-up: 58 of 82 exact, the rest within ±1.
+
+**Model note (not changed here):** the site cache `v9` was run with the old constants, so its C = 12 block delays are
+a cycle short (median and p99 +1 cycle, 4 ns, out of about 6,600 cycles). A re-run would be `v10`: the user's decision.
+
+### The capture alone: WNS and resources before and after (`capture_impl.py`, Vivado 2025.1)
+
+Each variant's harness out of context at 4 ns, the original body (a worktree on `a9bf6ecf`) and the tree, the same
+day. Recorded in `examples/aoa_detect/capture_impl.json` under `<key>_before_energy` and `<key>_energy_tree`
+(`capture_impl.py report --key-suffix`, new).
+
+| variant | WNS before (its worst path) | WNS after (its worst path) | LUT | FF | DSP / BRAM |
+|---|---|---|---|---|---|
+| ring, catch-up, R = 4, 2 x 512 | +0.091 (**the word energy**, 12 levels) | +0.074 (the ring memory's 7-deep RAMB36 cascade read) | 12,595 -> 13,519 (+924) | 15,943 -> 17,345 (+1,402) | 64 / 485 |
+| ring, catch-up, R = 4, 4 x 256 | +0.107 (the ring's cascade read) | +0.138 (a ring BRAM address) | 11,493 -> 11,985 (+492) | 16,395 -> 17,676 (+1,281) | 64 / 471 |
+| pool, R = 2, 2 x 512 | +0.264 (the DSPs' clock enable) | +0.257 (the reader's data register) | 11,133 -> 11,619 (+486) | 13,317 -> 14,597 (+1,280) | 64 / 228 |
+| pool, R = 2, 4 x 256 | +0.325 (the DSPs' clock enable) | +0.268 (the DSPs' clock enable) | 10,435 -> 10,945 (+510) | 14,346 -> 15,626 (+1,280) | 64 / 228 |
+| pool, catch-up, R = 2, 2 x 512 | +0.290 (**the word energy**, 10 levels) | +0.273 (a counter's clock enable) | 12,799 -> 13,283 (+484) | 15,386 -> 16,660 (+1,274) | 64 / 228 |
+| pool, catch-up, R = 2, 4 x 256 | +0.245 (a ring BRAM address) | +0.347 (a sample register's clock enable) | 12,096 -> 12,604 (+508) | 16,578 -> 17,873 (+1,295) | 64 / 228 |
+
+- After the change, no energy add is among any variant's ten worst paths.
+- The tree costs 1,274 to 1,402 FF (its pipeline registers, two words a beat) and 484 to 924 LUT.
+- The worst paths left are the ring memory's cascade reads and clock-enable fanouts: routing, 3 to 8 levels.
+
+### The paper's three DUTs out of context at 4 ns (`dut_impl.py`, Vivado 2025.1, one at a time)
+
+From the system tops of the gates below (the core v2), one at a time, 22:35 to 00:37. Recorded in
+`examples/aoa_detect/dut_impl.json`: the entries replaced keep theirs under `before_energy_tree`
+(`report --keep-before`). The machine was busy with the gates, so Vivado's seconds are not comparable (2,017 /
+2,117 / 2,826 s against 1,491 / 1,733 / 2,237).
+
+| design | WNS before (worst path) | WNS after (worst path) | LUT | FF | the capture's block (`u_cap_sub`): LUT / FF |
+|---|---|---|---|---|---|
+| **pool, catch-up, R = 2** | +0.279 (the search unit's feeder into an `eng_b` BRAM address) | **+0.206** (the same path, 0 levels, 98% route) | 49,008 -> 49,560 | 117,726 -> 119,014 | 11,870 -> 12,036 / 14,090 -> 15,369 |
+| **ring, catch-up, R = 4** | -0.069 (**the word energy**: a DSP into seven CARRY8, 12 levels; 4 failing endpoints) | **+0.049** (the memory writer's write strobe into a ring BRAM's write enable, 6 levels, 84% route) | 50,179 -> 51,151 | 120,008 -> 121,430 | 12,197 -> 13,232 / 15,580 -> 16,992 |
+| **pool, catch-up, R = 2, two search units** | +0.137 (**the word energy**, 13 levels) | **+0.137** (the second search unit's store task, a compare into a select, 1 level, 95% route) | 78,102 -> 78,617 | 208,821 -> 210,118 | 11,814 -> 12,026 / 14,092 -> 15,370 |
+
+DSP (1,191 / 1,191 / 2,256) and block RAM are unchanged everywhere. Hold is met (+4 to +7 ps).
+
+- **The word energy is off the critical path in all three.**
+  - In the two pools, the worst paths are the search units' (WNS +0.206 and +0.137, both above +0.10). The capture's
+    worst is its buffer memory's read (+0.259) or its DSPs' clock-enable fanout (+0.309): pool with catch-up, ten
+    worst.
+  - In the ring, the ten worst all end in the capture device's ring memory, not the kernel: the bus-side write enables
+    from the memory writer (+0.049 to +0.092) and the 7-deep RAMB36 cascade reads into the window's `dat_q` (+0.064 to
+    +0.090).
+- **The ring misses the target (+0.10) by 51 ps: STOP, reported.**
+  - Its limit now is the ring memory. A bank of 8,192 x 512 bits is built of RAMB36 cascades 7 deep; Waveflow
+    generates the memory and its bus window, not this kernel.
+  - The capture alone shows the same cascade read at +0.074 (above).
+  - What would reach it, none of it the word energy and none tried here:
+    - the cascade cap that closed the R = 8 ring (`synth_design -max_bram_cascade_height 4`: +0.023 / +0.083,
+      `plans/aoa_site_c12_rtl.md`), a synthesis setting, not the default flow;
+    - or, in the framework, a register on the window's cascade read and on the bus port's write enables.
+  - Achievable on the default flow with this change: **+0.049 ns** on the ring, **+0.206** and **+0.137** on the
+    pools.
+
+### At RTL against pysim (xsim 2025.1)
+
+Before, the base commit `a9bf6ecf` (worktree); after, this branch. Same tools, same day.
+- **The capture's gates** (`test_aoa_capture_c12.py`, `test_aoa_capture_pool.py`, `-m "xsi or vitis"`: 186): 156 passed
+  at once. The 30 failures were all `test_the_last_cycles_are_exact`, each notification a cycle later (`tight12` 8),
+  the read-back unchanged.
+  - Re-pinned (`WANT_LAST`, both files), all 186 pass.
+  - Every other gate passed with the new constants unchanged: the energies and notifications word for word, the ring
+    and buffers read back, the counters, csim and csynth (the sample loop at II = 1), the end of block within a cycle
+    of the model, the back-to-back BufAlloc wait (`tight12`: 46 / 57 cycles, the model's 44 / 56; the docstring
+    updated).
+- **C = 8's** (`test_aoa_capture_xsi.py`, `test_aoa_capture_hls.py`: 44) pass; their RTL is unchanged.
+- **The paper's three DUTs** (`test_aoa_dut_core_v2.py`, 6 gates):
+  - Counts and decisions are pysim's exactly. The rates, the medians (+1 cycle in both) and the p99s are within 10 of
+    pysim's.
+  - The RTL's p99 moved: pool with catch-up 6,569.76 -> **6,573.0**, ring 6,613.0 (as was), two search units 4,701.8
+    -> **4,706.2**. pysim's: 6,566.00 -> 6,567.00, 6,609.26 -> 6,610.26, 4,711.04 -> 4,712.04 (each +1.00).
+  - Re-pinned (`WANT_P99`). Record `examples/aoa_detect/dut_rtl_core_v2.json` (the replaced values under
+    `before_energy_tree`).
+- **The pool's 200-block DUT gates** (`test_aoa_dut_pool.py`, 8) **already failed 4 at the base commit**: the p99s
+  (4,246.49 / 4,262.49 against the pinned 4,186.69 / 4,202.69) and the residual histograms. They were pinned
+  2026-12-01 on the HLS core and not re-pinned at the core v2's merge.
+  - Against that baseline, the energy tree moved every job's notification residual by 0 (77 of 77) and each answer's
+    by -1 or +3. The last notification is +1, the RTL p99 4,249.73 / 4,262.49 (pysim's +1.00).
+  - Re-pinned (`WANT_P99`, `WANT_RESIDUALS`, `WANT_LAST`; the docstrings say which change moved what), all 8 pass.
+  - Record `examples/aoa_detect/dut_rtl_pool.json` (the v7 values under `before_core_v2`, the base commit's under
+    `core_v2_before_energy_tree`).
+- **Why the answers move 0 or 4.** At RTL a unit's answer moves 0 or 4 cycles when its notification moves one (in the
+  paper's DUTs: -1 in 714 jobs and +3 in 216, pool with catch-up; 704 / 232, ring); pysim's moves 1. The units read
+  in a 4-cycle rhythm the samples' arrival sets, not traced further.
+  - Once in the 1,000-block pool with catch-up, this crosses a block's end. Stream 0's queued check (block 567, behind
+    three others) answers 7 cycles before block 571's last word in pysim, and at RTL 1 cycle after it (+8 against
+    pysim, +5 before).
+  - So at RTL stream 0 is still pending at block 571's end, and its search notification for block 569 (a catch-up)
+    leaves at block 572's end, a block later than pysim's.
+  - The notifications are the same, in the same order, with the same decisions and rates. In the record this job
+    reads +2,081 (notification) and +1,854 (answer), the job before it -200.
+  - The core v2 file does not gate per-job cycles, for this reason. It is a knife edge of the units' answer times,
+    not of the capture.
+
+### Elsewhere
+
+- **The replay's capture costs** (`dse/replay_site.py`, `_capture_impl`) take every `c12_*` record of
+  `capture_impl.json`, and charge a variant that was never implemented its store's mean. The 12 records above would
+  have entered that mean, and `test_aoa_agent.py::test_the_service_charges_what_the_replay_charges` failed: the
+  service's 70,731 s against the replay's committed 70,827.
+  - They are now left out by their suffixes, as the `_ppo` runs are. The replay's costs are as they were, and
+    `test_aoa_agent.py` and `test_aoa_replay.py` pass (12).
+- **The resource model is not changed.** `space.REST_C12`, the rest of a C = 12 design fitted on the three DUTs, was
+  fitted before the tree. Against the new implementations it is LUT 0.4 to 3.5% high and FF 0.5 to 2.7% low,
+  within 5% as before (`dut_impl.json`'s `against_model`). The capture's ~1,300 FF more are inside that.
+- **The fast suite** (`-m "not vitis and not xsi and not gem5 and not sionna"`) has only this machine's known
+  failures (`test_init_project` 4, `test_dse_cg_run_agent` 3, `test_markov_figures` 2, `test_retrieval_eval`,
+  `test_usage_index`, `test_xsi_workspace_copies`).

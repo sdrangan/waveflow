@@ -121,7 +121,11 @@ CREDIT_CYCLES = {16: 0, 1: -2}
 #: its ``hit`` flags; II = 1 at ``C = 8``).  Four banks of 256 bits add one cycle (the sample loop's one
 #: extra beat), one credit takes one off.  Fitted on the ungated decide stage; the sector-gated one the C = 12
 #: tops build (``_g1``) keeps them: every notification of its ten gated runs within a cycle.
-END_CYCLES_C12 = {True: 67, False: 53}
+#: **One cycle more from 2026-12-03** (67 -> 68, 53 -> 54; ``plans/aoa_buffer_pool.md``, *The capture's word
+#: energy at 4 ns*): the C = 12 sample loops sum each word's energy in a registered tree (``word_energy_tree``),
+#: their iteration 6 cycles against 5 (csynth 2025.1), so the block's message, and every notification, a cycle
+#: later at RTL.
+END_CYCLES_C12 = {True: 68, False: 54}
 #: **The ring's catch-up window scan grows with R** (``plans/aoa_buffer_pool.md``, *At RTL: the paper's two
 #: designs*; csynth 2025.1): 28 cycles at R = 8, where :data:`END_CYCLES_C12` was measured, 16 at R = 4 -- 3 a
 #: slot plus 4. The whole DUT at R = 4 confirmed it: every notification 12 cycles sooner at RTL than the
@@ -140,8 +144,10 @@ CREDIT_C12_CYCLES = {16: 0, 1: -1}
 #: back (``capture_system``'s ``siteg``, ``churn12``, ``full12``, ``tight12``, both bank counts): every one
 #: within a cycle, 496 of 554 exact (the rest a cycle later at RTL).  Its BufAlloc leaves just before the
 #: first send slot -- at RTL the next block's samples could take it 45 cycles after the last word with no
-#: answer drained, 56 with twelve (one more at 4 x 256), against this model's 43 and 55.
-END_CYCLES_POOL_C12 = 44
+#: answer drained, 56 with twelve (one more at 4 x 256), against this model's 43 and 55.  One cycle more from
+#: 2026-12-03 (44 -> 45): the sample loop's energy tree, as :data:`END_CYCLES_C12` -- the BufAlloc too (46 and 57
+#: at RTL, the model's 44 and 56), every notification of the 20 pool runs at the cycle it had against pysim.
+END_CYCLES_POOL_C12 = 45
 #: The pool with catch-up (``plans/aoa_buffer_pool.md``, *At RTL*, *The pool's catch-up*; Vitis HLS / xsim 2025.1):
 #: :data:`END_CYCLES_POOL_C12`'s model and these cycles more, by ``(n_banks, R)`` -- the holds' pass (12 cycles,
 #: 13 at 2 x 512 from R = 4 and at 4 x 256 from R = 2) before the BufAlloc, and the allocation loop as deep as
