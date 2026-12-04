@@ -130,7 +130,7 @@ the site at full load, seed 1. Block delay from each block's last sample to its 
   notifies 12 cycles sooner at RTL: pysim's end of block for the ring was measured at $R = 8$ only. A few
   tails are not yet explained.
 - Two more designs at a quarter of the load, 200 blocks: the counts and rates are exact, and the p99 is
-  within 1.2 cycles ([the record](../../examples/aoa_detect/site_study.md#at-rtl-the-pools-whole-design-against-pysim)).
+  within 1.2 cycles ([the record](../../examples/aoa_detect/site_study.md#at-rtl-the-papers-designs-against-pysim)).
 - **The ranking holds**: five ring designs on 500 blocks gave the same order at RTL and in pysim (Spearman
   1.0; [timing fidelity](../timing_fidelity/index.md) for the method).
 
