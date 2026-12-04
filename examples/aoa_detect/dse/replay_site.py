@@ -35,7 +35,7 @@ from examples.aoa_detect.dse import replay
 from examples.aoa_detect.dse.costs import COST, XSIM_V3
 from examples.aoa_detect.dse.costs import synth_cost as _C8_SYNTH
 from examples.aoa_detect.dse.oracle import _load
-from examples.aoa_detect.dse.scan import block_error
+from examples.aoa_detect.dse.scan import STUDY_WL, block_error
 from examples.aoa_detect.dse.space import Design, designs, resources
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -200,7 +200,7 @@ def table(model: str, blocks: int | None = None) -> dict:
     blocks = FULL if blocks is None else blocks
     if blocks not in _TABLES:
         rows = {}
-        for (key, seed, _b), r in _load("pysim", "siteg", blocks, version=VERSION).items():
+        for (key, seed, _b), r in _load("pysim", STUDY_WL, blocks, version=VERSION).items():
             if seed != SEED:
                 continue
             d = Design(**r["design"])
@@ -238,7 +238,9 @@ def _job(args):
     return replay.run_study(*args)
 
 
-OUT = Path(__file__).resolve().parent / "cache" / "replay" / f"site_{VERSION}"
+#: the study's load in the name when it is not full load (``site_v9`` is full load's, before the move to 0.75)
+OUT = Path(__file__).resolve().parent / "cache" / "replay" / (f"site_{VERSION}" if STUDY_WL == "siteg"
+                                                              else f"site_{VERSION}_{STUDY_WL}")
 
 
 def main(argv=None) -> None:
@@ -257,7 +259,8 @@ def main(argv=None) -> None:
         rows = list(ex.map(_job, jobs))
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "runs.jsonl").write_text("".join(json.dumps(r, default=float) + "\n" for r in rows))
-    replay.plot(rows, replay.IMAGES / f"replay_site_{VERSION}.png")
+    replay.plot(rows, replay.IMAGES / (f"replay_site_{VERSION}.png" if STUDY_WL == "siteg"
+                                       else f"replay_site_{VERSION}_{STUDY_WL}.png"))
     s = replay.summarize(rows)
     (OUT / "summary.json").write_text(json.dumps(s, indent=1, default=float))
     print(json.dumps(s, indent=1, default=float))
