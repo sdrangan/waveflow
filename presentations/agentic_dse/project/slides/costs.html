@@ -3,21 +3,21 @@
 <h2>Synthesis adds up. Simulation multiplies.</h2>
 <div class="row" style="gap:64px;margin-top:10px">
 <div style="width:520px;flex:none;display:flex;flex-direction:column;gap:36px">
-<div class="rise d1" style="display:flex;flex-direction:column;gap:8px"><p class="stat res">67</p><p class="txt">block configurations to build: each synthesized once, shared by every design</p></div>
-<div class="rise d2" style="display:flex;flex-direction:column;gap:8px"><p class="stat time">516</p><p class="txt">designs to simulate: every combination of them that fits the chip</p></div>
+<div class="rise d1" style="display:flex;flex-direction:column;gap:8px"><p class="stat time">516</p><p class="txt">designs that fit the chip, built from a few dozen blocks: each block synthesized once, shared by every design</p></div>
+<div class="rise d2" style="display:flex;flex-direction:column;gap:8px"><p class="stat res">≈250×</p><p class="txt">less to simulate one design in pysim than at RTL</p></div>
 </div>
 <div class="rise d3" style="flex:1;display:flex;flex-direction:column;gap:24px">
 <table class="tbl">
-<tr><th>To evaluate all 516 designs</th><th class="num">Traditional</th><th class="num">With Waveflow</th></tr>
-<tr><td>Build every block once</td><td class="num">10.8 h</td><td class="num">10.8 h</td></tr>
-<tr><td>Calibrate every block once</td><td class="num">--</td><td class="num">5.2 h</td></tr>
-<tr><td>Simulate every design, 2,000 blocks</td><td class="num">349 h</td><td class="num">1.5 h</td></tr>
-<tr class="tot"><td>Total</td><td class="num">about 360 h</td><td class="num">about 18 h</td></tr>
+<tr><th>What each step costs</th><th class="num">Traditional</th><th class="num">With Waveflow</th></tr>
+<tr><td>Build a block (a 16 × 16 search unit), once</td><td class="num">17 min</td><td class="num">17 min</td></tr>
+<tr><td>Calibrate the whole design, once</td><td class="num">--</td><td class="num">52 min</td></tr>
+<tr class="tot"><td>Simulate one design, 2,000 blocks</td><td class="num">about 0.7 h</td><td class="num">about 10 s</td></tr>
+<tr><td>Simulate all 516 designs, 3 seeds</td><td class="num">--</td><td class="num">1.1 h on 4 cores</td></tr>
 </table>
-<div class="note">Computed from measured per-run costs, not 516 RTL runs. A smart optimizer simulates only some designs, and then the gain is 2 to 3 times (later).</div>
+<div class="note">Builds and calibration are paid per block; simulation per design. A search that simulates only some designs, and still synthesizes (about 8 h), gains less: 2.4 to 3.4 times (later).</div>
 </div>
 </div>
-<p class="foot">Vitis HLS, Vivado and xsim 2025.1 on an 8-core machine; pysim on 4 cores, 3 seeds</p>
+<p class="foot">Vitis HLS, Vivado and xsim 2025.1 on an 8-core machine (xsim at full load, one search unit); pysim on one core</p>
 <img class="logo" src="/_blob/557b9e4f3f79d5048a7f8d16a7dc3a49" alt="NYU Wireless">
-<aside>This is the economic core. Synthesis is paid per block: the 516 designs are built from only 67 block configurations, 36 capture variants, 12 crossbars, 9 controllers, 6 dispatchers, 2 search units, 2 check units. Both flows pay that: 10.8 hours. RTL simulation is paid per design, for every combination: about 349 hours, 0.24 to 1.33 hours each, median 0.71. With pysim the same coverage is 1.5 hours on 4 cores, plus 5.2 hours of calibration once. So for the whole space, about 20 times. Be honest about the next number: a smart optimizer looks at a few dozen designs, not 516, and shares the synthesis, so its gain is 2 to 3 times. The gain grows with the number of combinations, scenarios and trace length.</aside>
+<aside>This is the economic core. Synthesis is paid per block: the 516 designs are built from a few dozen block configurations, each synthesized once and shared by every design that uses it. A 16 by 16 search unit takes 17 minutes, a capture variant 8.5 to 14, the small blocks 3 to 8. Calibration is also per block: 52 minutes for every device of the design. RTL simulation is paid per design, for every combination: about 0.7 hours of xsim for 2,000 blocks with one search unit, 0.9 with two. pysim runs the same design in about 10 seconds, about 250 times less, and the whole space, 516 designs times three seeds, in 1.1 hours on 4 cores. Be honest about the next number: a smart optimizer looks at a few dozen designs, not 516, and still pays about 8 hours of synthesis, so its gain is 2.4 to 3.4 times. The gain grows with the number of combinations, scenarios and trace length.</aside>
 </section>

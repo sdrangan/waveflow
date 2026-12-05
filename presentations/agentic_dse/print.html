@@ -95,7 +95,7 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <x-shape kind="arrow-right" class="arrow" style="grid-column:4;width:56px;height:44px;background:#B4570F"></x-shape>
 <div class="card rise d3" style="grid-column:5"><h3>RTL design</h3><p class="sm">The hardware itself: every register, every clock cycle</p><p class="cost">weeks by hand; much faster with AI</p></div>
 <x-shape kind="arrow-right" class="arrow" style="grid-column:6;background:#9A8DA8"></x-shape>
-<div class="card slow rise d4" style="grid-column:7"><h3>Synthesis</h3><p class="sm">Maps the design onto the chip</p><p class="cost">3 min to 1 hour per block</p></div>
+<div class="card slow rise d4" style="grid-column:7"><h3>Synthesis</h3><p class="sm">Maps the design onto the chip</p><p class="cost">3 to 17 min per block</p></div>
 <x-shape kind="arrow-right" class="arrow" style="grid-column:8;background:#9A8DA8"></x-shape>
 <div class="card slow rise d5" style="grid-column:9"><h3>RTL simulation</h3><p class="sm">Every clock cycle of the whole design</p><p class="cost">about 40 min for 17 ms of signal</p></div>
 <div class="out rise" style="grid-column:3;animation-delay:.6s"><x-shape kind="arrow-down" class="downarrow" style="background:#57068C"></x-shape><p class="word perf">Performance</p><p class="sm">Rate, SNR, BLER, MSE, …</p></div>
@@ -129,7 +129,7 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <div class="rise d5" style="position:absolute;left:845px;top:752px;width:290px;display:flex;flex-direction:column;gap:6px"><p class="txt" style="font-weight:600;color:#57068C">Much faster with AI</p><p class="sm">Agents now write the hardware code</p></div>
 <div class="rise d5" style="position:absolute;left:1179px;top:752px;width:613px;display:flex;gap:20px;align-items:flex-start">
 <svg aria-label="Hourglass" width="44" height="64" viewBox="0 0 44 64"><path d="M4 3H40M4 61H40M8 3C8 22 36 24 36 32C36 40 8 42 8 61M36 3C36 22 8 24 8 32C8 40 36 42 36 61" fill="none" stroke="#8A430B" stroke-width="4" stroke-linecap="round"/><path d="M14 54L22 44L30 54Z" fill="#B4570F"/></svg>
-<div style="display:flex;flex-direction:column;gap:6px"><p class="txt" style="font-weight:600;color:#8A430B">No faster with AI</p><p class="sm">Hours a block to synthesize, hours a design to simulate</p></div>
+<div style="display:flex;flex-direction:column;gap:6px"><p class="txt" style="font-weight:600;color:#8A430B">No faster with AI</p><p class="sm">Minutes a block to synthesize, most of an hour a design to simulate</p></div>
 </div>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
@@ -143,7 +143,7 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <div class="card bres rise d2" style="flex:none"><h3 class="res">Resources</h3><p class="txt">synthesize each block once</p></div>
 <div class="card btime rise d3" style="flex:none"><h3 class="time">Timing</h3><p class="txt">a short RTL run: read off the latency, assume it holds</p></div>
 </div>
-<div class="callout rise d4" style="flex:1"><p class="kick" style="color:#C9A8E6">Works when the latency is fixed</p><p class="big">An FFT, a FIR filter, a matrix multiply of fixed size</p><p class="txt">Our search unit, a 16 × 16 systolic array, takes 2,036 cycles, every time. One short run, one number, done.</p></div>
+<div class="callout rise d4" style="flex:1"><p class="kick" style="color:#C9A8E6">Works when the latency is fixed</p><p class="big">An FFT, a FIR filter, a matrix multiply of fixed size</p><p class="txt">Our search unit, a 16 × 16 systolic array, takes the same time, just under one block, every time. One short run, one number, done.</p></div>
 </div>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
@@ -199,7 +199,7 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <div class="row" style="margin-top:4px">
 <div class="card rise d2"><h3><span style="color:#B3261E">1</span> · Buffer overflow</h3><p class="sm">A block that waits too long is overwritten, or no buffer is free: the answer is lost.</p></div>
 <div class="card rise d3"><h3><span style="color:#B3261E">2</span> · Contention</h3><p class="sm">12 streams share 1 to 4 search units and one memory port, and one emitter lights up about two sectors at once.</p></div>
-<div class="card rise d4"><h3><span style="color:#B3261E">3</span> · Computation delay</h3><p class="sm">A search takes about one block (2,036 cycles). A late answer is a wrong answer.</p></div>
+<div class="card rise d4"><h3><span style="color:#B3261E">3</span> · Computation delay</h3><p class="sm">A search takes just under one block (a block is 2,083 cycles). A late answer is a wrong answer.</p></div>
 </div>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
@@ -217,7 +217,7 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <div class="rise d3" style="position:absolute;left:1400px;top:470px;width:392px;height:260px;background:#E4E7EC;border-radius:16px"></div>
 <p class="rise d3" style="position:absolute;left:1422px;top:482px;width:350px;font-size:24px;font-weight:600;color:#2F3B47">Vendor tools</p>
 <div class="card slow rise d3" style="position:absolute;left:1422px;top:530px;width:348px"><h3>RTL synthesis and simulation</h3><p class="sm">slow, but short runs, once per block</p></div>
-<div class="rise d5" style="position:absolute;left:520px;top:780px;width:780px"><p class="txt" style="font-weight:600"><span class="perf">Performance</span>, <span class="res">resources</span> and <span class="time">timing</span> of the whole design: about 12 s, against about 40 min at RTL</p></div>
+<div class="rise d5" style="position:absolute;left:520px;top:780px;width:780px"><p class="txt" style="font-weight:600"><span class="perf">Performance</span>, <span class="res">resources</span> and <span class="time">timing</span> of the whole design: about 10 s, against about 0.7 h at RTL</p></div>
 <div class="rise d5" style="position:absolute;left:128px;top:900px;width:1664px;background:#EEE6F3;border-left:8px solid #57068C;border-radius:8px;padding:18px 24px"><p class="txt"><b style="color:#57068C">Not another spec-to-RTL engine.</b> Good tools, and now agents, already write the RTL. Waveflow evaluates what they write: quickly, and against the hardware.</p></div>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
@@ -227,21 +227,21 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <h2>Synthesis adds up. Simulation multiplies.</h2>
 <div class="row" style="gap:64px;margin-top:10px">
 <div style="width:520px;flex:none;display:flex;flex-direction:column;gap:36px">
-<div class="rise d1" style="display:flex;flex-direction:column;gap:8px"><p class="stat res">67</p><p class="txt">block configurations to build: each synthesized once, shared by every design</p></div>
-<div class="rise d2" style="display:flex;flex-direction:column;gap:8px"><p class="stat time">516</p><p class="txt">designs to simulate: every combination of them that fits the chip</p></div>
+<div class="rise d1" style="display:flex;flex-direction:column;gap:8px"><p class="stat time">516</p><p class="txt">designs that fit the chip, built from a few dozen blocks: each block synthesized once, shared by every design</p></div>
+<div class="rise d2" style="display:flex;flex-direction:column;gap:8px"><p class="stat res">≈250×</p><p class="txt">less to simulate one design in pysim than at RTL</p></div>
 </div>
 <div class="rise d3" style="flex:1;display:flex;flex-direction:column;gap:24px">
 <table class="tbl">
-<tr><th>To evaluate all 516 designs</th><th class="num">Traditional</th><th class="num">With Waveflow</th></tr>
-<tr><td>Build every block once</td><td class="num">10.8 h</td><td class="num">10.8 h</td></tr>
-<tr><td>Calibrate every block once</td><td class="num">--</td><td class="num">5.2 h</td></tr>
-<tr><td>Simulate every design, 2,000 blocks</td><td class="num">349 h</td><td class="num">1.5 h</td></tr>
-<tr class="tot"><td>Total</td><td class="num">about 360 h</td><td class="num">about 18 h</td></tr>
+<tr><th>What each step costs</th><th class="num">Traditional</th><th class="num">With Waveflow</th></tr>
+<tr><td>Build a block (a 16 × 16 search unit), once</td><td class="num">17 min</td><td class="num">17 min</td></tr>
+<tr><td>Calibrate the whole design, once</td><td class="num">--</td><td class="num">52 min</td></tr>
+<tr class="tot"><td>Simulate one design, 2,000 blocks</td><td class="num">about 0.7 h</td><td class="num">about 10 s</td></tr>
+<tr><td>Simulate all 516 designs, 3 seeds</td><td class="num">--</td><td class="num">1.1 h on 4 cores</td></tr>
 </table>
-<div class="note">Computed from measured per-run costs, not 516 RTL runs. A smart optimizer simulates only some designs, and then the gain is 2 to 3 times (later).</div>
+<div class="note">Builds and calibration are paid per block; simulation per design. A search that simulates only some designs, and still synthesizes (about 8 h), gains less: 2.4 to 3.4 times (later).</div>
 </div>
 </div>
-<p class="foot">Vitis HLS, Vivado and xsim 2025.1 on an 8-core machine; pysim on 4 cores, 3 seeds</p>
+<p class="foot">Vitis HLS, Vivado and xsim 2025.1 on an 8-core machine (xsim at full load, one search unit); pysim on one core</p>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
 </section>
@@ -249,7 +249,7 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <p class="kick">Waveflow · The questions</p>
 <h2>Three questions, tested on one design</h2>
 <div style="display:flex;flex-direction:column;gap:24px;margin-top:16px">
-<div class="card rise d1" style="flex-direction:row;align-items:center;gap:32px"><p class="stat" style="font-size:64px;width:60px">1</p><div style="flex:1;display:flex;flex-direction:column;gap:6px"><p class="big">Does pysim give the RTL's answers?</p><p class="sm">On whole designs, at full load, on long traces</p></div><p class="chip c-m">measured</p></div>
+<div class="card rise d1" style="flex-direction:row;align-items:center;gap:32px"><p class="stat" style="font-size:64px;width:60px">1</p><div style="flex:1;display:flex;flex-direction:column;gap:6px"><p class="big">Does pysim give the RTL's answers?</p><p class="sm">On whole designs, on long traces</p></div><p class="chip c-m">measured</p></div>
 <div class="card rise d2" style="flex-direction:row;align-items:center;gap:32px"><p class="stat" style="font-size:64px;width:60px">2</p><div style="flex:1;display:flex;flex-direction:column;gap:6px"><p class="big">Does it make the search cheaper?</p><p class="sm">The same optimizer, with and without pysim, every tool charged its measured time</p></div><p class="chip c-m">measured</p></div>
 <div class="card rise d3" style="flex-direction:row;align-items:center;gap:32px"><p class="stat" style="font-size:64px;width:60px">3</p><div style="flex:1;display:flex;flex-direction:column;gap:6px"><p class="big">Do AI agents use it?</p><p class="sm">The same agent, with and without pysim</p></div><p class="chip c-p">pilots only</p></div>
 </div>
@@ -381,38 +381,58 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <div style="flex:1;display:flex;flex-direction:column;gap:20px">
 <div class="callout lightc rise d2" style="padding:20px 24px"><p class="txt" style="font-weight:600;color:#B3261E">Ring: 2 of 4 answers lost</p><p class="sm">The waiting searches read their blocks after they were overwritten.</p></div>
 <div class="callout lightc fragment" data-fragment-index="1" style="padding:20px 24px"><p class="txt" style="font-weight:600;color:#8A430B">Pool: all 4 answered</p><p class="sm">The last one almost 3 blocks late.</p></div>
-<div class="callout fragment" data-fragment-index="2" style="padding:20px 24px"><p class="txt" style="color:#F7F5FA;font-weight:600">In the study, at equal memory: block error 1.5% for the pool, 9.9% for the ring</p></div>
+<div class="callout fragment" data-fragment-index="2" style="padding:20px 24px"><p class="txt" style="color:#F7F5FA;font-weight:600">In the study, at equal memory: block error 1.64% for the pool, 9.12% for the ring</p></div>
 </div>
 </div>
-<p class="foot">Illustrative schedule, to scale: a block every 2,083 cycles, a search 2,036 cycles</p>
+<p class="foot">Illustrative schedule, to scale: a block every 2,083 cycles, a search just under a block</p>
+<img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
+
+</section>
+<section id="front">
+<p class="kick">The example · The design space</p>
+<h2>516 designs at load 0.75: the front</h2>
+<div class="row" style="gap:48px;align-items:flex-start">
+<img class="rise d1" src="figures/site_front.png" alt="Resource level against block delay p99 at load 0.75, each design coloured by store and catch-up where its block error is within 5%, with the front of three steps" style="width:880px;height:636px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<div style="flex:1;display:flex;flex-direction:column;gap:22px">
+<div class="rise d2"><p class="txt" style="font-weight:600">The paper's two designs</p><p class="sm">Pool, R = 2: block error 1.64%, p99 6,595 cycles, 28% of the part<br>Ring, R = 4: 1.73%, 6,671 cycles, 39%</p></div>
+<div class="rise d3"><p class="txt" style="font-weight:600">At equal memory, the ring loses</p><p class="sm">The ring at the pool's memory: 9.12%. It needs twice the memory to qualify.</p></div>
+<div class="rise d4"><p class="txt" style="font-weight:600">The fast end sits at the bar</p><p class="sm">Two designs without catch-up, 4.70% and 4.86%, just under 5%: each crosses it on one seed of three at 10,000 blocks</p></div>
+<div class="rise d5"><p class="txt" style="font-weight:600">Why load 0.75</p><p class="sm">The rule takes the heaviest load whose front has 3 steps; full load's has 2</p></div>
+</div>
+</div>
+<p class="foot">pysim, model v9, 3 seeds × 2,000 blocks; its cycle models measured with Vitis HLS, Vivado and xsim 2025.1, xczu48dr at 4 ns</p>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
 </section>
 <section id="fidelity">
 <p class="kick">The evidence · Question 1</p>
-<h2>pysim against RTL: 5 of 7 designs exact</h2>
-<div class="row" style="gap:48px;align-items:flex-start">
-<img class="rise d1" src="figures/fidelity_p99.png" alt="Block delay p99, RTL minus pysim, for five whole designs: within 10 cycles; block error identical" style="width:1040px;height:448px;object-fit:contain;background:#FFFFFF;border-radius:12px">
-<div style="flex:1;display:flex;flex-direction:column;gap:20px">
-<div class="rise d2"><p class="txt" style="font-weight:600">5 of 7 whole designs</p><p class="sm">Every decision and block-error rate identical; p99 delay within 10 cycles of 4,674 to 12,837</p></div>
-<div class="rise d3"><p class="txt" style="font-weight:600">2 of 7 on a knife edge</p><p class="sm">1 or 2 notifications in 900 differ: a few cycles either side of a read</p></div>
-<div class="rise d4"><p class="txt" style="font-weight:600">The ranking holds</p><p class="sm">Five designs ranked the same at RTL and in pysim</p></div>
+<h2>pysim against RTL: the paper's 3 designs exact</h2>
+<table class="tbl rise d1">
+<tr><th style="width:34%">Whole design, 1,000 blocks</th><th class="num">notifications, RTL = pysim</th><th class="num">decisions, the same set</th><th class="num">block error, RTL = pysim</th><th class="num">p99 delay, RTL / pysim</th></tr>
+<tr><td>Pool, R = 2</td><td class="num">939</td><td class="num">928</td><td class="num">1.429%</td><td class="num">6,570 / 6,566</td></tr>
+<tr><td>Ring, R = 4</td><td class="num">948</td><td class="num">932</td><td class="num">1.196%</td><td class="num">6,613 / 6,609</td></tr>
+<tr><td>Pool, R = 2, two search units</td><td class="num">951</td><td class="num">938</td><td class="num">1.111%</td><td class="num">4,702 / 4,711</td></tr>
+</table>
+<div class="row" style="gap:28px">
+<div class="card rise d2"><h3>Exact where the metric reads</h3><p class="sm">Every count, every decision, the block-error rate; p99 within 10 cycles</p></div>
+<div class="card rise d3"><h3>Each RTL run: 20 to 27 min</h3><p class="sm">1,230 to 1,636 s of xsim for 1,000 blocks. pysim: seconds.</p></div>
+<div class="card slow rise d4"><h3>Next: at load 0.75</h3><p class="sm">These runs are at full load; the study's load-0.75 designs at RTL are next</p></div>
 </div>
-</div>
-<p class="big rise d5">Each RTL run: 1.6 to 2.9 hours. pysim: seconds.</p>
-<p class="foot">Whole designs, 1,000 blocks at full load (about 2.1 million cycles each); Vitis HLS, Vivado and xsim 2025.1</p>
+<p class="foot">Search unit on the RTL systolic array (core v2); 1,000 blocks at full load, seed 1, about 2.1 million cycles each; Vitis HLS, Vivado and xsim 2025.1, xczu48dr at 4 ns</p>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
 </section>
 <section id="optimizer">
 <p class="kick">The evidence · Question 2</p>
-<h2>The same optimizer: 2 to 3 times less tool time</h2>
-<img class="rise d1" src="figures/replay_site_v8.png" alt="Share of optimizer runs whose pick is within 5% of the best, against tool hours, at three resource levels" style="width:1664px;height:420px;object-fit:contain;background:#FFFFFF;border-radius:12px">
+<h2>The same optimizer: 2.4 to 3.4× less tool time</h2>
+<p class="chip c-p" style="position:absolute;left:1592px;top:150px">provisional</p>
+<img class="rise d1" src="figures/replay_site_v9_siteg_load0.75.png" alt="Share of optimizer runs whose pick is within 5% of the best, against tool hours, at three resource levels" style="width:1664px;height:420px;object-fit:contain;background:#FFFFFF;border-radius:12px">
 <div class="row">
-<div class="card rise d2"><h3>pysim: 16 to 19 tool-hours</h3><p class="sm">against 34 to 59 at RTL, to find the best design (TPE, 30 runs an arm)</p></div>
-<div class="card rise d3"><h3>Why not 20 times?</h3><p class="sm">The optimizer simulates only some designs, and synthesis (about 9 h) is the same in both</p></div>
-<div class="card slow rise d4"><h3>Short RTL runs mislead</h3><p class="sm">200-block traces found the best in only 7% and 3% of runs</p></div>
+<div class="card rise d2"><h3>pysim: 15 to 16 tool-hours</h3><p class="sm">against 37 to 57 at RTL on 2,000 blocks, to find the best design (TPE, 30 runs an arm)</p></div>
+<div class="card rise d3"><h3>Why not 250 times?</h3><p class="sm">The optimizer simulates only some designs, and synthesis (about 8 h) is the same in both</p></div>
+<div class="card slow rise d4"><h3>Short RTL runs miss it</h3><p class="sm">On 200 or 500 blocks the best design (4.92%) looks like 6.4 to 7.0%: never found at 65% and 80%</p></div>
 </div>
+<p class="foot">Provisional: RTL simulation charged at full load's xsim speed until load 0.75's is measured, which favours pysim slightly. Load 0.75, seed 1; Vitis HLS, Vivado and xsim 2025.1</p>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
 </section>
@@ -437,12 +457,12 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <div class="row" style="gap:48px;align-items:flex-start">
 <img class="rise d1" src="figures/site_pilots.png" alt="Site study pilots: traditional 26.8 tool hours, Waveflow 12.5" style="width:1000px;height:369px;object-fit:contain;background:#FFFFFF;border-radius:12px">
 <div style="flex:1;display:flex;flex-direction:column;gap:20px">
-<p class="chip c-p rise d2">pilot: one run per arm</p>
+<p class="chip c-p rise d2">pilot: one run per arm, on the earlier tables</p>
 <div class="rise d2"><p class="txt" style="font-weight:600">Waveflow agent</p><p class="sm">Ran pysim on all 648 designs, then checked the 4 best at RTL</p></div>
 <div class="rise d3"><p class="txt" style="font-weight:600">Traditional agent</p><p class="sm">Reasoned from unit costs: 5 syntheses, 16 RTL simulations</p></div>
 </div>
 </div>
-<div class="callout rise d4" style="flex-direction:row;gap:48px;align-items:center"><p class="stat" style="color:#F7F5FA;font-size:80px;white-space:nowrap">44 / 44</p><p class="txt" style="color:#D9CCE5">pilot agents, on two design spaces, found the optimum. With pysim: 1.1 to 3.5 times less tool time, at $0.26 to $0.79 a run.</p></div>
+<div class="callout rise d4" style="flex-direction:row;gap:48px;align-items:center"><p class="stat" style="color:#F7F5FA;font-size:80px;white-space:nowrap">44 / 44</p><p class="txt" style="color:#D9CCE5">pilot agents, on two design spaces, found the optimum (site pilots on the earlier tables: full load, model v7). With pysim: 1.1 to 3.5 times less tool time, at $0.26 to $0.79 a run.</p></div>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
 </section>
@@ -453,10 +473,10 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <div style="flex:1.1;display:flex;flex-direction:column;gap:16px">
 <div class="card slow rise d1" style="flex:none"><h3>Pilots, not a study</h3><p class="sm">One run per arm per objective so far</p></div>
 <div class="card slow rise d2" style="flex:none"><h3>A space small enough to solve</h3><p class="sm">648 designs: both arms reach the optimum, so only tool time separates them</p></div>
-<div class="card slow rise d3" style="flex:none"><h3>Synthesis still dominates</h3><p class="sm">The same hours in both arms cap the gain</p></div>
+<div class="card slow rise d3" style="flex:none"><h3>Load 0.75 not yet at RTL</h3><p class="sm">Fidelity is measured at full load; the replay is provisional, and the front's fast end sits at the 5% bar</p></div>
 <div class="card slow rise d4" style="flex:none"><h3>Parameters, not architectures</h3><p class="sm">The agents tune a design; they do not yet invent one</p></div>
 </div>
-<div class="callout rise d5" style="flex:1;gap:22px"><p class="big">Next</p><p class="txt">The scored study: many runs per arm, tighter budgets, larger spaces</p><p class="txt">Agents that change the design itself: new blocks, new algorithms</p><p class="txt">More designs beyond this one</p><p class="txt">The replay makes this cheap: minutes and under $1 a run</p></div>
+<div class="callout rise d5" style="flex:1;gap:22px"><p class="big">Next</p><p class="txt">The paper's designs and the fast end at RTL at load 0.75</p><p class="txt">The scored study: many runs per arm, tighter budgets, larger spaces</p><p class="txt">Agents that change the design itself: new blocks, new algorithms</p><p class="txt">More designs beyond this one</p><p class="txt">The replay makes this cheap: minutes and under $1 a run</p></div>
 </div>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">
 
@@ -491,7 +511,7 @@ x-shape[kind=arrow-down]{clip-path:polygon(30% 0,70% 0,70% 58%,100% 58%,50% 100%
 <p class="txt"><b>SystemC/TLM, SimEvents:</b> written by the modeller</p>
 <p class="txt"><b>gem5:</b> its authors' processor model</p>
 <p class="txt" style="color:#57068C"><b>pysim:</b> calibrated per block against its RTL, checked on whole designs, the hardware from the same source</p></div>
-<div class="note rise d5">Speed is measured only against RTL simulation (about 200× per design). Not yet against Simulink's cycle-accurate model; not claimed against SystemC.</div>
+<div class="note rise d5">Speed is measured only against RTL simulation (about 250× per design). Not yet against Simulink's cycle-accurate model; not claimed against SystemC.</div>
 </div>
 </div>
 <img class="logo" src="figures/nyu_wireless_violet.png" alt="NYU Wireless">

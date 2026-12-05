@@ -1,5 +1,10 @@
 # Plan: pre-silicon design of a matrix scheduler -- which whitening matrices to compute before a deadline
 
+**SUPERSEDED 2026-12-04 (the user):** the 5 ms window framing was not delay sensitive enough (the jobs of
+TTI `n` are due at `n+2` or `n+3`). The study continues as `plans/dse_tti_cg.md`: a TTI queue whose backlog
+carries over, a re-entrant engine on shared systolic and vector units, out-of-cell interference, and
+architecture exploration in Sionna and pysim first. E0 and E1 below stay valid as B1, its calibration point.
+
 **Status: E0 and E1 DONE, merged in PR #341 (2026-11-23); next E2.** Written 2026-11-22 from a long design
 conversation with the user (cloud session `session_01HnWt85iSFAfaupHA1sSwTL`, branch `ccr-62d70dbe-679k63`).
 E1's engine is `examples/cg_pool/`, built on the laptop at `DEFAULT_PART` (xc7z020, 100 MHz, Vitis 2025.1):
