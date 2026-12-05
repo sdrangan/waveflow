@@ -111,6 +111,34 @@ python -m waveflow.cpu.calib.calibrate test --platform-dir <platform> --commit <
 python -m waveflow.cpu.calib.calibrate area --platform-dir <platform>   # then area-fit, area-test
 ```
 
-gem5 runs in its dependency image (`ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1`) from a build
-at `WAVEFLOW_GEM5_ROOT`; McPAT runs natively from `WAVEFLOW_MCPAT_ROOT`. `pytest -m gem5` runs the
-ground-truth gates, and fails the session if any of them skips.
+gem5 runs in its dependency image (`ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1`); McPAT runs
+natively. `pytest -m gem5` runs the ground-truth gates, and fails the session if any of them skips.
+
+## Setting up gem5 and McPAT
+
+Neither tool ships with Waveflow (gem5 alone is a 6.5 GB build). Waveflow ships the recipe, pinned to
+the versions the shipped platform was calibrated with, and installs them with one command:
+
+```bash
+waveflow tools status --text                 # where each tool is looked for; usable or not, and why
+waveflow tools install gem5 mcpat --text     # clone, check the pinned commit, build in Docker
+waveflow tools install gem5 --dry-run --text # the commands only
+```
+
+| tool | version | built with |
+|---|---|---|
+| gem5 | `v25.1.0.1` (commit `c8222cc6`) | `scons build/ARM/gem5.opt` in `ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1`; `util/m5`'s `libm5.a` cross-built for arm64 with the aarch64 gcc Vitis bundles |
+| McPAT | `74d4759f` (HP's repository) | `make CXX=g++ CC=gcc` in the same image (overrides `mcpat.mk`'s `-m32`; no source change) |
+
+It needs `git`, Docker, and an aarch64 cross gcc: `WAVEFLOW_AARCH64_GCC`, else the one in a Vitis
+install (`<Vitis>/gnu/aarch64/lin/aarch64-linux/bin/aarch64-linux-gnu-gcc`), whose folder is mounted
+read-only into the image. gem5 takes one to one and a half hours to build on 8 cores. Each step is skipped
+when its output exists, so an interrupted install resumes; `--force` rebuilds. An install writes
+`WAVEFLOW_BUILD.json` beside each tool (the commit, the image and its digest, the cross gcc and its
+version, each command and its time), and refuses a checkout at another commit.
+
+**Where they live** (the first that is set): `WAVEFLOW_GEM5_ROOT` / `WAVEFLOW_MCPAT_ROOT` for one tool's
+folder; `WAVEFLOW_TOOLS_ROOT` for a folder holding `gem5/` and `mcpat/`; else
+`~/.local/share/waveflow/tools` (`$XDG_DATA_HOME/waveflow/tools` when that is set). An existing build
+can be moved there as it is: the runner mounts gem5's folder into the image at `/gem5`, wherever it is on
+the host.

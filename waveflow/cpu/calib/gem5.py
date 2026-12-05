@@ -15,8 +15,9 @@ What a row records, and why:
 * provenance — gem5 tag and commit, compiler and its version, flags, core, cache and DRAM
   configuration, and the pre-registration commit — because a measured number belongs to its tools.
 
-Tools are located by environment variable with defaults matching the plan's layout:
-``WAVEFLOW_GEM5_ROOT`` (``~/ali/tools/gem5``), ``WAVEFLOW_GEM5_IMAGE``, ``WAVEFLOW_AARCH64_GCC``
+Tools are located by environment variable: ``WAVEFLOW_GEM5_ROOT`` (else ``gem5/`` under
+:func:`waveflow.cpu.calib.tools.tools_root`; ``waveflow tools install gem5`` builds it there),
+``WAVEFLOW_GEM5_IMAGE``, ``WAVEFLOW_AARCH64_GCC``
 (else the Vitis-bundled cross compiler) and ``WAVEFLOW_CPU_CALIB_WORK`` for build and run output.
 """
 
@@ -35,10 +36,10 @@ from typing import Any
 
 from waveflow.cpu.calib.kernels import EMPTY, KERNEL_DIR, Kernel
 from waveflow.cpu.calib.prereg import PreregistrationError, SweepPlan
+from waveflow.cpu.calib.tools import GEM5_IMAGE as DEFAULT_IMAGE
+from waveflow.cpu.calib.tools import GEM5_TAG, default_gem5_root, missing_hint
 from waveflow.cpu.task import regime_features
 
-GEM5_TAG = "v25.1.0.1"
-DEFAULT_IMAGE = "ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1"
 #: Compile flags of every measured binary (``-DWF_GEM5`` turns the markers on).
 CFLAGS = ("-O2", "-static", "-DWF_GEM5")
 
@@ -253,11 +254,7 @@ class Gem5Runner:
     """Build kernels and measure them on gem5.  One runner is one tool + core configuration."""
 
     config: Gem5Config = field(default_factory=Gem5Config)
-    gem5_root: Path = field(
-        default_factory=lambda: Path(
-            os.environ.get("WAVEFLOW_GEM5_ROOT", Path.home() / "ali/tools/gem5")
-        )
-    )
+    gem5_root: Path = field(default_factory=lambda: default_gem5_root())
     image: str = field(
         default_factory=lambda: os.environ.get("WAVEFLOW_GEM5_IMAGE", DEFAULT_IMAGE)
     )
@@ -285,9 +282,9 @@ class Gem5Runner:
     def unavailable(self) -> str | None:
         """Why this runner cannot measure, or ``None`` when it can."""
         if not self.gem5_opt.is_file():
-            return f"no gem5 build at {self.gem5_opt} (set WAVEFLOW_GEM5_ROOT)"
+            return missing_hint("gem5", self.gem5_opt, "WAVEFLOW_GEM5_ROOT")
         if not self.libm5.is_file():
-            return f"no libm5.a at {self.libm5} (build util/m5 for arm64)"
+            return f"no libm5.a at {self.libm5} (`waveflow tools install gem5` builds it)"
         if not self.cc or not Path(self.cc).exists():
             return "no aarch64-linux-gnu-gcc (set WAVEFLOW_AARCH64_GCC)"
         if shutil.which("docker") is None:

@@ -68,7 +68,10 @@ MODEL_VERSION = "v3"
 #: ``"v9"``: v8 on the systolic core v2 (``plans/systolic_core_v2.md``, Phase 2a, merged 2026-12-03): the
 #: search unit's measured cycles (``units.ENGINE_FED_CYCLES``, ``SearchUnit.LATE_CYCLES``), its sequencer fit and
 #: resources (``space.SEARCH_UNIT_V4``) moved, so every record is re-run.
-SITE_VERSION = "v9"
+#: ``"v10"``: v9 with the capture's word energy in a registered tree (``plans/aoa_buffer_pool.md``, *The capture's
+#: word energy at 4 ns*; the user's decision, 2026-12-04): every C = 12 end of block one cycle later
+#: (``capture.END_CYCLES_C12`` 68 / 54, ``END_CYCLES_POOL_C12`` 45), so every record is re-run.
+SITE_VERSION = "v10"
 CACHE = Path(__file__).resolve().parent / "cache" / MODEL_VERSION
 #: The truth oracle's deviations from the designer's pysim (see the module docstring).
 TRUTH = {"search_scale": 1.15, "check_scale": 1.4, "msg_cycles": 6,
@@ -247,7 +250,7 @@ def _run(d: Design, model: str, seed: int, n_blocks: int, wl: str = "timing", po
         decs = system_decisions(s)
         sc = score_sectors(decs, truth, n_blocks, wcfg, s.golden.cfg)
         out["stream_loss"] = stream_loss(_ref_scores[(seed, n_blocks, wl)], sc)
-        if SITE_VERSION >= "v5":                    # the per-block metric (plans/aoa_buffer_pool.md)
+        if int(SITE_VERSION[1:]) >= 5:              # the per-block metric (plans/aoa_buffer_pool.md); by number: "v10" < "v5" as text
             (tp, th, ta), gp = _ref_blocks[(seed, n_blocks, wl)]
             ans = block_answers(decs, n_blocks, wcfg)
             cm = stream_commit_cycles(s.ctl.job_log, s.block_in, s.cap.decide.end_cycles, wcfg.C, n_blocks)

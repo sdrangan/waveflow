@@ -1,0 +1,34 @@
+Lab cleanup on nyu-wirelesslab914 (the user's decisions, 2026-12-04). Never touch ~/sundeep/dse_runs/ or ~/.secrets/. Act only on this account's files and processes. Stop and report on anything unexpected. df -h /home at the start and the end.
+
+A. THE STAGE8 WORKTREE (all its commits are on origin/main)
+   1. The 12 orphaned shells with their cwd in ~/sundeep/waveflow/.claude/worktrees/stage8 (PIDs 468318 472781 631813 643920 659805 666068 700758 715506 728277 737624 738045 747791; each loops `while pgrep -f "pytest -m not vitis ..."; do sleep 10; done`, which never exits). For each: confirm it is still that loop, its owner is this account (ps -o user= -p PID) and its cwd is in the worktree (readlink /proc/PID/cwd); skip and report any that fail a check. Kill the confirmed shells and their sleep children; confirm no process has its cwd in the worktree.
+   2. git -C ~/sundeep/waveflow worktree remove --force ~/sundeep/waveflow/.claude/worktrees/stage8   (its untracked files: a generated bundle_tb.h and a data symlink)
+      git -C ~/sundeep/waveflow worktree remove ~/sundeep/waveflow-systolic   (lab/capture-energy, pushed)
+      git -C ~/sundeep/waveflow worktree remove ~/sundeep/waveflow-s0b        (lab/toy_s0b = origin/lab/rescue-2026-12-02)
+      git -C ~/sundeep/waveflow worktree prune
+      Delete the local branches lab/toy_s0b and stage8-wb (git branch -D). Leave every remote branch alone.
+      Do NOT remove ~/sundeep/waveflow-rtl075 or any worktree not named here.
+
+B. ~/ali (Ali has graduated; the inventory is in the session "Locating Ali's large data directory")
+   1. RESCUE (copy, never move, before any delete) into ~/sundeep/archive/ali_2026-12/, keeping each path relative to ~/ali, with rsync -a:
+      - waveflow/examples/ltbf_cg_seq_dse/ (whole)
+      - waveflow/examples/ltbf_cg_mem_dse/data/ (whole, including a53_ltbf and spikes)
+      - waveflow/examples/ltbf_cg_mem_dse/paper_data/
+      - waveflow/examples/mimo_cg/results/
+      - from waveflow/examples/ltbf_cg_mem_dse/hw/build: grid/, points/, golden/, retime/, and reports/ and logs/ (small result folders only; no projects, no xsi_work)
+      - any other examples/*/hw/reports and logs
+      - waveflow/docs/me/
+      - any other git-ignored file under ~/ali/waveflow that is not build output, a venv or a cache (list with git -C ~/ali/waveflow status --ignored --short; say what you added)
+      Also copy examples/ltbf_cg_mem_dse/data/a53_ltbf and spikes into ~/sundeep/waveflow/examples/ltbf_cg_mem_dse/data/ (rsync -a --ignore-existing; report any name clash), and run tests/examples/test_ltbf_cg_mem_dse_cpu.py there.
+      Verify each copy: diff -rq against its source, file counts and du.
+   2. CHECK: find ~/sundeep -xdev -type l -lname '*ali*', and grep project files under ~/sundeep for "ali/waveflow" and "ali/waveflow-cpu": nothing may point into what is deleted (the sounder project's path into ~/ali/sounder_rfsoc is fine; that stays). Re-check, after git fetch, that ~/ali/waveflow and ~/ali/waveflow-cpu have nothing uncommitted and every local branch tip on a remote. Any hit: stop and report.
+   3. DELETE only:
+      ~/ali/waveflow
+      ~/ali/waveflow-cpu
+      ~/ali/dse_cg/interrupted_2026-11-09
+      ~/ali/sounder_rfsoc/rfsoc-sdr/python/env
+      ~/ali/trash/rfsoc_sam
+      Keep everything else in ~/ali where it is: tools (gem5, mcpat), claude-marketplace, data, dse_cg (records, runs, runs_deadline, logs), salsa-ltbf, agentic-dse-waveflow-paper, tracerspecsense, the rest of sounder_rfsoc, logs.
+   4. The ~/.claude.json project entry for ~/ali/waveflow: remove it only if it is a plain project entry (back the file up first); otherwise leave it and say so. Update CLAUDE.local.md's notes on ~/ali and disk.
+
+REPORT: what was killed, removed, copied (sizes) and deleted; the checks; /home free before and after.

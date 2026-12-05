@@ -25,6 +25,7 @@ one removes the *false* skips; this makes a *true* skip visible.  Both are neede
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -437,11 +438,12 @@ _Q_J = ("examples/cpu_sched/replay_result.json was never committed (the repo ign
 #: paths of their day).
 _Q_CG = ("the MIMO-CG example and the systolic unit and CG vector unit only it uses, set aside until "
          "it moves to SystolicEngine (plans/systolic_characterization.md)")
+#: 2026-12-04: the calibration kernels' tests are set aside on Windows only -- on Linux they pass (39 of 39
+#: on the lab machine and in the cloud container), so they run there (``_WINDOWS_ONLY``).
+_WINDOWS_ONLY = ("tests/cpu/test_kernel_twins.py",
+                 "tests/cpu/test_gem5_runner.py::test_symbol_sizes_count_gcc_clones")
 QUARANTINE: dict[str, str] = {
-    "tests/cpu/test_kernel_twins.py":
-        _Q_K,
-    "tests/cpu/test_gem5_runner.py::test_symbol_sizes_count_gcc_clones":
-        _Q_K,
+    **({k: _Q_K for k in _WINDOWS_ONLY} if sys.platform == "win32" else {}),
     "tests/docs/test_documented_numbers.py::test_cpu_replay_figures_match_the_recorded_replay":
         _Q_J,
     "tests/examples/test_mimo_cg_accuracy_analysis.py":

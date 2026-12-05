@@ -19,6 +19,8 @@ starting a server.
     waveflow skills list
     waveflow skills install              # into ./.claude/skills and ./.agents/skills
     waveflow init                        # set this project up for AI agents (skills, AGENTS.md, MCP)
+    waveflow tools status                # gem5 / McPAT for the processor model's calibration
+    waveflow tools install gem5 mcpat    # build them at their pinned versions (Docker)
 
 Output is JSON by default, so the CLI and the MCP tools return the same thing;
 ``--text`` prints the human-readable rendering instead.
@@ -32,7 +34,6 @@ import sys
 from typing import Any
 
 from waveflow.mcp.frames import waveflow_get_process, waveflow_list_frames
-from waveflow.mcp.scaffold import waveflow_new_accel_project
 from waveflow.mcp.knowledge import (
     waveflow_browse,
     waveflow_find_usage,
@@ -41,8 +42,9 @@ from waveflow.mcp.knowledge import (
     waveflow_list_examples,
     waveflow_search,
 )
+from waveflow.mcp.scaffold import waveflow_new_accel_project
 
-__all__ = ["main", "build_parser"]
+__all__ = ["build_parser", "main"]
 
 
 # ---------------------------------------------------------------------------
@@ -137,6 +139,25 @@ def _render(cmd: str, data: dict[str, Any]) -> str:
     elif cmd == "list" and "skills" in data:
         for s in data["skills"]:
             out.append(f"{s['name']}\n    {s['description']}")
+    elif cmd in ("install", "status") and ("tools" in data or "tools_root" in data):
+        for tool, rec in data.get("tools", {}).items():
+            out.append(f"{tool} -> {rec.get('root')}")
+            for st in rec.get("steps", []):
+                what = st.get("cmd") or st.get("skipped") or st.get("commit", "")
+                tag = " (dry run)" if st.get("dry_run") else (
+                    f" ({st['seconds']} s)" if "seconds" in st else "")
+                out.append(f"  {st['step']:<13} {what}{tag}")
+        st = data if "tools_root" in data else data.get("status")
+        if st:
+            out.append(f"tools root: {st['tools_root']}")
+            for tool in ("gem5", "mcpat"):
+                e = st[tool]
+                line = f"  {tool:<6} {'usable' if e['usable'] else 'not usable'}  {e['root']}"
+                if "pinned" in e:
+                    line += f"  commit {e['commit'][:8]} ({'pinned' if e['pinned'] else 'NOT the pinned one'})"
+                out.append(line)
+                if not e["usable"]:
+                    out.append(f"         {e['why_not']}")
     elif cmd == "install":
         out += [f"installed {p}" for p in data["installed"]]
         if data["note"]:
@@ -267,6 +288,20 @@ def build_parser() -> argparse.ArgumentParser:
                    "default: both")
     p.add_argument("--force", action="store_true", help="replace skills already installed")
 
+    tools = sub.add_parser(
+        "tools", help="gem5 and McPAT, the processor model's ground truth: where, and install")
+    toolsub = tools.add_subparsers(dest="cmd", required=True)
+    p = toolsub.add_parser("status", help="where each tool is looked for and whether it is usable")
+    p.add_argument("--text", action="store_true")
+    p = toolsub.add_parser("install", help="clone at the pinned commit and build in gem5's image")
+    p.add_argument("names", nargs="*", default=["gem5", "mcpat"], help="gem5, mcpat (default: both)")
+    p.add_argument("--root", help="install under ROOT/<tool> (default: WAVEFLOW_TOOLS_ROOT or "
+                   "~/.local/share/waveflow/tools)")
+    p.add_argument("--jobs", type=int, default=8, help="parallel build jobs (default 8)")
+    p.add_argument("--force", action="store_true", help="rebuild steps whose output exists")
+    p.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
+    p.add_argument("--text", action="store_true")
+
     init = sub.add_parser(
         "init",
         help="set a project up for AI coding agents: skills, AGENTS.md / CLAUDE.md, MCP server",
@@ -317,6 +352,15 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
 
         return init_project(args.directory, python=args.python, mcp=not args.no_mcp,
                             force_skills=args.force_skills)
+    if args.group == "tools":
+        from pathlib import Path
+
+        from waveflow.cpu.calib.tools import install, status
+
+        if args.cmd == "status":
+            return status()
+        return install(args.names, root=Path(args.root) if args.root else None, jobs=args.jobs,
+                       force=args.force, dry_run=args.dry_run)
     if args.group == "skills":
         from waveflow.mcp.skills import install_skills, list_skills
 

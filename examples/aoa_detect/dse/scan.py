@@ -92,7 +92,7 @@ def summarize_v4(rule: dict = RULE_V4) -> dict:
 #: 2026-11-30, after (missed + false alarms) / occupied weighed a false alarm four times a miss at load
 #: 0.25, 20% of blocks occupied, and more at lighter loads); its time objective the **block delay p99** (a block's last sample to its
 #: committed answer); the levels, counts and seeds as v4's.  Each a mean over the three seeds.
-RULE_V5 = {**RULE_V4, "max_error": 0.05, "version": "v9"}
+RULE_V5 = {**RULE_V4, "max_error": 0.05, "version": "v10"}
 #: The study's load: the heaviest that passes :data:`RULE_V5` on cache v9 with the resource model's rest of a
 #: C = 12 design (``space.REST_C12``) and the front counted without float ties (:func:`front_steps`). Full load's
 #: front has two steps (the 2- and 4-bank pools at R = 2 now cost the same 28.0%), so it fails; load 0.75 passes

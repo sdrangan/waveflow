@@ -1,0 +1,14 @@
+Lab check of `waveflow tools install` (nyu-wirelesslab914, 2026-12-04): gem5 and McPAT installed by Waveflow at their pinned versions, off ~/ali. Nothing else may run on the machine meanwhile (the gem5 build takes all 8 cores for 1 to 1.5 hours). Never touch ~/sundeep/dse_runs/ or ~/.secrets/. Do not delete ~/ali/tools (the user decides after this).
+
+READ FIRST: docs/guide/cpu/calibration.md, "Setting up gem5 and McPAT"; waveflow/cpu/calib/tools.py.
+
+SET UP: ~/sundeep/waveflow on branch lab/tools-install at origin/claude/tender-dijkstra-vg12rz (git pull it; 0d4a743c or later); pip install -e ".[dev]" in its venv. WAVEFLOW_GEM5_ROOT, WAVEFLOW_MCPAT_ROOT and WAVEFLOW_TOOLS_ROOT unset (they were, on 2026-12-04).
+
+1. waveflow tools status --text; waveflow tools install gem5 mcpat --dry-run --text, checked against plans/cpu_model.md step 2 (already done once: three expected differences -- Vitis 2025.1's gcc 13.3.0, the mount at the resolved Xilinx path, -j8).
+2. waveflow tools install gem5 mcpat --jobs 8 --text, detached (setsid, logging to a file; it resumes if interrupted). Each step's time. If a step fails: report the error and stop; no hand fix, no edit of anything generated.
+3. waveflow tools status --text: both usable, both pinned. The two WAVEFLOW_BUILD.json files.
+4. pytest -m gem5 with the new build: every gate passes, none skips (WANT_GEM5_GATES); say which gate compares a measured point with its committed corpus row, and that it agrees.
+5. pytest tests/cpu/test_tools_install.py; pytest -m "not vitis and not xsi and not gem5 and not sionna" tests/cpu (the kernel tests now run on Linux).
+6. CLAUDE.local.md: the tools live at ~/.local/share/waveflow/tools.
+
+REPORT: each step's time, the cross gcc and its version, the image digest, the status, the gem5 gates, the tests, the disk the build uses, and whether anything on the machine still refers to ~/ali/tools. Push lab/tools-install (git push -u origin lab/tools-install) only if you changed a repository file; no pull request.

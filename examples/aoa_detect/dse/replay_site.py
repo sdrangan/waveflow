@@ -43,16 +43,19 @@ SPACE_SITE = {"store": ("ring", "pool"), "n_banks": (2, 4), "A": (8, 16), "n_sea
               "n_check": (1, 2, 4), "R": (1, 2, 4, 8), "n_cred": (4, 16), "catch_up": (False, True),
               "wpc": (2,)}
 LEVELS_SITE = (0.5, 0.65, 0.8)
-FULL, SHORT, SEED, VERSION = 2000, (500, 200), 1, "v9"
+FULL, SHORT, SEED, VERSION = 2000, (500, 200), 1, "v10"
 BLOCK_CYCLES = 2083
 
 
 def _capture_impl() -> dict:
-    """Seconds of synthesis + place and route of each capture variant at C = 12 (Vivado 2025.1)."""
+    """Seconds of synthesis + place and route of each capture variant at C = 12 (Vivado 2025.1).  The word-energy
+    study's before / after runs (``_before_energy``, ``_energy_tree``: ``plans/aoa_buffer_pool.md``, *The capture's
+    word energy at 4 ns*) are not the design space's variants and stay out, as the post-route ``_ppo`` runs do."""
     d = json.loads((ROOT / "examples" / "aoa_detect" / "capture_impl.json").read_text())
     out = {}
     for k, v in d.items():
-        if isinstance(v, dict) and k.startswith("c12_") and "pr_seconds" in v and not k.endswith(("_ppo",)):
+        if (isinstance(v, dict) and k.startswith("c12_") and "pr_seconds" in v
+                and not k.endswith(("_ppo", "_before_energy", "_energy_tree"))):
             out[k] = float(v["synth_seconds"]) + float(v["pr_seconds"])
     return out
 

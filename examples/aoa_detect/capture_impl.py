@@ -214,6 +214,8 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
                     help="synth_design -max_bram_cascade_height N (key suffix _casN)")
     ap.add_argument("--pool", action="store_true", help="the buffer pool's device (key c12_<n>b_pool_r<R>)")
     ap.add_argument("--catch-up", action="store_true", help="the pool with catch-up (key c12_<n>b_cu_pool_r<R>)")
+    ap.add_argument("--key-suffix", default="", help="report: appended to each record's key (e.g. _energy_tree), so "
+                                                     "a re-measurement sits beside the record it repeats")
     a = ap.parse_args(argv)
     store = "pool" if a.pool else "ring"
     cu = bool(a.pool and a.catch_up)
@@ -244,7 +246,7 @@ def main(argv=None) -> None:     # pragma: no cover - long runs, by hand
             continue
         rec = json.loads(stamp.read_text(encoding="utf-8"))
         rec["model"] = model(nb, R)
-        key = f"c12_{nb}b" + ("_cu" if cu else "") + ("_pool" if a.pool else "") + f"_r{R}{sfx}"
+        key = f"c12_{nb}b" + ("_cu" if cu else "") + ("_pool" if a.pool else "") + f"_r{R}{sfx}{a.key_suffix}"
         data[key] = rec
         print(key, rec["wns_ns"], rec["impl"], rec["model"], flush=True)
     OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
