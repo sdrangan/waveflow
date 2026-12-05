@@ -1,0 +1,14 @@
+{
+ "ok": true,
+ "seconds": 3746.7,
+ "failed": {},
+ "steps": {
+  "codegen": 0.3,
+  "dut_poolcu_2b_a16_2s1c_r2_s1_b1000_l075_scenario": 0.6,
+  "csynth": 216.6,
+  "dut_poolcu_2b_a16_2s1c_r2_s1_b1000_l075_pysim": 14.1,
+  "dut_poolcu_2b_a16_2s1c_r2_s1_b1000_l075_system_rtl": 34.4,
+  "dut_poolcu_2b_a16_2s1c_r2_s1_b1000_l075_system_xsi": 3477.5,
+  "dut_poolcu_2b_a16_2s1c_r2_s1_b1000_l075_compare": 0.0
+ }
+}
