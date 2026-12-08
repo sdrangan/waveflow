@@ -1,4 +1,4 @@
-# Plan (proposal): wideband multi-source detection and tracking, and its design study at scale
+# Plan (proposal): wideband interference estimation and its design study at scale
 
 **Status: PROPOSAL, 2026-12-02.** Written with the user as a successor to the emitter-detection study
 (`plans/aoa_buffer_pool.md`, `docs/examples/aoa_detect/site_study.md`) and as a proposal for a collaboration
@@ -10,16 +10,21 @@ decision on paper.
 exploration (L0) is followed by two equally resourced implementation arms (L1) and independent RTL evaluation
 (L2). This is a proposed study and package, not a claim that its assets or results already exist.
 
+**Revised 2026-12-07**: evaluate interference estimates by their downstream receiver capacity, and explore
+the tradeoff between matrix-output bandwidth and capacity. Source detection remains an optional algorithm
+and diagnostic, not the required output.
+
 ## Why
 
 The present detector assumes **one emitter per fixed frequency channel** and reports its strongest
 direction. That is enough for one site and one traffic model, but not for what makes a design study
 convincing: many environments, rich multipath, several emitters, overlapping bands and interference. A
-detector that **finds every source -- its direction and the band it occupies -- and tracks it** makes a wide
-sample of Sionna RT environments and traffic and interference loads meaningful. It is an interesting wireless
-problem in its own right, and its design space is large and irregular enough that how it is explored matters:
-the setting where a fast, faithful simulator should change *what* a designer (or an agent) finds, not only how
-fast.
+receiver that **suppresses interference across frequency and time** makes a wide sample of Sionna RT
+environments and traffic and interference loads meaningful. Estimating and tracking sources is one way to
+build such a receiver, but the useful outcome is capacity, not a particular source decomposition. This is
+an interesting wireless problem in its own right, and its design space is large and irregular enough that
+how it is explored matters: the setting where a fast, faithful simulator should change *what* a designer
+(or an agent) finds, not only how fast.
 
 ## The model
 
@@ -33,9 +38,11 @@ Per sector and per block, an `n_fft`-point FFT on each of the `n_rx` antennas gi
 - the intervals may **overlap** (co-channel sources, interference);
 - `N` is the noise.
 
-So `X` is low rank, and each rank-1 term is a signature times an interval-supported spectrum. The fixed
-channels of the present study go away: which frequencies are occupied, and from which directions, is the
-output.
+The interference term `U B` is low rank under this simplified model, and each rank-1 term is a signature
+times an interval-supported spectrum. Sources tend to persist over intervals of time and frequency, but
+algorithms may exploit that structure in any way; they need not identify sources. The receiver-facing
+output is a beamforming gain operator `G` for each frequency and subframe, represented and communicated
+as described below. Multipath and frequency-dependent signatures can depart from the simplified model.
 
 ## The first candidate algorithm: greedy GLRT and deflation
 
@@ -59,7 +66,9 @@ Per block after acquisition (**tracking**): warm-start every source's direction,
 the last block and update them with a few iterations; re-run the acquisition on a schedule, or when the
 residual energy rises, so that sources appear and disappear. Acquisition and tracking are the same engine
 with different starting points and iteration counts: a **gradient-descent engine with programmable initial
-conditions and iterations**.
+conditions and iterations**. To enter the receiver comparison, this family also needs a specified method
+for forming and regularizing a covariance estimate from its source estimates, then computing `G`; its
+estimation and inversion costs count in the mapping.
 
 Baselines to compare against: a grid-only detector (no refinement), orthogonal matching pursuit on `X`
 without the interval structure, and the present single-source detector on the same workloads.
@@ -82,7 +91,8 @@ How the measurements are partitioned among sources is the crux, and is left open
   not a free interval; whether to search a direction interval at all or a single direction with a known
   footprint.
 
-Experiments, in L0: each option against the GOSPA metric (below) on workloads built to
+Experiments, in L0: compare each option against receiver capacity and, where source estimates are available,
+the diagnostic GOSPA metric (below) on workloads built to
 stress it -- two sources at close angles with overlapping bands, a wideband source beside a narrowband one,
 rich multipath, low SNR -- reporting where each option fails.
 
@@ -98,10 +108,10 @@ tracking can warm-start from the preceding frame.
 
 | layer | examples |
 |---|---|
-| algorithm family | greedy GLRT and deflation; OMP or group-OMP with interval structure; MUSIC or ESPRIT per band plus GLRT; low-rank factorization with interval penalties; sparse Bayesian or atomic-norm methods; unrolled or learned methods trained on Sionna scenes |
+| algorithm family | covariance estimation and shrinkage; greedy GLRT and deflation; OMP or group-OMP with interval structure; MUSIC or ESPRIT per band plus GLRT; low-rank factorization with interval penalties; sparse Bayesian or atomic-norm methods; unrolled or learned methods trained on Sionna scenes |
 | algorithm knobs | direction grid, rank, iterations, deflation, re-acquisition schedule, warm start |
 | numerics | tentative formats in L0; fixed-point formats and rounding/saturation in L1 |
-| mapping and architecture | assignment to blocks or software, unit counts, lanes, buffers and schedules |
+| mapping and architecture | assignment to blocks or software, unit counts, lanes, buffers, schedules and matrix-output representation |
 
 ### L0: shared agentic, hardware-informed algorithm exploration
 
@@ -113,7 +123,8 @@ These estimates inform algorithm choices; they are not claims of cycle-accurate 
 functions, possible new blocks and tentative bitwidths without requiring a bit-exact model.
 
 The L0 package returns multiple candidates, reproducible floating-point models and configurations, training
-results, proposed architectures and block mappings, resource/timing estimates and assumptions. Preserve
+results, proposed output representations, architectures and block mappings, resource/timing estimates and
+assumptions. Preserve
 promising diversity rather than pruning prematurely on approximate costs; both L1 arms may revisit L0
 algorithms and mappings. This is a wireless agentic DSE result in its own right: compare algorithm quality,
 hardware-informed tradeoffs and failure modes under overlap, multipath and changing loads, independently of
@@ -179,6 +190,14 @@ adapter and testbench; make an XSI run available if infrastructure permits. Veri
 available, execution before releasing the package. It demonstrates the contract, not the full study's
 performance. These assets are deliverables to create, not existing capabilities assumed by this proposal.
 
+The output contract supports individual bin matrices and piecewise-constant frequency intervals, with
+updates over time. Specify matrix representation and quantization, interval endpoints, frame association,
+update atomicity and effective time, reset and the default before the first update (for example identity).
+The decoder expands updates into the same per-bin operator for both arms. Count all transmitted bits,
+including boundaries and metadata; define buffering, backpressure and how partial, late or invalid updates
+are handled. The PyTorch evaluator uses the same decoding semantics; it reports untimed quality in L0 and
+uses timestamped output events from simulation or RTL for timing-aware scoring in L1 and L2.
+
 ## Comparison and possible contributions
 
 Pre-register resource and deadline constraints, task instances, seeds, budgets, evaluation protocol and
@@ -216,22 +235,49 @@ From `waveflow.rfenv` (Sionna RT; the ray-traced site of the present study is th
   sources; powers over a wide dynamic range; arrivals and departures; optionally moving emitters (where
   tracking pays).
 - **Loads**: traffic (sources per block) and interference (overlap) swept.
-- **The truth** per block: each source's direction in each sector (line of sight, else its strongest path), its
-  band edges and its power.
+- **The truth** per frequency and subframe: the interference-plus-noise covariance `Q`, and desired-channel
+  samples or a reproducible conditional channel distribution. Also retain source directions, bands and
+  powers where available for diagnostic metrics. Keep truth and held-out traces from the design agents.
 
 ## The metric
 
-- **GOSPA** (generalized optimal sub-pattern assignment; Rahmathullah, Garcia-Fernandez and Svensson, FUSION
-  2017) per block, over sources described by `(theta, f1, f2)`: the true and estimated sets matched to minimize
-  the total error; each matched pair charged its distance, capped at a cutoff `c`; each missed or false source
-  charged `c^p / 2`. It decomposes into localization error, missed sources and false sources, each reported.
-  The distance combines scaled angle error and a band term (one minus the bands' overlap over their union).
-  Fix the scaling, GOSPA parameters and cutoff before L0 so the score is reproducible and dimensionally
-  consistent.
-- Beside it: per-bin occupancy error (which bins hold a source, and from which direction), the delay from a
-  block to its committed answer (as now), and the computation per block.
-- Two references: held-out truth (what the algorithm achieves) and the bit-exact golden's answers without
-  hardware delay (what the implementation changes). Also compare the bit-exact and floating-point models.
+The primary wireless metric is **receiver capacity and regret**, rather than source-matching accuracy. For
+a frequency and subframe, let `Q` be the true positive-definite interference-plus-noise covariance, `h` the
+desired channel including the specified desired-signal power, and `G` the committed Hermitian beamforming
+gain operator. The receive beam is `w = G h`; its interference-limited SNR and capacity are
+
+    gamma(G, Q, h) = |h^H G h|^2 / (h^H G Q G h)
+    C(G, Q, h) = log2(1 + gamma(G, Q, h)).
+
+Here `G` is an inverse-covariance-like **beamforming operator**, not the whitening transform itself:
+if `W = Q^(-1/2)` whitens the signal, matched filtering after whitening yields `G = W^H W = Q^(-1)`.
+The oracle beam uses `G = Q^(-1)`, with `gamma_oracle = h^H Q^(-1) h`. Define
+`J(G,Q) = E_h[C(G,Q,h)]` and capacity regret as `E_h[C(Q^(-1),Q,h) - C(G,Q,h)]`. Specify the
+channel distribution, signal power and frequency/subframe weights before the study; use the same held-out
+channel samples and traces for each design. Define how `Q` is obtained and its covariance averaging
+interval, numerical precision and the treatment of invalid or zero-output beams in the evaluator, rather
+than silently dropping them. The instantaneous-truth oracle is an upper bound, not a causal implementable
+estimator.
+
+For timed evaluation use the latest fully committed `G` applicable to each bin at the subframe being
+scored, against **that subframe's true `Q`**. Thus delayed updates, queues and stale estimates affect
+capacity. L0's floating-point results are explicitly untimed estimates, not measured hardware performance.
+Report mean capacity and regret, a lower-tail capacity (such as the fifth percentile), and performance
+under bursts and near band edges. Compare with the oracle, no suppression (`G = I`), and a practical
+sample-covariance/shrinkage estimator under the same observations and output constraints.
+
+Output granularity is a design variable: individual bin matrices, piecewise-constant intervals and
+change-only updates may trade quality for response bandwidth. Sweep a common response-bandwidth budget and
+plot capacity regret against transmitted bits per second. Report update latency, storage and downstream
+matrix-application cost as well as boundaries, metadata and matrix payload; count any support for a
+representation in the hardware and comparison budget. Intervals are not assumed optimal, since `Q` may vary
+within a source's band.
+
+For source-producing algorithms, **GOSPA** (Rahmathullah, Garcia-Fernandez and Svensson, FUSION 2017) and
+per-bin occupancy are optional diagnostics, not required outputs or the primary objective. If used, fix
+GOSPA's angle/band distance scaling, parameters and cutoff before L0. Compare held-out capacity against
+truth, bit-exact against floating-point results, and RTL against the bit-exact golden; report implementation
+errors separately from delay-induced capacity loss.
 
 ## What Waveflow already has for it
 
@@ -266,8 +312,8 @@ extension process (`AGENTS.md`), with its cost recorded.
 Natural pieces for a collaborator with large agentic and GPU resources:
 
 - **Environments**: many Sionna RT scenes and source populations (GPU), and their traces.
-- **The algorithm study (L0)**: agents explore partitioning and algorithm settings across environments and
-  loads, using PyTorch and GOSPA with shared hardware-informed estimates.
+- **The algorithm study (L0)**: agents explore covariance estimation, partitioning and algorithm settings
+  across environments and loads, using PyTorch and receiver capacity with shared hardware-informed estimates.
 - **The implementation study (L1/L2)**: matched agentic arms, possibly using the live backend of
   `plans/agentic_dse_at_scale.md`, and independent lab evaluation of their submitted designs.
 
@@ -286,6 +332,8 @@ before execution. Shared preparation is reported separately from the arm budgets
   several).
 - The partitioning problem (above).
 - The fixed-point formats, selected and validated in L1.
+- The desired-channel distribution, signal power, frequency/time weighting and invalid-output policy for
+  capacity scoring; the output-bandwidth budgets, matrix encoding and downstream application cost model.
 
 ## Not in scope
 
