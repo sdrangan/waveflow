@@ -213,6 +213,31 @@ def test_the_hls_body_tests_reference_matches_the_golden(tmp_path):
         assert all(res["widths"][w].values()), (w, res["widths"][w])
 
 
+FIXED_POINT = REPO / "evaluation" / "skill_tests" / "fixed_point"
+
+
+def test_the_fixed_point_tests_reference_passes_its_checker(tmp_path):
+    """The fixed-point test's reference -- a complex multiply scaled into the next block's format --
+    matches itself through the reviewer's ``check_cmul.py``: its golden on every input set, its own
+    tests, and its HLS twin compiled as plain C++ (Vivado's MinGW + the Vitis headers) bit for bit,
+    saturation included."""
+    import importlib.util
+
+    import pytest
+
+    spec = importlib.util.spec_from_file_location("check_cmul", FIXED_POINT / "check_cmul.py")
+    cc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cc)
+    res = cc.check(FIXED_POINT / "answers" / "ref_01", work=tmp_path / "check")
+    assert not res["error"], res["error"]
+    assert res["golden"] == {"in_range": "ok", "corners": "ok", "beyond": "ok"}, res["golden"]
+    assert res["tests"].startswith("4 passed"), res["tests"]
+    if res["twin"].get("skipped"):
+        pytest.skip(res["twin"]["error"])
+    assert res["twin"]["compiled"], res["twin"].get("error")
+    assert all(v == "ok" for k, v in res["twin"].items() if k != "compiled"), res["twin"]
+
+
 def test_the_lint_flags_hand_packing_and_spares_generated_headers(tmp_path):
     lint = REPO / "evaluation" / "skill_tests" / "lint_schema_use.py"
     (tmp_path / "include").mkdir()

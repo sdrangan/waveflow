@@ -38,7 +38,7 @@ import numpy as np
 
 from waveflow.build.build import BuildConfig, BuildDag, BuildStep, SourceStep
 from waveflow.build.cli import run_dag_cli
-from waveflow.build.streamutils import StreamUtilsStep
+from waveflow.build.streamutils import ArithUtilsStep, StreamUtilsStep
 from waveflow.hw.arrayutils import (
     _array_utils_filename, _array_utils_namespace, gen_array_utils, get_nwords, write_array,
 )
@@ -55,7 +55,6 @@ except ModuleNotFoundError:  # direct execution from the example dir
     from kernels import render_kernel  # type: ignore[no-redef]
 
 _SOURCE_DIR = Path(__file__).resolve().parent
-_BUILD_DIR = Path(__file__).resolve().parents[3] / "waveflow" / "build"   # complex_utils.hpp / wf_cint.h
 
 
 # --- config -------------------------------------------------------------------
@@ -272,12 +271,11 @@ def gen_case_sources(case_dict: dict, work_dir: Path) -> Path:
     cfg = BuildConfig(root_dir=work_dir)
     dag = BuildDag()
     dag.add(StreamUtilsStep(output_dir="include"))
+    dag.add(ArithUtilsStep(headers=("complex_utils", "wf_cint")))   # the complex toolkit
     dag.run(cfg)
     gen_array_utils(in_cf, [wbi], cfg=cfg, streamutils_dir="include")
     if out_cf is not in_cf:
         gen_array_utils(out_cf, [wbo], cfg=cfg, streamutils_dir="include")
-    for h in ("complex_utils.hpp", "wf_cint.h"):
-        shutil.copy(_BUILD_DIR / h, work_dir / h)
 
     kernel = render_kernel(
         op=c.op, in_cpp=in_cf.cpp_type, out_cpp=out_cf.cpp_type,

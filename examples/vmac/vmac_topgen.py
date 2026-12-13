@@ -22,7 +22,7 @@ import numpy as np
 
 from waveflow.build.build import BuildConfig, BuildDag
 from waveflow.build.hwgen import kernel_body_to_cpp, kernel_signature
-from waveflow.build.streamutils import StreamUtilsStep
+from waveflow.build.streamutils import ArithUtilsStep, StreamUtilsStep
 from waveflow.hw.arrayutils import (
     ArrayUtilsStep,
     _array_utils_filename,
@@ -291,12 +291,13 @@ def gen_topgen_config(cfg: StructCfg, tdir: Path) -> dict:
     for step in _cmd_schema_steps(cfg):
         dag.add(step)
     dag.add(ArrayUtilsStep(cfg.in_elem(), MEM_WORD_BWS))
+    dag.add(ArithUtilsStep(headers=BUILD_HDRS))      # the complex toolkit, beside the hooks
     dag.run(bc)
     for fname in HOOK_FILES:  # vmac_compute_impl.tpp (the datapath hook), in the example dir
         shutil.copy(_SOURCE_DIR / fname, tdir / fname)
-    # the ring-dequeue hook (+ its reusable poll primitive) + complex toolkit live in the
-    # framework build dir.  aximm_queue_impl.tpp #includes poll_until_impl.tpp, so both must land.
-    for fname in BUILD_HDRS + ("aximm_queue_impl.tpp", "poll_until_impl.tpp"):
+    # the ring-dequeue hook (+ its reusable poll primitive) live in the framework build dir.
+    # aximm_queue_impl.tpp #includes poll_until_impl.tpp, so both must land.
+    for fname in ("aximm_queue_impl.tpp", "poll_until_impl.tpp"):
         shutil.copy(_BUILD_DIR / fname, tdir / fname)
 
     g = _topgen_vectors(cfg)

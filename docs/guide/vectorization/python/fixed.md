@@ -74,6 +74,11 @@ to_real(mult(a, b))                    # array([ 3., -3., -0.5])  -- exact
 quantize(mult(a, b), Q8_4)             # DataArray[ap_fixed<8, 4>]
 ```
 
+In HLS, `shift` is `fixed_utils::shift<N>(x)` from `fixed_utils.hpp` (copied into a design's include
+directory by [`ArithUtilsStep`](../../build/codegen.md#arithutilsstep)): it reinterprets the bits as
+`ap_fixed<W, I+N>` with the same modes, so it costs no hardware. Never `x >> n` on an `ap_fixed`: that
+keeps the format and drops bits.
+
 ### Operator form (the primary spelling)
 
 The [operators](./numerical.md#type-preserving-operators) are

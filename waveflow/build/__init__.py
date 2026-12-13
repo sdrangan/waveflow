@@ -11,9 +11,10 @@ from waveflow.build.build import (
     BuildResult,
     BuildStep,
 )
-from waveflow.build.streamutils import MemMgrStep, StreamUtilsStep
+from waveflow.build.streamutils import ArithUtilsStep, MemMgrStep, StreamUtilsStep
 
 __all__ = [
+    "ArithUtilsStep",
     "BuildConfig",
     "BuildDag",
     "BuildResult",

@@ -49,6 +49,14 @@ skill_tests/
     answers/
       01_gain_stats.review.md
       ref_01/                     the reference body (II=1 at csynth) and the driver check_body.py uses
+  fixed_point/                    the waveflow-fixed-point skill
+    01_cmul_scale.md              a complex multiply scaled into the next block's format: golden, tests, HLS
+    given_01/                     the element types and their header script (--files)
+    check_cmul.py                 the golden against the reference; the HLS (plain g++) against the golden
+    trigger_prompts.md
+    answers/
+      01_cmul_scale.review.md
+      ref_01/                     the reference: golden, tests, HLS function, NOTES.md; the checker's driver
   kernel/                         the waveflow-kernel skill (was waveflow-module)
     01_three_blocks.md            three blocks described by what they talk to: Python modules + tests
     check_blocks.py               runs a trial's tests; lists each module's kind, ports and mm_views
@@ -114,6 +122,8 @@ it must not change) passes each given file with `--files`, which copies it besid
 `--files evaluation/skill_tests/kernel_hls/given_01/gain_msgs.py` (and `gen_headers.py`,
 `gain_model.py`).  Its reviewer also runs `kernel_hls/check_body.py <trial folder>`: a plain-C++
 compile of the body against the golden, no Vitis -- a correctness item on the sheet, not a pattern score.
+`fixed_point/` works the same way (`--files` for `given_01/cmul_types.py` and `gen_headers.py`;
+the reviewer runs `fixed_point/check_cmul.py <trial folder>`).
 
 For the trigger prompts, run each with the stub spec, which only says the request is in the first
 message: `--prompt evaluation/skill_tests/trigger_stub.md --message "<prompt>" --no-approve

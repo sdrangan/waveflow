@@ -53,10 +53,26 @@ The `.val` representation depends on the inner, because **numpy has no integer-c
   from waveflow.utils import complexutils as cx
 
   CFix = ComplexField.specialize(FixedField.specialize(16, 8))   # std::complex<ap_fixed<16,8>>
-  ax = DataArray.specialize(CFix, max_shape=(2,))(cx.make_complex([24, -16], [8, -8], Format(16, 8, True)))
-  ax.val["re"]                 # array([ 24, -16])   (= 1.5, -1.0 in ap_fixed<16,8>)
-  ax.val["im"]                 # array([  8,  -8])
+  ax = DataArray.specialize(CFix, max_shape=(2,))(cx.make_complex([384, -256], [128, -128], Format(16, 8, True)))
+  ax.val["re"]                 # array([ 384, -256])   (= 1.5, -1.0: 8 fraction bits)
+  ax.val["im"]                 # array([ 128, -128])   (= 0.5, -0.5)
   ```
+
+### From and to complex floating point
+
+`from_complex(values, cx_cls)` and `to_complex(a)` are the complex counterparts of `fixpoint.from_real` /
+`to_real`. `from_complex` quantizes each component into the inner format **with the inner type's own
+rounding and overflow modes** (a default `ap_fixed<16, 8>` floors and wraps; give it `AP_RND, AP_SAT`
+to round and saturate); `to_complex` returns numpy `complex128`, the floating-point reference a test
+compares against.
+
+```python
+from waveflow.hw.complexfield import from_complex, to_complex
+
+ay = from_complex([1.5 + 0.5j, -1.0 - 0.5j], CFix)     # DataArray[CFix], shape (2,)
+ay.val["re"]                                            # array([ 384, -256])  (8 fraction bits)
+to_complex(ay * ay)                                     # array([2.+1.5j, 0.75+1.j])  -- exact
+```
 
 ## Arithmetic: full-precision growth, composed on the components
 
@@ -105,19 +121,20 @@ is `complex_utils::cshift<N>` ([Vitis: complex arrays](../hls/complex.md)).
 
 ### Rounding back to a working format
 
-There is no single complex `quantize`: rounding is done **per component** through the inner
-field, since complex arithmetic composes that field. Take the grown result's components and
-`quantize` each with [`FixedField`](../../schema/python/fixpoint.md)'s `quantize`, then recombine:
+`cquantize(a, target)` is the complex `quantize`: each component is requantized into the target
+`ComplexField`'s inner format, with that format's rounding and overflow modes, exactly as
+`std::complex<ap_fixed<...>>` assignment does (its HLS twin is `complex_utils::cx_requantize`). The
+modes are the target's, so give the quantization a type of its own when the stored type carries
+the defaults (`AP_TRN, AP_WRAP`) and you want rounding or saturation:
 
 ```python
-from waveflow.hw.fixpoint import FixedField, quantize
+from waveflow.hw.complexfield import cquantize
+from waveflow.hw.fixpoint import FixedField
+from waveflow.utils.fixputils import OMode, QMode
 
-Q = FixedField.specialize(16, 8)
+CReq = ComplexField.specialize(FixedField.specialize(16, 8, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT))
 prod = ax * bx                              # ap_fixed<33, 17> components
-G    = prod.element_type.inner_type         # the grown inner format
-re_q = quantize(DataArray.specialize(G, max_shape=(2,))(prod.val["re"]), Q)
-im_q = quantize(DataArray.specialize(G, max_shape=(2,))(prod.val["im"]), Q)
-out  = DataArray.specialize(CFix, max_shape=(2,))(cx.make_complex(re_q.val, im_q.val, Format(16, 8, True)))
+out  = cquantize(prod, CReq)                # the one rounding: <16, 8>, rounded, saturated
 ```
 
 ## Worked example: a radix-2 FFT butterfly

@@ -63,6 +63,7 @@ step. If a skill is not installed, read its page instead.
 | the big picture: system, DUT, devices, adaptors, kernels; an algorithm mapped onto them | `waveflow-architecture` | `systems/index.md` |
 | a message: a `DataSchema`, fixed point, serializing it in Python and HLS | `waveflow-schema` | `schema/index.md` |
 | a kernel in Python: its streams, the protocol, `run_iter`, its harness test | `waveflow-kernel` | `systems/kernels.md`, `systems/hwmodule.md` |
+| fixed-point or complex arithmetic: the bit-exact golden, its formats and scale, the HLS twin of each call | `waveflow-fixed-point` | `vectorization/python/fixed.md`, `vectorization/python/complex.md` |
 | a leaf kernel's HLS body: loops, the lane loop, pragmas, state and reset | `waveflow-kernel-hls` | `vectorization/hls/loop_optimization.md` |
 | a device: memory readers and writers, a host's queues and registers, credit, BRAM, the HLS top | `waveflow-device` | `systems/devices.md` |
 | a composite kernel: stages, internal streams, broadcast, a token per job | `waveflow-pipeline` | `systems/streams.md` |

@@ -19,7 +19,8 @@ the page leaves to you.
 Building a whole accelerator? Run the process first (`waveflow frames --text`, then `waveflow process
 <frame> --text`, or the MCP tools `waveflow_list_frames` / `waveflow_get_process`): it picks the
 reference example and the order of work. This skill is the kernel step inside it. Its neighbours:
-`waveflow-schema` (the messages), `waveflow-kernel-hls` (the HLS body), `waveflow-device` (memory
+`waveflow-schema` (the messages), `waveflow-fixed-point` (the golden's fixed-point or complex
+arithmetic and its formats: load it before writing one), `waveflow-kernel-hls` (the HLS body), `waveflow-device` (memory
 readers and writers, the bus views, a device's HLS top), `waveflow-pipeline` (a composite of kernels),
 `waveflow-system` (`HwSystem`, the build, RTL).
 

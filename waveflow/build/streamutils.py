@@ -127,6 +127,61 @@ class MemMgrStep(Buildable):
         return src_path.read_text(encoding="utf-8")
 
 
+class ArithUtilsStep(Buildable):
+    """Build step that copies the arithmetic toolkit's C++ headers to an output directory.
+
+    The C++ twins of ``waveflow.utils.fixputils`` and ``waveflow.utils.complexutils``:
+
+    * ``fixed_utils.hpp`` -- ``fixed_utils::shift<N>``, a real scale by ``2^N`` as a move of the
+      binary point (the native ``ap_fixed`` operators cover the rest);
+    * ``complex_utils.hpp`` -- ``complex_utils::cmult`` / ``cmult3`` / ``conj`` / ``cadd`` /
+      ``csub`` / ``cshift<N>`` / ``cx_requantize`` / ``cwiden`` / ``cx_from_codes``;
+    * ``wf_cint.h`` -- the integer-inner complex element, which ``complex_utils.hpp`` includes.
+
+    Both ``.hpp`` files include ``streamutils_hls.h``: add a :class:`StreamUtilsStep` to the same
+    directory.
+
+    Parameters
+    ----------
+    output_dir : str | Path
+        Directory path **relative to** ``BuildConfig.root_dir`` where the headers are written.
+        Defaults to ``"."`` (the root directory).
+    headers : iterable of str, optional
+        The output keys to copy (``"fixed_utils"``, ``"complex_utils"``, ``"wf_cint"``).  ``None``
+        (the default) copies all three.  An existing design names only those it uses, so its
+        ``include/`` -- which the RTL staleness stamp hashes file by file -- does not change.
+    """
+
+    _SRC = {"fixed_utils": "fixed_utils.hpp", "complex_utils": "complex_utils.hpp",
+            "wf_cint": "wf_cint.h"}
+
+    def __init__(self, output_dir: str | Path = ".", headers: Iterable[str] | None = None) -> None:
+        super().__init__()
+        self._output_dir = Path(output_dir)
+        self._headers = None if headers is None else tuple(headers)
+        if self._headers is not None:
+            unknown = sorted(set(self._headers) - set(self._SRC))
+            if unknown:
+                raise KeyError(f"Unknown ArithUtilsStep header key(s): {unknown}")
+            if "complex_utils" in self._headers and "wf_cint" not in self._headers:
+                raise ValueError("complex_utils.hpp includes wf_cint.h: copy both")
+
+    @property
+    def output_dir(self) -> Path:
+        """Output directory path relative to ``BuildConfig.root_dir``."""
+        return self._output_dir
+
+    @property
+    def build_outputs(self) -> dict[str, Path]:
+        keys = self._SRC if self._headers is None else self._headers
+        return {k: self._output_dir / self._SRC[k] for k in keys}
+
+    def generate(self, key: str, config: BuildConfig) -> str:
+        if key not in self._SRC:
+            raise KeyError(f"Unknown ArithUtilsStep output key: {key!r}")
+        return (_SRC_DIR / self._SRC[key]).read_text(encoding="utf-8")
+
+
 class RfSampBufStep(Buildable):
     """Build step that copies the fixed :class:`~waveflow.hw.rf_samp_buf.RfSampBufRx` task bodies.
 

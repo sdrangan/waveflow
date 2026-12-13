@@ -48,7 +48,8 @@ something else.
    **Complex arithmetic through `complex_utils.hpp`**: `complex_utils::cmult` / `conj` / `cadd` /
    `csub` at full precision, `cshift<N>` to scale by `2^N` (a move of the binary point, free), and
    `cx_requantize<CXO, REQ>` as the one lossy step. Never a hand-written re/im formula or a `>>` on a
-   component. The Python model calls the twins in `waveflow.utils.complexutils`.
+   component. The Python model calls the twins in `waveflow.utils.complexutils`; the
+   `waveflow-fixed-point` skill has the formats, the scale and the table of twins.
 4. **Messages by their schema.** The header by `cmd.read_axi4_stream<W>(s_in)`, the answers by
    `msg.write_axi4_stream<W>(m_out, last)` (or `streamutils::read_msg` / `write_msg`); every code is the
    generated `enum class`, not an integer. (The `waveflow-schema` skill has the details.)

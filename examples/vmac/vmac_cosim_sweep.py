@@ -39,7 +39,6 @@ from examples.vmac.vmac_build import (
     INCLUDE_DIR,
     MEM_WORD_BWS,
     StructCfg,
-    _BUILD_DIR,
     _SOURCE_DIR,
     _cmd_schema_steps,
     _mem_words,
@@ -50,7 +49,7 @@ from examples.vmac.vmac_build import (
 from examples.vmac.vmac_datatypes import OpCode
 from examples.vmac.vmac_golden_mem import apply_golden
 from waveflow.build.build import BuildConfig, BuildDag
-from waveflow.build.streamutils import StreamUtilsStep
+from waveflow.build.streamutils import ArithUtilsStep, StreamUtilsStep
 from waveflow.hw.arrayutils import ArrayUtilsStep
 from waveflow.toolchain import toolchain
 from waveflow.utils import complexutils as cx
@@ -150,11 +149,10 @@ def gen_point(tdir: Path, n_rows: int, n_cols: int) -> dict:
     for step in _cmd_schema_steps(cfg):
         dag.add(step)
     dag.add(ArrayUtilsStep(cfg.in_elem(), MEM_WORD_BWS))
+    dag.add(ArithUtilsStep(headers=BUILD_HDRS))
     dag.run(bc)
     for fname in HOOK_FILES:
         shutil.copy(_SOURCE_DIR / fname, tdir / fname)
-    for fname in BUILD_HDRS:
-        shutil.copy(_BUILD_DIR / fname, tdir / fname)
 
     accel = cfg.accel()
     cmd, mem, mem_exp = _scenario(accel, n_rows, n_cols)

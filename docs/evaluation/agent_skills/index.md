@@ -3,14 +3,15 @@ title: Agent skills
 parent: Evaluation
 nav_order: 2
 has_children: true
-summary: "Do agent skills -- short SKILL.md instruction folders an AI coding agent loads when a task matches -- help an agent that has never seen Waveflow follow its patterns? The question, the method every skill is tested by (blind runs with and without the skill that write code, reviewed by eye against a per-pattern sheet), and the results so far: six design skills, each with one run per arm on Opus and Sonnet. Most tasks are at or near the ceiling in both arms, because the MCP server's frames and worked examples already carry the agent; the skill's effect shows on the weaker model (devices: Sonnet 44 to 50 of 50), on details no example shows, and on the cost (turns down by up to 55%)."
+summary: "Do agent skills -- short SKILL.md instruction folders an AI coding agent loads when a task matches -- help an agent that has never seen Waveflow follow its patterns? The question, the method every skill is tested by (blind runs with and without the skill that write code, reviewed by eye against a per-pattern sheet), and the results so far: seven design skills, each with one run per arm on Opus and Sonnet. Most tasks are at or near the ceiling in both arms, because the MCP server's frames and worked examples already carry the agent; the skill's effect shows on the weaker model (devices: Sonnet 44 to 50 of 50), on details no example shows, and on the cost (turns down by up to 55%)."
 ---
 
 # Agent skills
 
-> **Status: first results for every design skill.** Six skills have one run per arm on Opus 5.5 and
+> **Status: first results for every design skill.** Seven skills have one run per arm on Opus 5.5 and
 > Sonnet 5.5 ([data schemas](schemas.md), [HLS kernel bodies](kernel_hls.md), [kernels](kernel.md),
-> [devices](device.md), [pipelines](pipeline.md), [systems](system.md)). The entry point,
+> [devices](device.md), [pipelines](pipeline.md), [systems](system.md),
+> [fixed-point arithmetic](fixed_point.md)). The entry point,
 > `waveflow-start`, is checked by [onboarding](onboarding.md). Every score is from one reviewer. This
 > page records the method so the numbers can be checked.
 
@@ -28,6 +29,7 @@ total; the skill arm is the skill as it now is.
 | [`waveflow-device`](device.md) | a DDR offload a host drives over AXI | a status register with an interrupt (not buildable); done means stored; no zero-length read | 49 / 50; 44 / 50 (of 50) | -33% / even |
 | [`waveflow-pipeline`](pipeline.md) | a peak picker as two concurrent stages fed by a broadcast | the broadcast deadlock pysim cannot show; a token per job | 44 / 46; 44 / 46 (of 46) | -55% / -56% |
 | [`waveflow-system`](system.md) | two given devices, a memory and a host: the system, its DAG, its tests | tests that would pass a device that deadlocks or drops a word | 48 / 48; 48 / 48 (of 48) | -8% / +24% |
+| [`waveflow-fixed-point`](fixed_point.md) | a complex multiply scaled into the next block's format: golden, tests, HLS | the scale at the corner; the output type's wrap mode; a hand-written HLS product | 44 / 44; 40 / 44 (of 44) | +3% / +5% (tokens in -31% / -32%) |
 
 What the six show together:
 
@@ -93,6 +95,7 @@ Each skill has its own page: what it contains, its test, and its results.
 | [`waveflow-device`](device.md) | adaptors and devices: memory readers and writers, the host's queues, register bank and interrupts, credit across a bus, BRAM, the HLS top and sub-top | one run per arm on Opus and Sonnet; skill arm 50 of 50 on both after two fixes; Sonnet without it 44 |
 | [`waveflow-pipeline`](pipeline.md) | composite kernels: stages, internal streams and their depths, broadcast (drain your own copy), a token per job, the last stage answers | one run per arm on Opus and Sonnet; MCP 44, skill 46 of 46 after one fix; turns -55% |
 | [`waveflow-system`](system.md) | `HwSystem(sim, dut)`, the harness and the cut, the build DAG, tests that count so a deadlock cannot pass | one run per arm on Opus and Sonnet; all four 48 of 48, every one catching both hidden faults; redundant for this task |
+| [`waveflow-fixed-point`](fixed_point.md) | fixed-point arithmetic: the bit-exact golden with the toolkit, its formats and scale chosen and checked against floating point, the HLS twin of each call | one run per arm on Opus and Sonnet; all bit-exact; Sonnet's HLS the golden's twin only with the skill (40 to 44); after the toolkit gaps closed, Sonnet 42 / 43; triggers 12 of 12 |
 | [`waveflow-architecture`, `waveflow-shared-kernel`](shared_kernel.md) | the map of a design; one kernel shared by several clients, a cycle in a composite | a held-out design, before and after the shared-kernel work: four chat runs (Opus, Sonnet) all right afterwards; a build run from an empty folder to passing pysim in 14 minutes, which found four framework gaps |
 
 The skills are grouped by step in the design flow, about six in all rather than one per guide page:
