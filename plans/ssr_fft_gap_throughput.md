@@ -1,8 +1,12 @@
-# Plan: SsrFft's throughput after a gap -- a future optimization
+# Plan: SsrFft's throughput after a gap -- buffered commutators
 
-**Status: PROPOSED 2026-11-22 (the user: post it as a plan for later, not now).** Found by
-`plans/osfb_pysim_fidelity.md` (cause A, Sections 5-6 of its record); the pysim *model* of today's behaviour
-is that plan's work. This plan is the *hardware* (or design-pattern) fix. Nothing here is started.
+**Status: ACCEPTED 2026-12-14 -- build fix 5 (buffered commutators), in the stages of "The work" below.**
+Proposed 2026-11-22 and parked; found by `plans/osfb_pysim_fidelity.md` (cause A, Sections 5-6 of its
+record), where the pysim *model* of today's behaviour was built. This plan is the hardware fix. The
+2026-12-14 revision added fix 5 and reranked; the findings and the mechanism below are unchanged.
+
+**The decision (the user, 2026-12-14):** accept a fixed extra latency on every frame for `L/R + g` at every
+gap. **Keep timing closure at 4 ns**: if the fix cannot close, fall back (fix 3); do not lower the clock.
 
 ## The finding (lab machine, Vitis / xsim 2025.1, `SsrFft` alone, every frame bit-exact)
 
@@ -52,7 +56,70 @@ is a whole group long. For the **last transposer commutator** `D = L/16`, so a g
 the only one has `D = 1` (a 4-tick group: the arrival-phase jitter). Inside a data group a missing word only
 stalls (no tick), so gaps *within* a frame cost only the gap.
 
-## Fixes, ranked (proposed 2026-11-22 by the planning session; to be confirmed when started)
+The vendor core is no counter-example. `VitisFft`'s commutators run a fixed window per call and so pay a drain
+on every frame -- 2.5 `L/R` at best, 7.5-10 `L/R` as `VitisFft` calls it -- with a latency that depends on
+arrival phase (`docs/guide/vitis_l1/fft/index.md`). It is the same tension any delay-line commutator has when
+its input stops: *stall* (a gap costs only the gap, but a lone frame's tail never leaves) or *flush with
+bubbles* (the tail leaves, but data cannot enter mid-flush). Neither FFT in this repository reaches
+`L/R + g`; fix 5 is meant to, and is unproven until measured.
+
+## Fix 5, the chosen one: buffered commutators (added 2026-12-14)
+
+The flush exists only because a delay-line commutator releases a frame's tail when *more ticks* push it, and
+ticks carry the phase. Replace the delay lines by a **ping-pong buffer of one group** (`R*D` words):
+
+- **write side**: each arriving word into the filling half, at its natural address; no word, nothing happens
+  (a gap stalls, it never ticks);
+- **read side**: when a half is complete, read it out transposed, one word a cycle -- output lane `l` of slot
+  `k` takes input lane `(k - l) mod R` (the switch the delay-line body already has) -- while the next group
+  fills the other half.
+
+Then there is no flush (the read starts when the group is complete, not when more input arrives), no phase
+(every group starts at word 0 of its half), a gap of `g` costs `g`, and **the latency is fixed** -- it does not
+depend on arrival phase, so the pysim stays exact (fix 4 and the vendor core lose that). The `R` reads of an
+output word come from `R` different input lanes: a buffer partitioned by lane has no bank conflict, so the
+addressing is two counters, no skew. The pattern is in the repository already: the reorder buffer is a
+ping-pong between two tasks (`reorder="sob"`, a `stream_of_blocks`) or inside one (`reorder="pingpong"`),
+bit-exact and closing at 4 ns.
+
+**What it costs (estimated from the block sizes; to measure):**
+
+| | delay line (today) | buffered |
+|---|---|---|
+| latency, one commutator | `(R-1)*D` | `R*D`: `D` more |
+| memory, one commutator | `12*D` samples | `2*R*R*D = 32*D` samples (~2.7x) |
+
+Commutator block sizes (`Geometry.transposer_ds`, `stage_d(s)`, `model.reorder_d`):
+
+| L | tp | cm | rc | added latency, all buffered (`sum D`) |
+|---|---|---|---|---|
+| 64 | 1, 4 | 4, 1 | 4 | 14 |
+| 256 | 1, 4, 16 | 16, 4, 1 | 16 | 58 |
+| 1024 | 1, 4, 16, 64 | 64, 16, 4, 1 | 64 | 234 (+18% on 1,276) |
+| 4096 | 1, 4, 16, 64, 256 | 256, 64, 16, 4, 1 | 256 | 938 |
+
+**Every large commutator must be converted, not just `tp{S-2}`.** At `L = 1024`, `tp3`, `cm0` and `rc` all have
+`D = L/16`: each commits to a frame-long bubble group, so converting `tp3` alone most likely moves the loss
+to `cm0`. Converting only `D >= 16` saves almost no latency (224 of 234 at `L = 1024`), only the BRAM of the
+small ones; decide that from measurement.
+
+**Timing closure (judgment, to check by csynth first):** the decision logic gets *simpler* -- the writer stores
+when a word arrives, the reader waits on a "group complete" handshake; nothing like the sample count that once
+cost 1.3 ns sits in a decision path. The read side's lane select is today's switch. The risk is
+`examples/fft_corr`: csynth's estimate there is 2.901 ns against the 4 ns clock less 27% uncertainty, slack
++0.02 ns; the new tasks must stay under 2.901 ns or fft_corr misses.
+
+## Fixes, ranked (revised 2026-12-14)
+
+1. **Fix 5, buffered commutators** -- the chosen fix, above.
+2. **Fix 3, defer the flush by `W`** -- the fallback if fix 5 cannot close at 4 ns or costs too much BRAM.
+   Covers the gaps the known designs have (1 cycle in `fft_corr` and `os_filterbank`) with `W` of 8-16.
+3. **Fix 1, feed the FFT back to back** -- still good practice, but it cannot remove a gap that is in the data:
+   in `fft_corr` the in-band command word *is* the gap (the input carries one word a cycle).
+4. **Fix 2, shorten the flush** -- only 512 to 448 at `L = 1024`. Dropped.
+5. **Fix 4, start a frame at any tick** -- a redesign that loses the fixed latency. Dropped.
+
+## Fixes as first ranked (2026-11-22; superseded by the revised ranking above)
 
 1. **Feed the FFT back to back -- no FFT change.** Throughput is lost only when the FFT is the bottleneck,
    and then frames are waiting: the gap comes from the stage in front. In `os_filterbank`, `pre` spends a cycle
@@ -92,8 +159,58 @@ Do 1 first; 2 if a design cannot keep its feeder back to back.
 
 Do 1 first (cheaper, and it may be enough); do 2 if a design cannot keep its producer back to back.
 
+## The work (fix 5), in stages -- each stage's gate before the next
+
+Vitis / xsim **2025.1**, `xczu48dr` at 250 MHz; name the version beside every number. One branch, one PR,
+a commit per stage.
+
+**Stage 1 -- one length, behind an option.** A buffered commutator task (or writer + reader pair, following
+the reorder's `sob` / `pingpong` pair -- pick one and say why) for every commutator, selected by a new
+`SsrFft` build option (e.g. `commutator: str = "delay"` / `"buffer"`), **default `"delay"`**, so every existing
+number and gate is unchanged. A string option must be in the build fields or the harness copy drops it (see
+the `reorder` option). `cycle_ref.CommutatorTask` gets its buffered twin, statement for statement, gated
+against `model.commute` as today's is. At `L = 1024`, RTL:
+- interval `L/R + g` at constant gaps 0, 1, 16, 128, 255, 256, 384, and on the existing random sweep;
+- every frame bit-exact against the model;
+- latency of an isolated frame = today's + `sum D` (234), and **independent of arrival phase** (the same
+  check as `timing.md`'s "It does not depend on arrival phase");
+- csynth: every loop II = 1; timing estimate per task, none above 2.901 ns; BRAM / DSP / FF / LUT against
+  the delay-line build.
+
+**Stop rule:** if the estimate cannot be held at or under 2.901 ns (fft_corr's critical) without lowering the
+clock, stop, record why here, and build fix 3 instead. If BRAM grows past what `fft_corr` (three FFTs)
+can hold on `xczu48dr`, record it and try converting only `D >= 16`.
+
+**Stage 2 -- every length.** The same sweep at `L = 16, 64, 256, 4096`, including `L = 16`'s arrival-phase
+intervals (row 19 of `docs/evaluation/timing_fidelity/index.md`: say what they become, do not assume).
+The pysim: drop the `max(2L/R, L/R + g)` rule (`plans/osfb_pysim_fidelity.md` built it) for the buffered
+build; a commutator's latency becomes `R*D` plus its pipeline. pysim against RTL per frame.
+
+**Stage 3 -- the default, and the users.** If stages 1-2 hold, make `"buffer"` the default (or say why not).
+Re-measure and re-pin what changes: `examples/ssr_fft` (`measured.json`, latency table in
+`docs/guide/dsp/ssr_fft/timing.md`), `examples/os_filterbank` (its FFT busy fraction and end cycles; today
+39-48% busy, ends at 1,067 / 2,424), `examples/fft_corr` (`LAST_STATUS` pins, resources, estimate).
+In `fft_corr` add a scenario that is a stream of one-frame-pair commands and show at RTL it runs at about
+257 cycles a command (today about 512).
+
+**Stage 4 -- the docs, from the measurements.** Nothing may still teach the gap rule as a property of
+streaming FFTs; where it is described at all, it is the old delay-line commutator's flaw and its fix.
+- `docs/guide/dsp/ssr_fft/timing.md`: the interval and latency sections, from Stage 2.
+- `docs/evaluation/timing_fidelity/index.md`: rows 11, 13 and 19, and `os_filterbank` cause A -- closed with
+  this fix, the numbers before and after.
+- `examples/os_filterbank` pages; `docs/guide/systems/shared_kernels.md` if it states the rule.
+- `docs/examples/fft_corr/`: `timing.md` (rewritten: a gap of `g` costs `g`); learning objective 5 in
+  `index.md` (frames still stream; a gap now costs its length, not a frame); drop "each command costs one
+  frame more", the advice to move the command onto a second stream, and the gap-rule reasoning in
+  `architecture.md`'s 128-bit exercise; `mult.md`'s argument for no frame loop -- keep it only if it still
+  holds when one idle cycle costs one cycle; the numbers table re-measured.
+- `docs/guide/dsp/ssr_fft/architecture.md`: the commutator section describes the buffered form.
+
 ## Done when
 
-- The chosen fix measured at RTL: `os_filterbank`'s FFT busy fraction and end cycles before and after (today
-  39-48% busy, ends at 1,067 / 2,424); the gap sweep at every `L`.
-- The guide (`ssr_fft/timing.md`, `shared_kernels.md`) and the model match the hardware; gates pass.
+- At RTL, the frame interval is `L/R + g` for every gap at `L = 64 ... 4096`, constant and random gaps; every
+  frame bit-exact; isolated-frame latency fixed and as predicted.
+- Timing estimate at or under today's (2.901 ns in `fft_corr`) at 250 MHz; latency and resource cost stated.
+- pysim models the buffered FFT and matches the RTL per frame; gates (`-m xsi`, fast suite) pass.
+- `fft_corr`'s one-frame-pair stream runs at about 257 cycles a command at RTL; the docs above are rewritten.
+- Or: the stop rule fired, its reason recorded, and fix 3 built in its place under the same checks.
