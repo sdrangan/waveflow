@@ -24,10 +24,8 @@
 
 static void conj_mult_task(hls::stream<ap_uint<CORR_W_SPEC> >& s_x, hls::stream<ap_uint<CORR_W_SPEC> >& s_y,
                            hls::stream<ap_uint<CORR_W_X> >& m_z) {
-    typedef corr_fwd::e_out EO;
-    typedef corr_inv::e_in EZ;
-    typedef typename EO::value_type spec_c;
-    typedef typename EZ::value_type in_c;
+    typedef corr_cx_spec::value_type spec_c;      // a forward FFT's bin, ap_fixed<27,13>
+    typedef corr_cx_in::value_type in_c;          // the inverse's input sample, ap_fixed<16,2>
     typedef typename spec_c::value_type spec_t;
     typedef typename in_c::value_type in_t;
     typedef ap_fixed<2 * spec_t::width, 2 * spec_t::iwidth> prod_t;            // one product, exact
@@ -42,8 +40,8 @@ static void conj_mult_task(hls::stream<ap_uint<CORR_W_SPEC> >& s_x, hls::stream<
 #pragma HLS ARRAY_PARTITION variable=a complete
 #pragma HLS ARRAY_PARTITION variable=b complete
 #pragma HLS ARRAY_PARTITION variable=z complete
-            EO::read(s_x, a);
-            EO::read(s_y, b);
+            corr_cx_spec::read_stream_lane<CORR_W_SPEC>(s_x, a);   // the generated lane routines
+            corr_cx_spec::read_stream_lane<CORR_W_SPEC>(s_y, b);
             for (int q = 0; q < 4; ++q) {
                 const prod_t rr = prod_t(a[q].real()) * prod_t(b[q].real());
                 const prod_t ii = prod_t(a[q].imag()) * prod_t(b[q].imag());
@@ -55,7 +53,7 @@ static void conj_mult_task(hls::stream<ap_uint<CORR_W_SPEC> >& s_x, hls::stream<
                 const out_t oim = im >> CORR_SH;
                 z[q] = in_c(in_t(ore), in_t(oim));
             }
-            EZ::write(m_z, z);
+            corr_cx_in::write_stream_lane<CORR_W_X>(z, m_z);
         }
     }
 }

@@ -78,8 +78,8 @@ WORDS:
                 x[q] = v[q];
                 y[q] = v[q + 4];
             }
-            corr_fwd::e_in::write(m_x, x);
-            corr_fwd::e_in::write(m_y, y);
+            corr_cx_in::write_stream_lane<CORR_W_X>(x, m_x);
+            corr_cx_in::write_stream_lane<CORR_W_X>(y, m_y);
             if (w == NW - 1) {
                 t.frame = f;
                 t.err = err ? StatusCode::TLAST_EARLY : StatusCode::OK;
