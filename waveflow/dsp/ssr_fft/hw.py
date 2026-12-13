@@ -123,6 +123,8 @@ def latency_cycles(t: hls.TaskInstance) -> int:
     """
     if t.kind == "commutator":
         return 3 * t.d + 3
+    if t.kind == "commutator_buf":           # a whole group (R*D words) in before its first word leaves
+        return 4 * t.d + 3
     if t.kind == "reorder_pingpong":
         return t.d + 1                       # a whole frame in before its first word can leave
     if t.kind in ("pass", "dir_in"):
@@ -160,9 +162,11 @@ class SsrTask(FreeRunMod):
         self._slots = simpy.Container(self.sim.env, init=MAX_INFLIGHT, capacity=MAX_INFLIGHT)
         self._wlock = simpy.Resource(self.sim.env, capacity=1)
         self.lat = latency_cycles(self.task)
-        #: The transposer's last commutator sets the interval after a gap (:class:`GapRhythm`).
+        #: The transposer's last commutator sets the interval after a gap (:class:`GapRhythm`) -- the
+        #: delay-line commutator's; the buffered one keeps ``L/R + g``, so it has none.
         self._rhythm = (gap_rhythm(self.geo, self.clk.period)
-                        if self.timed and self.task.inst == f"tp{self.geo.S - 2}" else None)
+                        if self.timed and self.task.kind == "commutator"
+                        and self.task.inst == f"tp{self.geo.S - 2}" else None)
         for name, ty in self.task.params:
             ep = self._make_endpoint(name, ty)
             setattr(self, name, ep)
@@ -345,7 +349,7 @@ class SsrReorder(SsrTask):
             yield from self.s_blk.release_read()
 
 
-_KIND_CLASS = {"commutator": SsrStream, "stage": SsrStream, "lanes_in": SsrLanes,
+_KIND_CLASS = {"commutator": SsrStream, "commutator_buf": SsrStream, "stage": SsrStream, "lanes_in": SsrLanes,
                "lanes_out": SsrLanes, "reorder_write": SsrReorder, "reorder_read": SsrReorder,
                "reorder_pingpong": SsrStream, "pass": SsrStream, "dir_in": SsrStream}
 
@@ -405,9 +409,16 @@ class SsrFft(HlsCopy, FreeRunMod):
     #: bits read as :attr:`inv_out_fmt` (the inverse build's ``out_fmt``: the ``1/L``).  RadixWord
     #: boundary only (``lanes=False``).
     direction: str = "fixed"
+    #: Every commutator's form.  ``"delay"`` (default): delay lines, latency ``(R-1)*D`` each; a frame that
+    #: follows an idle cycle waits for a group boundary, so after any gap the interval is
+    #: ``max(2L/R, L/R + g)`` at ``L >= 64`` (:class:`GapRhythm`).  ``"buffer"``: a ping-pong buffer of one
+    #: group, read when complete -- the interval is ``L/R + g`` at every gap, for ``D`` more latency per
+    #: commutator (``sum D``: 234 cycles at ``L = 1024``) and ``32*D`` samples of memory instead of ``12*D``
+    #: (``plans/ssr_fft_gap_throughput.md``).
+    commutator: str = "delay"
 
     #: The harness's and the system top's fresh copy keep these (``hw_module.build_params``).
-    build_fields: ClassVar[tuple[str, ...]] = ("reorder", "lanes", "inverse", "direction")
+    build_fields: ClassVar[tuple[str, ...]] = ("reorder", "lanes", "inverse", "direction", "commutator")
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -415,6 +426,8 @@ class SsrFft(HlsCopy, FreeRunMod):
             raise ValueError(f"SsrFft.pysim must be 'tasks' or 'flat', got {self.pysim!r}")
         if self.direction not in DIRECTIONS:
             raise ValueError(f"SsrFft.direction must be one of {DIRECTIONS}, got {self.direction!r}")
+        if self.commutator not in hls.COMMUTATORS:
+            raise ValueError(f"SsrFft.commutator must be one of {hls.COMMUTATORS}, got {self.commutator!r}")
         runtime = self.direction == "runtime"
         if runtime and (self.inverse or self.lanes):
             raise ValueError("SsrFft(direction='runtime') takes the direction per frame on s_dir: "
@@ -431,7 +444,8 @@ class SsrFft(HlsCopy, FreeRunMod):
         self.out_fmt = self.geo.out_fmt
         self.inv_out_fmt = self.geo.inv_out_fmt
         self.tasks: list[SsrTask] = []
-        tis = hls.task_instances(self.geo, reorder=self.reorder, lanes=self.lanes)
+        tis = hls.task_instances(self.geo, reorder=self.reorder, lanes=self.lanes,
+                                 commutator=self.commutator)
         for k, t in enumerate(tis):
             ports = tuple(n for n, _ in t.params
                           if (k == 0 and (n.startswith("s_in") or n == "s_dir")) or
@@ -472,7 +486,8 @@ class SsrFft(HlsCopy, FreeRunMod):
             self._flat_wlock = simpy.Resource(self.sim.env, capacity=1)
             # The interval after a gap, applied at the boundary: the chain's tp{S-2} sees each frame a
             # fixed number of cycles later, so the same rule on the boundary times is the chain's.
-            self._flat_rhythm = gap_rhythm(self.geo, self.clk.period) if self.timed else None
+            self._flat_rhythm = (gap_rhythm(self.geo, self.clk.period)
+                                 if self.timed and self.commutator == "delay" else None)
 
     def kernel_block(self) -> KernelTask:
         """The FFT as ONE function in a top that holds it (``composite_gen.hls_block``):
@@ -515,7 +530,7 @@ class SsrFft(HlsCopy, FreeRunMod):
             kind = t.task.kind
             if kind == "stage":
                 re, im = m.stage(geo, t.task.s, re, im)
-            elif kind == "commutator":
+            elif kind in ("commutator", "commutator_buf"):
                 re, im = m.commute(re, t.task.d), m.commute(im, t.task.d)
             elif kind == "reorder_pingpong":     # whole words move: its input edge's packing stays
                 perm = m.reorder_word_perm(self.geo)

@@ -28,7 +28,8 @@ import numpy as np
 import pytest
 
 from waveflow.build.trace_steps import rtl_staleness
-from waveflow.dsp.ssr_fft import rtl
+from waveflow.dsp.ssr_fft import hls, rtl
+from waveflow.dsp.ssr_fft.model import Geometry
 from waveflow.toolchain.toolchain import find_vitis_path, find_vivado_path
 
 pytestmark = pytest.mark.xsi
@@ -80,3 +81,58 @@ def test_timing_met_at_250_mhz(run):
     slacks = [float(s) for s in re.findall(r"^\s*\|\s*\+ \S+\s*\|\s*\S+\|\s*(-?\d+\.\d+)\|", rpt,
                                            flags=re.M)]
     assert slacks and min(slacks) >= 0, slacks
+
+
+# --- the buffered commutator (SsrFft(commutator="buffer"), plans/ssr_fft_gap_throughput.md) ------------------
+
+#: Gaps before frames 1 .. 11: back to back, one cycle, a few, up to past a frame (L/R = 16).
+BUF_GAPS = [0, 1, 1, 2, 3, 8, 15, 16, 0, 0, 24]
+#: fft_corr's critical path at 250 MHz (csynth, Vitis 2025.1): no buffered commutator may exceed it.
+CEILING_NS = 2.901
+
+
+@pytest.fixture(scope="module")
+def buffered():
+    if not (find_vivado_path() and find_vitis_path()):
+        pytest.skip("XSI gate prerequisite missing: Vitis HLS + Vivado")
+    root = ROOT / f"L{L}_pingpong_buf"
+    root.mkdir(parents=True, exist_ok=True)
+    n = len(BUF_GAPS) + 1
+    rtl.generate(root, L, n_frames=n, burst_gaps=BUF_GAPS, reorder="pingpong", commutator="buffer")
+    if not (root / f"{rtl.TOP}_proj").is_dir() or rtl_staleness(root, rtl.TOP) is not None:
+        rtl.synth(root)
+    rtl.run_xsi(root)
+    return root, n
+
+
+def test_buffered_every_frame_out_and_bit_exact(buffered):
+    root, n = buffered
+    assert rtl.check_bits(root, L, n) == [True] * n
+
+
+def test_buffered_interval_is_l_over_r_plus_the_gap(buffered):
+    """The point of the buffered form: a gap of ``g`` costs ``g`` -- the delay line's costs a whole frame."""
+    root, n = buffered
+    done = [f["done"] for f in rtl.frame_times(root, L)]
+    assert len(done) == n
+    assert list(np.diff(done)) == [L // 4 + g for g in BUF_GAPS], done
+
+
+def test_buffered_latency_does_not_depend_on_arrival(buffered):
+    """Every frame, whatever the gaps around it, takes the same cycles from its first input beat to its
+    last output beat."""
+    root, _ = buffered
+    assert len({f["done"] - f["in"] for f in rtl.frame_times(root, L)}) == 1
+
+
+def test_buffered_commutators_meet_the_ceiling(buffered):
+    """Every loop at II = 1, and no buffered commutator's estimate above ``fft_corr``'s critical path."""
+    root, _ = buffered
+    rep = root / f"{rtl.TOP}_proj" / "solution1" / "syn" / "report"
+    names = [t.inst for t in hls.task_instances(Geometry(L), reorder="pingpong", commutator="buffer")
+             if t.kind == "commutator_buf"]
+    assert names
+    for name in names:
+        xml = next(rep.glob(f"*_{name}_csynth.xml")).read_text(encoding="utf-8")
+        assert re.findall(r"<PipelineII>(\d+)</PipelineII>", xml) == ["1"], name
+        assert float(re.search(r"<EstimatedClockPeriod>([\d.]+)<", xml).group(1)) <= CEILING_NS, name

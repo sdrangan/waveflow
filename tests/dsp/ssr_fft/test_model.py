@@ -98,19 +98,21 @@ def _all_ds(length: int) -> list[int]:
     return sorted(set(geo.transposer_ds + [geo.stage_d(s) for s in range(geo.S - 1)]))
 
 
+@pytest.mark.parametrize("commutator", ("delay", "buffer"))
 @pytest.mark.parametrize("length", (16, 64, 256, 1024))
-def test_cycle_commutator_is_the_block_transpose(length):
-    """The task's tick-by-tick algorithm equals the gather, three frames back to back."""
+def test_cycle_commutator_is_the_block_transpose(length, commutator):
+    """The task's tick-by-tick algorithm equals the gather, three frames back to back -- both forms."""
     rng = np.random.default_rng(length + 1)
     n = length // 4
     x = rng.integers(0, 1 << 30, (3 * n, 4))
     for d in _all_ds(length):
         want = np.concatenate([commute(x[f * n:(f + 1) * n], d) for f in range(3)])
-        assert np.array_equal(cycle_ref.run(x, d), want), f"D={d}"
+        assert np.array_equal(cycle_ref.run(x, d, commutator=commutator), want), f"D={d}"
 
 
+@pytest.mark.parametrize("commutator", ("delay", "buffer"))
 @pytest.mark.parametrize("length", (64, 1024))
-def test_cycle_commutator_survives_gaps(length):
+def test_cycle_commutator_survives_gaps(length, commutator):
     """Input gaps inside groups, between groups and between frames: stalls, bubbles and idles all
     occur, and the output is still the gather -- including the last frame, which only a bubble
     group can push out."""
@@ -121,7 +123,7 @@ def test_cycle_commutator_survives_gaps(length):
         want = np.concatenate([commute(x[f * n:(f + 1) * n], d) for f in range(4)])
         gaps = {int(i): int(rng.integers(1, 6 * d)) for i in rng.choice(len(x), 12, replace=False)}
         gaps[2 * n] = 20 * 4 * d                                   # a long idle between frames
-        assert np.array_equal(cycle_ref.run(x, d, gaps=gaps), want), f"D={d}"
+        assert np.array_equal(cycle_ref.run(x, d, gaps=gaps, commutator=commutator), want), f"D={d}"
 
 
 @pytest.mark.parametrize("d", (1, 4, 16, 64))
@@ -236,3 +238,39 @@ def test_inverse_round_trip_recovers_the_input():
     x = (xr + 1j * xi) / 2.0 ** 14
     step = 2.0 ** (g - 14)                   # one input LSB of the inverse, in x's units
     assert np.max(np.abs(got - x)) < 2 * step
+
+
+@pytest.mark.parametrize("d", (1, 4, 16, 64))
+def test_buffered_commutator_latency_is_one_group_whatever_the_gaps(d):
+    """The buffered form: every output word leaves a fixed time after the input word that completed
+    its group (the group's first output word one tick after, then one a tick) -- with gaps of any
+    length between and inside groups, so the latency does not depend on arrival phase and a gap of
+    ``g`` costs ``g``.  Back to back that is ``R*D`` ticks from first read to first write, ``D`` more
+    than the delay line."""
+    from collections import deque
+    rng = np.random.default_rng(d)
+    g = 4 * d
+    n = 6 * g
+    task = cycle_ref.BufferedCommutatorTask(d)
+    fifo: deque = deque()
+    out: list = []
+    pending = list(np.arange(4 * n).reshape(n, 4))
+    gaps = {k: int(rng.integers(0, 3 * g)) if rng.random() < 0.3 else 0 for k in range(n)}
+    gaps[0] = 0
+    arrive, leave, tick, wait = [], [], 0, 0
+    while pending or fifo or task.busy:
+        tick += 1
+        if pending and not fifo:
+            if wait < gaps[n - len(pending)]:
+                wait += 1
+            else:
+                fifo.append(pending.pop(0))
+                arrive.append(tick)
+                wait = 0
+        before = len(out)
+        task.step(fifo, out)
+        leave += [tick] * (len(out) - before)
+    assert len(out) == n
+    for k in range(n):                                # word k of the output: its group's last arrival
+        last_in = arrive[(k // g) * g + g - 1]
+        assert leave[k] == last_in + 1 + (k % g), (k, leave[k], last_in)

@@ -204,13 +204,18 @@ class TaskInstance:
 
 
 REORDERS = ("sob", "pingpong")
+#: The commutator forms (``SsrFft.commutator``): the delay line, or the buffered ping-pong
+#: (``plans/ssr_fft_gap_throughput.md``: a gap of ``g`` costs ``g``, for ``D`` more latency each).
+COMMUTATORS = ("delay", "buffer")
+_COMMUTATOR_BODY = {"delay": ("commutator", "ssr_fft_commutator_task"),
+                    "buffer": ("commutator_buf", "ssr_fft_commutator_buf_task")}
 #: A frame's direction, one word a frame: bit 0 set = inverse.
 DIR_W = 8
 DIR_STREAM = f"hls::stream<ap_uint<{DIR_W}> >&"
 
 
 def task_instances(geo: Geometry, *, natural: bool = True, reorder: str = "sob",
-                   lanes: bool = False, copy: int = 0) -> list[TaskInstance]:
+                   lanes: bool = False, copy: int = 0, commutator: str = "delay") -> list[TaskInstance]:
     """Every task of one SSR FFT, in pipeline order.
 
     The transposer's ``S - 1`` commutators -> per stage: the stage, then (all but the last) its
@@ -218,10 +223,15 @@ def task_instances(geo: Geometry, *, natural: bool = True, reorder: str = "sob",
     ``rw`` and reader ``rr`` (``reorder="sob"``) or one ping-pong task ``rp`` (``"pingpong"``).
     With ``lanes``, ``lanes_in`` and ``lanes_out`` join and split the ``R``-lane port group at the
     two ends; without, a one-word register ``in_reg`` takes the ``RadixWord`` input port (for
-    timing) and the last task writes the output port directly.
+    timing) and the last task writes the output port directly.  ``commutator`` picks every
+    commutator's body: ``"delay"`` (``ssr_fft_commutator_task``, kind ``commutator``) or ``"buffer"``
+    (``ssr_fft_commutator_buf_task``, kind ``commutator_buf``).
     """
     if reorder not in REORDERS:
         raise ValueError(f"reorder={reorder!r}: one of {REORDERS}")
+    if commutator not in COMMUTATORS:
+        raise ValueError(f"commutator={commutator!r}: one of {COMMUTATORS}")
+    cm_kind, cm_body = _COMMUTATOR_BODY[commutator]
     from .model import reorder_d
 
     ns = config_namespace(geo, copy)
@@ -253,8 +263,8 @@ def task_instances(geo: Geometry, *, natural: bool = True, reorder: str = "sob",
                             (("s_in", stream("in")), ("m_out", stream("in"))))]
     prev = "in"
     for k, d in enumerate(geo.transposer_ds):
-        out.append(TaskInstance(f"tp{k}", "commutator",
-                                f"ssr_fft_hls::ssr_fft_commutator_task<{ns}::e_tp{k}, {d}>",
+        out.append(TaskInstance(f"tp{k}", cm_kind,
+                                f"ssr_fft_hls::{cm_body}<{ns}::e_tp{k}, {d}>",
                                 (("s_in", stream(prev)), ("m_out", stream(f"tp{k}"))), d=d))
         prev = f"tp{k}"
     for s in range(geo.S):
@@ -270,14 +280,14 @@ def task_instances(geo: Geometry, *, natural: bool = True, reorder: str = "sob",
         prev = f"st{s}"
         if s < geo.S - 1:
             d = geo.stage_d(s)
-            out.append(TaskInstance(f"cm{s}", "commutator",
-                                    f"ssr_fft_hls::ssr_fft_commutator_task<{ns}::e_cm{s}, {d}>",
+            out.append(TaskInstance(f"cm{s}", cm_kind,
+                                    f"ssr_fft_hls::{cm_body}<{ns}::e_cm{s}, {d}>",
                                     (("s_in", stream(prev)), ("m_out", stream(f"cm{s}"))), d=d))
             prev = f"cm{s}"
     if natural:
         d = reorder_d(geo)
-        out.append(TaskInstance("rc", "commutator",
-                                f"ssr_fft_hls::ssr_fft_commutator_task<{ns}::e_rc, {d}>",
+        out.append(TaskInstance("rc", cm_kind,
+                                f"ssr_fft_hls::{cm_body}<{ns}::e_rc, {d}>",
                                 (("s_in", stream(prev)), ("m_out", stream("rc"))), d=d))
         if reorder == "pingpong":
             out.append(TaskInstance(
@@ -312,7 +322,7 @@ def block_header(geo: Geometry, copy: int = 0) -> str:
 
 
 def render_wrappers(geo: Geometry, *, natural: bool = True, reorder: str = "sob",
-                    lanes: bool = False, copy: int = 0) -> str:
+                    lanes: bool = False, copy: int = 0, commutator: str = "delay") -> str:
     """One plain function per task: what the generated top instantiates as an ``hls::task``."""
     ns = config_namespace(geo, copy)
     guard = f"WAVEFLOW_{ns.upper()}_TASKS_H"
@@ -321,7 +331,8 @@ def render_wrappers(geo: Geometry, *, natural: bool = True, reorder: str = "sob"
            "// One wrapper per task, so each RTL instance is <wrapper>_U0.",
            '#include "hls_stream.h"', '#include "hls_streamofblocks.h"',
            f'#include "{config_header(geo, copy)}"', f'#include "{TASKS_H}"', ""]
-    for t in task_instances(geo, natural=natural, reorder=reorder, lanes=lanes, copy=copy):
+    for t in task_instances(geo, natural=natural, reorder=reorder, lanes=lanes, copy=copy,
+                            commutator=commutator):
         args = ", ".join(f"{ty} {nm}" for nm, ty in t.params)
         names = ", ".join(nm for nm, _ in t.params)
         out += [f"static void {ns}_{t.inst}({args}) {{", f"    {t.call}({names});", "}", ""]
@@ -337,17 +348,19 @@ class FftBuild:
     reorder: str = "sob"
     lanes: bool = False
     copy: int = 0
+    commutator: str = "delay"
 
 
 def write_sources(geo: Geometry, root: Path | str, include_dir: str = ".", *,
                   natural: bool = True, reorder: str = "sob", lanes: bool = False,
-                  copy: int = 0, extra_widths: dict | None = None) -> Path:
+                  copy: int = 0, extra_widths: dict | None = None,
+                  commutator: str = "delay") -> Path:
     """Write everything one FFT's task bodies include into ``root/include_dir``: streamutils, every
     edge's array utils, the configuration header, the task wrappers, and the task bodies.
 
     For a design with several FFTs use :func:`write_sources_for` (or :func:`write_builds`): the array
     utils of a format two FFTs share must be written once, with both FFTs' widths."""
-    return write_builds([FftBuild(geo, natural, reorder, lanes, copy)], root, include_dir,
+    return write_builds([FftBuild(geo, natural, reorder, lanes, copy, commutator)], root, include_dir,
                         extra_widths=extra_widths)
 
 
@@ -384,7 +397,8 @@ def write_builds(builds, root: Path | str, include_dir: str = ".", *,
     for b in builds:
         (inc / config_header(b.geo, b.copy)).write_text(render_config(b.geo, b.copy), encoding="utf-8")
         (inc / wrappers_header(b.geo, b.copy)).write_text(
-            render_wrappers(b.geo, natural=b.natural, reorder=b.reorder, lanes=b.lanes, copy=b.copy),
+            render_wrappers(b.geo, natural=b.natural, reorder=b.reorder, lanes=b.lanes, copy=b.copy,
+                            commutator=b.commutator),
             encoding="utf-8")
     shutil.copy(SRC_DIR / TASKS_H, inc / TASKS_H)
     return inc
@@ -403,7 +417,8 @@ def fft_builds(comp) -> list[FftBuild]:
 
     def walk(node) -> None:
         if isinstance(node, SsrFft):
-            out.append(FftBuild(node.geo, True, node.reorder, node.lanes, int(node.hls_instance)))
+            out.append(FftBuild(node.geo, True, node.reorder, node.lanes, int(node.hls_instance),
+                                node.commutator))
             return
         for sub in getattr(node, "sub_comps", {}).values():
             walk(sub)

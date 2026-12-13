@@ -1,6 +1,7 @@
 # Plan: SsrFft's throughput after a gap -- buffered commutators
 
-**Status: ACCEPTED 2026-12-14 -- build fix 5 (buffered commutators), in the stages of "The work" below.**
+**Status: ACCEPTED 2026-12-14 -- build fix 5 (buffered commutators), in the stages of "The work" below.
+Stage 1 passed 2026-12-14 (Record, at the end).**
 Proposed 2026-11-22 and parked; found by `plans/osfb_pysim_fidelity.md` (cause A, Sections 5-6 of its
 record), where the pysim *model* of today's behaviour was built. This plan is the hardware fix. The
 2026-12-14 revision added fix 5 and reranked; the findings and the mechanism below are unchanged.
@@ -76,9 +77,13 @@ ticks carry the phase. Replace the delay lines by a **ping-pong buffer of one gr
 
 Then there is no flush (the read starts when the group is complete, not when more input arrives), no phase
 (every group starts at word 0 of its half), a gap of `g` costs `g`, and **the latency is fixed** -- it does not
-depend on arrival phase, so the pysim stays exact (fix 4 and the vendor core lose that). The `R` reads of an
-output word come from `R` different input lanes: a buffer partitioned by lane has no bank conflict, so the
-addressing is two counters, no skew. The pattern is in the repository already: the reorder buffer is a
+depend on arrival phase, so the pysim stays exact (fix 4 and the vendor core lose that).
+*Corrected 2026-12-14 (Stage 1):* the `R` samples of an output word come from **one** input lane, not `R`
+(`model.block_transpose_index`: output slot `j`, lane `l` is input slot `l`, lane `j`), so a buffer
+partitioned by input lane would collide on every read. The banks are **skewed**: sample (slot `i`, lane `j`)
+in bank `(i + j) mod R`, at word `i*D + e`. A write rotates the input word by its slot, a read rotates by
+the output slot, each bank at its own address `{l, e}`: still two counters, and the two rotations are
+today's switch. The pattern is in the repository already: the reorder buffer is a
 ping-pong between two tasks (`reorder="sob"`, a `stream_of_blocks`) or inside one (`reorder="pingpong"`),
 bit-exact and closing at 4 ns.
 
@@ -214,3 +219,52 @@ streaming FFTs; where it is described at all, it is the old delay-line commutato
 - pysim models the buffered FFT and matches the RTL per frame; gates (`-m xsi`, fast suite) pass.
 - `fft_corr`'s one-frame-pair stream runs at about 257 cycles a command at RTL; the docs above are rewritten.
 - Or: the stop rule fired, its reason recorded, and fix 3 built in its place under the same checks.
+
+## Record
+
+### Stage 1 (2026-12-14) -- `L = 1024`, behind `SsrFft(commutator="buffer")`: passed
+
+**Built.** `ssr_fft_commutator_buf_task` (`src/ssr_fft_tasks.h`): **one free-running task, the ping-pong inside**,
+the shape of `reorder="pingpong"`, not a `sob` writer / reader pair -- a single-firing `sob` reader hands its
+lock over once a block (the reorder's: `L/R + 3` a frame), and here a block is a group, as short as 4 words
+(`D = 1`). Banks skewed (the correction in "Fix 5" above). Only the intra-iteration dependence on the banks is
+declared false; the inter-iteration one is left to the scheduler, because it is real at `D = 1` (the word
+written last is read on the next cycle) -- csynth still reaches II = 1. Its twin
+`cycle_ref.BufferedCommutatorTask`, gated against `model.commute` with and without gaps
+(`tests/dsp/ssr_fft/test_model.py`). The option: `SsrFft.commutator`, default `"delay"`, in `build_fields`;
+through `hls.task_instances` (task kind `commutator_buf`), `FftBuild`, `rtl.generate`, `SsrFftTB`. pysim: the
+buffered build has no `GapRhythm`, latency `4D + 3` (untrimmed; Stage 2 trims it against RTL). Gate:
+`tests/dsp/ssr_fft/test_xsi.py`, the buffered build at `L = 64` (4 gates; `WANT_XSI_GATES` 642 -> 646).
+
+**Measured** (`python -m examples.ssr_fft.ssr_fft_gaps --lengths 1024 --commutator buffer delay`, recorded in
+`examples/ssr_fft/gaps.json`; Vitis HLS / xsim **2025.1**, `xczu48dr` at 250 MHz, ping-pong reorder, `RadixWord`
+boundary, fixed direction; both builds measured the same day by the same script):
+
+| gap before a frame | delay line: interval | buffered: interval | `L/R + g` |
+|---|---|---|---|
+| 0 | 256 | 256 | 256 |
+| 1 | 512 | **257** | 257 |
+| 16 | 512 | **272** | 272 |
+| 128 | 512 | **384** | 384 |
+| 255 | 512 | **511** | 511 |
+| 256 | 512 | 512 | 512 |
+| 384 | 640 | 640 | 640 |
+| random, 24 frames (total) | 9,587 | **8,299** | 8,299 |
+
+- **Interval: `L/R + g` on every interval of every run**, constant and random (excess 0 everywhere; the delay
+  line's random run: excess up to 222 a frame).
+- **Bit-exact**: every frame of every run, both builds.
+- **Latency: 1,497 cycles, every frame of every run** (first input beat to last output beat), so it does not
+  depend on arrival phase. The delay line: 1,276 back to back, and 12 different values (1,276 .. 1,531) over
+  the same runs. Added: **221**, not the predicted 234 (`sum D`): the buffered tasks' pipelines are shallower
+  (depth 2-3 against 4-5, below), ~13 cycles over the nine commutators.
+- **csynth: every loop II = 1. Timing per commutator (ns), delay -> buffered:** `tp0` 2.484 -> 2.662, `tp1` 2.733
+  -> 2.662, `tp2` 2.717 -> 2.066, `tp3` 2.701 -> 2.066, `cm0` 2.701 -> 2.066, `cm1` 2.717 -> 2.066, `cm2` 2.733 ->
+  2.662, `cm3` 2.484 -> 2.662, `rc` 2.701 -> 2.066. None above 2.901; the top's estimate stays **2.901 ns** (`st3`,
+  unchanged). `D >= 16` goes to BRAM (2.066 ns), `D <= 4` to registers (2.662 ns). **The stop rule does not fire.**
+- **Resources, the top, delay -> buffered:** BRAM_18K 50 -> **54** (+4), DSP 48 -> 48, FF 24,713 -> 26,203 (+6.0%),
+  LUT 21,400 -> 22,519 (+5.2%), URAM 0 -> 0. Per commutator: `D = 64` 12 -> 8 BRAM each, `D = 16` 0 -> 8, `D <= 4`
+  0 -> 0 (FF and LUT fall there). Far below the `~2.7x` of the estimate: the delay lines at `D = 16` sat in FFs,
+  and at `D = 64` the BRAMs were under-filled. `fft_corr`'s three FFTs: +12 BRAM_18K of the device's 2,160, so
+  converting only `D >= 16` is not needed.
+- Fast tests: `tests/dsp/ssr_fft` all pass; `test_xsi.py` 16 / 16 (the 12 existing and the 4 new).

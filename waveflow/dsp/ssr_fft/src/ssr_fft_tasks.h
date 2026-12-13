@@ -361,6 +361,92 @@ void ssr_fft_commutator_task(hls::stream<ap_uint<E::W> >& s_in, hls::stream<ap_u
     }
 }
 
+// The BUFFERED commutator (SsrFft(commutator="buffer"), plans/ssr_fft_gap_throughput.md): the same
+// R x R block transpose as ssr_fft_commutator_task, through a ping-pong buffer of one group (R*D
+// words) instead of delay lines.
+//
+// waveflow.dsp.ssr_fft.cycle_ref.BufferedCommutatorTask is this loop in Python, statement for
+// statement, and is gated against the model's gather -- change one, change the other.
+//
+//   write side  input word {i, e} (slot i, word e of the slot) into the filling half, at word i*D + e;
+//               nothing arrives, nothing happens (a gap stalls, it never ticks)
+//   read side   once a half is complete, output word {j, e}, one a cycle: lane l takes input
+//               (slot l, lane j) -- model.block_transpose_index
+//
+// NO PHASE AND NO FLUSH.  A group starts at word 0 of its half whenever it arrives, and is read when
+// it is complete, not when more input pushes it: a gap of g costs g, and the latency is a fixed
+// R*D + the pipeline, whatever the arrival phase.  The delay line's (R-1)*D becomes R*D: D more.
+//
+// SKEWED BANKS.  Every output word takes its R samples from ONE input lane (j), so banks by input
+// lane would collide on every read.  Sample (slot i, lane j) lives in bank (i + j) mod R, at word
+// i*D + e: a write puts input lane j in bank (i + j) mod R (a rotation by i), and a read takes lane
+// l from bank (l + j) mod R (a rotation by j), every bank at its own address {l, e}.  One sample
+// per bank per side per cycle, so each bank is a simple dual-port memory.
+//
+// The two halves are ping-pong: the read side drains one while the write side fills the other.  A
+// half changes hands when it is full / empty.  Nothing is written that was not read.
+template <typename E, int D>
+void ssr_fft_commutator_buf_task(hls::stream<ap_uint<E::W> >& s_in, hls::stream<ap_uint<E::W> >& s_out) {
+#pragma HLS INLINE
+    typedef typename E::value_type T;
+    static const int G = R * D;                // words in a group
+    typedef ap_uint<ssr_bits<G>::value> cnt_t;
+    static T bank[R][2 * G];
+#pragma HLS ARRAY_PARTITION variable = bank complete dim = 1
+#pragma HLS DEPENDENCE variable = bank type = intra false
+    static cnt_t wcnt = 0, rcnt = 0;           // word within the group, each side
+    static bool whalf = false, rhalf = false;  // the half each side is on
+    static bool full0 = false, full1 = false;  // a half holds a complete group
+
+    while (1) {
+#pragma HLS PIPELINE II = 1
+        const bool wfull = whalf ? full1 : full0;
+        const bool rfull = rhalf ? full1 : full0;
+        const bool do_w = !wfull && !s_in.empty();
+        const bool do_r = rfull;
+        if (do_r) {
+            const ap_uint<2> j = (ap_uint<2>)(rcnt / D);
+            const int e = (int)(rcnt % D);
+            T v[R], y[R];
+#pragma HLS ARRAY_PARTITION variable = v complete
+#pragma HLS ARRAY_PARTITION variable = y complete
+            for (int b = 0; b < R; b++) {
+#pragma HLS UNROLL
+                const ap_uint<2> l = (ap_uint<2>)b - j;       // the output lane bank b serves
+                v[b] = bank[b][(rhalf ? G : 0) + (int)l * D + e];
+            }
+            for (int l = 0; l < R; l++) {
+#pragma HLS UNROLL
+                y[l] = v[(ap_uint<2>)(l + j)];
+            }
+            E::write(s_out, y);
+        }
+        if (do_w) {
+            const ap_uint<2> i = (ap_uint<2>)(wcnt / D);
+            T x[R];
+#pragma HLS ARRAY_PARTITION variable = x complete
+            E::read(s_in, x);
+            for (int b = 0; b < R; b++) {
+#pragma HLS UNROLL
+                bank[b][(whalf ? G : 0) + (int)wcnt] = x[(ap_uint<2>)((ap_uint<2>)b - i)];
+            }
+        }
+        const bool r_done = do_r && rcnt == G - 1;
+        const bool w_done = do_w && wcnt == G - 1;
+        if (do_r) rcnt = r_done ? cnt_t(0) : cnt_t(rcnt + 1);
+        if (do_w) wcnt = w_done ? cnt_t(0) : cnt_t(wcnt + 1);
+        // A half empties (read done) and/or fills (write done); the two are different halves.
+        if (r_done) {
+            if (rhalf) full1 = false; else full0 = false;
+            rhalf = !rhalf;
+        }
+        if (w_done) {
+            if (whalf) full1 = true; else full0 = true;
+            whalf = !whalf;
+        }
+    }
+}
+
 // The digit-reversal reorder, second half: one frame of whole words into a stream_of_blocks block,
 // at their natural addresses.  (The first half is an ordinary commutator, D = L/R^2, which has already
 // put every bin on its final lane.)  Word b goes to word perm(b): keep the top base-R digit of b,

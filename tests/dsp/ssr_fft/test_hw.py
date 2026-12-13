@@ -229,3 +229,41 @@ def test_flat_pysim_refuses_the_sob_reorder():
     inside the chain; the flat model would not reproduce that queue, and says so."""
     with pytest.raises(ValueError, match="ping-pong reorder only"):
         SsrFft(name="f", sim=Simulation(), L=16, reorder="sob", pysim="flat")
+
+
+# --- the buffered commutator (SsrFft(commutator="buffer"), plans/ssr_fft_gap_throughput.md) ------------------
+
+
+def test_buffered_commutator_is_a_build_option():
+    """``commutator="buffer"`` puts the buffered body under every commutator (and only there), the
+    default stays the delay line, the harness's copy keeps the option, and an unknown form is refused."""
+    from waveflow.hw.hw_module import build_params
+    geo = Geometry(1024)
+    delay = hls.task_instances(geo, reorder="pingpong")
+    buf = hls.task_instances(geo, reorder="pingpong", commutator="buffer")
+    assert [t.inst for t in buf] == [t.inst for t in delay]
+    cms = [t for t in buf if t.kind == "commutator_buf"]
+    assert [t.inst for t in cms] == [t.inst for t in delay if t.kind == "commutator"]
+    assert all("ssr_fft_commutator_buf_task<" in t.call for t in cms)
+    assert "commutator_buf" not in hls.render_wrappers(geo, reorder="pingpong")
+    dut = SsrFft(name="f", sim=Simulation(), L=64, commutator="buffer")
+    assert SsrFft(name="g", sim=Simulation(), L=64).commutator == "delay"
+    assert build_params(dut)["commutator"] == "buffer"
+    with pytest.raises(ValueError, match="commutator"):
+        SsrFft(name="h", sim=Simulation(), L=64, commutator="fifo")
+
+
+@pytest.mark.parametrize("pysim", ("tasks", "flat"))
+@pytest.mark.parametrize("length", (16, 64, 1024))
+def test_buffered_commutator_pysim_keeps_l_over_r_plus_g(tmp_path, length, pysim):
+    """With buffered commutators there is no gap rule: frames are bit-exact and a frame ``g`` cycles after
+    its predecessor leaves ``L/R + g`` after it, at every gap -- and every frame has the same latency."""
+    nw = length // 4
+    gaps = [0, 1, 1, 3, nw // 2, 0, nw, 2 * nw, 0]
+    tb = run_pysim(tmp_path, length=length, n_frames=len(gaps) + 1, burst_gaps=gaps, reorder="pingpong",
+                   commutator="buffer", pysim=pysim)
+    out = pysim_output(tb)
+    assert len(out) == len(gaps) + 1
+    for k, ((g_re, g_im), (w_re, w_im)) in enumerate(zip(out, golden(len(gaps) + 1, length))):
+        assert np.array_equal(g_re, w_re) and np.array_equal(g_im, w_im), f"frame {k}"
+    assert [round(float(x)) for x in np.diff(pysim_frame_cycles(tb))] == [nw + g for g in gaps]
