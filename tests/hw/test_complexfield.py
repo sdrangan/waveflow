@@ -270,3 +270,46 @@ def test_asarray_keeps_the_complex_dtype() -> None:
     y = DataArray.specialize(IntField.specialize(16), max_shape=(3,))(np.array([7, 8, 9]))
     assert np.shares_memory(np.asarray(y), y.val)
     assert np.asarray(y, dtype=np.float64).tolist() == [7.0, 8.0, 9.0]
+
+
+# --- from_complex / to_complex: complex values in and out (the complex from_real / to_real) -------
+
+
+def test_from_complex_quantizes_in_the_inner_types_modes():
+    from waveflow.hw.complexfield import from_complex, to_complex
+    from waveflow.hw.fixpoint import FixedField
+    from waveflow.utils.fixputils import OMode, QMode
+
+    rs = ComplexField.specialize(FixedField.specialize(16, 2, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT))
+    a = from_complex([1.5 + 0.25j, 3 - 5j, 2.0 ** -15], rs)
+    assert a.element_type is rs
+    assert a.val["re"].tolist() == [24576, 32767, 1]          # 2^-15 rounds up; 3 saturates
+    assert a.val["im"].tolist() == [4096, -32768, 0]          # -5 saturates low
+    assert to_complex(a)[0] == 1.5 + 0.25j
+
+    tw = ComplexField.specialize(FixedField.specialize(16, 2))   # the defaults: floor, wrap
+    assert to_complex(from_complex([3 + 0j, 2.0 ** -15], tw)).tolist() == [-1 + 0j, 0j]
+
+
+def test_from_complex_int_and_float_inners_and_a_scalar():
+    from waveflow.hw.complexfield import from_complex, to_complex
+    from waveflow.hw.dataschema import FloatField, IntField
+
+    ci = ComplexField.specialize(IntField.specialize(8, signed=True))
+    assert from_complex([3.7 - 2.2j], ci).val["re"].tolist() == [3]
+    assert from_complex([3.7 - 2.2j], ci).val["im"].tolist() == [-3]
+    cf = ComplexField.specialize(FloatField.specialize(32))
+    a = from_complex(1 + 2j, cf)                                  # a scalar is one element
+    assert a.val.dtype == np.complex64 and to_complex(a).tolist() == [1 + 2j]
+
+
+def test_from_complex_round_trips_through_the_arithmetic():
+    """The load path the golden tests use: values in, x * h, back out, against numpy."""
+    from waveflow.hw.complexfield import from_complex, to_complex
+    from waveflow.hw.fixpoint import FixedField
+
+    c = ComplexField.specialize(FixedField.specialize(18, 4))
+    rng = np.random.default_rng(0)
+    x = np.round((rng.uniform(-2, 2, 16) + 1j * rng.uniform(-2, 2, 16)) * 2 ** 14) / 2 ** 14
+    h = np.round((rng.uniform(-1, 1, 16) + 1j * rng.uniform(-1, 1, 16)) * 2 ** 14) / 2 ** 14
+    assert np.array_equal(to_complex(from_complex(x, c) * from_complex(h, c)), x * h)   # exact

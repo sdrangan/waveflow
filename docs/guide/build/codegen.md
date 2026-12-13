@@ -7,12 +7,13 @@ summary: "The four built-in steps that turn Python schema definitions into the C
 
 # Code Generation Steps
 
-Waveflow ships four built-in build steps that generate the C++ headers and helpers a Vitis HLS kernel needs from Python schema definitions. All four are `Buildable` subclasses — the convenience base class for steps that write text-file outputs — and are imported from their respective modules:
+Waveflow ships five built-in build steps that generate the C++ headers and helpers a Vitis HLS kernel needs from Python schema definitions. All five are `Buildable` subclasses — the convenience base class for steps that write text-file outputs — and are imported from their respective modules:
 
 | Step | Purpose | Module |
 |---|---|---|
 | `StreamUtilsStep` | Copy synthesizable + testbench stream helpers into the include directory | `waveflow.build.streamutils` |
 | `MemMgrStep` | Copy memory-manager headers into the include directory | `waveflow.build.streamutils` |
+| `ArithUtilsStep` | Copy the fixed-point and complex arithmetic headers into the include directory | `waveflow.build.streamutils` |
 | `DataSchemaStep` | Generate the C++ header pair for one `DataSchema` class | `waveflow.hw.dataschema` |
 | `ArrayUtilsStep` | Generate packed-array helpers for one element type (scalar or record) | `waveflow.hw.arrayutils` |
 
@@ -61,6 +62,35 @@ dag.add(MemMgrStep(output_dir="include"))
 Outputs:
 - `<output_dir>/memmgr.hpp`
 - `<output_dir>/memmgr_tb.hpp`
+
+---
+
+## ArithUtilsStep
+
+Copies the C++ twins of Waveflow's arithmetic toolkit (`waveflow.utils.fixputils`,
+`waveflow.utils.complexutils`) into the include directory, so a kernel body that computes on fixed-point or
+complex values gets the same headers in every design. Add a `StreamUtilsStep` to the same directory: the
+headers include `streamutils_hls.h`.
+
+```python
+from waveflow.build.streamutils import ArithUtilsStep, StreamUtilsStep
+
+dag.add(StreamUtilsStep(output_dir="include"))
+dag.add(ArithUtilsStep(output_dir="include"))                                  # all three headers
+dag.add(ArithUtilsStep(output_dir="include", headers=("complex_utils", "wf_cint")))  # complex only
+```
+
+| Parameter | Description |
+|---|---|
+| `output_dir` | Directory relative to `config.root_dir` where the headers are written. Defaults to `"."`. |
+| `headers` | The headers to copy, by key: `"fixed_utils"`, `"complex_utils"`, `"wf_cint"`. Defaults to all three. `"complex_utils"` needs `"wf_cint"`, which it includes. |
+
+Outputs (those named in `headers`):
+- `<output_dir>/fixed_utils.hpp` — `fixed_utils::shift<N>(x)`, a scale of an `ap_fixed` / `ap_ufixed` by
+  `2^N` that moves the binary point and keeps the bits (the twin of `fixputils.shift`).
+- `<output_dir>/complex_utils.hpp` — `cmult`, `cmult3`, `conj`, `cadd`, `csub`, `cshift<N>`,
+  `cx_requantize<CXO, REQ>` (see [Complex arithmetic in HLS](../vectorization/hls/complex.md)).
+- `<output_dir>/wf_cint.h` — the integer-inner complex struct.
 
 ---
 

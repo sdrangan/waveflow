@@ -54,7 +54,7 @@ import numpy as np
 
 from waveflow.build.build import BuildConfig, BuildDag, BuildStep, SourceStep
 from waveflow.build.cli import run_dag_cli
-from waveflow.build.streamutils import StreamUtilsStep
+from waveflow.build.streamutils import ArithUtilsStep, StreamUtilsStep
 from waveflow.hw.arrayutils import (
     ArrayUtilsStep,
     _array_utils_filename,
@@ -78,9 +78,7 @@ except ModuleNotFoundError:  # direct execution from the example dir
     from vmac_golden_mem import apply_golden  # type: ignore[no-redef]
 
 _SOURCE_DIR = Path(__file__).resolve().parent
-_BUILD_DIR = (
-    Path(__file__).resolve().parents[2] / "waveflow" / "build"
-)  # complex_utils.hpp / wf_cint.h
+_BUILD_DIR = Path(__file__).resolve().parents[2] / "waveflow" / "build"   # the hook bodies (.tpp)
 INCLUDE_DIR = "include"
 WORD_BW_SUPPORTED = [16, 32, 64]  # cmd schema word widths (incl. ring MEM_BW for read_array)
 MEM_WORD_BWS = [16, 32, 64, 128]  # m_axi widths the array-utils support (PF sweep)
@@ -89,7 +87,7 @@ MAX_COLS_CAP = 16  # acc[] capacity in the kernel (>= any case n_cols)
 MEM_AWIDTH = 32  # cmd address width (the kernel's MEM_AWIDTH param)
 # the hand-written hook + the complex-arithmetic header it pulls in (no integer-code bridging)
 HOOK_FILES = ("vmac_compute_impl.tpp",)
-BUILD_HDRS = ("complex_utils.hpp", "wf_cint.h")
+BUILD_HDRS = ("complex_utils", "wf_cint")   # ArithUtilsStep keys: complex_utils.hpp, wf_cint.h
 
 
 # --- structural configs (compile-time kernel widths) --------------------------
@@ -473,13 +471,12 @@ def gen_config_sources(cfg: StructCfg, cfg_dir: Path) -> list[dict]:
     dag.add(ArrayUtilsStep(cfg.in_elem(), MEM_WORD_BWS))
     if cfg.out_elem() is not cfg.in_elem():
         dag.add(ArrayUtilsStep(cfg.out_elem(), MEM_WORD_BWS))
+    dag.add(ArithUtilsStep(headers=BUILD_HDRS))      # the complex toolkit, beside the hook
     dag.run(bc)
 
-    # the hand-written hook + the complex-arithmetic header travel with the generated headers
+    # the hand-written hook travels with the generated headers
     for fname in HOOK_FILES:
         shutil.copy(_SOURCE_DIR / fname, cfg_dir / fname)
-    for fname in BUILD_HDRS:
-        shutil.copy(_BUILD_DIR / fname, cfg_dir / fname)
     (cfg_dir / "kernel.cpp").write_text(render_tb(cfg), encoding="utf-8")
     (cfg_dir / "run.tcl").write_text(_RUN_TCL, encoding="utf-8")
 
@@ -832,11 +829,10 @@ def gen_tput_config(cfg: StructCfg, tdir: Path) -> dict:
     for step in _cmd_schema_steps(cfg):
         dag.add(step)
     dag.add(ArrayUtilsStep(cfg.in_elem(), MEM_WORD_BWS))
+    dag.add(ArithUtilsStep(headers=BUILD_HDRS))
     dag.run(bc)
     for fname in HOOK_FILES:
         shutil.copy(_SOURCE_DIR / fname, tdir / fname)
-    for fname in BUILD_HDRS:
-        shutil.copy(_BUILD_DIR / fname, tdir / fname)
 
     scalars, mem_in_w, mem_exp_w = _tput_vectors(cfg)
     nmem = len(mem_in_w)

@@ -583,3 +583,41 @@ def cquantize(a: DataArray, target: type["ComplexField"]) -> DataArray:
     im = fixputils.quantize(cx.im_of(v), src, dst)
     out = np.asarray(cx.make_complex(re, im, dst))
     return DataArray.specialize(target, max_shape=(out.size,))(out)
+
+
+# --- complex values <-> DataArray[ComplexField] (the load-data path and the real view) -------------
+def from_complex(values: Any, cx_cls: type["ComplexField"]) -> DataArray:
+    """Complex value(s) into ``DataArray[cx_cls]`` -- the complex counterpart of
+    :func:`waveflow.hw.fixpoint.from_real`.
+
+    For a fixed or integer inner, each component is quantized into the inner's format with the
+    inner's own rounding and overflow modes (:func:`~waveflow.utils.fixputils.quantize_real`), so
+    ``ap_fixed<16, 2, AP_RND, AP_SAT>`` rounds and saturates and the default ``AP_TRN, AP_WRAP``
+    floors and wraps.  For a float inner the values are stored as the inner's numpy complex type.
+    *values* is anything numpy reads as complex (a list of ``complex``, a ``complex128`` array).
+    """
+    if not getattr(cx_cls, "is_complex_field", False):
+        raise TypeError("from_complex needs a ComplexField type.")
+    v = np.asarray(values, dtype=np.complex128)
+    shape = v.shape if v.shape else (1,)
+    v = v.reshape(shape)
+    if cx_cls.kind == "float":
+        data = v.astype(cx_cls._np_complex_type())
+    else:
+        f = cx_cls.inner_format()
+        data = cx.make_complex(fixputils.quantize_real(v.real, f), fixputils.quantize_real(v.imag, f), f)
+    return DataArray.specialize(cx_cls, max_shape=shape)(data)
+
+
+def to_complex(da: DataArray) -> np.ndarray:
+    """The values of a ``DataArray[ComplexField]`` as numpy ``complex128`` -- the complex
+    counterpart of :func:`waveflow.hw.fixpoint.to_real`: ``stored * 2^-F`` a component for a fixed
+    inner, the integers for an integer inner, the values themselves for a float inner."""
+    ea = da.element_type
+    if not getattr(ea, "is_complex_field", False):
+        raise TypeError("to_complex needs a DataArray[ComplexField].")
+    v = np.asarray(da.val)
+    if ea.kind == "float":
+        return v.astype(np.complex128)
+    f = ea.inner_format()
+    return fixputils.to_float(cx.re_of(v), f) + 1j * fixputils.to_float(cx.im_of(v), f)

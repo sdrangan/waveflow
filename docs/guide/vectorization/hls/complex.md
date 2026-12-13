@@ -56,6 +56,15 @@ with Waveflow:
   modes. Each has a Python twin in `waveflow.utils.complexutils`.
 - **`wf_cint.h`** — the integer-inner complex struct.
 
+Both come into the design's include directory from a build step, beside the `StreamUtilsStep` they include
+(see [ArithUtilsStep](../../build/codegen.md#arithutilsstep)):
+
+```python
+from waveflow.build.streamutils import ArithUtilsStep
+
+dag.add(ArithUtilsStep(output_dir="include", headers=("complex_utils", "wf_cint")))
+```
+
 ## Reading, computing, writing
 
 Because the element is first-class, the kernel is the same shape as the scalar [raw](./raw.md) case —

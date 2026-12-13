@@ -232,3 +232,42 @@ def test_memstream_step_copies_only_the_named_headers(tmp_path: Path):
 def test_memstream_step_rejects_an_unknown_header():
     with pytest.raises(KeyError, match="mem_bogus_task"):
         MemStreamStep(headers=["mem_bogus_task"])
+
+
+# ---------------------------------------------------------------------------
+# ArithUtilsStep -- the arithmetic toolkit's C++ headers
+# ---------------------------------------------------------------------------
+
+
+def _same_text(a: Path, b: Path) -> bool:
+    return a.read_bytes().replace(b"\r\n", b"\n") == b.read_bytes().replace(b"\r\n", b"\n")
+
+
+def test_arith_utils_step_copies_the_toolkit(tmp_path: Path):
+    from waveflow.build.streamutils import ArithUtilsStep
+
+    src = Path(__file__).resolve().parents[2] / "waveflow" / "build"
+    result = ArithUtilsStep(output_dir="include").run(BuildConfig(root_dir=tmp_path))
+    assert result.success, result.message
+    for name in ("fixed_utils.hpp", "complex_utils.hpp", "wf_cint.h"):
+        assert _same_text(tmp_path / "include" / name, src / name), name
+
+
+def test_arith_utils_step_copies_only_the_named_headers(tmp_path: Path):
+    """An existing design names what it copied by hand, so its include/ -- which the RTL staleness
+    stamp hashes file by file -- gains nothing."""
+    from waveflow.build.streamutils import ArithUtilsStep
+
+    ArithUtilsStep(output_dir="include", headers=("complex_utils", "wf_cint")).run(
+        BuildConfig(root_dir=tmp_path))
+    assert sorted(p.name for p in (tmp_path / "include").iterdir()) == ["complex_utils.hpp", "wf_cint.h"]
+
+
+def test_arith_utils_step_rejects_unknown_and_incomplete_header_sets():
+    from waveflow.build.streamutils import ArithUtilsStep
+
+    with pytest.raises(KeyError, match="nope"):
+        ArithUtilsStep(headers=("nope",))
+    with pytest.raises(ValueError, match="wf_cint"):
+        ArithUtilsStep(headers=("complex_utils",))          # it includes wf_cint.h
+    assert ArithUtilsStep(headers=("fixed_utils",)).build_outputs == {"fixed_utils": Path("fixed_utils.hpp")}

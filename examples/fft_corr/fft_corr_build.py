@@ -14,7 +14,6 @@ free-running top.  Built for the RFSoC 4x2 at 250 MHz, the FFT's target.
 """
 from __future__ import annotations
 
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -31,8 +30,7 @@ from waveflow.build.composite_gen import (
     render_top,
     tcl_path,
 )
-import waveflow.build
-from waveflow.build.streamutils import MemMgrStep, StreamUtilsStep
+from waveflow.build.streamutils import ArithUtilsStep, MemMgrStep, StreamUtilsStep
 from waveflow.build.system_dag import add_system_steps
 from waveflow.dsp.ssr_fft import hls as fft_hls
 from waveflow.hw.arrayutils import _array_utils_filename, _array_utils_namespace
@@ -51,7 +49,7 @@ TRACE_PREFIX = "trace_"
 N_CYCLES = {"test": 40000, "long": 40000, "early": 20000, "bad_n": 20000}
 CONFIG_H = "fft_corr_config.h"
 #: The package's complex toolkit (conj, cmult, cshift, cx_requantize), which ``mult`` computes with.
-COMPLEX_HEADERS = ("complex_utils.hpp", "wf_cint.h")
+COMPLEX_HEADERS = ("complex_utils", "wf_cint")
 
 
 def render_config() -> str:
@@ -85,6 +83,7 @@ def gen_headers(root: Path = HERE) -> None:
     dag = BuildDag()
     dag.add(StreamUtilsStep(output_dir=INCLUDE_DIR))
     dag.add(MemMgrStep(output_dir=INCLUDE_DIR))
+    dag.add(ArithUtilsStep(output_dir=INCLUDE_DIR, headers=COMPLEX_HEADERS))
     for cls, widths in fc.SCHEMAS:
         dag.add(DataSchemaStep(cls, word_bw_supported=widths, include_dir=INCLUDE_DIR, framed=True))
     res = dag.run(BuildConfig(root_dir=root, params={}), force=True)
@@ -92,9 +91,6 @@ def gen_headers(root: Path = HERE) -> None:
     if bad:
         raise RuntimeError(f"header generation failed: {bad}")
     (root / INCLUDE_DIR / CONFIG_H).write_text(render_config(), encoding="utf-8")
-    pkg = Path(waveflow.build.__file__).resolve().parent
-    for h in COMPLEX_HEADERS:
-        shutil.copy(pkg / h, root / INCLUDE_DIR / h)
 
 
 def gen_top(mod, root: Path = HERE) -> str:
