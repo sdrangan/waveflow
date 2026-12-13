@@ -84,6 +84,8 @@ class RfSampIngress(FreeRunMod):
     """
 
     cpp_kernel_name: ClassVar[str | None] = "rf_samp_ingress"
+    #: The body keeps no state, so two channels' ingresses may share one function.
+    hls_stateless: ClassVar[bool] = True
 
     #: AXIS word width in bits — the only parameter the hardware body has.  It takes no block size:
     #: a word relay does not know what a block is, and that is the point.
@@ -129,6 +131,8 @@ class RfSampBlockRelay(FreeRunMod):
     """
 
     cpp_kernel_name: ClassVar[str | None] = "rf_samp_relay"
+    #: The body keeps no state, so two channels' relays may share one function.
+    hls_stateless: ClassVar[bool] = True
 
     bitwidth: HwParam[int] = 64
     #: Words in one block's burst — ``blksize / samp_per_word``.

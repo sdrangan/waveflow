@@ -104,6 +104,9 @@ class TaskInst:
     #: The body's parameter names, in signature order (``KernelTask.signature``): Vitis names a
     #: task's stream-of-blocks pins after the PARAMETER (``<inst>_a_blk_write``), not the channel.
     params: tuple[str, ...] = ()
+    #: A sub-composite's generated block function (:func:`hls_block`), CALLED once rather than run as an
+    #: ``hls::task``: it holds its own channels and tasks (:func:`render_block`).
+    call: bool = False
 
     @property
     def inst_name(self) -> str:
@@ -366,6 +369,12 @@ class TopSpec:
             to name first.  Neither current design does this; the guard exists so the day one does,
             it is a build error rather than a wrong timing model.
         """
+        blocks = [t.task_fn for t in self.tasks if t.call]
+        if blocks:
+            raise ValueError(
+                f"{self.top_name}: {blocks} are block calls, whose tasks are a level down in the RTL "
+                f"hierarchy; the manifest names the top's own nets only, so it declines rather than "
+                f"bind a block's channels to nets that are not at this scope.")
         seen: dict[tuple, str] = {}
         for t in self.tasks:
             key = (t.task_fn, t.template_args)
@@ -928,12 +937,25 @@ def derive_internal_edges(comp) -> list:
     return edges
 
 
+def hls_block(m) -> bool:
+    """Whether *m* is a composite that offers its own generated **block function** (``kernel_block()``,
+    a :class:`~waveflow.hw.mem_stream.KernelTask` naming it): a top holding *m* then calls that function
+    once, and *m*'s channels and tasks live inside it (:func:`render_block`), rather than being
+    flattened into the top.  Vitis 2025.1 keeps II = 1 across that call at no cost in latency or
+    resources (``plans/ssr_fft_as_block.md`` Stage 0).  *m* as the top is unaffected: its own tasks are
+    the top's."""
+    return bool(getattr(m, "sub_comps", None)) and callable(getattr(m, "kernel_block", None))
+
+
 def kernel_tasks(comp) -> list:
     """*comp*'s sub-tasks **flattened to leaves** — the list the generated top emits one task per.
 
-    ``hls::task`` has no hierarchy: a generated top is one flat list of tasks joined by channels.  So
-    a design that *reuses* a composite — ``RfSampBufRx`` inside a signal-processing loop — has to
-    reach the generator as the leaves it is made of, not as the composite.
+    A generated top is a list of tasks joined by channels.  A design that *reuses* a composite —
+    ``RfSampBufRx`` inside a signal-processing loop — reaches the generator as the leaves it is made
+    of, not as the composite.  (A function holding its own ``hls_thread_local`` channels and tasks may
+    be called from a free-running top with no loss -- measured, Vitis 2025.1,
+    ``plans/ssr_fft_as_block.md`` Stage 0 -- and a composite that generates such a function is one
+    entry here: :func:`hls_block`.)
 
     The flattening lives here rather than on
     :attr:`~waveflow.hw.hw_freerun.FreeRunMod.ordered_subcomps` because that property has a second
@@ -942,10 +964,12 @@ def kernel_tasks(comp) -> list:
     graph, all levels for the kernel.
 
     Recursion needs no base case beyond the leaf rule: a leaf's ``ordered_subcomps`` is ``[self]``.
+    A composite that offers a block function (:func:`hls_block`) is NOT descended into: it is one
+    entry, called once.
     """
     out: list = []
     for sub in comp.ordered_subcomps:
-        out += kernel_tasks(sub) if getattr(sub, "sub_comps", None) else [sub]
+        out += kernel_tasks(sub) if getattr(sub, "sub_comps", None) and not hls_block(sub) else [sub]
     return out
 
 
@@ -960,7 +984,7 @@ def _all_interfaces(comp) -> list:
     """
     out = list(comp.interfaces.values())
     for child in comp.sub_comps.values():
-        if getattr(child, "sub_comps", None):
+        if getattr(child, "sub_comps", None) and not hls_block(child):     # a block keeps its own
             out += _all_interfaces(child)
     return out
 
@@ -994,7 +1018,7 @@ def derive_boundary(comp, names) -> tuple[tuple[str, object], ...]:
                 for ep in sub.endpoints.values() if ep is not None
                 for phys in ep.physical_endpoints()}
     eps = [phys for child in kernel_tasks(comp)
-           for ep in child.endpoints.values()
+           for ep in _task_endpoints(child)
            for phys in ep.physical_endpoints() if id(phys) not in internal]
 
     if len(names) != len(eps):
@@ -1005,6 +1029,14 @@ def derive_boundary(comp, names) -> tuple[tuple[str, object], ...]:
             f"bound to an internal interface is a boundary port, so either a name is missing or a "
             f"port was left unwired.")
     return tuple(zip(names, eps))
+
+
+def _task_endpoints(child) -> list:
+    """The endpoints of one entry of :func:`kernel_tasks`: a leaf's own, or a block's ports (its
+    ``kernel_block()`` signature, which are its children's endpoints)."""
+    if hls_block(child):
+        return [getattr(child, a) for a in child.kernel_block().signature]
+    return list(child.endpoints.values())
 
 
 def _unpack_boundary(entry) -> tuple[str, object]:
@@ -1188,6 +1220,8 @@ def _kernel_task_of(sub, comp):
     module carrying only ``bfm_model()`` is not un-realizable, it is realized on the *other* side of
     the cut.  See ``plans/design_cut.md``.
     """
+    if hls_block(sub):
+        return sub.kernel_block()
     kt = getattr(sub, "kernel_task", None)
     if kt is None:
         outside = " It does declare bfm_model(), which is the realization hook for a module " \
@@ -1230,6 +1264,12 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
     emitted today.  A name that is not an AXIS boundary port is refused."""
     port_widths = dict(port_widths or {})
     ep_arg: dict[int, str] = {}
+
+    # Two identical stateful blocks would be one C++ function sharing its statics: number them into
+    # copies first (or refuse), so every task below names a function of its own.
+    from waveflow.build.hls_copies import assign_hls_copies
+    if getattr(comp, "sub_comps", None):
+        assign_hls_copies(comp)
 
     seen: dict[str, object] = {}
     for edge in comp.internal_edges:
@@ -1314,7 +1354,7 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
                 w = int(getattr(phys, "bitwidth", width))
                 word_types.append(f"streamutils::framed_word<{w}>")
         tasks.append(TaskInst(kt.task_fn, tuple(kt.template_args), tuple(args), kt.header,
-                              tuple(word_types), params=tuple(kt.signature)))
+                              tuple(word_types), params=tuple(kt.signature), call=hls_block(sub)))
 
     channels = tuple(_int_channel(edge, width, ep_task) for edge in comp.internal_edges)
 
@@ -1434,8 +1474,15 @@ def render_top(spec: TopSpec) -> str:
     for p in spec.ports:
         lines += list(p.pragmas)
     lines.append("#pragma HLS INTERFACE ap_ctrl_none port=return")
-    for s in spec.internal_streams:               # empty for a standalone kernel
-        lines.append(f"    {s}")
+    lines += _body_lines(spec)
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def _body_lines(spec: TopSpec) -> list[str]:
+    """A top's body (or a block's): its channels, then one ``hls::task`` per task -- or one call per
+    block (:attr:`TaskInst.call`)."""
+    lines = [f"    {s}" for s in spec.internal_streams]       # empty for a standalone kernel
     for i, t in enumerate(spec.tasks):
         call_args = ", ".join(t.args)
         # A body with no template args is a plain function: `f<>` is a compile error on a
@@ -1444,10 +1491,37 @@ def render_top(spec: TopSpec) -> str:
         # from an already-int()'d HwParam — nothing stays symbolic to template on.)
         targs = ", ".join([*(str(a) for a in t.template_args), *t.word_types])
         fn = f"{t.task_fn}<{targs}>" if targs else t.task_fn
-        lines.append(
-            f"    hls_thread_local hls::task t{i}({fn}, {call_args});")
-    lines.append("}")
-    return "\n".join(lines) + "\n"
+        if t.call:
+            lines.append(f"    {fn}({call_args});")
+        else:
+            lines.append(f"    hls_thread_local hls::task t{i}({fn}, {call_args});")
+    return lines
+
+
+def render_block(spec: TopSpec, fn: str) -> str:
+    """A composite's **block function** *fn*, as a header: the body :func:`render_top` would give its
+    top -- the same channels and tasks -- with the top's ports as plain stream parameters and no
+    interface pragmas.  A top holding the composite calls it once (:func:`hls_block`).
+
+    Only plain AXI-Stream ports: a framed port's word type depends on where the block sits (an
+    ``axi4s_word`` at a top's port, a ``framed_word`` on a channel), and no block offers one yet."""
+    bad = [p.name for p in spec.ports if p.kind not in ("axis_in", "axis_out") or p.axi4s]
+    if bad:
+        raise LoweringError(
+            f"render_block: {fn} has ports {bad} that are not plain AXI-Stream; a block function takes "
+            f"plain hls::stream ports only.")
+    guard = f"WAVEFLOW_{fn.upper()}_H"
+    lines = [f"#ifndef {guard}", f"#define {guard}",
+             f"// {fn} -- GENERATED by waveflow (build/composite_gen.py::render_block).  DO NOT EDIT.",
+             "// A block's channels and tasks in one function: a top calls it once.",
+             '#include "hls_task.h"', '#include "hls_stream.h"', "#include <ap_int.h>"]
+    lines += [f'#include "{h}"' for h in spec.extra_includes]
+    lines += [f'#include "{h}"' for h in spec.cmd_headers]
+    lines += [f'#include "{h}"' for h in dict.fromkeys(t.header for t in spec.tasks)]
+    lines += ["", f"static void {fn}({', '.join(p.decl for p in spec.ports)}) {{"]
+    lines += _body_lines(spec)
+    lines += ["}", "", f"#endif  // {guard}", ""]
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------

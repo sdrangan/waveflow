@@ -273,6 +273,10 @@ _CONTEXT_ATTRS = frozenset({
     # A memory's calibrated timing, loaded from its record at pre_sim (Stage 4c): a statement about
     # the memory, never part of it.
     "_mem_timing",
+    # Which generated copy of its C++ a block uses (waveflow.build.hls_copies): the build numbers two
+    # identical blocks apart so each keeps its own state.  A copy is the same hardware -- its
+    # calibration must be found under the same key, and numbering must not move it.
+    "hls_instance",
 })
 
 # Attributes holding *name-keyed* structural collections: compare the value

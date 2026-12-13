@@ -358,7 +358,9 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 628 + 6 -> 634 on 2026-12-03 (plans/aoa_buffer_pool.md, *The study on the systolic core v2*): the paper's three
 #: whole DUTs on the core v2, 1,000 blocks at full load, exact in every count, decision and rate
 #: (tests/examples/test_aoa_dut_core_v2.py).
-WANT_XSI_GATES = 634
+#: 634 + 8 -> 642 on 2026-12-13 (plans/ssr_fft_as_block.md Stage 3): the FFT correlator at RTL on four
+#: scenarios, recordings equal to pysim's and its timing pinned (tests/examples/test_fft_corr.py).
+WANT_XSI_GATES = 642
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

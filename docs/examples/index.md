@@ -61,24 +61,26 @@ The core path, in order: each one is the next rung of the [Flow Overview](../gui
 
 16. [Waveflow's FFT, at full rate](ssr_fft/index.md) -- a full-rate streaming FFT from free-running
     modules.
-17. [Wrapping vendor IP: the Vitis FFT](vitis_fft/index.md) -- a vendor block as a module,
+17. [An FFT correlator from library FFTs](fft_corr/index.md) -- the library FFT as a block in your
+    own design: two identical forward FFTs and an inverse, the link's width choosing the architecture.
+18. [Wrapping vendor IP: the Vitis FFT](vitis_fft/index.md) -- a vendor block as a module,
     calibrated as a black box.
-18. [RF loopback](rf_loopback/index.md) -- the RF data converter boundary.
-19. [Playing a stored waveform](rf_shot_tx/index.md) -- a waveform played out of memory at the
+19. [RF loopback](rf_loopback/index.md) -- the RF data converter boundary.
+20. [Playing a stored waveform](rf_shot_tx/index.md) -- a waveform played out of memory at the
     converter's rate.
-20. [Capturing without losing anything](rf_shot_rx/index.md) -- a capture into two memory regions,
+21. [Capturing without losing anything](rf_shot_rx/index.md) -- a capture into two memory regions,
     with every loss reported.
-21. [Measuring a delay with an address](rf_shot_loopback/index.md) -- the two buffers closed through
+22. [Measuring a delay with an address](rf_shot_loopback/index.md) -- the two buffers closed through
     one converter, a delay read as an address difference.
-22. [Micro-scheduler on a CPU](cpu_sched/index.md) -- software on a calibrated processor beside
+23. [Micro-scheduler on a CPU](cpu_sched/index.md) -- software on a calibrated processor beside
     hardware.
-23. [A systolic matrix multiply, measured](systolic/index.md) -- a composite kernel in its own
+24. [A systolic matrix multiply, measured](systolic/index.md) -- a composite kernel in its own
     harness, measured at RTL against its bounds, and the stage that binds found from a trace.
-24. [Toy vector programs](vecunit/index.md) -- three kernels of a few instructions each for the
+25. [Toy vector programs](vecunit/index.md) -- three kernels of a few instructions each for the
     programmable vector unit, checked by the assembler and bit-exact with a NumPy golden.
-25. [CG as a vector program](vecunit_cg/index.md) -- an algorithm as three programs for a
+26. [CG as a vector program](vecunit_cg/index.md) -- an algorithm as three programs for a
     programmable unit, ordered so the unit fuses it, against a dedicated kernel.
-26. [A matched filter as a vector program](vecunit_mf/index.md) -- a streaming kernel on the same
+27. [A matched filter as a vector program](vecunit_mf/index.md) -- a streaming kernel on the same
     unit, broadcast and conjugate operands, measured against its input floor.
 
 ## Legacy

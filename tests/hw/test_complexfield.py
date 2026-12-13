@@ -8,7 +8,7 @@ derivation, and the unsigned/mixed-kind guards.
 import numpy as np
 import pytest
 
-from waveflow.hw.complexfield import ComplexField, cadd, cmult, conj, csub, csum
+from waveflow.hw.complexfield import ComplexField, cadd, cmult, conj, cshift, csub, csum
 from waveflow.hw.dataschema import DataArray, FloatField, IntField
 from waveflow.hw.fixpoint import FixedField
 from waveflow.utils import complexutils as cx
@@ -160,6 +160,19 @@ def test_csum_real_and_complex_full_precision():
     assert cr.element_type.inner_format() == Format(10, 6, True)
     np.testing.assert_array_equal(cr.val["re"], [9, 12])
     np.testing.assert_array_equal(cr.val["im"], [90, 120])
+
+
+def test_cshift_moves_the_point():
+    """cshift(a, n): the bits kept, the inner (W, I+n) -- for a fixed inner, and for an int inner
+    shifted into a fixed one."""
+    re, im = np.array([1, -2, 3]), np.array([4, -5, 6])
+    out = cshift(_da_fixed(8, 4, re, im), -9)
+    assert out.element_type.inner_format() == Format(8, -5, True)
+    np.testing.assert_array_equal(out.val["re"], re)
+    np.testing.assert_array_equal(out.val["im"], im)
+    ci = DataArray.specialize(ComplexField.specialize(IntField.specialize(8, True)), max_shape=(3,))(
+        cx.make_complex(re, im, cx.int_format(8, True)))
+    assert cshift(ci, -2).element_type.inner_format() == Format(8, 6, True)
 
 
 def test_conj_fixed_negates_imag():

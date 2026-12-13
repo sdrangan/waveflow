@@ -42,6 +42,9 @@ class StreamFramer(FreeRunMod):
     Build parameters: ``frame_words`` (at least 1) and ``bitwidth`` (both ports')."""
 
     cpp_kernel_name: ClassVar[str | None] = "stream_framer"
+    #: Its body keeps no state across firings (no function statics), so several in one top may share
+    #: the one C++ function (``waveflow.build.hls_copies``).
+    hls_stateless: ClassVar[bool] = True
     #: A word in, the same word out: it reads whenever its output has room.
     drains_inputs: ClassVar[bool] = True
 

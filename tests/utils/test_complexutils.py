@@ -133,6 +133,20 @@ def test_conj_matches_oracle(fmt):
     np.testing.assert_array_equal(im_of(out), -im_of(va).astype(np.int64))
 
 
+@pytest.mark.parametrize("n", [-9, -1, 0, 3])
+@pytest.mark.parametrize("fmt", SIGNED, ids=lambda f: f"W{f.W}I{f.int_bits}")
+def test_cshift_moves_the_point_and_keeps_the_bits(fmt, n):
+    """cshift: the stored re/im bits unchanged, the format (W, I+n), the value times 2**n."""
+    from waveflow.utils.fixputils import shift_format, to_float
+    va = _operand(fmt, 2)
+    out, r = cx.cshift(va, fmt, n)
+    assert r == shift_format(fmt, n) == cx.cshift_format(fmt, n)
+    assert (r.W, r.int_bits, r.signed) == (fmt.W, fmt.int_bits + n, fmt.signed)
+    np.testing.assert_array_equal(re_of(out), re_of(va))
+    np.testing.assert_array_equal(im_of(out), im_of(va))
+    np.testing.assert_array_equal(to_float(re_of(out), r), to_float(re_of(va), fmt) * 2.0 ** n)
+
+
 def test_cmult_w64_no_wrap():
     # s31_* inner -> cmult W = 2*31+1 = 63 (<= 64); products must stay exact in int64.
     fmt = Format(31, 16, True)

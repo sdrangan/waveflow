@@ -273,6 +273,9 @@ class MemRStream(FreeRunMod):
     """
 
     cpp_kernel_name: ClassVar[str | None] = "mem_r_stream"
+    #: Its body keeps no state across firings (no function statics), so several in one top may share
+    #: the one C++ function (``waveflow.build.hls_copies``).
+    hls_stateless: ClassVar[bool] = True
     cpp_namespace: ClassVar[str | None] = "mem_r_stream_impl"
 
     mem_dwidth: HwParam[int] = 64      # MEM_DW — memory / stream word width (LW = MEM_DW/32)
@@ -453,6 +456,9 @@ class MemWStream(FreeRunMod):
     """
 
     cpp_kernel_name: ClassVar[str | None] = "mem_w_stream"
+    #: Its body keeps no state across firings (no function statics), so several in one top may share
+    #: the one C++ function (``waveflow.build.hls_copies``).
+    hls_stateless: ClassVar[bool] = True
     cpp_namespace: ClassVar[str | None] = "mem_w_stream_impl"
 
     mem_dwidth: HwParam[int] = 64

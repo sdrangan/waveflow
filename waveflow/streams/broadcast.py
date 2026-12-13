@@ -41,6 +41,9 @@ class StreamBroadcast(FreeRunMod):
     Build parameters: ``n_out`` (at least 1) and ``bitwidth`` (the data width of every port)."""
 
     cpp_kernel_name: ClassVar[str | None] = "stream_broadcast"
+    #: Its body keeps no state across firings (no function statics), so several in one top may share
+    #: the one C++ function (``waveflow.build.hls_copies``).
+    hls_stateless: ClassVar[bool] = True
 
     n_out: HwParam[int] = 2
     bitwidth: HwParam[int] = 32

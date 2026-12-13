@@ -6,7 +6,7 @@ nav_order: 5
 audience: python
 applies_to: [ComplexField]
 api: [ComplexField]
-summary: "The complex vectorized model — ComplexField arrays, complex arithmetic (cmult/cadd/conj), and the NumPy-vs-hardware complex-multiply edge."
+summary: "The complex vectorized model — ComplexField arrays, complex arithmetic (cmult/cadd/conj, cshift as a move of the binary point), and the NumPy-vs-hardware complex-multiply edge."
 ---
 
 # Complex Vectorization
@@ -72,6 +72,7 @@ overflow:
 | `cadd` (`+`)  | `(W+1, I+1)`           | `ap_fixed<17, 9>` |
 | `csub` (`-`)  | `(W+1, I+1, signed)`   | `ap_fixed<17, 9>` |
 | `conj`        | `(W+1, I+1, signed)`   | `ap_fixed<17, 9>` |
+| `cshift(a, n)` | `(W, I+n)`, the bits kept | `cshift(a, -3)`: `ap_fixed<16, 5>` |
 
 ```python
 from waveflow.hw.complexfield import conj
@@ -97,6 +98,10 @@ multiply is FMA-based, while Vitis HLS `std::complex<float>` evaluates the **nai
 stays bit-exact with Vitis on rounding-triggering operands; raw numpy FMA semantics remain
 available via `.val`. The full story is on the
 [ComplexField type page](../../schema/python/complex.md#the-float-complex-multiply-edge).
+
+`cshift` (`waveflow.hw.complexfield.cshift`, core `complexutils.cshift`) scales by `2^n` by moving the
+binary point: no bit changes, so it is exact and costs no hardware. A negative `n` divides. Its C++ twin
+is `complex_utils::cshift<N>` ([Vitis: complex arrays](../hls/complex.md)).
 
 ### Rounding back to a working format
 
