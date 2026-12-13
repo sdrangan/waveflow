@@ -51,6 +51,13 @@ dag.run(BuildConfig(root_dir=root, params={}), force=True)
 Pass the module's own `geo` and `reorder`: the wrappers the top instantiates are generated for that
 configuration, and a mismatched header is a compile error at best.
 
+**Several FFTs in one design**: write all their sources in one call from the design itself,
+`hls.write_sources_for(design, root, INCLUDE_DIR)`. It finds every `SsrFft` in the design, numbers
+identical ones into copies exactly as the top will (below), and writes each shared array-utils header
+once, with every width any of them needs; `extra_widths={elem: {bits}}` adds widths of your own stages'
+words in the same element types. Calling `write_sources` once per FFT instead would leave a shared header
+with only the last FFT's widths.
+
 **2. The top and its script.**
 
 ```python
@@ -85,8 +92,8 @@ spec = composite_top_spec(fft, width=widths["s_in"], port_widths=widths)
 **Inside your own composite**, it is one child. `hls::task` has no hierarchy, so the generator
 flattens composites to their leaves (`kernel_tasks`): your top gets the FFT's tasks (17 at
 `L = 1024`) beside your own. The `RadixWord` between the FFT and its neighbour is one internal channel,
-sized from its `StreamIF`. A sketch -- **not yet exercised**: every build so far has the FFT as the
-top, so the first design that nests it is also the first test of the flattened channel names:
+sized from its `StreamIF`. [An FFT correlator from library FFTs](../../../examples/fft_corr/index.md)
+is the worked example: three FFTs in a composite of its own, at RTL. The shape:
 
 <!-- snippet: skip -->
 ```python
@@ -106,6 +113,14 @@ class Spectrum(FreeRunMod):
         self.m_out = self.mag.m_out
         self.boundary = ["s_in", "m_out"]
 ```
+
+**Two identical FFTs** in one top would call the same generated functions and so share their state:
+csynth accepts it and the RTL deadlocks. The generator prevents it. `composite_top_spec` numbers the
+blocks that would resolve to the same stateful functions (`waveflow/build/hls_copies.py`), and copy `k
+> 0` of an `SsrFft` takes `_c<k>` in its names (`ssr_fft_L1024_16_2_18_2_c1_...`): its own namespace,
+wrappers and state. You write nothing for it; a single FFT keeps its names. A leaf whose body keeps no
+state declares `hls_stateless: ClassVar[bool] = True` and may be repeated freely; a stateful leaf
+repeated without a way to copy it is a `LoweringError`.
 
 ## The reference build
 

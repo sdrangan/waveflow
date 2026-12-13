@@ -1,0 +1,136 @@
+"""The FFT correlator (``examples/fft_corr``, ``plans/ssr_fft_as_block.md`` Stage 3): two forward
+``SsrFft``s of one configuration, a conjugate multiply, an inverse ``SsrFft``, framed by a command-response
+receiver and transmitter.
+
+pysim: the chain is close to the correlation it implements (``float_check``), a lagged copy peaks at its
+lag; each stage alone and the correlator on three scenarios against the golden, every output's bursts
+counted -- an error mid-scenario stops the correlator, so the command after it is never answered.  The
+generated top: the two forward FFTs are two C++ copies.  At RTL (``-m xsi``): every recording equal to
+pysim's on each scenario.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import examples.fft_corr.fft_corr as fc
+from examples.fft_corr.fft_corr_build import HERE, SCENARIOS, TOP, build_dag, gen_top
+from tests.examples._system_run import WORK, compared_clean, recorded_names, system_run
+from waveflow.hw.harness import harness
+from waveflow.simulation.simulation import Simulation
+
+
+def _bursts(sysm, port):
+    return [np.asarray(b, dtype=np.uint64).reshape(-1) for b in sysm.stand_ins[port].words]
+
+
+def _assert_golden(sysm):
+    for port, want in sysm.golden_outputs().items():
+        got = _bursts(sysm, port)
+        assert len(got) == len(want), port
+        for g, w in zip(got, want):
+            np.testing.assert_array_equal(g, np.asarray(w, dtype=np.uint64).reshape(-1))
+
+
+def test_the_chain_is_the_correlation():
+    """The bit-exact chain against ``ifft(fft(x) conj(fft(y)))`` in floating point, on the frames that do
+    not saturate: a lagged copy within 0.1% of its peak, independent noise within 1%."""
+    lagged, noise = fc.scenario("test")[0], fc.scenario("test")[1]
+    assert fc.float_check(lagged.x[0], lagged.y[0]) < 1e-3
+    for x, y in zip(noise.x, noise.y):
+        assert fc.float_check(x, y) < 1e-2
+
+
+def test_a_lagged_copy_peaks_at_its_lag():
+    """``y`` is ``x`` delayed by ``LAG``: ``z[k] = sum x[n+k] conj(y[n])`` peaks at ``k = -LAG``, index
+    ``L - LAG``."""
+    c = fc.scenario("test")[0]
+    z = fc.z_value(*fc.frame_golden(*fc._split(c.x[0]), *fc._split(c.y[0])))
+    assert int(np.argmax(np.abs(z))) == fc.L - fc.LAG
+
+
+#: Per scenario, the bursts on m_out and m_status: a response header and a data burst per answered command
+#: (the header alone for n = 0), a status each; nothing after the first error.
+COUNTS = {"test": (8, 4), "long": (4, 2), "early": (4, 2), "bad_n": (3, 2)}
+
+
+@pytest.mark.parametrize("kind", list(COUNTS))
+def test_the_correlator_matches_the_golden(kind):
+    sysm = harness(fc.FftCorr, workload=kind)
+    sysm.run()
+    _assert_golden(sysm)
+    n_out, n_st = COUNTS[kind]
+    assert len(_bursts(sysm, "m_out")) == n_out
+    assert len(_bursts(sysm, "m_status")) == n_st
+
+
+@pytest.mark.parametrize("kind", list(COUNTS))
+@pytest.mark.parametrize("cls", [fc.CorrRx, fc.ConjMult, fc.CorrTx], ids=["rx", "mult", "tx"])
+def test_each_stage_alone_matches_its_golden(cls, kind):
+    sysm = harness(cls, workload=kind)
+    sysm.run()
+    _assert_golden(sysm)
+    assert all(len(w) for w in sysm.golden_outputs().values())
+
+
+def test_the_two_forward_ffts_are_two_copies(tmp_path: Path):
+    """One configuration, two instances: the second is numbered copy 1, its own C++ functions and so its
+    own static state; the inverse is a different configuration and keeps its name.  Every FFT task is
+    flattened into the one top beside the three stages."""
+    gen_top(fc.FftCorr(name="fft_corr", sim=Simulation()), tmp_path)
+    top = (tmp_path / "gen" / f"{fc.FftCorr.cpp_kernel_name}.cpp").read_text()
+    names = set(re.findall(r"ssr_fft_L1024_16_2_18_2(?:_inv)?(?:_c\d)?_in_reg", top))
+    assert names == {"ssr_fft_L1024_16_2_18_2_in_reg", "ssr_fft_L1024_16_2_18_2_c1_in_reg",
+                     "ssr_fft_L1024_16_2_18_2_inv_in_reg"}
+    for ch, d in fc.DEPTH.items():
+        assert f"#pragma HLS STREAM variable={ch} depth={d}" in top
+    assert top.count("hls_thread_local hls::task") == 51
+
+
+@pytest.fixture(scope="module")
+def dag():
+    return build_dag(work_dir=WORK)
+
+
+@pytest.mark.xsi
+@pytest.mark.parametrize("prefix", list(SCENARIOS), ids=[k for k in SCENARIOS.values()])
+def test_rtl_recordings_match_pysim(dag, prefix):
+    """THE gate: the correlator at RTL on each scenario, every recording equal to pysim's, word for word
+    and TLAST for TLAST -- the error scenarios included, so a stage that hangs after an error fails."""
+    work = system_run(dag, HERE, f"{prefix}{TOP}", through=f"{prefix}compare")
+    assert recorded_names(work) == ["m_out", "m_status"]
+    assert compared_clean(work)
+
+
+def _cycles(work: Path, port: str) -> np.ndarray:
+    return np.fromfile(work / "traces" / port / "cycles.bin", dtype="<u8").astype(np.int64)
+
+
+#: The cycle each scenario's last status leaves the correlator at RTL (Vitis 2025.1, xczu48dr, 250 MHz).
+LAST_STATUS = {"test": 4614, "long": 5638, "early": 3078, "bad_n": 2316}
+
+
+@pytest.mark.xsi
+@pytest.mark.parametrize("prefix", list(SCENARIOS), ids=[k for k in SCENARIOS.values()])
+def test_rtl_timing_is_exact(dag, prefix):
+    """The correlator's timing, pinned: a status per answered command, and the cycle the last leaves.
+    Within a command the frames stream back to back: a command's data burst is one word a cycle, and
+    commands follow each other one frame time apart (the header's cycle on the input is a gap the FFTs
+    turn into a frame, ``SsrFft``'s gap rule)."""
+    kind = SCENARIOS[prefix]
+    work = system_run(dag, HERE, f"{prefix}{TOP}", through=f"{prefix}compare")
+    st = _cycles(work, "m_status")
+    assert len(st) == COUNTS[kind][1]
+    assert int(st[-1]) == LAST_STATUS[kind], (kind, int(st[-1]))
+    out = _cycles(work, "m_out")
+    gaps = np.nonzero(np.diff(out) > 1)[0]
+    # a gap only before a command's header and after it (the header waits for the frame-0 tag; the data
+    # for the chain): every data burst itself is one word a cycle
+    starts = {0} | {int(g) + 1 for g in gaps}
+    bursts = np.split(out, sorted(starts - {0}))
+    for b in bursts:
+        if len(b) > 1:
+            assert np.all(np.diff(b) == 1)

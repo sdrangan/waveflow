@@ -1,6 +1,7 @@
 # Plan: SsrFft as one library block -- instance-safe, one call in a top -- and the FFT correlator example
 
-**Status: DRAFT 2026-12-13.** Nothing built yet.
+**Status (2026-12-13):** Stage 0 done (Outcome A). Stages 1-2 built and committed. Stage 3 done: pysim
+and RTL on four scenarios, recordings equal, timing pinned (results below). Stage 4 in progress.
 
 ## Why
 
@@ -79,6 +80,20 @@ II = 1 across the boundary?
   netlist still flat. The acceptance criterion "one task per FFT in the top" is then dropped and the
   plan says so.
 
+**Result (2026-12-13, Vitis 2025.1, xczu48dr at 4 ns, `L = 64`, `reorder="pingpong"`, 8 frames): Outcome
+A.** Three builds through csynth and the FFT's own XSI flow, all bit-exact against the model:
+
+| build | frame interval (cycles) | latency | slack (ns) | BRAM_18K | DSP | FF | LUT |
+|---|---|---|---|---|---|---|---|
+| flat (the generated top) | 16 | 109 | 0.06 | 6 | 24 | 8,306 | 10,402 |
+| flatpass (a free-running pass task before and after) | 16 | 113 | 0.06 | 6 | 24 | 8,826 | 10,642 |
+| nested (the same, FFT tasks inside `ssr_fft_block()`) | 16 | 113 | 0.06 | 6 | 24 | 8,826 | 10,642 |
+
+csynth accepts the nested region without a message and reports `ssr_fft_block` as its own dataflow
+sub-region; nesting changes nothing measurable. (A first run with single-firing pass tasks gave an
+interval of 32 for *both* pass variants: that was the pass task -- a single-firing relay moves a word
+every other cycle -- not the nesting.)
+
 ### Stage 1 -- Instance-distinct state (Problem 1)
 
 The user writes two `SsrFft` and nothing else; the generator keeps their state apart. The mechanism:
@@ -108,6 +123,16 @@ The user writes two `SsrFft` and nothing else; the generator keeps their state a
   - a forced collision raises.
 - **Gate (`-m vitis`, then `-m xsi`):** two identical forward FFTs at `L = 64` pass csynth and the RTL
   compare. If this adds an XSI gate, update the `WANT_XSI_GATES` list in `tests/conftest.py`.
+
+**As built** (`waveflow/build/hls_copies.py`): a block that owns its generated functions mixes in
+`HlsCopy` (`SsrFft`, `StreamArbiter`, `StreamDispatch`); `assign_hls_copies(comp)` runs at the start of
+`composite_top_spec`, groups leaves by (task function, template arguments, header, port widths), and
+gives the second and later owners in a group the smallest unused copy. Copy `k > 0` of an `SsrFft`
+appends `_c<k>` to `config_key`. A leaf declares a stateless body with `hls_stateless: ClassVar[bool] =
+True` (the safe default is "stateful"); a stateful duplicate with no `HlsCopy` owner raises
+`LoweringError`. `hls_instance` is a context attribute (`elaborate._CONTEXT_ATTRS`), so a copy keeps
+its calibration key. The `fft_corr` gate (Stage 3) is the RTL proof: its two forward FFTs are copies
+0 and 1.
 
 ### Stage 2 -- `write_sources` merges widths (Problem 2)
 
@@ -198,20 +223,22 @@ sends **one tag per frame** to `tx` on its own link: `Tag(tx_id, n, first, last,
   deadlock; it only throttles `rx`. The exact cycle count for back-to-back pairs checks that the chosen
   depth does not.
 - **Errors are fatal**, as `command_response.md` defines them:
-  - *A bad parameter* (`n = 0`, or `n` above a stated maximum): `rx` sends a tag with `err` and no data.
-    `tx` writes `Resp`, closes `m_out` with no frames, and writes the error `Status`. Both stop.
+  - *A bad parameter* (`n = 0`; there is no maximum, since the kernel streams and never stores a
+    command's frames): `rx` sends a tag with `err` and no data.
+    `tx` writes `Resp(n = 0)` alone, with no data burst, and the error `Status`. Both stop.
   - *A short burst* (TLAST before `n * L/R` data words): the FFTs need whole frames to flush, so `rx`
-    zero-fills the rest of the current frame and tags it `err`. `tx` closes `m_out` before that frame,
-    writes the error `Status`, and stops. `rx` stops taking `s_in`.
+    zero-fills the rest of the current frame and tags it `err`. `tx` answers the frames received, the
+    padded one last, closes `m_out` on it, writes the error `Status`, and stops. `rx` stops taking
+    `s_in`. (As built: answering the padded frame keeps `tx` a straight count loop -- every frame that
+    enters the FFTs leaves them -- and the zero-filled tail is still a correlation of what arrived.)
 
 **Files** (follow `examples/os_filterbank` for layout and build):
 
 - `fft_corr.py`:
   - **Formats and the scale**: the forward output `GEO.out_fmt`; `mult`'s output equals the inverse
     FFT's input format; the inverse output is read through its `out_fmt`.
-  - **`conj_mult`**, the bit-exact model: `complex_multiply` from `waveflow.vitis_l1.cxquant`, as
-    `os_filterbank` uses it, with `y`'s imaginary part negated in a format one bit wider so that
-    `-min` cannot wrap.
+  - **`conj_mult`**, the bit-exact model: full-precision products and sums, one quantize (see
+    *Decided*; `complex_multiply` / `ssr_cmul` would wrap).
   - **The golden**: `model.pipeline` forward twice, `conj_mult`, the model inverse. Plus a float check
     against `np.fft.ifft(np.fft.fft(x) * np.conj(np.fft.fft(y)))`, with a tolerance stated relative to
     the peak.
@@ -320,6 +347,14 @@ Also: change `build.md`'s "Inside your own composite" section from "not yet exer
 this example. Add the example to `docs/examples/index.md`, and update the curated-example count in
 `CLAUDE.md` ("the thirty").
 
+**Result (2026-12-13, Vitis 2025.1, xczu48dr at 4 ns), the reference for Stage 4:** 51 tasks; +0.02 ns
+slack; 150 BRAM_18K, 224 DSP, 81,061 FF, 69,036 LUT; first word in to first `z` out ~2,050 cycles; last
+status at cycle 4,614 / 5,638 / 3,078 / 2,316 (`test` / `long` / `early` / `bad_n`).  Within a command
+the frames stream; a command of `n` frames takes `(n + 1) * L/R` cycles -- the header's input cycle is a
+gap the FFT's gap rule turns into a frame (the page says so).  Tag depth 8 holds the ~7 frames in
+flight (16 times the same, +4 BRAM).  `tx` needed two timing fixes (register the TLAST decision and the
+error bit) to close 4 ns.
+
 ### Stage 4 -- The FFT as one function (Problem 3; on Stage 0's outcome)
 
 **Outcome A:**
@@ -355,10 +390,14 @@ needs 0 and uses Stage 3 as its test.
 
 ## Open questions
 
-- How a block declares that its task body has state, for automatic numbering (Stage 1)?
-- The maximum `n` a command may ask for, and the tag link's depth (Stage 3, from the measured latency).
+- The tag link's depth (Stage 3, from the measured latency; 8 for now).
 
 Decided 2026-12-13:
+- A stateless leaf says so with `hls_stateless: ClassVar[bool] = True`; every other body is stateful.
+- No maximum `n`; only `n = 0` is `BAD_N`. A command's data is one burst of `n * L/R` words.
+- `mult` multiplies at full precision (`ap_fixed<54,26>` products, `<55,27>` sums) and quantizes once,
+  truncating and saturating, to the inverse's input format with the binary point moved by `SH = 9`.
+  `ssr_cmul` is not used: it truncates its partial products into the input format, which wraps here.
 - `fft_corr` is the simple pipeline (A: 2 FFT + 1 IFFT). The single-FFT design (B) is an exercise on
   the page, and the scheduled shared units (C) a remark.
 - `fft_corr` is command-response, with the command and data in-band on one 256-bit input stream (x and

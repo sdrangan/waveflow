@@ -436,6 +436,12 @@ examples/os_filterbank/gen/
 examples/os_filterbank/*_proj/
 examples/os_filterbank/xsi_work/
 examples/os_filterbank/logs/
+# examples/fft_corr (plans/ssr_fft_as_block.md Stage 3): the bodies are src/; the rest is build output.
+examples/fft_corr/include/
+examples/fft_corr/gen/
+examples/fft_corr/*_proj/
+examples/fft_corr/xsi_work/
+examples/fft_corr/logs/
 # examples/cg_pool (plans/dse_matrix_sched.md 7a, E1): the bodies are src/; the rest is build output.
 examples/cg_pool/include/
 examples/cg_pool/gen/
