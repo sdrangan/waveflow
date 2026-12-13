@@ -66,7 +66,8 @@ Answer these, in order, briefly:
    or processor, and the testbench's stand-ins. Name the closest frame (`waveflow_list_frames`) and the
    closest worked example.
 6. **The order to build it, and the skill for each piece**: the messages (`waveflow-schema`), each
-   kernel in Python and its harness test (`waveflow-kernel`), its HLS body (`waveflow-kernel-hls`), a
+   kernel in Python and its harness test (`waveflow-kernel`), its fixed-point arithmetic and formats
+   (`waveflow-fixed-point`), its HLS body (`waveflow-kernel-hls`), a
    composite (`waveflow-pipeline`), a kernel shared or on a cycle (`waveflow-shared-kernel`), a device's
    adaptors (`waveflow-device`), the system and its tests
    (`waveflow-system`). Bottom-up: the golden first, each module alone, then the whole.

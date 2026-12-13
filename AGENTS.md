@@ -37,8 +37,9 @@ simulation and code generation need neither.
   The Waveflow MCP server (`python -m waveflow.mcp.server`; setup in
   `docs/guide/ai_tooling/mcp_setup.md`) offers the same as `waveflow_*` tools.
 - **Skills**: `.claude/skills/` and `.agents/skills/` hold the `waveflow-*` skills: `waveflow-start`
-  (looking Waveflow up, beginning a design), then data schemas and HLS kernel bodies. Load the
-  matching one before that step. They are copies: the source is
+  (looking Waveflow up, beginning a design), then one per piece: the architecture, data schemas,
+  kernels, fixed-point arithmetic (`waveflow-fixed-point`), HLS kernel bodies, devices, pipelines,
+  shared kernels and systems. Load the matching one before that step. They are copies: the source is
   `waveflow/skills/`.
 
 ## Rules
