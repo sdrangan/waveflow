@@ -41,6 +41,7 @@ from typing import ClassVar
 
 import numpy as np
 
+from waveflow.build.hls_copies import HlsCopy
 from waveflow.hw.clock import Clock
 from waveflow.hw.hw_freerun import FreeRunMod
 from waveflow.hw.hw_module import HwParam
@@ -64,7 +65,7 @@ POLICIES = {"first_free": 0, "round_robin": 1}
 
 
 @dataclass
-class StreamDispatch(FreeRunMod):
+class StreamDispatch(HlsCopy, FreeRunMod):
     """One framed input (``s_in``) out to ``n_out`` workers (``m_out_0`` .. ``m_out_<n_out-1>``), a whole
     frame at a time, each to a worker holding a credit; credits back on ``s_free``, a worker's index a word.
 

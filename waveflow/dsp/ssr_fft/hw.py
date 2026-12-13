@@ -27,6 +27,7 @@ from typing import ClassVar
 import numpy as np
 import simpy
 
+from waveflow.build.hls_copies import HlsCopy
 from waveflow.hw.arrayutils import read_array, write_array
 from waveflow.hw.clock import Clock
 from waveflow.hw.dataschema import DataArray, IntField
@@ -147,6 +148,8 @@ class SsrTask(FreeRunMod):
     #: Run no process: the parent's flat pysim (``SsrFft(pysim="flat")``) does this task's work.
     #: The task still exists -- its ports, its wrapper, its place in the generated top.
     passive: bool = False
+    #: Which copy of its FFT's generated functions this task is (:meth:`SsrFft.set_hls_copy` sets it).
+    hls_instance: ClassVar[int] = 0
 
     def run_proc(self):
         return None if self.passive else super().run_proc()
@@ -186,8 +189,9 @@ class SsrTask(FreeRunMod):
         return self.geo.direction(bool(int(d.reshape(-1)[0]) & 1))
 
     def kernel_task(self) -> KernelTask:
-        return KernelTask(f"{hls.config_namespace(self.geo)}_{self.task.inst}",
-                          hls.wrappers_header(self.geo),
+        k = int(self.hls_instance)
+        return KernelTask(f"{hls.config_namespace(self.geo, k)}_{self.task.inst}",
+                          hls.wrappers_header(self.geo, k),
                           tuple(name for name, _ in self.task.params))
 
     # -- pysim helpers ------------------------------------------------------------------------
@@ -349,7 +353,7 @@ DIRECTIONS = ("fixed", "runtime")
 
 
 @dataclass
-class SsrFft(FreeRunMod):
+class SsrFft(HlsCopy, FreeRunMod):
     """A full-rate SSR FFT: ``R`` samples a cycle in and out, a new frame every ``L/R`` cycles.
 
     Bit-exact with ``VitisFft`` (and so with AMD's library) for the same parameters; ``inverse=True``
@@ -357,6 +361,9 @@ class SsrFft(FreeRunMod):
     one ``RadixWord`` stream each way -- ``s_in`` and ``m_out``, ``R`` complex samples a beat, the
     unit every internal edge carries -- or, with ``lanes=True``, ``VitisFft``'s ``R``-lane port group
     (``s_in_0 .. s_in_{R-1}``, ``m_out_0 ..``, one sample a word, as lists ``s_in`` / ``m_out``).
+
+    Two FFTs of one configuration in one design need nothing more: the build gives the second its own
+    copy of the generated functions (:mod:`waveflow.build.hls_copies`), so each keeps its own state.
     """
 
     cpp_kernel_name: ClassVar[str | None] = "ssr_fft"
@@ -466,6 +473,13 @@ class SsrFft(FreeRunMod):
             # The interval after a gap, applied at the boundary: the chain's tp{S-2} sees each frame a
             # fixed number of cycles later, so the same rule on the boundary times is the chain's.
             self._flat_rhythm = gap_rhythm(self.geo, self.clk.period) if self.timed else None
+
+    def set_hls_copy(self, k: int) -> None:
+        """Become copy *k*: every task's function is then ``ssr_fft_<config>_c<k>_<task>``, with its
+        own statics (``hls.config_key``).  The build's numbering calls this; a design does not."""
+        super().set_hls_copy(k)
+        for t in self.tasks:
+            t.hls_instance = int(k)
 
     # -- the flat pysim (pysim="flat") ----------------------------------------------------------
     def run_proc(self):

@@ -62,6 +62,9 @@ class StreamDemux(FreeRunMod):
     (:mod:`waveflow.streams.timing`); without one the block decides at once."""
 
     cpp_kernel_name: ClassVar[str | None] = "stream_demux"
+    #: Its body keeps no state across firings (no function statics), so several in one top may share
+    #: the one C++ function (``waveflow.build.hls_copies``).
+    hls_stateless: ClassVar[bool] = True
     #: Build inputs that are not template parameters: a fresh copy (the harness's DUT) keeps them.
     build_fields: ClassVar[tuple[str, ...]] = ("route", "platform_dir")
 

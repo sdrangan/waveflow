@@ -40,6 +40,7 @@ from typing import ClassVar
 
 import numpy as np
 
+from waveflow.build.hls_copies import HlsCopy
 from waveflow.hw.clock import Clock
 from waveflow.hw.hw_freerun import FreeRunMod
 from waveflow.hw.hw_module import HwParam
@@ -66,7 +67,7 @@ def copy_burst(src: FramedStreamIFSlave, dst: FramedStreamIFMaster):
 
 
 @dataclass
-class StreamArbiter(FreeRunMod):
+class StreamArbiter(HlsCopy, FreeRunMod):
     """``n_in`` framed inputs (``s_in_0`` .. ``s_in_<n_in-1>``) into one (``m_out``), a whole frame at a
     time; the winner's index on ``m_sel``, one word before each frame.
 

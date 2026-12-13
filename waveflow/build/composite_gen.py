@@ -1231,6 +1231,12 @@ def composite_top_spec(comp, width: int = DEFAULT_MEM_DW, *,
     port_widths = dict(port_widths or {})
     ep_arg: dict[int, str] = {}
 
+    # Two identical stateful blocks would be one C++ function sharing its statics: number them into
+    # copies first (or refuse), so every task below names a function of its own.
+    from waveflow.build.hls_copies import assign_hls_copies
+    if getattr(comp, "sub_comps", None):
+        assign_hls_copies(comp)
+
     seen: dict[str, object] = {}
     for edge in comp.internal_edges:
         # Two channels with one name would emit two declarations of the same C++ variable and wire
