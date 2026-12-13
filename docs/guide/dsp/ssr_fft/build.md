@@ -89,10 +89,13 @@ widths = {name: int(ep.bitwidth) for name, ep in fft.boundary}     # s_in: 128, 
 spec = composite_top_spec(fft, width=widths["s_in"], port_widths=widths)
 ```
 
-**Inside your own composite**, it is one child. `hls::task` has no hierarchy, so the generator
-flattens composites to their leaves (`kernel_tasks`): your top gets the FFT's tasks (17 at
-`L = 1024`) beside your own. The `RadixWord` between the FFT and its neighbour is one internal channel,
-sized from its `StreamIF`. [An FFT correlator from library FFTs](../../../examples/fft_corr/index.md)
+**Inside your own composite**, it is one child, and in the generated top **one call**:
+`ssr_fft_<config>_block(s_in, m_out)` (with `s_dir` between them for a runtime build), a generated
+function that holds the FFT's own channels and tasks (`SsrFft.kernel_block()`,
+`composite_gen.hls_block`). `write_sources_for` writes it into `<config>_block.h`. Vitis keeps the
+FFT's II = 1 across the call, with the same latency and resources as its tasks flattened into the top
+(measured at `L = 64`, Vitis 2025.1). Each `RadixWord` between the FFT and its neighbours is one internal
+channel, sized from its `StreamIF`. [An FFT correlator from library FFTs](../../../examples/fft_corr/index.md)
 is the worked example: three FFTs in a composite of its own, at RTL. The shape:
 
 <!-- snippet: skip -->

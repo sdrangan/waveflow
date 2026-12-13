@@ -43,8 +43,9 @@ class HlsCopy:
 
 
 def _leaves(comp, path: tuple = ()) -> list[tuple]:
-    """Every leaf of *comp* in :func:`~waveflow.build.composite_gen.kernel_tasks` order, each with
-    the chain of composites above it (outermost first, the leaf itself last)."""
+    """Every leaf of *comp*, each with the chain of composites above it (outermost first, the leaf
+    itself last).  Into block functions too (``composite_gen.hls_block``), unlike ``kernel_tasks``: a
+    block's tasks are still functions with statics, and two blocks' tasks can collide."""
     out: list[tuple] = []
     for sub in comp.ordered_subcomps:
         if getattr(sub, "sub_comps", None):

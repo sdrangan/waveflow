@@ -78,16 +78,16 @@ def test_each_stage_alone_matches_its_golden(cls, kind):
 
 def test_the_two_forward_ffts_are_two_copies(tmp_path: Path):
     """One configuration, two instances: the second is numbered copy 1, its own C++ functions and so its
-    own static state; the inverse is a different configuration and keeps its name.  Every FFT task is
-    flattened into the one top beside the three stages."""
+    own static state; the inverse is a different configuration and keeps its name.  Each FFT is one call
+    in the top, beside the three stages' tasks."""
     gen_top(fc.FftCorr(name="fft_corr", sim=Simulation()), tmp_path)
     top = (tmp_path / "gen" / f"{fc.FftCorr.cpp_kernel_name}.cpp").read_text()
-    names = set(re.findall(r"ssr_fft_L1024_16_2_18_2(?:_inv)?(?:_c\d)?_in_reg", top))
-    assert names == {"ssr_fft_L1024_16_2_18_2_in_reg", "ssr_fft_L1024_16_2_18_2_c1_in_reg",
-                     "ssr_fft_L1024_16_2_18_2_inv_in_reg"}
+    names = set(re.findall(r"(ssr_fft_L1024_16_2_18_2(?:_inv)?(?:_c\d)?_block)\(", top))
+    assert names == {"ssr_fft_L1024_16_2_18_2_block", "ssr_fft_L1024_16_2_18_2_c1_block",
+                     "ssr_fft_L1024_16_2_18_2_inv_block"}
     for ch, d in fc.DEPTH.items():
         assert f"#pragma HLS STREAM variable={ch} depth={d}" in top
-    assert top.count("hls_thread_local hls::task") == 51
+    assert top.count("hls_thread_local hls::task") == 3
 
 
 @pytest.fixture(scope="module")

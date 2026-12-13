@@ -130,10 +130,14 @@ its own copy (`_c1` in its names, [`waveflow/build/hls_copies.py`](../../guide/d
 You write nothing for this, and the generated top shows it:
 
 ```text
-ssr_fft_L1024_16_2_18_2_in_reg        fft_x   (copy 0)
-ssr_fft_L1024_16_2_18_2_c1_in_reg     fft_y   (copy 1, its own state)
-ssr_fft_L1024_16_2_18_2_inv_in_reg    ifft    (another configuration)
+ssr_fft_L1024_16_2_18_2_block(x, xhat);       fft_x   (copy 0)
+ssr_fft_L1024_16_2_18_2_c1_block(y, yhat);    fft_y   (copy 1: its own functions, its own state)
+ssr_fft_L1024_16_2_18_2_inv_block(zhat, zo);  ifft    (another configuration)
 ```
+
+Each FFT is **one call** in the top: a generated function holding its own channels and its 16 tasks
+([Building the FFT](../../guide/dsp/ssr_fft/build.md)). The top itself has six entries: three tasks of the
+example's own, three FFT calls.
 
 ## The command beside the datapath
 
@@ -226,7 +230,7 @@ Every scenario's recordings at RTL equal pysim's, word for word and TLAST for TL
 |---|---|
 | resources | 150 BRAM_18K, 224 DSP, 81,061 FF, 69,036 LUT (the three FFTs are nearly all of it) |
 | timing | +0.02 ns slack at 4 ns |
-| tasks in the top | 51: three FFTs of 16 tasks each, and `rx`, `mult`, `tx` |
+| the top | 6 entries: `rx`, `mult`, `tx` and one call per FFT (each FFT 16 tasks inside its call); flattened, the same design is 51 tasks with identical resources, timing and cycle counts |
 | first word in to first `z` out | ~2,050 cycles: about 8 frames, through two FFTs |
 | a command of `n` frames | `(n + 1) * 256` cycles at the output |
 | last status (`test`, `long`, `early`, `bad_n`) | cycle 4,614, 5,638, 3,078, 2,316 |

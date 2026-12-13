@@ -94,14 +94,14 @@ def test_without_the_credit_the_loop_deadlocks_and_the_run_still_returns(monkeyp
 
 def test_the_generated_top_carries_the_loop(tmp_path: Path):
     """The feedback is a channel like any other at its stated depth: post writes it, the arbiter reads it
-    as input 0; the FFT's tasks are flattened into the same top, its s_dir fed by pre."""
+    as input 0; the FFT is one call in the same top, its s_dir fed by pre."""
     gen_top(fb.OsFilterBank(name="os_filterbank", sim=Simulation()), tmp_path)
     top = (tmp_path / "gen" / "os_filterbank.cpp").read_text()
     assert f"#pragma HLS STREAM variable=fb depth={fb.DEPTH['fb']}" in top
     assert "frm, sel, fb, blk0, blk1, blk2);" in top               # feedback first: input 0
     assert "s_coef, tag, y, fb, ans, st, crd);" in top             # post writes it
-    assert "_rt_in_reg, x, dir, fft_in_reg" in top                 # pre's direction into the FFT
-    assert top.count("hls_thread_local hls::task") == fb.C + 16                  # fronts, arb, pre, 10 FFT tasks, post, 3 demuxes
+    assert "    ssr_fft_L64_16_2_18_2_rt_block(x, dir, y);" in top    # pre's direction into the FFT
+    assert top.count("hls_thread_local hls::task") == fb.C + 6     # fronts, arb, pre, post, 3 demuxes
 
 
 def test_the_system_top_drives_a_narrow_output_in_full():

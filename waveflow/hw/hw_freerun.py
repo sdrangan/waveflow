@@ -206,11 +206,12 @@ class FreeRunMod(HwModule):
             return ov
         import dataclasses
 
-        from waveflow.build.composite_gen import derive_internal_edges
+        from waveflow.build.composite_gen import derive_internal_edges, hls_block
 
         edges: list = []
         for child in self.sub_comps.values():
-            if not getattr(child, "sub_comps", None):
+            # a leaf has none; a block function keeps its own inside it (composite_gen.hls_block)
+            if not getattr(child, "sub_comps", None) or hls_block(child):
                 continue
             local = child.name
             if local.startswith(f"{self.name}_"):

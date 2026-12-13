@@ -72,8 +72,9 @@ def render_config() -> str:
 
 def gen_headers(root: Path = HERE) -> None:
     root = Path(root)
-    # The FFT's sources: streamutils, every edge's lane routines, its configuration, wrappers and bodies.
-    fft_hls.write_sources(fb.GEO, root, INCLUDE_DIR, reorder="pingpong")
+    # The FFT's sources: streamutils, every edge's lane routines, its configuration, wrappers, bodies, and
+    # the FFT as one function, which the top calls.
+    fft_hls.write_sources_for(fb.OsFilterBank(name="os_filterbank", sim=Simulation()), root, INCLUDE_DIR)
     dag = BuildDag()
     dag.add(StreamUtilsStep(output_dir=INCLUDE_DIR))       # the schemas' steps need it registered
     dag.add(MemMgrStep(output_dir=INCLUDE_DIR))

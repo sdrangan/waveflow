@@ -52,14 +52,17 @@ def _task_fns(spec) -> list[str]:
 
 
 def test_two_identical_ffts_get_two_sets_of_functions():
+    """Each FFT is one block call in the top (``plans/ssr_fft_as_block.md`` Stage 4); the two blocks, and
+    every task inside each, are functions of their own."""
     top = TwoFfts(name="t", sim=Simulation())
-    fns = _task_fns(composite_top_spec(top))
-    assert len(fns) == 2 * len(top.fa.tasks) and len(set(fns)) == len(fns)
     ns0, ns1 = hls.config_namespace(top.fa.geo), hls.config_namespace(top.fa.geo, 1)
-    in_copy1 = [f.startswith(ns1 + "_") for f in fns]     # copy 0's namespace is a prefix of copy 1's
-    assert sum(in_copy1) == len(top.fb.tasks)
-    assert all(f.startswith(ns0 + "_") for f, c1 in zip(fns, in_copy1) if not c1)
+    assert _task_fns(composite_top_spec(top)) == [f"{ns0}_block", f"{ns1}_block"]
     assert (top.fa.hls_instance, top.fb.hls_instance) == (0, 1)
+    inner = [set(re.findall(r"hls::task t\d+\((\w+)", hls.render_block(f))) for f in (top.fa, top.fb)]
+    assert len(inner[0]) == len(top.fa.tasks) and len(inner[1]) == len(top.fb.tasks)
+    assert not inner[0] & inner[1]
+    assert all(f.startswith(ns1 + "_") for f in inner[1])
+    assert not any(f.startswith(ns1 + "_") for f in inner[0])      # copy 0's namespace prefixes copy 1's
 
 
 def test_the_numbering_is_the_same_on_every_fresh_copy_and_idempotent():

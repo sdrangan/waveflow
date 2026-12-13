@@ -474,6 +474,14 @@ class SsrFft(HlsCopy, FreeRunMod):
             # fixed number of cycles later, so the same rule on the boundary times is the chain's.
             self._flat_rhythm = gap_rhythm(self.geo, self.clk.period) if self.timed else None
 
+    def kernel_block(self) -> KernelTask:
+        """The FFT as ONE function in a top that holds it (``composite_gen.hls_block``):
+        ``ssr_fft_<config>[_c<k>]_block(s_in, [s_dir,] m_out)``, its channels and tasks inside, written by
+        :func:`~waveflow.dsp.ssr_fft.hls.write_sources_for`.  As the top itself the FFT is still its tasks."""
+        k = int(self.hls_instance)
+        return KernelTask(f"{hls.config_namespace(self.geo, k)}_block", hls.block_header(self.geo, k),
+                          tuple(name for name, _ in self.boundary))
+
     def set_hls_copy(self, k: int) -> None:
         """Become copy *k*: every task's function is then ``ssr_fft_<config>_c<k>_<task>``, with its
         own statics (``hls.config_key``).  The build's numbering calls this; a design does not."""

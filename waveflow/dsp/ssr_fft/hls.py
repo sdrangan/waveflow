@@ -306,6 +306,11 @@ def wrappers_header(geo: Geometry, copy: int = 0) -> str:
     return f"{config_namespace(geo, copy)}_tasks.h"
 
 
+def block_header(geo: Geometry, copy: int = 0) -> str:
+    """The header holding the FFT as one function (``SsrFft.kernel_block``)."""
+    return f"{config_namespace(geo, copy)}_block.h"
+
+
 def render_wrappers(geo: Geometry, *, natural: bool = True, reorder: str = "sob",
                     lanes: bool = False, copy: int = 0) -> str:
     """One plain function per task: what the generated top instantiates as an ``hls::task``."""
@@ -410,5 +415,46 @@ def fft_builds(comp) -> list[FftBuild]:
 def write_sources_for(comp, root: Path | str, include_dir: str = ".", *,
                       extra_widths: dict | None = None) -> Path:
     """Write the sources of every ``SsrFft`` in the design *comp*: one call however many FFTs it has,
-    each copy under its own names, each shared format's lane routines with every width it needs."""
-    return write_builds(fft_builds(comp), root, include_dir, extra_widths=extra_widths)
+    each copy under its own names, each shared format's lane routines with every width it needs, and
+    each FFT inside *comp* as one function (:func:`write_block`) for the top to call."""
+    inc = write_builds(fft_builds(comp), root, include_dir, extra_widths=extra_widths)
+    for fft in _ffts_inside(comp):
+        write_block(fft, inc)
+    return inc
+
+
+def _ffts_inside(comp) -> list:
+    from .hw import SsrFft
+
+    out: list = []
+
+    def walk(node) -> None:
+        for sub in getattr(node, "sub_comps", {}).values():
+            if isinstance(sub, SsrFft):
+                out.append(sub)
+            else:
+                walk(sub)
+
+    walk(comp)
+    return out
+
+
+def render_block(fft) -> str:
+    """*fft* (an ``SsrFft``) as one function: the body of its own generated top, its ports parameters
+    (``composite_gen.render_block``).  Rendered from a fresh copy of *fft* -- its build parameters and
+    its copy number -- since *fft* itself is wired into a design whose links are not the block's."""
+    from waveflow.build.composite_gen import composite_top_spec, render_block as _render
+    from waveflow.hw.hw_module import build_params
+    from waveflow.simulation.simulation import Simulation
+
+    fresh = type(fft)(name=fft.name, sim=Simulation(), **build_params(fft))
+    fresh.set_hls_copy(int(fft.hls_instance))
+    spec = composite_top_spec(fresh, port_widths={n: int(ep.bitwidth) for n, ep in fresh.boundary})
+    return _render(spec, fresh.kernel_block().task_fn)
+
+
+def write_block(fft, inc: Path) -> Path:
+    """Write :func:`render_block` of *fft* into the include directory *inc*."""
+    path = Path(inc) / block_header(fft.geo, int(fft.hls_instance))
+    path.write_text(render_block(fft), encoding="utf-8")
+    return path

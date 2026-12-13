@@ -1,7 +1,7 @@
 # Plan: SsrFft as one library block -- instance-safe, one call in a top -- and the FFT correlator example
 
 **Status (2026-12-13):** Stage 0 done (Outcome A). Stages 1-2 built and committed. Stage 3 done: pysim
-and RTL on four scenarios, recordings equal, timing pinned (results below). Stage 4 in progress.
+and RTL on four scenarios, recordings equal, timing pinned (results below). Stage 4 done (Outcome A).
 
 ## Why
 
@@ -376,6 +376,17 @@ stays flat.
   - csynth and the RTL compare pass;
   - II, latency, the cycle count and resources match Stage 3's numbers within noise;
   - the page's excerpt of the top is updated.
+
+**Result (2026-12-13, Vitis 2025.1, xczu48dr at 4 ns): Outcome A met.** A composite that offers
+`kernel_block()` is one entry of `kernel_tasks` and one call in the top (`composite_gen.hls_block`,
+`render_block`: the body of its own top, its ports parameters); its channels stay inside
+(`_all_interfaces`, `FreeRunMod.internal_edges` skip it); `trace_manifest` declines a top with a block
+call. `SsrFft.kernel_block()` names `ssr_fft_<config>[_c<k>]_block`, written by `write_sources_for`
+(rendered from a fresh copy, so the parent's links do not leak in). `fft_corr`'s top: 6 entries against
+51, and csynth and RTL **identical** to Stage 3 -- 150 BRAM_18K / 224 DSP / 81,061 FF / 69,036 LUT,
++0.02 ns, last status 4,614 / 5,638 / 3,078 / 2,316, recordings equal on all four scenarios.
+`os_filterbank` (a runtime FFT, `s_dir` a third parameter) moved to the block too: its six RTL gates pass,
+its pinned cycles unchanged. Not done: the matched-filter external check below (outside this repo).
 
 **External check:** the matched filter in `hwdesign-work-test/example_projects/matched_filter/`. With
 `GEO_H = Geometry(N)` restored and the `hdir` workaround dropped, it should pass csynth and its RTL
