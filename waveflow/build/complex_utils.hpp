@@ -16,6 +16,7 @@
 //
 //   cmult -> (2W+1, 2I+1, signed)     conj -> (W+1, I+1, signed)
 //   cadd  -> add_format (int bits +1)  csub -> sub_format (always signed)
+//   cshift<N> -> (W, I+N): the binary point moved, the bits kept (shift_format)
 //
 // The result type is always wide enough to hold the full-precision value, so no rounding /
 // overflow occurs -- the Q/O modes are irrelevant to the produced bits, hence bit-exact with
@@ -25,7 +26,7 @@
 #include <ap_int.h>
 #include <complex>
 
-#include "streamutils_hls.h"   // bits_to_fixed (for cx_from_codes)
+#include "streamutils_hls.h"   // bits_to_fixed / fixed_to_bits (cx_from_codes, cshift)
 #include "wf_cint.h"
 
 // Keep the float explicit formula as three IEEE-rounded ops (ar*br, ai*bi, then subtract) --
@@ -139,6 +140,29 @@ static inline auto conj(const C& a) {
     auto im = zero - im_in;        // 0 - ai (sub widens to (W+1, I+1, signed)) == cx.conj
     decltype(im) re = cu_re(a);    // widen re losslessly into the same format
     return cu_make<C>(re, im);
+}
+
+// --- cshift<N>: z * 2^N, a move of the binary point (shift_format: (W, I+N)) -----------
+// The re/im bits are kept and only the type changes, so it is exact and costs no hardware (a
+// negative N divides).  Follow it with cx_requantize to land in a working format: a product
+// scaled by 2^-SH into the next block's input is cx_requantize<CXO, REQ>(cshift<-SH>(p)).
+// std::complex<ap_fixed> / <ap_ufixed> elements (a wf_cint shifted is no longer an integer).
+// Python twin: complexutils.cshift.
+template <int N, int W, int I, ap_q_mode Q, ap_o_mode O, int S>
+static inline std::complex<ap_fixed<W, I + N, Q, O, S> > cshift(
+        const std::complex<ap_fixed<W, I, Q, O, S> >& z) {
+#pragma HLS INLINE
+    typedef ap_fixed<W, I + N, Q, O, S> R;
+    return std::complex<R>(streamutils::bits_to_fixed<R>(streamutils::fixed_to_bits(z.real())),
+                           streamutils::bits_to_fixed<R>(streamutils::fixed_to_bits(z.imag())));
+}
+template <int N, int W, int I, ap_q_mode Q, ap_o_mode O, int S>
+static inline std::complex<ap_ufixed<W, I + N, Q, O, S> > cshift(
+        const std::complex<ap_ufixed<W, I, Q, O, S> >& z) {
+#pragma HLS INLINE
+    typedef ap_ufixed<W, I + N, Q, O, S> R;
+    return std::complex<R>(streamutils::bits_to_fixed<R>(streamutils::fixed_to_bits(z.real())),
+                           streamutils::bits_to_fixed<R>(streamutils::fixed_to_bits(z.imag())));
 }
 
 // --- construct / widen / requantize: the rest of the complex toolkit ------------

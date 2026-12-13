@@ -385,6 +385,13 @@ call. `SsrFft.kernel_block()` names `ssr_fft_<config>[_c<k>]_block`, written by 
 (rendered from a fresh copy, so the parent's links do not leak in). `fft_corr`'s top: 6 entries against
 51, and csynth and RTL **identical** to Stage 3 -- 150 BRAM_18K / 224 DSP / 81,061 FF / 69,036 LUT,
 +0.02 ns, last status 4,614 / 5,638 / 3,078 / 2,316, recordings equal on all four scenarios.
+
+**After the docs split (2026-12-13, Vitis 2025.1):** the multiply on `complex_utils.hpp` (`conj`,
+`cmult`, the new `cshift`, `cx_requantize`) with `PF` from `lane_capacity`: bit-identical to the
+hand-written arithmetic (the model checked on 400,000 random products, saturated ones included; all
+five RTL runs compare clean), **48 DSP fewer** (176; `mult` 32), 80,070 FF, 67,761 LUT, the same
+2.901 ns estimate, and one cycle more latency (`mult` 6 cycles, not 5): last status 4,615 / 5,639 /
+3,079 / 2,317.
 `os_filterbank` (a runtime FFT, `s_dir` a third parameter) moved to the block too: its six RTL gates pass,
 its pinned cycles unchanged. Not done: the matched-filter external check below (outside this repo).
 

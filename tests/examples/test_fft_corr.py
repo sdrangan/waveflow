@@ -110,7 +110,9 @@ def _cycles(work: Path, port: str) -> np.ndarray:
 
 
 #: The cycle each scenario's last status leaves the correlator at RTL (Vitis 2025.1, xczu48dr, 250 MHz).
-LAST_STATUS = {"test": 4614, "long": 5638, "early": 3078, "bad_n": 2316}
+#: (One cycle later than with the hand-written multiply: the complex_utils one is a pipeline stage
+#: deeper, 6 cycles from xhat to zhat against 5, and 48 DSP fewer.)
+LAST_STATUS = {"test": 4615, "long": 5639, "early": 3079, "bad_n": 2317}
 
 
 @pytest.mark.xsi

@@ -81,11 +81,10 @@ W_ST = 32
 #: product is then a few hundred, so ``2^9`` leaves it under 1 with the product's step at ``2^-5``.  A
 #: louder input saturates (the ``loud`` command shows it).  ``z`` is the correlation divided by ``2^SH``.
 SH = 9
-#: The product's format before the scale: full precision of two ``ap_fixed<27,13>`` products, summed.
-F_PROD = fp.Format(55, 27)
-#: Where the scaled product lands: the inverse's input bits, ``SH`` integer bits more -- the shift is a
-#: move of the binary point -- truncated, and saturated rather than wrapped.
-F_MULT_OUT = fp.Format(GEO_INV.in_fmt.W, GEO_INV.in_fmt.int_bits + SH, signed=True,
+#: The product's format: ``cmult(xhat, conj(yhat))`` at full precision (``complexutils``'s growth).
+F_PROD = cx.cmult_format(GEO.out_fmt, cx.conj_format(GEO.out_fmt))
+#: Where the scaled product lands: the inverse's input format, truncated and saturated rather than wrapped.
+F_MULT_OUT = fp.Format(GEO_INV.in_fmt.W, GEO_INV.in_fmt.int_bits, signed=True,
                        q_mode=fp.QMode.AP_TRN, o_mode=fp.OMode.AP_SAT)
 
 # ---------------------------------------------------------------------------
@@ -174,18 +173,16 @@ def hdr(m, bw: int) -> np.ndarray:
 
 
 def conj_mult(xr, xi, yr, yi) -> tuple[np.ndarray, np.ndarray]:
-    """``xhat * conj(yhat)`` as ``mult`` computes it: each product exact (``ap_fixed<54,26>``), the two
-    summed exactly (``ap_fixed<55,27>``), then one quantization -- divided by ``2^SH``, truncated and
-    saturated -- into the inverse's input format.  Stored integers in, stored integers out."""
+    """``xhat * conj(yhat) / 2^SH`` as ``mult`` computes it, from the complex toolkit: ``conj`` and
+    ``cmult`` at full precision (nothing rounded), ``cshift`` by ``-SH`` (a move of the binary point,
+    free), then the one quantization -- truncated, saturated -- into the inverse's input format.  Stored
+    integers in, stored integers out; the HLS body calls the same functions of ``complex_utils.hpp``."""
     f = GEO.out_fmt
-    rr, fm = fp.mult(xr, f, yr, f)
-    ii, _ = fp.mult(xi, f, yi, f)
-    ir, _ = fp.mult(xi, f, yr, f)
-    ri, _ = fp.mult(xr, f, yi, f)
-    re, fs = fp.add(rr, fm, ii, fm)
-    im, _ = fp.sub(ir, fm, ri, fm)
-    assert fs == F_PROD or (fs.W, fs.int_bits) == (F_PROD.W, F_PROD.int_bits), fs
-    return fp.quantize(re, fs, F_MULT_OUT), fp.quantize(im, fs, F_MULT_OUT)
+    yc, fc = cx.conj(cx.make_complex(yr, yi, f), f)
+    p, fpr = cx.cmult(cx.make_complex(xr, xi, f), f, yc, fc)
+    assert fpr == F_PROD, fpr
+    s, fs = cx.cshift(p, fpr, -SH)
+    return fp.quantize(cx.re_of(s), fs, F_MULT_OUT), fp.quantize(cx.im_of(s), fs, F_MULT_OUT)
 
 
 def frame_golden(xr, xi, yr, yi) -> tuple[np.ndarray, np.ndarray]:

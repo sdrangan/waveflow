@@ -514,6 +514,19 @@ def conj(a: DataArray) -> DataArray:
     return _wrap_complex(out, _result_inner(ea.kind, r))
 
 
+def cshift(a: DataArray, n: int) -> DataArray:
+    """``a * 2**n`` -- the binary point moved, the stored re/im bits unchanged: ``(W, I+n)``.
+    Exact and free in hardware; the complex counterpart of :func:`waveflow.hw.fixpoint.shift`.
+    The result's inner is a ``FixedField`` (an integer inner shifted is a fixed-point value)."""
+    ea = a.element_type
+    if not getattr(ea, "is_complex_field", False):
+        raise TypeError("cshift needs a DataArray[ComplexField].")
+    if ea.kind == "float":
+        raise TypeError("cshift is a move of the binary point: a fixed/int inner, not float.")
+    out, r = cx.cshift(np.asarray(a.val), ea.inner_format(), n)
+    return _wrap_complex(out, _result_inner("fixed", r))
+
+
 def csum(a: DataArray, axis: int = 0) -> DataArray:
     """Wide-accumulator column reduction (full precision), real **or** complex.
 

@@ -20,6 +20,12 @@ something else.
    state machine with a `state` variable (an optimization, used only when a measurement shows that
    the pipeline drain between messages matters), and no straight-line body without a loop (it cannot
    reach II=1).
+   **The one exception: a free-running element stage**, a stage with no message at all between blocks
+   that frame by count (a multiply between FFTs), where a gap between frames costs the block behind it
+   a frame. It is one `while (1)` loop at `PIPELINE II=1` that tests `!s_x.empty() && !s_y.empty()`
+   and then reads **every input or none**: never a blocking read at the loop head (it strands a
+   burst's tail). Only for inputs that arrive aligned, and only with no state across words
+   (`loop_optimization.md`, *A free-running element stage*).
 2. **Packed samples go through the lane loop.** With several elements a bus word, `PF =
    <elem>_array_utils::lane_capacity<W>()` and the generated lane routines
    (`read_axi4_stream_lane<W>`, `write_axi4_stream_lane<W>`, `read_array_lane<W>`, ...) move one word
@@ -36,8 +42,13 @@ something else.
    on a top's boundary port (`axi4s_word`), `*_framed_stream_lane` on a composite's internal edge
    (`framed_word`, and messages by `read_framed_stream` / `write_framed_stream`).
 3. **Pragmas on the loop that does the work.** `#pragma HLS PIPELINE II=1` on the data loop;
-   `ARRAY_PARTITION ... complete` on every lane array; `UNROLL` on the loop across lanes. Size every
-   array with a compile-time constant (`PF`), not with `n`.
+   `ARRAY_PARTITION variable=<lane> complete dim=1` on every lane array; `UNROLL` on the loop across
+   lanes. Size every array with a compile-time constant (`PF` from `lane_capacity`), never a literal
+   `4` or `8`, and never with `n`.
+   **Complex arithmetic through `complex_utils.hpp`**: `complex_utils::cmult` / `conj` / `cadd` /
+   `csub` at full precision, `cshift<N>` to scale by `2^N` (a move of the binary point, free), and
+   `cx_requantize<CXO, REQ>` as the one lossy step. Never a hand-written re/im formula or a `>>` on a
+   component. The Python model calls the twins in `waveflow.utils.complexutils`.
 4. **Messages by their schema.** The header by `cmd.read_axi4_stream<W>(s_in)`, the answers by
    `msg.write_axi4_stream<W>(m_out, last)` (or `streamutils::read_msg` / `write_msg`); every code is the
    generated `enum class`, not an integer. (The `waveflow-schema` skill has the details.)

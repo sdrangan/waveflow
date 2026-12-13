@@ -60,6 +60,10 @@ int main() {
     static_assert(comp<decltype(complex_utils::csub(a,b))>::type::width   ==  9, "csub fixed W");
     static_assert(comp<decltype(complex_utils::conj(a))>::type::width     ==  9, "conj fixed W");
     static_assert(comp<decltype(complex_utils::conj(a))>::type::iwidth    ==  5, "conj fixed I");
+    // cshift<N>: (W, I+N), the bits kept -- (8,4) by -3 is (8,1), by 2 is (8,6)
+    static_assert(comp<decltype(complex_utils::cshift<-3>(a))>::type::width  == 8, "cshift W");
+    static_assert(comp<decltype(complex_utils::cshift<-3>(a))>::type::iwidth == 1, "cshift I");
+    static_assert(comp<decltype(complex_utils::cshift<2>(a))>::type::iwidth  == 6, "cshift I+");
 
     // unsigned cadd stays unsigned, grows to (9,5)
     typedef ap_ufixed<8,4,AP_TRN,AP_WRAP> UF;
@@ -84,6 +88,11 @@ int main() {
     if (!(fc.real() == 1.0f && fc.imag() == -2.0f)) { printf("FAIL f conj\n"); rc = 1; }
     auto im = complex_utils::cmult(ia, ib);  // (3-4i)(2+5i) = 26 + 7i
     if (!((int)im.re == 26 && (int)im.im == 7)) { printf("FAIL i cmult\n"); rc = 1; }
+    auto sh = complex_utils::cshift<-3>(a);  // (1.5 - 2.25i) / 8 = 0.1875 - 0.28125i, exact
+    if (!(sh.real() == 0.1875 && sh.imag() == -0.28125)) { printf("FAIL cshift\n"); rc = 1; }
+    auto rq = complex_utils::cx_requantize<std::complex<ap_fixed<4,1> >, ap_fixed<4,1,AP_TRN,AP_SAT> >(
+        complex_utils::cshift<-1>(a));       // (0.75 - 1.125i) -> step 1/8, sat at -1: 0.75 - 1
+    if (!(rq.real() == 0.75 && rq.imag() == -1.0)) { printf("FAIL cshift requantize\n"); rc = 1; }
     auto ic = complex_utils::conj(ia);       // conj(3-4i) = 3 + 4i
     if (!((int)ic.re == 3 && (int)ic.im == 4)) { printf("FAIL i conj\n"); rc = 1; }
     if (rc == 0) printf("OK\n");

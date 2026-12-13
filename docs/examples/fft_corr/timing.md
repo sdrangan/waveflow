@@ -43,7 +43,7 @@ Read it top to bottom, as the data flows (cycles counted from the first input wo
 - **`xhat`, `yhat`** start at cycle 1,026, the forward FFT's latency (about 4 frames). They move on
   exactly the same cycles: the two FFTs run in lockstep, which is why `mult` can join them with a depth
   of 4 and no buffer.
-- **`zhat`** follows `xhat` by 5 cycles, `mult`'s pipeline. **`zo`** starts at 2,051, another FFT
+- **`zhat`** follows `xhat` by 6 cycles, `mult`'s pipeline. **`zo`** starts at 2,052, another FFT
   latency later.
 - From `xhat` down, every frame of a command is on consecutive cycles, and each command boundary is a
   gap of exactly 256 cycles: the frame the header cost.
@@ -56,12 +56,12 @@ Read it top to bottom, as the data flows (cycles counted from the first input wo
 
 | | |
 |---|---|
-| resources | 150 BRAM_18K, 224 DSP, 81,061 FF, 69,036 LUT (the three FFTs are nearly all of it) |
-| timing | +0.02 ns slack at 4 ns |
+| resources | 150 BRAM_18K, 176 DSP, 80,070 FF, 67,761 LUT (the three FFTs are nearly all of it; `mult` is 32 DSP) |
+| timing | estimated 2.901 ns against 4 ns less the 27% clock uncertainty: +0.02 ns slack |
 | the top | 6 entries: `rx`, `mult`, `tx` and one call per FFT (each FFT 16 tasks inside its call); flattened, the same design is 51 tasks with identical resources, timing and cycle counts |
 | first word in to first `z` out | ~2,050 cycles: about 8 frames, through two FFTs |
 | a command of `n` frames | `(n + 1) * 256` cycles at the output |
-| last status (`test`, `long`, `early`, `bad_n`) | cycle 4,614, 5,638, 3,078, 2,316 |
+| last status (`test`, `long`, `early`, `bad_n`) | cycle 4,615, 5,639, 3,079, 2,317 |
 
 Every scenario's recordings at RTL equal pysim's, word for word and TLAST for TLAST.
 

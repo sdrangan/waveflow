@@ -5,8 +5,8 @@ grand_parent: Vectorization
 nav_order: 3
 audience: hls
 applies_to: [ComplexField]
-api: [read_array_lane, read_array_slice]
-summary: "Vectorized complex arrays in Vitis — the std::complex / wf_cint element storage and the lane loop over complex values, building on the raw-array pattern."
+api: [read_array_lane, read_array_slice, cmult, conj, cshift, cx_requantize]
+summary: "Vectorized complex arrays in Vitis — the std::complex / wf_cint element storage and the lane loop over complex values, building on the raw-array pattern; complex_utils.hpp's full-precision cmult / cadd / csub / conj, cshift (a scale by 2^N as a move of the binary point) and cx_requantize (the one lossy step, e.g. saturating into the next block's input format)."
 ---
 
 # Vectorized arrays in Vitis — complex
@@ -50,7 +50,10 @@ This emits the usual `<type>_array_utils::` namespace (`pf<>` / `lane_capacity<>
 with Waveflow:
 
 - **`complex_utils.hpp`** — `cmult` / `cadd` / `csub` / `conj` over the complex `cpp_type`, the explicit
-  re/im formula at full precision (not `std::complex operator*`, which would FMA-contract / requantize).
+  re/im formula at full precision (not `std::complex operator*`, which would FMA-contract / requantize);
+  `cshift<N>`, a scale by `2^N` that moves the binary point and keeps the bits (free in hardware); and
+  `cx_requantize<CXO, REQ>`, the one lossy step, into a working format with its rounding and overflow
+  modes. Each has a Python twin in `waveflow.utils.complexutils`.
 - **`wf_cint.h`** — the integer-inner complex struct.
 
 ## Reading, computing, writing
@@ -79,9 +82,23 @@ au::write_array_slice<WORD_BW>(y, y_words, 0, N);
 (`complex_utils::conj`): an unqualified `conj` on a `std::complex` argument resolves to `std::conj` via ADL,
 which is not the full-precision Waveflow operator.
 
+**Scaling into the next block's format.** A full-precision product is far wider than the next block's
+input. Scale it with `cshift`, which only moves the binary point, then quantize **once** with
+`cx_requantize`, saturating rather than wrapping. The `<W, I>` of a product of two `ap_fixed<27,13>`
+spectra, divided by `2^9` into an `ap_fixed<16,2>` input:
+
+```cpp
+typedef ap_fixed<16, 2, AP_TRN, AP_SAT> req_t;                    // the input format, saturating
+const auto p = complex_utils::cmult(a, complex_utils::conj(b));   // ap_fixed<56,28>, exact
+in_c z = complex_utils::cx_requantize<in_c, req_t>(complex_utils::cshift<-9>(p));
+```
+
+The Python is the same three calls: `complexutils.cmult`, `complexutils.cshift`, then
+`fixputils.quantize` on each component ([the correlator's precision](../../../examples/fft_corr/precision.md)).
+
 For lane-level throughput, the [raw lane loop](./raw.md#the-lane-loop)
 works unchanged — `read_array_lane<WORD_BW>` delivers `LW` complex lanes per word and you unroll
-`complex_utils::cmult` across them. Note that because a complex element is `2·data_bw` bits, a *real* array
+`complex_utils::cmult` across them, with the lane arrays `ARRAY_PARTITION ... complete dim=1`. Note that because a complex element is `2·data_bw` bits, a *real* array
 of the same `data_bw` packs **twice** the lanes per word — the real-vs-complex throughput difference is just
 the packing factor.
 

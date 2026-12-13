@@ -5,7 +5,7 @@ grand_parent: Vectorization
 nav_order: 0.5
 audience: hls
 api: [lane_capacity, pf, read_array_lane, write_array_lane, read_stream_lane, write_stream_lane]
-summary: "The loop shapes an HLS kernel body is built from, including deciding once per chunk and pipelining inside it. Several samples packed into one bus word (int16 four to a 64-bit word): the LANE LOOP unpacks a word into elements -- either a whole word per iteration with the compute unrolled across the packing factor (PF samples per cycle), or one element per iteration reading a word every PF iterations (one sample per cycle, the compute not replicated). Then the body's shape: a straight-line loop per message, like the Python, versus a single-firing state machine, and what the pipeline drain between messages costs. And a timing rule: do not decide, compute and commit in one iteration. Independent of the interface -- stream, m_axi buffer or BRAM."
+summary: "The loop shapes an HLS kernel body is built from, including deciding once per chunk and pipelining inside it. Several samples packed into one bus word (int16 four to a 64-bit word): the LANE LOOP unpacks a word into elements -- either a whole word per iteration with the compute unrolled across the packing factor (PF samples per cycle), or one element per iteration reading a word every PF iterations (one sample per cycle, the compute not replicated). Then the body's shape: a straight-line loop per message, like the Python, versus a single-firing state machine, and what the pipeline drain between messages costs; and the free-running element stage with no message at all (an element-wise join of two streams between blocks that frame by count: test with empty() then read every input or none, aligned inputs, no state), for when a gap between frames costs the block behind it a frame. And a timing rule: do not decide, compute and commit in one iteration. Independent of the interface -- stream, m_axi buffer or BRAM."
 ---
 
 # Design patterns for loop optimization
@@ -125,6 +125,51 @@ loop; reach for the state machine when a measurement says the drain matters.
 **What not to write:** a straight-line body with no pipelined loop, reading or writing a whole message
 per firing. It cannot run at II = 1 -- the first mm_fir body did that and filtered one sample per ten
 cycles.
+
+### A free-running element stage: a word whenever its inputs have one
+
+Some stages have **no message at all**: an element-wise operation between two blocks that frame by count,
+such as a multiply between FFTs. Such a stage needs neither a header nor a frame count, and any gap it
+leaves between frames is paid by the block behind it. An `SsrFft` that sees an idle cycle between two
+frames starts the second a whole frame later. A loop per frame, with its fill and drain each frame, would
+halve the rate. Write it the way the FFT's own tasks are written: one loop, pipelined at II=1, that runs
+forever and moves a word whenever **every** input has one.
+
+```cpp
+const int PF = xu::lane_capacity<W_X>();
+while (1) {
+#pragma HLS PIPELINE II=1
+    if (!s_x.empty() && !s_y.empty()) {              // test, then read: both inputs, or neither
+        xu::value_type a[PF], b[PF];
+        zu::value_type z[PF];
+#pragma HLS ARRAY_PARTITION variable=a complete dim=1
+#pragma HLS ARRAY_PARTITION variable=b complete dim=1
+#pragma HLS ARRAY_PARTITION variable=z complete dim=1
+        xu::read_stream_lane<W_X>(s_x, a);
+        xu::read_stream_lane<W_X>(s_y, b);
+        for (int q = 0; q < PF; ++q) {
+#pragma HLS UNROLL
+            z[q] = f(a[q], b[q]);                      // PF copies of f
+        }
+        zu::write_stream_lane<W_Z>(z, m_z);
+    }
+}
+```
+
+The loop is shape A (a word an iteration, the compute unrolled) with no bound. Three rules keep it
+correct:
+
+- **Test, then read.** Read only after `empty()` says a word is there. A blocking read at the head of a
+  free-running loop leaves the end of a burst stuck in the pipeline: the read of the next word stalls the
+  iteration that would have finished the last one.
+- **All inputs or none.** Read every input in the same iteration, or none of them. This is only right if
+  the inputs arrive **aligned**, as the outputs of two identical blocks fed in lockstep do. If one input
+  can lead the other, the stage needs a buffer for the early words, sized for the largest lead.
+- **No state across words.** A stage like this keeps no counters, so it may run forever. If it needs a
+  frame boundary, the boundary has to arrive as a message, and the stage is a loop per message again.
+
+Worked example: [the correlator's multiply](../../../examples/fft_corr/mult.md), between two forward FFTs
+and an inverse.
 
 ## Decide per chunk, pipeline inside
 

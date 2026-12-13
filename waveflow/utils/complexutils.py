@@ -24,6 +24,7 @@ op          result inner format                                 note
 ``csub``    ``sub_format(a, b)``                                always signed
 ``cmult``   ``sub_format(P, P)``, ``P = mult_format(a, b)``     ``(2W+1, 2I+1, signed)``
 ``conj``    ``sub_format(a, a)``                                ``(W+1, I+1, signed)``
+``cshift``  ``shift_format(a, n)``                              ``(W, I+n)``: bits kept
 ==========  ==================================================  ======================
 
 ``cmult`` and ``conj`` produce signed results (a difference of products / negated imag),
@@ -36,7 +37,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from waveflow.utils.fixputils import (
-    Format, add, add_format, mult, mult_format, quantize, sub, sub_format,
+    Format, add, add_format, mult, mult_format, quantize, shift, shift_format, sub, sub_format,
 )
 
 
@@ -94,6 +95,11 @@ def cmult_format(a: Format, b: Format) -> Format:
 def conj_format(a: Format) -> Format:
     """imag is negated -> grow by an int bit and force signed: ``(W+1, I+1, signed)``."""
     return sub_format(a, a)
+
+
+def cshift_format(a: Format, n: int) -> Format:
+    """Scaled by ``2**n``: the binary point moves, ``(W, I+n)``, same signedness and modes."""
+    return shift_format(a, n)
 
 
 # --- fixed/int complex arithmetic (composes fixputils on re/im) ---------------
@@ -165,6 +171,17 @@ def conj(va: NDArray, a: Format) -> tuple[NDArray, Format]:
     zeros = np.zeros_like(np.asarray(re_in))
     re, r = add(re_in, a, zeros, a)     # widen re losslessly to (W+1, I+1, signed)
     im, _ = sub(zeros, a, im_in, a)     # -ai in the same format
+    return make_complex(re, im, r), r
+
+
+def cshift(va: NDArray, a: Format, n: int) -> tuple[NDArray, Format]:
+    """``a * 2**n`` -- a move of the binary point: the re/im stored bits unchanged, the format
+    ``(W, I+n)`` (:func:`~waveflow.utils.fixputils.shift` on each component).  Exact, and free
+    in hardware (wiring); a negative ``n`` divides.  To land the scaled value in a working
+    format, :func:`~waveflow.utils.fixputils.quantize` each component after it.  The twin of
+    ``complex_utils::cshift<N>`` in ``complex_utils.hpp``."""
+    re, r = shift(re_of(va), a, n)
+    im, _ = shift(im_of(va), a, n)
     return make_complex(re, im, r), r
 
 

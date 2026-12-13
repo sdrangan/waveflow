@@ -24,16 +24,28 @@ input, ±2.
 
 ## The scale
 
-`mult` computes `xhat * conj(yhat)` in three steps:
+`mult` computes `xhat * conj(yhat)` with the complex toolkit, the same calls in Python
+(`waveflow.utils.complexutils`) and in HLS (`complex_utils.hpp`):
 
-1. each of the four partial products exactly, in `ap_fixed<54,26>`;
-2. the two sums exactly, in `ap_fixed<55,27>` (`re = xr*yr + xi*yi`, `im = xi*yr - xr*yi`);
-3. **one** quantization: divide by `2^SH` with `SH = 9`, truncate, and **saturate** rather than wrap,
-   into `ap_fixed<16,2>`.
+1. `conj` and `cmult`, at full precision: nothing is rounded, and the product of two
+   `ap_fixed<27,13>` spectra is exact in `ap_fixed<56,28>`;
+2. `cshift` by `-SH` (`SH = 9`), a division by `2^9` that moves the binary point: no bit changes, no
+   hardware;
+3. **one** quantization into the inverse's input format, `ap_fixed<16,2>`, truncated and
+   **saturated** rather than wrapped: `fixputils.quantize` per component in Python, `cx_requantize` in
+   HLS.
 
-The division by `2^SH` is a move of the binary point and costs no hardware. In the model it is the
-quantization into `ap_fixed<16, 2 + SH>` with the input's bits (`F_MULT_OUT` in `fft_corr.py`); in the
-HLS body it is an arithmetic shift into a saturating type ([The multiply](mult.md)).
+```python
+def conj_mult(xr, xi, yr, yi):
+    f = GEO.out_fmt
+    yc, fc = cx.conj(cx.make_complex(yr, yi, f), f)
+    p, fpr = cx.cmult(cx.make_complex(xr, xi, f), f, yc, fc)      # F_PROD = ap_fixed<56,28>, exact
+    s, fs = cx.cshift(p, fpr, -SH)                                # / 2^SH: the point moved
+    return fp.quantize(cx.re_of(s), fs, F_MULT_OUT), fp.quantize(cx.im_of(s), fs, F_MULT_OUT)
+```
+
+`F_MULT_OUT` is the inverse's input format with `AP_TRN, AP_SAT`. [The multiply](mult.md) has the HLS
+body.
 
 **Why not the library's complex multiply.** `ssr_cmul`, the FFT's own twiddle multiply, rounds each
 partial product into its first operand's type. Here that is `ap_fixed<27,13>`, ±4096, and a product of

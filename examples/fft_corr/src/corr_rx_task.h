@@ -30,6 +30,11 @@ static void corr_rx_task(hls::stream<TI>& s_in, hls::stream<ap_uint<CORR_W_X> >&
     typedef corr_cx_in::value_type in_c;
     typedef typename in_c::value_type in_t;
     const int NW = CORR_NW;
+    // The packing factors: samples a word of the FFTs' input (PF), and of the input word, which carries
+    // PF of x and then the PF of y at the same index.
+    const int PF = corr_cx_in::lane_capacity<CORR_W_X>();
+    const int PF_IN = corr_cx_in::lane_capacity<CORR_W_IN>();
+    static_assert(PF_IN == 2 * PF, "an input word is a word of x and a word of y");
 
     // Set by an error, cleared only by a reset.
     static bool halted = false;
@@ -59,24 +64,28 @@ static void corr_rx_task(hls::stream<TI>& s_in, hls::stream<ap_uint<CORR_W_X> >&
 WORDS:
     for (ap_uint<32> i = 0; i < total; ++i) {
 #pragma HLS PIPELINE II=1
-        in_c v[8];
-#pragma HLS ARRAY_PARTITION variable=v complete
+        in_c v[PF_IN];
+#pragma HLS ARRAY_PARTITION variable=v complete dim=1
         bool tl_early = false;
         if (!dead && !early) {
             streamutils::tlast_status ts = streamutils::tlast_status::no_tlast;
-            corr_cx_in::read_boundary_lane<CORR_W_IN>(s_in, v, 8, ts);
+            corr_cx_in::read_boundary_lane<CORR_W_IN>(s_in, v, PF_IN, ts);
             tl_early = (ts == streamutils::tlast_status::tlast_at_end) && (i != total - 1);
         } else {
-            for (int q = 0; q < 8; ++q) v[q] = in_c(in_t(0), in_t(0));
+            for (int q = 0; q < PF_IN; ++q) {
+#pragma HLS UNROLL
+                v[q] = in_c(in_t(0), in_t(0));
+            }
         }
         const bool err = early || tl_early;
         if (!dead) {
-            in_c x[4], y[4];
-#pragma HLS ARRAY_PARTITION variable=x complete
-#pragma HLS ARRAY_PARTITION variable=y complete
-            for (int q = 0; q < 4; ++q) {
+            in_c x[PF], y[PF];
+#pragma HLS ARRAY_PARTITION variable=x complete dim=1
+#pragma HLS ARRAY_PARTITION variable=y complete dim=1
+            for (int q = 0; q < PF; ++q) {
+#pragma HLS UNROLL
                 x[q] = v[q];
-                y[q] = v[q + 4];
+                y[q] = v[q + PF];
             }
             corr_cx_in::write_stream_lane<CORR_W_X>(x, m_x);
             corr_cx_in::write_stream_lane<CORR_W_X>(y, m_y);

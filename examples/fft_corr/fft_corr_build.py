@@ -14,6 +14,7 @@ free-running top.  Built for the RFSoC 4x2 at 250 MHz, the FFT's target.
 """
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -30,6 +31,7 @@ from waveflow.build.composite_gen import (
     render_top,
     tcl_path,
 )
+import waveflow.build
 from waveflow.build.streamutils import MemMgrStep, StreamUtilsStep
 from waveflow.build.system_dag import add_system_steps
 from waveflow.dsp.ssr_fft import hls as fft_hls
@@ -44,10 +46,12 @@ WORK_DIR = "xsi_work"
 TOP = "fft_corr_top"
 #: The scenarios run at RTL, each its own harness (``prefix`` in the DAG), and their bounds in cycles.
 SCENARIOS = {"": "test", "long_": "long", "early_": "early", "bad_n_": "bad_n"}
-#: The traced run of ``test`` (``trace_compare``): what ``timing.py`` draws.
+#: The traced run of ``test`` (``trace_compare``): what ``fft_corr_figures.py`` draws.
 TRACE_PREFIX = "trace_"
 N_CYCLES = {"test": 40000, "long": 40000, "early": 20000, "bad_n": 20000}
 CONFIG_H = "fft_corr_config.h"
+#: The package's complex toolkit (conj, cmult, cshift, cx_requantize), which ``mult`` computes with.
+COMPLEX_HEADERS = ("complex_utils.hpp", "wf_cint.h")
 
 
 def render_config() -> str:
@@ -88,6 +92,9 @@ def gen_headers(root: Path = HERE) -> None:
     if bad:
         raise RuntimeError(f"header generation failed: {bad}")
     (root / INCLUDE_DIR / CONFIG_H).write_text(render_config(), encoding="utf-8")
+    pkg = Path(waveflow.build.__file__).resolve().parent
+    for h in COMPLEX_HEADERS:
+        shutil.copy(pkg / h, root / INCLUDE_DIR / h)
 
 
 def gen_top(mod, root: Path = HERE) -> str:
@@ -132,7 +139,7 @@ def build_dag(work_dir=WORK_DIR) -> BuildDag:
     for prefix, kind in SCENARIOS.items():
         add_system_steps(dag, harness(fc.FftCorr, workload=kind, n_cycles=N_CYCLES[kind]),
                          work_dir=work_dir, top=TOP, prefix=prefix)
-    # ``test`` again, traced: the waveform the timing page's activity figure is drawn from (timing.py).
+    # ``test`` again, traced: the waveform the timing page's activity figure is drawn from (fft_corr_figures.py).
     add_system_steps(dag, harness(fc.FftCorr, workload="test", n_cycles=N_CYCLES["test"]),
                      work_dir=work_dir, top=TOP, prefix=TRACE_PREFIX, trace=True)
     return dag
