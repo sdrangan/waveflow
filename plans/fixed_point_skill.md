@@ -85,4 +85,9 @@ its reason; all bit-exact (`check_cmul.py`). Sonnet MCP 40, skill 44; Opus 44 an
     `tests/hw/test_fixed_utils_hpp.py` checks it against `fp.shift` under g++.
   - The skill, `build/codegen.md`, `vectorization/{hls,python}/complex.md` and `python/fixed.md` say so.
 
-**Left open:** the trigger prompts; a rerun of the blind test with the gaps closed.
+- [x] rerun on Sonnet with the gaps closed: MCP 42, skill 43, both bit-exact, both on
+  `ArithUtilsStep` and `from_complex` / `to_complex`; the MCP arm's HLS now the twin. One guessed
+  name in both (`Out.int_bits` behind `hasattr`): the skill now names `bitwidth` / `int_bits`.
+- [x] trigger prompts on Sonnet, every skill installed: 12 of 12.
+
+**Left open:** a harder test (two quantizations, or a real-times-complex gain).

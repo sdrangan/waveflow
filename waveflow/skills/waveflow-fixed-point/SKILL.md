@@ -53,7 +53,8 @@ streams and `run_iter` are the `waveflow-kernel` skill; its loops and pragmas `w
      `AP_TRN, AP_WRAP`; quantizing into it truncates and wraps. Give the quantization a type of its
      own with the output's `W, I` and the modes you chose
      (`FixedField.specialize(W, I, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT)`); its stored bits are
-     the output's.
+     the output's. Take `W, I` from the output's field, not retyped: `Out.bitwidth`, `Out.int_bits`
+     (also `Out.q_mode`, `Out.o_mode`, `Out.get_format()`).
    - **A multiply whose result is an operand's type is a hidden quantization.** `std::complex<ap_fixed>`'s
      `operator*`, `a *= b`, or a library multiply such as the FFT's `ssr_cmul` rounds the product
      back into an operand's format, in that format's modes (usually `AP_WRAP`). If the product can

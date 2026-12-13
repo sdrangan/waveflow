@@ -122,9 +122,35 @@ A third gap the skill had worked around: a real `ap_fixed` had no C++ twin of `f
 skill spelled out the `bits_to_fixed` reinterpretation). `fixed_utils::shift<N>` in `fixed_utils.hpp`,
 also copied by `ArithUtilsStep`, is that twin. The runs above were made before these fixes.
 
+## Rerun with the gaps closed
+
+The same test on Sonnet, both arms, after the fixes:
+
+| arm | score (of 44) | `check_cmul.py` | turns | tokens in |
+|---|---|---|---|---|
+| MCP | 42 (was 40) | all match | 24 | 699k |
+| MCP + skill | 43 (was 44) | all match | 11 | 256k |
+
+- **The gaps are gone in both arms.** Both made the headers with `ArithUtilsStep` and built their
+  test inputs with `from_complex`, compared through `to_complex`.
+- **The MCP arm's HLS is now the golden's twin.** The Python pages now link to the HLS page and the
+  build step, and it followed them. The first time, it wrote the product out by hand.
+- **One guessed name, in both arms:** the requantization type's `W, I` taken from the output field
+  behind a `hasattr` with a literal fallback. The skill now names `Out.bitwidth` and `Out.int_bits`.
+- With the skill, Sonnet used 63% fewer input tokens than without it and half the turns.
+
+## Trigger prompts
+
+Twelve one-line requests on Sonnet, with every `waveflow-*` skill installed so that the near misses
+have their own skill to go to (`fixed_point/trigger_prompts.md`):
+
+- **All seven that should load the skill did**, before any write: six at the first call, one after
+  `waveflow-start`.
+- **None of the five that should not did.** The three that are not about Waveflow loaded no skill.
+  The Waveflow near misses went to their own skills: a command header to `waveflow-schema`, an II=1
+  loop to `waveflow-kernel-hls`.
+
 ## What next
 
 - **A harder task**, where no worked example gives the answer away: a chain with two quantizations (an
   accumulator, then a scale), or a real-times-complex gain, which the toolkit does not have yet.
-- **The trigger prompts**, on Sonnet.
-- **A rerun** with the closed gaps, to see the copy scripts and per-component tests go.
