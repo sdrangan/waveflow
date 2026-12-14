@@ -464,3 +464,5 @@ re-set the bounds to the new numbers (say 6% / 2.5%) and name back-pressure as t
 model what a stall does to an `SsrFft` frame (hold it, emit it whole), a change to the FFT's pysim only, at the
 risk ledger row 18 rejected for links; (c) a calibrated per-stage latency table (`(L, direction, s)` from
 `--trace-hops`), which closes A2 and Stage 2's offsets but not this gate.
+**Resolved 2026-12-15:** (b), built as `pysim="words"` (above); Stage 3 merged in PR #414 with `test` a
+strict xfail; the rest is `plans/ssr_fft_platform_ledger.md`.
