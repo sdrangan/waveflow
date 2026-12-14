@@ -24,10 +24,10 @@ The C++ splits along what changes with the configuration:
 
 So a format is written once, in Python, and both backends read it; and no body hand-packs a word.
 The bodies are not extracted from the Python: they are written in the vocabulary the hardware needs
-(`ap_fixed` temporaries at AMD's quantization points, delay lines, a lane switch), which is not one an
-extractor has. The Python twin of each body is the model function for that block, and the twin of the
-commutator's *algorithm* is `cycle_ref.CommutatorTask`, kept statement for statement in step with the
-C++ and tested against the model.
+(`ap_fixed` temporaries at AMD's quantization points, skewed banks, a lane switch), which is not one an
+extractor has. The Python twin of each body is the model function for that block, and the twins of the
+commutators' *algorithms* are `cycle_ref.BufferedCommutatorTask` and `cycle_ref.CommutatorTask` (the
+delay-line form), kept statement for statement in step with the C++ and tested against the model.
 
 ## The stage
 
@@ -72,7 +72,30 @@ bodies are untouched, so a fixed build synthesizes exactly as before.
 
 ## The commutator
 
-Two triangles of delay lines and a lane switch ([what a commutator is](architecture.md#what-a-commutator-is)),
+`ssr_fft_commutator_buf_task` (`src/ssr_fft_tasks.h`), a ping-pong buffer of one group, skewed across `R`
+banks ([what a commutator is](architecture.md#what-a-commutator-is)). One free-running task with both
+halves inside -- the shape of the ping-pong reorder below, not a `stream_of_blocks` writer and reader,
+whose lock is handed over once a block and costs cycles each time, where a block here is a group, as short
+as 4 words. A write side and a read side run in the same II = 1 iteration, each on its own half:
+
+```cpp
+const bool do_w = !wfull && !s_in.empty();   // take a word whenever one waits and its half is free
+const bool do_r = rfull;                     // read whenever a half holds a whole group
+if (do_r) { ... v[b] = bank[b][(rhalf ? G : 0) + (b - j) * D + e]; y[l] = v[(l + j) & 3]; ... }
+if (do_w) { ... bank[b][(whalf ? G : 0) + wcnt] = x[(b - i) & 3]; ... }
+```
+
+There is no decision per group and no flush: a half is read once it is full, whenever that is, so an idle
+cycle in is an idle cycle out. The banks are partitioned (`ARRAY_PARTITION ... dim=1`) so each read and
+write touches every bank once. Only the dependence **within** an iteration is declared false (a read and a
+write in one iteration are always on different halves); the one **between** iterations is real at `D = 1`
+-- the word written last is read on the next cycle -- and is left to the scheduler, which still reaches
+II = 1. csynth puts the banks in registers at `D <= 4` and in BRAM at `D >= 16`; the commutator's estimate
+is 2.662 and 2.066 ns respectively, at every length (Vitis HLS 2025.1, xczu48dr at 250 MHz).
+
+### The delay-line form
+
+`SsrFft(commutator="delay")`, the default until 2026-12-14: two triangles of delay lines and a lane switch,
 ticked once a cycle. The switch's slot is a function of the tick count, so **ticks come in whole
 groups** of `R·D`: a bubble inserted mid-group would put samples of two groups on the switch at once.
 At each group boundary the task decides what the group is:
@@ -92,6 +115,10 @@ One bubble group is always enough to push the previous group's tail out (a sampl
 timing path, and the commutator missed 250 MHz by 1.29 ns; the flag gives +0.24 ns. Every sample also
 carries a valid bit through the delay lines, and only valid words are written -- nothing is written
 that was not read.
+
+That group of bubbles is what costs the delay-line build a frame after a gap: at the transposer's last
+commutator (`D = L/16`) it is a frame long, and a frame that arrives while it runs waits for it --
+`max(2L/R, L/R + g)` ([Timing](timing.md)).
 
 ## The reorder: two ways
 

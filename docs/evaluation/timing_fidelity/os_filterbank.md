@@ -48,8 +48,14 @@ cycles back to back and every **32** after any gap of 1 to 16 cycles: a gap cost
 by the last transposer commutator. It was measured only back to back and on isolated frames before, where
 both are exact, and its guide page said "`L/R`, by construction" (row 12). `pre` always leaves a cycle
 between frames, so the RTL's FFT runs at half rate throughout: 72 frames of 32 cycles plus the fill is
-`long`'s 2,424. This is also a real loss in the hardware (row 11; its fix is
-`plans/ssr_fft_gap_throughput.md`).
+`long`'s 2,424. This is also a real loss in the hardware (row 11).
+
+**Cause A is closed in the hardware** (2026-12-14, `plans/ssr_fft_gap_throughput.md`): the FFT's
+commutators are now buffered, and a gap of `g` costs `g`. In the bank's traced RTL the FFT's output frames
+come as close as 20 cycles apart (median 23 on `long`) where they were 32; `post` now binds, and the last
+statuses moved from 1,067 / 2,424 to 1,081 / 2,381 (`test` / `long`, the latest channel). The gate below
+re-measured: pysim is short again, outside its bounds, by what the half rate had hidden -- row 23 of the
+ledger, open.
 
 ## Each fix, before and after
 
@@ -138,11 +144,13 @@ events: one event a word on the links alone would be twice today's count. `long`
 - **A source the FFT stalls is early in pysim** (row 18): pysim's links move a burst at a time and do not
   stall a source word by word, so a testbench driver with random gaps runs 6-8% short of the RTL; the bank's
   `pre` is not such a source. Word-by-word back-pressure was rejected (2026-11-22): too slow for pysim. A
-  named limit, pinned in `tests/dsp/ssr_fft/test_hw.py`.
+  named limit, pinned in `tests/dsp/ssr_fft/test_hw.py` for the delay-line build; the buffered FFT never
+  stalls its source, and its pysim matches the driver runs frame by frame.
 - **`L = 16`** (row 19): no rate lost after a gap, but an arrival-phase jitter of up to 3 cycles a frame,
   stated and not modelled.
 - **The hardware itself:** the FFT at half rate after a gap, and `pre`'s cycle between frames (rows 11, 13).
-  When fixed, pysim models the fixed hardware and this gate re-measures.
+  Fixed 2026-12-14; pysim models the fixed hardware, and the gate re-measured it: short, by back-pressure on
+  the FFT's output that pysim does not model (row 23, open; `post`'s answer pass fixed).
 - **One design, two scenarios.** The lessons are written for the next composite as a checklist:
   [Timing a composite](../../guide/timing_model/composites.md).
 
@@ -157,6 +165,6 @@ python examples/os_filterbank/speed.py compare stage7=/tmp/stage7 head=.    # th
 
 ## See also
 
-- [Timing fidelity](index.md) -- the method and the ledger (rows 10-21 are this page's).
+- [Timing fidelity](index.md) -- the method and the ledger (rows 10-21 and 23 are this page's).
 - [Timing fidelity: the stream blocks](stream_blocks.md) -- the arbiter's, dispatcher's and demux's tables.
 - `docs/guide/dsp/ssr_fft/timing.md` -- the FFT's interval after a gap, its tables and its limit.

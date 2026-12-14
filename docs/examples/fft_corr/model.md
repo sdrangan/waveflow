@@ -67,6 +67,7 @@ each word as it comes.
 | `long` | twelve noise pairs in one command (more than the chain holds), then a lagged copy |
 | `early` | one pair; two pairs whose burst ends half-way through the second frame; one pair that must never be answered |
 | `bad_n` | one pair; `n = 0`; one pair that must never be answered |
+| `stream` | eight one-pair commands back to back, noise and a lagged copy alternating: what a command costs between commands |
 
 The tests (`tests/examples/test_fft_corr.py`) compare every output word for word with the golden and
 **count the bursts** on both outputs: a stage that hangs after an error looks like a run that ended.

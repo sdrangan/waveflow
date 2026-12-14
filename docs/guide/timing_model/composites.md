@@ -43,8 +43,9 @@ declare it as a [timed phase](./timed_phases.md) and calibrate it instead.
 
 A block's model is only as good as the inputs it was measured on. `SsrFft` was measured back to back and on
 isolated frames, and on both its interval is `L/R`. In the loop its frames come a cycle or more apart, and
-there the RTL's interval is `max(2L/R, L/R + g)`: any gap costs a whole frame-time
-([its timing](../dsp/ssr_fft/timing.md)). That one rule was 92-103% of the bank's gap. The same lesson at
+there the RTL's interval was `max(2L/R, L/R + g)`: any gap cost a whole frame-time. That one rule was 92-103%
+of the bank's gap. (It was the FFT's delay-line commutators; the buffered ones, its default since
+2026-12-14, cost only the gap -- [its timing](../dsp/ssr_fft/timing.md).) The same lesson at
 smaller scale: the arbiter's decision table was measured at 32 bits and 1-burst frames, and at the bank's
 128 bits and 2-burst frames every gap is a cycle longer.
 

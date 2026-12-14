@@ -4,7 +4,7 @@ parent: Examples
 nav_order: 14.5
 has_children: true
 example_dir: examples/fft_corr
-summary: "The library FFT used as a block in your own design: a circular cross-correlation z = IFFT(FFT(x) conj(FFT(y))) at L = 1024, built from three SsrFft instances -- two identical forward FFTs and an inverse -- and three small stages of its own: rx splits a 256-bit input word into x and y, mult multiplies one spectrum by the other's conjugate at full precision and quantizes once, tx frames the answer. Command-response with command and data in-band; the FFTs frame by count, so rx sends tx one tag a frame beside the datapath; errors are fatal (n = 0, a burst that ends early). The two identical FFTs need nothing from the designer: the build gives the second its own copy of the generated functions, so each keeps its own state, and each FFT is one call in the generated top. The multiply is a free-running stage that joins two streams; every stage streams frames back to back, since an idle cycle costs the FFT behind it a frame. Bit-exact end to end against the FFT's own model, close to the float correlation, each stage alone and the whole in pysim and at RTL, with the activity of a run at RTL."
+summary: "The library FFT used as a block in your own design: a circular cross-correlation z = IFFT(FFT(x) conj(FFT(y))) at L = 1024, built from three SsrFft instances -- two identical forward FFTs and an inverse -- and three small stages of its own: rx splits a 256-bit input word into x and y, mult multiplies one spectrum by the other's conjugate at full precision and quantizes once, tx frames the answer. Command-response with command and data in-band; the FFTs frame by count, so rx sends tx one tag a frame beside the datapath; errors are fatal (n = 0, a burst that ends early). The two identical FFTs need nothing from the designer: the build gives the second its own copy of the generated functions, so each keeps its own state, and each FFT is one call in the generated top. The multiply is a free-running stage that joins two streams; every stage streams frames back to back, since an idle cycle between frames is a cycle lost in every FFT behind it. Bit-exact end to end against the FFT's own model, close to the float correlation, each stage alone and the whole in pysim and at RTL, with the activity of a run at RTL."
 ---
 
 # An FFT correlator from library FFTs
@@ -37,8 +37,8 @@ Only what this example adds to the [shared FFT](../os_filterbank/index.md) and
    one quantization with the binary point moved, chosen before the golden is written.
 4. Write a **free-running stage that joins two streams**, a word from each when both have one, through
    the generated lane routines.
-5. Keep every stage **streaming frames back to back**, because an idle cycle between frames costs a frame
-   time in the FFT behind it, and read that off the activity of a run at RTL.
+5. Keep every stage **streaming frames back to back** -- an idle cycle between frames is a cycle lost in
+   the FFT behind it, no more -- and read the gaps off the activity of a run at RTL.
 
 ## The pages
 
@@ -56,7 +56,7 @@ Only what this example adds to the [shared FFT](../os_filterbank/index.md) and
 ```bash
 python -m pytest tests/examples/test_fft_corr.py -m "not xsi"     # pysim: each stage alone, then the whole
 python -m examples.fft_corr.fft_corr_build --through compare     # codegen, csynth, RTL, compared to pysim
-python -m pytest tests/examples/test_fft_corr.py -m xsi           # the RTL gates, four scenarios
+python -m pytest tests/examples/test_fft_corr.py -m xsi           # the RTL gates, five scenarios
 ```
 
 ## Where next

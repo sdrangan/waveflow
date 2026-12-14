@@ -207,6 +207,8 @@ REORDERS = ("sob", "pingpong")
 #: The commutator forms (``SsrFft.commutator``): the delay line, or the buffered ping-pong
 #: (``plans/ssr_fft_gap_throughput.md``: a gap of ``g`` costs ``g``, for ``D`` more latency each).
 COMMUTATORS = ("delay", "buffer")
+#: The default form, everywhere the option appears (``plans/ssr_fft_gap_throughput.md`` Stage 3).
+DEFAULT_COMMUTATOR = "buffer"
 _COMMUTATOR_BODY = {"delay": ("commutator", "ssr_fft_commutator_task"),
                     "buffer": ("commutator_buf", "ssr_fft_commutator_buf_task")}
 #: A frame's direction, one word a frame: bit 0 set = inverse.
@@ -215,7 +217,7 @@ DIR_STREAM = f"hls::stream<ap_uint<{DIR_W}> >&"
 
 
 def task_instances(geo: Geometry, *, natural: bool = True, reorder: str = "sob",
-                   lanes: bool = False, copy: int = 0, commutator: str = "delay") -> list[TaskInstance]:
+                   lanes: bool = False, copy: int = 0, commutator: str = DEFAULT_COMMUTATOR) -> list[TaskInstance]:
     """Every task of one SSR FFT, in pipeline order.
 
     The transposer's ``S - 1`` commutators -> per stage: the stage, then (all but the last) its
@@ -322,7 +324,7 @@ def block_header(geo: Geometry, copy: int = 0) -> str:
 
 
 def render_wrappers(geo: Geometry, *, natural: bool = True, reorder: str = "sob",
-                    lanes: bool = False, copy: int = 0, commutator: str = "delay") -> str:
+                    lanes: bool = False, copy: int = 0, commutator: str = DEFAULT_COMMUTATOR) -> str:
     """One plain function per task: what the generated top instantiates as an ``hls::task``."""
     ns = config_namespace(geo, copy)
     guard = f"WAVEFLOW_{ns.upper()}_TASKS_H"
@@ -348,13 +350,13 @@ class FftBuild:
     reorder: str = "sob"
     lanes: bool = False
     copy: int = 0
-    commutator: str = "delay"
+    commutator: str = DEFAULT_COMMUTATOR
 
 
 def write_sources(geo: Geometry, root: Path | str, include_dir: str = ".", *,
                   natural: bool = True, reorder: str = "sob", lanes: bool = False,
                   copy: int = 0, extra_widths: dict | None = None,
-                  commutator: str = "delay") -> Path:
+                  commutator: str = DEFAULT_COMMUTATOR) -> Path:
     """Write everything one FFT's task bodies include into ``root/include_dir``: streamutils, every
     edge's array utils, the configuration header, the task wrappers, and the task bodies.
 

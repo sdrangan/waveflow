@@ -323,3 +323,144 @@ builds share, and inside the 5 cycles `test_composite_pysim_tracks_the_rtl` allo
 interval exactly and its latency to that offset. The `max(2L/R, L/R + g)` rule (`GapRhythm`) applies to the
 delay build only (Stage 1). Pinned: `tests/dsp/ssr_fft/test_hw.py::test_buffered_pysim_is_the_rtl_frame_by_frame`
 (`L = 16 ... 4096`, `RTL_GAPPED`'s random gaps).
+
+### Stage 3 (2026-12-14) -- the default, and the users: in progress
+
+**The default.** `"buffer"` is the default (`hls.DEFAULT_COMMUTATOR`, used by `SsrFft`, `task_instances`,
+`FftBuild`, `write_sources`, `rtl.generate`, `SsrFftTB`). The tests that pin the delay line's RTL record
+(`RTL_FIRST_FRAME`, `RTL_GAPPED`, the `GapRhythm` tests) now ask for `commutator="delay"` by name.
+
+**`examples/os_filterbank`** (`L = 64`, `direction="runtime"`; rebuilt through every `*_compare`, Vitis / xsim
+2025.1, xczu48dr at 250 MHz; every recording still equal to pysim's). Each channel's last status:
+
+| scenario | delay line | buffered | FFT busy (frames x 16 over the run) |
+|---|---|---|---|
+| `test` | 821 / 1,067 / 888 | 827 / 1,081 / 893 | 39% -> 38% |
+| `long` | 2,349 / 2,371 / 2,424 | 2,315 / 2,337 / 2,381 (-1.4 to -1.8%) | 48% -> 48% |
+
+The FFT keeps its rate now -- in the traced RTL its output frames are as close as 20 cycles (`pre`'s 4-cycle
+gap: `L/R + 4`), median 23 on `long`, where the delay line gave exactly 32 throughout -- but the bank barely
+moves: `post` (about 30 cycles a frame) binds, as the example's page predicted. `test` is a few cycles later:
+it is short, and the FFT's latency is 4 cycles longer at `L = 64`. `LAST_STATUS` re-pinned.
+
+**The pysim gate fails** (`test_pysim_timing_is_within_tolerance_of_the_rtl`, 3% / 1%, the user's bounds of
+2026-11-22): pysim is now short on every channel, `test` -3.5 / -4.5 / -5.4%, `long` -1.8 / -1.9 / -2.2%
+(before: within -2.7% / -0.6%). Attributed (`fidelity.py --rtl --timeline --attribute`), `long` timed, gap 50:
+the FFT's hops A +45 and A2 +40, `post` C -6, the demuxes F -14, the arbiter E -13. Read from the timelines:
+- **A is back-pressure.** When `post` is writing its 17-word product it does not read the FFT; at RTL the FFT
+  then holds a frame and emits it whole and late (span 16, latency up to 132 against 98), in pysim the frame
+  leaves on time and stretches as `post` reads it (span up to 40) -- the last word 13 cycles later at RTL.
+  pysim's links take a burst at a time and do not stall a source word by word: ledger row 18's limit, not
+  modelled by decision (2026-11-22). With the delay line it was hidden, the FFT's own half rate binding first.
+- **A2: one cycle a pass** (RTL 98, pysim 97 from the FFT's first word in to its first word out), from the
+  runtime build: its `st1` hop is 5 cycles against the fixed build's 4 (traced at `L = 64`; the stages' pysim
+  latency is a flat 3 where csynth's depths are 3-5 by stage, length and direction -- also the -1 / -3 / -5 of
+  Stage 2). **Worth only ~6 cycles of the gap**: patched in one process (the runtime input register a cycle
+  later), `test` -4.2 / -3.2 / -5.2%, `long` -1.6 / -1.7 / -1.9%. Not changed in the code.
+
+**Investigated further (2026-12-14, after the user: a composite that does not compose is a key outcome).** The
+attribution's causes are large and cancel (`test`: A +34, C -44, D +17, E +32), so the hops were read one by
+one along the RTL's critical path (`long`, 115 hops):
+- **A pysim error in `post`, fixed.** `post`'s answer pass was timed from the FFT frame's first word
+  (`post_ans`, 5), right only when `post` is idle as the frame comes. When it was busy and the frame waits in
+  `y`, the RTL's `OUT` loop still spends its entry and the `PW` dropped words after the `Resp`: the answer
+  spans 18 cycles at RTL on **every** frame, 16 in pysim. Now the first answer word leaves at the later of
+  `post_ans` after the frame and `post_out` (7, from the `Resp` write begun) after the `Resp`
+  (`STAGE_CYC["post_out"]`); the answer hop is exact on every frame. Per channel, `test` **-3.5 / -2.8 /
+  -3.8%**, `long` **-1.1 / -1.2 / -1.3%**. The gate still fails.
+- **Two small real costs, sized by patching each alone (not kept).** The runtime FFT's +1 a pass (above):
+  `test` -3.3 / -2.4 / -3.6%, `long` -0.9 / -0.9 / -1.0%. The credit demux (`dmx_crd`, 1-word frames at 32 bits)
+  routes in 2 cycles at RTL and is charged 4 -- its table was calibrated on 8-word frames (ledger row 17's
+  kind of coverage gap); charging it right makes pysim **shorter**, not longer. Both belong in calibration, not
+  in the example: the per-stage FFT table and a demux point at 1-word frames
+  (`plans/ssr_fft_platform_ledger.md`, to be written).
+- **What remains, about -3% on `test` and -1.3% on `long`, is back-pressure on the FFT.** Hop pairs show it:
+  where `post` is busy, the RTL's FFT latency is 117 against 98 and `post`'s "frame in" 23 cycles shorter;
+  the FFT's next frame leaves 25 cycles after the last at RTL, at once in pysim, where the frame stretches
+  (`y` spans 39 against 15). At RTL a stalled output freezes the FFT as one rigid pipeline, every frame inside
+  it waits and its input stops; pysim's per-task FFT keeps going. This is option (b) below, now with the
+  evidence that it is the residual. Before modelling it: measure `SsrFft` alone at RTL with a stalling sink
+  (the harness's `StandInPolicy`, `stall_pct`) against pysim, to confirm the rigid-pipeline model.
+
+**`SsrFft` alone behind a stalling sink (2026-12-14, the user chose option (a)).** `SsrFftTB` and the RTL
+scenario gained `sink_stall_pct` / `stall_seed` (the testbench only, the same RTL);
+`python -m examples.ssr_fft.ssr_fft_backpressure` runs `L = 64` (buffered, ping-pong) with 24 frames back to
+back or `ssr_fft_gaps`'s random gaps, the sink dropping TREADY on 0-75% of cycles, at RTL and in pysim
+(`examples/ssr_fft/backpressure.json`; Vitis HLS / xsim **2025.1**, `xczu48dr` at 250 MHz; every run
+bit-exact).
+- **The RTL FFT holds at most 105-109 words (6.6-6.8 frames); with no stall, 98 (its latency).** Once full,
+  its input runs at the sink's pace: at 75%, frame 7 is in at cycle 192 against 127. **pysim takes every
+  frame at full rate whatever the sink does**: each of its ten tasks may hold `MAX_INFLIGHT = 4` frames.
+- **Not a FIFO, a chain of rigid tasks.** Back to back, a word-count law fits every beat (word k enters 11
+  cycles after word k-109 leaves); with gaps it misses by up to 18 cycles a frame, and so does a rigid
+  conveyor with output slack (grid-searched). A traced run (50%, random gaps) gave every internal
+  channel's beats; from them, a **word-level model of the task chain** -- each task a pipeline of `p` slots
+  behind its input side (pass-through, or the ping-pong of two groups of `4D` words / two frames), frozen
+  whole for a cycle when its next write cannot go; depth-2 FIFOs between tasks whose room frees the cycle
+  after a read; a 2-word register slice on each AXI-Stream port; `p` = in_reg 1, commutators 1, st0 / st1 3,
+  st2 2, rp 1 -- **reproduces every beat**: all 384 on each port and each of the nine internal channels of
+  the traced run, and all 2,688 input and 2,688 output beats of the seven runs (0/25/50/75% back to back,
+  25/50% with gaps), with no refitting. The register slices matter: without them the output side misses by
+  up to 9 cycles.
+- So the residual in `os_filterbank` is this: when `post` holds `y`, the RTL FFT absorbs a few words (its
+  FIFOs, its half-empty ping-pongs, the slices) and then stops taking input; pysim's keeps absorbing frames.
+- **The runtime-direction build** (what `os_filterbank` uses) was traced the same way: the same chain with
+  `st1` a slot deeper (4) fits every beat; three more runs recorded (0% and 50% with random gaps, 75% back to
+  back), all reproduced.  `tests/dsp/ssr_fft/test_chain.py` replays all nine recorded runs beat for beat.
+- **In pysim: `SsrFft(pysim="words")`** (the user's choice, 2026-12-14). `waveflow/dsp/ssr_fft/chain.py` is
+  the model, its depths a table of measured builds (`chain.DEPTHS`: `L = 64`, fixed and runtime); any other
+  build is refused, naming the measured ones. One process steps the chain a cycle at a time while anything
+  moves and sleeps otherwise (on a frame begun, a direction word, the next word's arrival, or room at the
+  consumer -- never polling a consumer that may not read again); the bits are the model's, a frame at a
+  time (the flat pysim's `_transform`). Coupled at the boundary a frame at a time: an input frame is begun
+  (`begin_read`) and released (`end_read`) when the chain has taken its last word; an output frame is
+  written as one burst at its first word, once the consumer would admit it. Inside the testbench, polite
+  sink: every input and output beat on the RTL's cycle (`tests/dsp/ssr_fft/test_words.py`). Cost, counted
+  not timed: `os_filterbank` `long` processes 5,613 SimPy events against 8,529 with the per-task FFT (one
+  process instead of ten), the chain stepping 2,280 cycles in plain Python.
+- **`os_filterbank` with it** (`OsFilterBank`'s FFT now `pysim="words"`): `test` **-3.02 / -2.04 / -3.36%**,
+  `long` **-0.60 / -0.64 / -0.76%** (were -3.5 / -2.8 / -3.8% and -1.1 / -1.2 / -1.3%). `long` passes its 1%;
+  `test` still misses its 3% on channels 0 and 2. Re-attributed (`fidelity.py --kind test --attribute`): the
+  FFT's hops on the critical path now come out *longer* in pysim (-45 cycles), because its input arrives
+  earlier -- the blocks around it are fast in pysim: `post` +26, `front`'s block read after the credit +17,
+  the arbiter's decision cycles +27. With the FFT exact, those are the residual: each a calibration of its
+  own block, the platform-ledger plan's work.
+- Found on the way: a traced `rtl.run_xsi(root, trace=True)` of a scenario identical to the last untraced
+  run is skipped as fresh and writes no VCD, and a reader of `<top>_trace.vcd` then reads a stale one
+  (`ssr_fft_gaps.trace_hops` would). The trace flag is not in the XSI run's freshness key.
+
+**`examples/fft_corr`** (`L = 1024`, three FFTs; both builds through the system flow at RTL by
+`python -m examples.fft_corr.fft_corr_delay`, recorded in `examples/fft_corr/delay.json`; the delay build in its
+own root, `work/fft_corr_delay`, through the new `FftCorr.fft_commutator`; Vitis HLS / xsim **2025.1**,
+`xczu48dr` at 250 MHz; every recording equal to pysim's in both). The new scenario `stream` is eight one-pair
+commands back to back. Status cycles:
+
+| scenario | delay line | buffered |
+|---|---|---|
+| `stream`, interval a command | 512 (all seven) | **264** (all seven) = `L/R + 8` |
+| `stream`, last status | 5,895 | **4,601** (-22%) |
+| `test` (statuses) | 2,311 / 3,079 / 3,591 / 4,615 | 2,753 / 3,273 / 3,537 / 4,313 |
+| `long` | 5,127 / 5,639 | 5,755 / 6,019 |
+| `early` / `bad_n`, last | 3,079 / 2,317 | 3,273 / 2,759 |
+
+- **A command now costs its gap, not a frame**: 264 = a frame time (256) plus the 8 cycles between one
+  command's data and the next's at the FFTs, against the plan's "about 257". Read from the traced `test` run
+  (`fft_corr_figures.py`): at each command boundary `rx` leaves the forward FFTs 5 idle cycles (its header), and
+  they pass exactly 5 on (`xhat`'s gaps); `tx` then idles the inverse FFT's output 8 cycles while it writes the
+  status and the next `Resp`. So `tx` binds a stream of one-pair commands at `L/R + 8`; the FFTs cost nothing
+  beyond the gaps they are given. The delay build reproduces the old pins exactly (`test` 4,615, `long`
+  5,639).
+- **The first answer is 442 cycles later** (2,311 -> 2,753): the forward and the inverse FFT in series, 221
+  each (Stage 1's latency cost). So the scenarios of one or two commands end later (`long` +380, `bad_n`
+  +442); those with frames to stream end sooner (`test` -302, `stream` -1,294).
+- **csynth, the correlator's top, delay -> buffered:** estimate **2.901 -> 2.901 ns**; BRAM_18K 150 -> 162
+  (+12, three FFTs x 4, of 2,160), DSP 176 -> 176, FF 80,070 -> 84,540 (+5.6%), LUT 67,761 -> 71,118 (+5.0%).
+- `tests/examples/test_fft_corr.py`: `LAST_STATUS` re-pinned (buffered), `stream` added to the recordings and
+  timing gates, and `test_rtl_streamed_commands_keep_the_frame_rate` (an interval of 264 on every command);
+  `WANT_XSI_GATES` 646 -> 649.
+
+**For the user** (the gate is left failing, Stage 3 uncommitted): the tolerance is the user's. Options: (a)
+re-set the bounds to the new numbers (say 6% / 2.5%) and name back-pressure as the reason in the gate; (b)
+model what a stall does to an `SsrFft` frame (hold it, emit it whole), a change to the FFT's pysim only, at the
+risk ledger row 18 rejected for links; (c) a calibrated per-stage latency table (`(L, direction, s)` from
+`--trace-hops`), which closes A2 and Stage 2's offsets but not this gate.

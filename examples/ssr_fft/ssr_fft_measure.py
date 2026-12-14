@@ -7,7 +7,9 @@ For each length: build in ``work/ssr_fft/L<L>_<reorder>`` (csynth only if the RT
 stale), then two XSI runs -- frames **back to back** (the interval, and the first frame's latency)
 and **isolated** frames with random idle gaps between them (whether latency depends on arrival) --
 checking every frame's bits in both, and read the resources from csynth's own XML.  The figures and
-the docs tables are drawn from the file this writes; nothing in them is typed by hand.
+the docs tables are drawn from the file this writes; nothing in them is typed by hand.  The FFT is built
+with its default commutators (``SsrFft.commutator``, recorded in each run); the delay-line build's
+numbers, and both forms after gaps, are ``ssr_fft_gaps.py``'s (``gaps.json``).
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ import numpy as np
 from waveflow.build.composite_gen import RFSOC4X2_PART, RFSOC4X2_PERIOD_NS
 from waveflow.build.trace_steps import rtl_staleness
 from waveflow.dsp.ssr_fft import rtl
+from waveflow.dsp.ssr_fft.hls import DEFAULT_COMMUTATOR
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -67,6 +70,7 @@ def measure(length: int, reorder: str, lanes: bool = False) -> dict:
 
     return {
         "L": length, "reorder": reorder, "boundary": "lanes" if lanes else "radixword",
+        "commutator": DEFAULT_COMMUTATOR, "tools": "Vitis HLS / xsim 2025.1",
         "bits_exact": bool(all(b2b_bits) and len(b2b_bits) == N_B2B
                            and all(iso_bits) and len(iso_bits) == N_ISO),
         "interval": sorted({int(x) for x in np.diff([f["done"] for f in b2b])}),

@@ -53,9 +53,11 @@ def make_tb(length: int, n_frames: int = 8, burst_gaps=(), **kw) -> SsrFftTB:
 
 def generate(root: Path, length: int, *, n_frames: int = 8, burst_gaps=(), reorder: str = "sob",
              lanes: bool = False, inverse: bool = False, direction: str = "fixed",
-             dirs=(0, 1, 1, 0), commutator: str = "delay", part: str = RFSOC4X2_PART,
+             dirs=(0, 1, 1, 0), commutator: str = hls.DEFAULT_COMMUTATOR, sink_stall_pct: int = 0,
+             stall_seed: int = 1, part: str = RFSOC4X2_PART,
              period_ns: float = RFSOC4X2_PERIOD_NS) -> str:
-    """Everything before csynth for an *length*-point build at *root*."""
+    """Everything before csynth for an *length*-point build at *root*.  *sink_stall_pct* (and
+    *stall_seed*) back-pressure the output: the testbench only, the same RTL."""
     root = Path(root).resolve()
     dag = BuildDag()
     dag.add(SourceStep(artifact="ssr_fft_hw", path=Path(__file__).with_name("hw.py")))
@@ -68,7 +70,8 @@ def generate(root: Path, length: int, *, n_frames: int = 8, burst_gaps=(), reord
     scenario = {"length": int(length), "n_frames": int(n_frames),
                 "burst_gaps": [int(g) for g in burst_gaps], "reorder": reorder,
                 "lanes": bool(lanes), "inverse": bool(inverse), "direction": direction,
-                "dirs": [int(d) for d in dirs], "commutator": commutator}
+                "dirs": [int(d) for d in dirs], "commutator": commutator,
+                "sink_stall_pct": int(sink_stall_pct), "stall_seed": int(stall_seed)}
     (root / SCENARIO_JSON).write_text(json.dumps(scenario, indent=1) + "\n", encoding="utf-8")
     dut = SsrFftSystem(**scenario).tb.dut
     hls.write_sources(dut.geo, root, INCLUDE_DIR, reorder=reorder, lanes=lanes, commutator=commutator)
@@ -99,12 +102,18 @@ class SsrFftSystem(GraphSystem):
     inverse: bool = False
     direction: str = "fixed"
     dirs: list = field(default_factory=lambda: [0, 1, 1, 0])
-    commutator: str = "delay"
+    commutator: str = hls.DEFAULT_COMMUTATOR
+    sink_stall_pct: int = 0
+    stall_seed: int = 1
 
     def graph(self) -> SsrFftTB:
-        return make_tb(self.length, self.n_frames, self.burst_gaps, timed=False,
-                       reorder=self.reorder, lanes=self.lanes, inverse=self.inverse,
-                       direction=self.direction, dirs=list(self.dirs), commutator=self.commutator)
+        tb = make_tb(self.length, self.n_frames, self.burst_gaps, timed=False,
+                     reorder=self.reorder, lanes=self.lanes, inverse=self.inverse,
+                     direction=self.direction, dirs=list(self.dirs), commutator=self.commutator,
+                     sink_stall_pct=self.sink_stall_pct, stall_seed=self.stall_seed)
+        if self.sink_stall_pct:       # room for the stalled cycles
+            tb.n_cycles = int(tb.n_cycles * 100 / (100 - self.sink_stall_pct)) + 1000
+        return tb
 
     def dut_modules(self, g) -> list:
         return [g.dut]

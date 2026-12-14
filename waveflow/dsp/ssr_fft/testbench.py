@@ -36,6 +36,7 @@ from waveflow.vitis_l1.testbench import (CLK_HZ, IN_I, IN_W, TW_I, TW_W, TimedSi
 from waveflow.vitis_l1.testbench import golden as vitis_golden
 from waveflow.vitis_l1.testbench import write_scenario as write_lane_scenario
 
+from .hls import DEFAULT_COMMUTATOR
 from .hw import SsrFft
 from .model import Geometry, to_words
 from .types import EdgeType
@@ -152,8 +153,12 @@ class SsrFftTB(FreeRunMod):
     #: ``n_frames``; 0 forward, 1 inverse), driven on ``s_dir``.
     direction: str = "fixed"
     dirs: list = field(default_factory=lambda: [0, 1, 1, 0])
-    #: ``SsrFft.commutator``: ``"delay"`` or ``"buffer"``.
-    commutator: str = "delay"
+    #: ``SsrFft.commutator``: ``"buffer"`` (default) or ``"delay"``.
+    commutator: str = DEFAULT_COMMUTATOR
+    #: Back-pressure on the output: the percent of cycles the sink(s) drop TREADY, and the pattern's
+    #: seed (:class:`~waveflow.simulation.policy.StandInPolicy`).  ``0`` (the default): always ready.
+    sink_stall_pct: int = 0
+    stall_seed: int = 1
     root: Path | None = None
     clk: Clock = field(default_factory=lambda: Clock(freq=CLK_HZ))
 
@@ -179,7 +184,8 @@ class SsrFftTB(FreeRunMod):
                         for j, (name, ep) in enumerate(zip(ins, d_in))]
         self.sinks = [TimedSink(name=f"snk_{j}", sim=self.sim, bitwidth=ep.bitwidth, has_tlast=True,
                                 out_bundle=f"vectors/{name}",
-                                queue_size=max(64, words_per_frame * self.n_frames))
+                                queue_size=max(64, words_per_frame * self.n_frames),
+                                stall_pct=int(self.sink_stall_pct), stall_seed=int(self.stall_seed))
                       for j, (name, ep) in enumerate(zip(outs, d_out))]
         for c in (self.dut, *self.drivers, *self.sinks):
             self.add_comp(c)

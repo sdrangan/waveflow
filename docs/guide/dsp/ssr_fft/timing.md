@@ -5,7 +5,7 @@ grand_parent: DSP Blocks
 nav_order: 5
 audience: python
 api: [SsrFft, latency_cycles, get_pipelined, write_pipelined, call_after]
-summary: "Why SsrFft needs no calibrated timing table: its interval is L/R back to back -- but after any idle cycle between frames, max(2L/R, L/R + gap), set by the transposer's last commutator (measured exact at L = 64, 256, 1024, 4096; at L = 16 an arrival-phase jitter instead) -- its latency is the sum of its tasks' -- (R-1)D per commutator, a frame for the reorder buffer, a few cycles of pipeline per task -- and an isolated frame's latency does not depend on when it arrives. How the composite pysim reproduces that with one process per task, timed cut-through from each frame's first word, the gap rule on the transposer's last commutator; and how close it lands: within 5 cycles of the RTL's first frame from L = 16 to 1024, the interval exact back to back and after a gap (L >= 64)."
+summary: "Why SsrFft needs no calibrated timing table: its interval is L/R back to back and L/R + g after a gap of g cycles, at every length (measured at RTL, L = 16 to 4096, constant and random gaps); its latency is the sum of its tasks' -- a group (R D) per commutator, a frame for the reorder buffer, a few cycles of pipeline per task -- one value for every frame whatever arrived before it. The delay-line commutators it replaced, kept as commutator=\"delay\", and their gap rule. How the composite pysim reproduces it with one process per task, timed cut-through from each frame's first word, and how close it lands: a constant offset of 0 to 5 cycles on every frame, the interval exact.""
 ---
 
 # Timing
@@ -13,53 +13,42 @@ summary: "Why SsrFft needs no calibrated timing table: its interval is L/R back 
 A bit-exact model says what comes out. When it comes out takes two numbers -- the **interval**
 between frames and the **latency** of one -- and for `SsrFft` neither needs a calibration table.
 
-## The interval: `L/R` back to back, twice that after a gap
+## The interval: `L/R`, plus the gap
 
 **Back to back** every task moves one word a cycle and never stops between frames. A frame is `L/R`
 words, so frames follow each other every `L/R` cycles through every task, and through the chain.
 Measured in RTL, back to back, every length: 4, 16, 64, 256, 1024 cycles at `L` = 16 ... 4096.
 
-The same holds with the direction chosen per frame (`direction="runtime"`). At `L = 64`, with
-forward and inverse frames back to back in the pattern F I I F I, frames leave exactly 16 cycles
-apart. The first frame completes one cycle later than in a fixed build (112 against 111 on the XSI
-testbench's clock; Vitis 2025.1, xczu48dr at 250 MHz). Which task adds the cycle has not been traced.
+**After a gap of `g` idle cycles a frame leaves `L/R + g` after its predecessor**: the gap, and nothing
+more. Each commutator is a ping-pong buffer of one group whose read side starts when a half is full
+([Architecture](architecture.md#what-a-commutator-is)), so it keeps no phase to lose. Measured in RTL
+(Vitis / xsim 2025.1, xczu48dr at 250 MHz, ping-pong reorder, fixed direction; `examples/ssr_fft/gaps.json`,
+written by `ssr_fft_gaps.py`), every frame bit-exact, 12 frames at each constant gap and 24 at random gaps
+(a third 0, the rest 1 to `2L/R`):
 
-**After a gap it is not `L/R`.** This page used to say the interval was `L/R` "by construction"; that
-was measured back to back and on isolated frames only. A frame that follows its predecessor after
-**any** idle cycle -- one is enough -- leaves `max(2L/R, L/R + g)` after it, `g` the idle cycles: a
-whole frame-time lost for a gap shorter than a frame. Measured in RTL (Vitis / xsim 2025.1, xczu48dr at
-250 MHz, ping-pong reorder, runtime direction; the fixed direction the same at `L = 64`), every frame
-of 12 at a constant gap and of 24 at random gaps (a third 0, the rest 1 to `2L/R`), bit-exact:
-
-| L | `L/R` | interval at gap 0 | at gap 1 .. `L/R` | at gap `L/R + g` | random gaps (23 intervals) |
+| L | `L/R` | constant gaps | interval | random gaps: total (cycles) | `L/R + g` |
 |---|---|---|---|---|---|
-| 64 | 16 | 16 | 32 | `16 + g`: 40 at 24, 48 at 32 | 23 of 23 the rule |
-| 256 | 64 | 64 | 128 | 160 at 96, 192 at 128 | 23 of 23 the rule |
-| 1024 | 256 | 256 | 512 | 640 at 384, 768 at 512 | 23 of 23 the rule |
-| 4096 | 1024 | 1024 | 2048 | 2560 at 1536, 3072 at 2048 | 23 of 23 the rule |
+| 16 | 4 | 0, 1, 2, 3, 4, 6 | `4 + g`, every interval | 156 | 156 |
+| 64 | 16 | 0, 1, 1, 8, 15, 16, 24 | `16 + g`, every interval | 589 | 589 |
+| 256 | 64 | 0, 1, 4, 32, 63, 64, 96 | `64 + g`, every interval | 1,936 | 1,936 |
+| 1024 | 256 | 0, 1, 16, 128, 255, 256, 384 | `256 + g`, every interval | 8,299 | 8,299 |
+| 4096 | 1024 | 0, 1, 64, 512, 1023, 1024, 1536 | `1024 + g`, every interval | 39,760 | 39,760 |
 
-The task that sets it is the transposer's last commutator, `tp{S-2}` (block size `L/16`): in a traced
-run at a 1-cycle gap its input stream fills and each frame on it stretches to `2L/R - L/16` cycles (28,
-112, 448, 1792 at `L` = 64 ... 4096; `tp1` ... `tp4`), while its output, and every stream after it, carries each frame as `L/R` consecutive words,
-exactly `2L/R` apart. So a shared FFT, which rarely gets its frames back to back, runs at half its rate
-(`examples/os_filterbank`: a cycle between every frame, so a frame every 32 cycles at `L = 64`).
-Whether the HLS can keep the rate is open (`plans/osfb_pysim_fidelity.md`, Section 7).
+The same holds with the direction chosen per frame (`direction="runtime"`): at `L = 64`, with forward and
+inverse frames back to back in the pattern F I I F I, frames leave exactly 16 cycles apart
+(`tests/dsp/ssr_fft/test_xsi.py`). Its frames take a cycle longer than a fixed build's: one stage of the
+runtime build, `st1`, is a cycle deeper (traced at `L = 64`).
 
-**At `L = 16` the rule does not hold.** There the transposer has one commutator, of block size 1, and the
-FFT loses no rate in the same way: its intervals move by up to 3 cycles with **arrival phase** -- a
-frame's latency (40 to 43 cycles) depends on the gaps before and after it -- as `VitisFft`'s vendor core
-does ([its timing](../../vitis_l1/fft/timing.md)). Measured (as above):
-
-| L = 16 | RTL intervals | pysim (`L/R + g`) |
-|---|---|---|
-| gap 0, 4, 6, 8 | 4, 8, 10, 12 | the same |
-| gap 1 | 8, 4, 8, 4, ... (68 over 11) | 5 each (55) |
-| gap 2 | 8, 4, 8, 4, ... (68 over 11) | 6 each (66) |
-| gap 3 | 8, 8, 8, 4, ... (80 over 11) | 7 each (77) |
-| random gaps | 4 to 11 | within 3 cycles of each; the same total (156) |
-
-So at `L = 16` the pysim is within 3 cycles of the RTL frame by frame, its total exact on random gaps,
-and up to 13 cycles behind over 11 frames at a constant 1-cycle gap.
+**The delay-line commutators** (`SsrFft(commutator="delay")`, the default until 2026-12-14) do not keep it.
+After **any** idle cycle -- one is enough -- a frame leaves `max(2L/R, L/R + g)` after its predecessor, a
+whole frame-time lost for a gap shorter than a frame, at `L = 64 ... 4096`: the transposer's last commutator
+(`D = L/16`) runs a frame-long group of bubbles after its data, and a frame that misses it waits. The same
+random runs took 636, 2,198, 9,587 and 44,264 cycles (`L = 64 ... 4096`) against the 589, 1,936, 8,299 and
+39,760 above, and a shared FFT, which rarely gets its frames back to back, ran at half its rate. At
+`L = 16` it lost no rate but jittered with **arrival phase**: intervals of 8, 4, 8, 4 at a 1-cycle gap and
+each frame's latency 40 to 43 cycles, as `VitisFft`'s vendor core does ([its
+timing](../../vitis_l1/fft/timing.md)); the buffered build runs 5, 5, 5 with one latency, 37.
+(`plans/ssr_fft_gap_throughput.md` has the mechanism and both builds' records.)
 
 ## The latency is a sum
 
@@ -67,30 +56,35 @@ A frame's latency is what its tasks add up to:
 
 | task | latency it adds |
 |---|---|
-| commutator, block size `D` | `(R − 1)·D` -- its definition -- plus its pipeline |
+| commutator, block size `D` | a group, `R·D` -- it holds a whole group before reading it out -- plus its pipeline |
 | stage, lane adaptor | its pipeline depth: a few cycles |
 | reorder buffer | a frame (`L/R`): a frame must be written before its first word can be read |
 
-Summed over the chain -- the transposer's commutators add `L/4 − 1` between them (their `D` are
-`1, 4, ..., L/16`), the stages' commutators the same, the reorder's commutator `3L/16`, the buffer
-`L/4` -- and with the frame's own transfer out, the first output frame completes about `19L/16` cycles after its first input word, plus
-3-4 cycles per task. Measured:
+Summed over the chain -- the transposer's commutators (`D` = `1, 4, ..., L/16`) add about `L/3` between
+them, the stages' commutators the same, the reorder's commutator `L/4`, the buffer `L/4` -- and with the
+frame's own transfer out, the first output frame completes about `17L/12` cycles after its first input
+word, plus 2-4 cycles per task. Measured (Vitis / xsim 2025.1; `examples/ssr_fft/measured.json`):
 
-| L | tasks | first frame done (cycles from its first input word) | `19L/16 − 3` |
-|---|---|---|---|
-| 16 | 7 | 40 | 16 |
-| 64 | 10 | 109 | 73 |
-| 256 | 13 | 350 | 301 |
-| 1024 | 16 | 1276 | 1213 |
-| 4096 | 19 | 4938 | 4861 |
+| L | tasks | first frame done (cycles from its first input word) | `17L/12` | delay-line build |
+|---|---|---|---|---|
+| 16 | 7 | 37 | 23 | 40 |
+| 64 | 10 | 113 | 91 | 109 |
+| 256 | 13 | 397 | 363 | 350 |
+| 1024 | 16 | 1497 | 1451 | 1276 |
+| 4096 | 19 | 5861 | 5803 | 4938 |
 
-**It does not depend on arrival phase.** A commutator decides each group when its first word arrives,
-so an isolated frame finds every task in step. Measured at `L = 64`: 24 frames with random idle gaps
-of 150 to 400 cycles all took exactly 109 cycles from first word in to last word out -- the same as
-the first frame of a back-to-back run -- and exactly 94 from last word in to last word out; every
-length measured shows the same (`examples/ssr_fft/measured.json`).
-`VitisFft`'s vendor core, whose commutators run a free-running window, spreads that second measure
-over 105 to 123 and needs a mean with a stated error ([its timing](../../vitis_l1/fft/timing.md)).
+The buffered commutators cost a group each where the delay line cost `(R − 1)·D`: `D` more a commutator,
+about `11L/48` over the FFT (221 cycles at `L = 1024`, a little less than `sum D` = 234 because their
+pipelines are shallower). That fixed latency is the price of the `L/R + g` interval.
+
+**It does not depend on arrival phase.** Every frame of every run above, back to back, at constant gaps
+and at random ones, took exactly the latency in the table at its length. An isolated frame does too:
+measured at every length, 12 frames each after a random idle gap long enough to empty the pipeline, the same
+value as the first frame of a back-to-back run (`measured.json`'s `isolated_latency`), and one value from
+last word in to last word out (`isolated_span`: 98 at `L = 64`). `VitisFft`'s vendor core, whose commutators
+run a free-running window, spreads that second measure over 105 to 123 and needs a mean with a stated error
+([its timing](../../vitis_l1/fft/timing.md)). The delay-line build gave one latency to an isolated frame
+but not to a frame after a short gap (1,276 to 1,531 at `L = 1024`).
 
 ## The pysim: one process per task, cut-through
 
@@ -111,36 +105,41 @@ Two choices make it track the hardware:
   of latency on a chain that has about one.
 - **The write is deferred** (`call_after`), so a child reads its next frame while the previous one
   drains -- the interval comes out `L/R` by itself.
-- **The gap rule on the transposer's last commutator** (`hw.GapRhythm`, at `L >= 64`): `tp{S-2}` starts a
-  frame that did not follow its predecessor back to back no earlier than `2L/R` after the predecessor's
-  start, and no earlier than it arrives -- the gap counted from the arrivals. `L = 16` keeps `L/R + g`
-  (above).
 
-  **Its limit: a source the FFT stalls.** At RTL a source the FFT holds back offers its next frame only its
-  own gap after the FFT took its last word; pysim's links move a burst at a time and do not stall a source
-  word by word, so such a source is early in pysim. The testbench's driver is one: at a constant gap every
-  interval is the RTL's, but at random gaps (24 frames, gaps up to `2L/R`) pysim falls short after each
-  stalled frame -- 6.1, 3.9, 6.5 and 7.7% over the run at `L` = 64, 256, 1024, 4096, never long on any
-  interval. `tests/dsp/ssr_fft/test_hw.py` pins it so: pysim exactly the arrival counting, the RTL's record
-  exactly the stall counting, the difference short only and within 8%. A source whose frames come when
-  their data is ready -- a design's kernels -- is not early: in `examples/os_filterbank` the arrival
-  counting lands the bank on its RTL. Word-by-word back-pressure in pysim's links, which would close it, is
-  DECIDED (rejected, 2026-11-22, the user): too slow, it defeats the point of pysim. pysim keeps moving bursts, and the 6-8% stays a
-  named limit, not modelled (`plans/osfb_pysim_fidelity.md`, Section 7).
+With the buffered commutators nothing else is needed: every task takes a frame when it comes, and the
+interval after a gap comes out `L/R + g` by itself.
 
-`lat` per task is `latency_cycles`: `3D + 3` for a commutator, 3 for a stage, a frame plus one for the
-ping-pong reorder. The fixed terms were first csynth's pipeline depths, which put the first frame
-about 1.9 cycles per task late (the pysim's channel hop already charges part of it); they were trimmed
-once by 2. Against the RTL:
+**The delay-line build** (`commutator="delay"`) adds its gap rule on the transposer's last commutator
+(`hw.GapRhythm`, at `L >= 64`): `tp{S-2}` starts a frame that did not follow its predecessor back to back no
+earlier than `2L/R` after the predecessor's start, and no earlier than it arrives. That build also stalls its
+source -- at RTL a source the FFT holds back offers its next frame only its own gap after the FFT took its
+last word, while pysim's links move a burst at a time and do not stall a source word by word -- so at random
+gaps its pysim fell short of the RTL after each stalled frame, 4-8% over the run (`test_hw.py` pins it).
+The buffered FFT never holds its source back, and that difference is gone.
 
-| L | pysim first frame | RTL first frame | interval, both |
-|---|---|---|---|
-| 16 | 40 | 40 | 4 |
-| 64 | 109 | 109 | 16 |
-| 256 | 349 | 350 | 64 |
-| 1024 | 1273 | 1276 | 256 |
+**What is left of the stall limit: a consumer that stalls the FFT.** When the FFT's output is back-pressured,
+at RTL it holds a frame and emits it whole and late; in pysim the frame leaves on time and stretches as the
+consumer reads it. Word-by-word back-pressure in pysim's links, which would close it, is DECIDED (rejected,
+2026-11-22, the user): too slow, it defeats the point of pysim. `examples/os_filterbank`'s `post` stage does
+this to its FFT (`plans/ssr_fft_gap_throughput.md`, Stage 3).
 
-`tests/dsp/ssr_fft/test_hw.py` pins it: within 5 cycles at `L` = 16 ... 1024, the interval exact.
+`lat` per task is `latency_cycles`: `4D + 1` for a buffered commutator whose banks are registers (`D <= 4`)
+and `4D + 2` where csynth puts them in BRAM (`D >= 16`) -- each traced at RTL as `4D + 2` / `4D + 3` from
+channel write to channel write, less pysim's 1-cycle hop (`ssr_fft_gaps.py --trace-hops`) -- `3D + 3` for a
+delay-line one, 3 for a stage, a frame plus one for the ping-pong reorder. The stages' fixed 3 is where pysim
+leaves a few cycles: csynth's depths are 3-5 by stage, length and direction. Against the RTL (Vitis / xsim
+2025.1), pysim minus RTL is **one constant on every frame of every run** at each length, back to back, at
+constant gaps and at random ones (`examples/ssr_fft/gaps.json`):
+
+| L | pysim first frame | RTL first frame | pysim − RTL, every frame | interval |
+|---|---|---|---|---|
+| 16 | 37 | 37 | 0 | exact, every frame |
+| 64 | 113 | 113 | 0 | exact, every frame |
+| 256 | 396 | 397 | −1 | exact, every frame |
+| 1024 | 1494 | 1497 | −3 | exact, every frame |
+| 4096 | 5856 | 5861 | −5 | exact, every frame |
+
+`tests/dsp/ssr_fft/test_hw.py::test_buffered_pysim_is_the_rtl_frame_by_frame` pins it, at every length.
 
 **Cost.** One process per task per frame, so a frame costs about as many SimPy events as there are
 tasks, plus the vectorized arithmetic: 0.1 s for four frames at `L = 64`, 1.6 s at `L = 1024`. The
@@ -158,9 +157,9 @@ write `lat` after its frame's first word, and the next task sees that first word
 write starts, so the chain's first-word-in to output-start latency is `sum(lat + 1)` over every task
 but the last, plus the last task's `lat`. The flat process starts its write at exactly that offset.
 `tests/dsp/ssr_fft/test_hw.py` pins it: the same bits at the same cycles as `pysim="tasks"`, with
-and without lanes, forward and inverse, back to back and with idle gaps. The gap rule is applied at the
-boundary, on the frames' arrival there: the chain's `tp{S-2}` sees each frame a fixed number of cycles
-later, so the same rule on the boundary's times is the chain's.
+and without lanes, forward and inverse, back to back and with idle gaps, both commutator forms. For the
+delay-line build the gap rule is applied at the boundary, on the frames' arrival there: the chain's `tp{S-2}`
+sees each frame a fixed number of cycles later, so the same rule on the boundary's times is the chain's.
 
 Two limits, both stated by the class:
 
@@ -178,6 +177,7 @@ machine), and most of what is left is the bit-exact arithmetic itself.
 
 - **The SOB reorder in the pysim** is timed with a fixed reader start-up matched to XSI (5 cycles),
   which reproduces the RTL's `L/R + 5`; it is a constant fitted at one length (`L = 64`).
-- **Latencies at `L = 4096`** and for widths other than 16 bits are unmeasured against the pysim.
-- **The half-rate interval after a gap is the HLS's**, not only the model's: fixing it in the transposer's
-  last commutator would let a shared FFT keep its rate (`plans/osfb_pysim_fidelity.md`, Section 7).
+- **Widths other than 16 bits** are unmeasured against the pysim.
+- **The stages' pipeline depths** are a flat 3 in pysim; a per-stage table (from `--trace-hops`) would close
+  the 1-5 cycle offsets above. Not built.
+- **A back-pressured output** (above): the FFT holding a frame is not modelled.

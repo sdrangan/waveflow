@@ -91,8 +91,10 @@ def test_generate_writes_the_build_tree(tmp_path):
     assert (tmp_path / SCENARIO_JSON).is_file()
 
 
-#: XSI, RFSoC 4x2 at 250 MHz, ping-pong reorder, 8 frames back to back (2026-10-06): the first
-#: frame's last output beat, in cycles from its first input beat.  The interval was exactly L/R.
+#: XSI, RFSoC 4x2 at 250 MHz, ping-pong reorder, 8 frames back to back (2026-10-06), the delay-line
+#: commutators (``commutator="delay"``, the default until 2026-12-14): the first frame's last output beat,
+#: in cycles from its first input beat.  The interval was exactly L/R.  (The buffered default:
+#: ``RTL_BUFFERED_LATENCY`` below.)
 #: Keyed (L, lanes): the lane builds came first; the RadixWord-port builds are what
 #: examples/ssr_fft/ssr_fft_measure.py records in measured.json (tests/examples/test_ssr_fft.py).
 #: (Frames with gaps between them: RTL_GAPPED below.)
@@ -103,13 +105,15 @@ RTL_FIRST_FRAME = {(16, True): 42, (64, True): 111, (256, True): 352, (1024, Tru
 @pytest.mark.parametrize("length,lanes", sorted(RTL_FIRST_FRAME))
 def test_composite_pysim_tracks_the_rtl(tmp_path, length, lanes):
     """The per-task latencies are analytic (``latency_cycles``) with one trim against XSI; the
-    first frame lands within 5 cycles of the RTL and frames follow every L/R, as in the RTL."""
-    tb = run_pysim(tmp_path, length=length, n_frames=3, reorder="pingpong", lanes=lanes)
+    first frame lands within 5 cycles of the RTL and frames follow every L/R, as in the RTL (the delay
+    line's build, which these were measured on)."""
+    tb = run_pysim(tmp_path, length=length, n_frames=3, reorder="pingpong", lanes=lanes, commutator="delay")
     cyc = pysim_frame_cycles(tb)
     assert abs(cyc[0] - RTL_FIRST_FRAME[(length, lanes)]) <= 5, cyc
     assert np.allclose(np.diff(cyc), length // 4), cyc
 
 
+#: The delay-line build (``commutator="delay"``).
 #: XSI, RFSoC 4x2 at 250 MHz, ping-pong reorder, runtime direction (frames 0 1 1 0 1 ...), Vitis / xsim
 #: 2025.1 (2026-11-22, ``plans/osfb_pysim_fidelity.md`` Section 6; ``python -m
 #: examples.os_filterbank.fidelity --fft-gaps 64 16 256 1024``): the interval between consecutive output
@@ -145,7 +149,7 @@ RTL_GAPPED = {
 
 def _gapped_intervals(tmp_path, length: int, gaps: list[int]) -> list[int]:
     tb = run_pysim(tmp_path, length=length, n_frames=len(gaps) + 1, burst_gaps=list(gaps), reorder="pingpong",
-                   direction="runtime", dirs=[0, 1, 1, 0, 1])
+                   direction="runtime", dirs=[0, 1, 1, 0, 1], commutator="delay")
     return [round(float(x)) for x in np.diff(pysim_frame_cycles(tb))]
 
 
@@ -235,20 +239,22 @@ def test_flat_pysim_refuses_the_sob_reorder():
 
 
 def test_buffered_commutator_is_a_build_option():
-    """``commutator="buffer"`` puts the buffered body under every commutator (and only there), the
-    default stays the delay line, the harness's copy keeps the option, and an unknown form is refused."""
+    """``commutator="buffer"`` puts the buffered body under every commutator (and only there), it is the
+    default (the delay line is ``"delay"``), the harness's copy keeps the option, and an unknown form is
+    refused."""
     from waveflow.hw.hw_module import build_params
     geo = Geometry(1024)
-    delay = hls.task_instances(geo, reorder="pingpong")
+    delay = hls.task_instances(geo, reorder="pingpong", commutator="delay")
     buf = hls.task_instances(geo, reorder="pingpong", commutator="buffer")
+    assert hls.task_instances(geo, reorder="pingpong") == buf
     assert [t.inst for t in buf] == [t.inst for t in delay]
     cms = [t for t in buf if t.kind == "commutator_buf"]
     assert [t.inst for t in cms] == [t.inst for t in delay if t.kind == "commutator"]
     assert all("ssr_fft_commutator_buf_task<" in t.call for t in cms)
-    assert "commutator_buf" not in hls.render_wrappers(geo, reorder="pingpong")
-    dut = SsrFft(name="f", sim=Simulation(), L=64, commutator="buffer")
-    assert SsrFft(name="g", sim=Simulation(), L=64).commutator == "delay"
-    assert build_params(dut)["commutator"] == "buffer"
+    assert "commutator_buf" not in hls.render_wrappers(geo, reorder="pingpong", commutator="delay")
+    dut = SsrFft(name="f", sim=Simulation(), L=64, commutator="delay")
+    assert SsrFft(name="g", sim=Simulation(), L=64).commutator == "buffer"
+    assert build_params(dut)["commutator"] == "delay"
     with pytest.raises(ValueError, match="commutator"):
         SsrFft(name="h", sim=Simulation(), L=64, commutator="fifo")
 

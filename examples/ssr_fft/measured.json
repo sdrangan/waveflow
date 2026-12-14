@@ -9,157 +9,169 @@
    "L": 16,
    "reorder": "pingpong",
    "boundary": "radixword",
+   "commutator": "buffer",
+   "tools": "Vitis HLS / xsim 2025.1",
    "bits_exact": true,
    "interval": [
     4
    ],
-   "first_frame": 40,
+   "first_frame": 37,
    "isolated_latency": [
-    40
+    37
    ],
    "isolated_span": [
-    37
+    34
    ],
    "resources": {
     "bram": 5,
     "dsp": 12,
-    "ff": 4612,
-    "lut": 5752,
+    "ff": 3016,
+    "lut": 5414,
     "est_clock_ns": 2.81
    },
-   "csynth_s": 52,
-   "xsi_s": 13,
-   "date": "2026-10-06"
+   "csynth_s": null,
+   "xsi_s": null,
+   "date": "2026-12-14"
   },
   "L64_pingpong": {
    "L": 64,
    "reorder": "pingpong",
    "boundary": "radixword",
+   "commutator": "buffer",
+   "tools": "Vitis HLS / xsim 2025.1",
    "bits_exact": true,
    "interval": [
     16
    ],
-   "first_frame": 109,
+   "first_frame": 113,
    "isolated_latency": [
-    109
+    113
    ],
    "isolated_span": [
-    94
+    98
    ],
    "resources": {
     "bram": 6,
     "dsp": 24,
-    "ff": 8306,
-    "lut": 10396,
+    "ff": 5601,
+    "lut": 9837,
     "est_clock_ns": 2.855
    },
    "csynth_s": null,
-   "xsi_s": 15,
-   "date": "2026-10-06"
+   "xsi_s": null,
+   "date": "2026-12-14"
   },
   "L256_pingpong": {
    "L": 256,
    "reorder": "pingpong",
    "boundary": "radixword",
+   "commutator": "buffer",
+   "tools": "Vitis HLS / xsim 2025.1",
    "bits_exact": true,
    "interval": [
     64
    ],
-   "first_frame": 350,
+   "first_frame": 397,
    "isolated_latency": [
-    350
+    397
    ],
    "isolated_span": [
-    287
+    334
    ],
    "resources": {
-    "bram": 14,
+    "bram": 34,
     "dsp": 36,
-    "ff": 13335,
-    "lut": 15005,
+    "ff": 10633,
+    "lut": 14225,
     "est_clock_ns": 2.901
    },
-   "csynth_s": 83,
-   "xsi_s": 15,
-   "date": "2026-10-06"
+   "csynth_s": null,
+   "xsi_s": null,
+   "date": "2026-12-14"
   },
   "L1024_pingpong": {
    "L": 1024,
    "reorder": "pingpong",
    "boundary": "radixword",
+   "commutator": "buffer",
+   "tools": "Vitis HLS / xsim 2025.1",
    "bits_exact": true,
    "interval": [
     256
    ],
-   "first_frame": 1276,
+   "first_frame": 1497,
    "isolated_latency": [
-    1276
+    1497
    ],
    "isolated_span": [
-    1021
+    1242
    ],
    "resources": {
-    "bram": 50,
+    "bram": 54,
     "dsp": 48,
-    "ff": 24713,
-    "lut": 21400,
+    "ff": 26203,
+    "lut": 22519,
     "est_clock_ns": 2.901
    },
-   "csynth_s": 102,
-   "xsi_s": 16,
-   "date": "2026-10-06"
+   "csynth_s": null,
+   "xsi_s": null,
+   "date": "2026-12-14"
   },
   "L4096_pingpong": {
    "L": 4096,
    "reorder": "pingpong",
    "boundary": "radixword",
+   "commutator": "buffer",
+   "tools": "Vitis HLS / xsim 2025.1",
    "bits_exact": true,
    "interval": [
     1024
    ],
-   "first_frame": 4938,
+   "first_frame": 5861,
    "isolated_latency": [
-    4938
+    5861
    ],
    "isolated_span": [
-    3915
+    4838
    ],
    "resources": {
-    "bram": 122,
+    "bram": 154,
     "dsp": 60,
-    "ff": 54815,
-    "lut": 34458,
+    "ff": 76740,
+    "lut": 43444,
     "est_clock_ns": 2.916
    },
    "csynth_s": null,
-   "xsi_s": 23,
-   "date": "2026-10-06"
+   "xsi_s": null,
+   "date": "2026-12-14"
   },
   "L64_sob": {
    "L": 64,
    "reorder": "sob",
    "boundary": "radixword",
+   "commutator": "buffer",
+   "tools": "Vitis HLS / xsim 2025.1",
    "bits_exact": true,
    "interval": [
     21
    ],
-   "first_frame": 111,
+   "first_frame": 115,
    "isolated_latency": [
-    111
+    115
    ],
    "isolated_span": [
-    96
+    100
    ],
    "resources": {
     "bram": 11,
     "dsp": 24,
-    "ff": 8272,
-    "lut": 10289,
+    "ff": 5567,
+    "lut": 9730,
     "est_clock_ns": 2.855
    },
    "csynth_s": null,
-   "xsi_s": 15,
-   "date": "2026-10-06"
+   "xsi_s": null,
+   "date": "2026-12-14"
   }
  }
 }

@@ -171,7 +171,7 @@ TASKS = {"delay": CommutatorTask, "buffer": BufferedCommutatorTask}
 
 
 def run(words: np.ndarray, d: int, r: int = 4, *, gaps: dict[int, int] | None = None,
-        max_ticks: int = 10_000_000, commutator: str = "delay") -> np.ndarray:
+        max_ticks: int = 10_000_000, commutator: str = "buffer") -> np.ndarray:
     """Feed ``words`` (shape ``(n, R)``) through one commutator; return everything it writes.
 
     ``gaps`` maps an input word index to a number of idle cycles before that word is offered --
