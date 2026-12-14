@@ -123,8 +123,12 @@ def latency_cycles(t: hls.TaskInstance) -> int:
     """
     if t.kind == "commutator":
         return 3 * t.d + 3
-    if t.kind == "commutator_buf":           # a whole group (R*D words) in before its first word leaves
-        return 4 * t.d + 3
+    if t.kind == "commutator_buf":
+        # A whole group (R*D words) in before its first word leaves, plus its pipeline.  Traced at RTL
+        # (Vitis / xsim 2025.1, L = 64, 256, 1024; plans/ssr_fft_gap_throughput.md Stage 2), channel write
+        # to channel write: 4D + 2 where the banks are registers (D <= 4, depth 2), 4D + 3 where csynth put
+        # them in BRAM (D >= 16, depth 3).  Less 1, as for the delay line (3D + 4 there): the pysim hop.
+        return 4 * t.d + (2 if t.d >= 16 else 1)
     if t.kind == "reorder_pingpong":
         return t.d + 1                       # a whole frame in before its first word can leave
     if t.kind in ("pass", "dir_in"):

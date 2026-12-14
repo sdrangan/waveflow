@@ -267,3 +267,28 @@ def test_buffered_commutator_pysim_keeps_l_over_r_plus_g(tmp_path, length, pysim
     for k, ((g_re, g_im), (w_re, w_im)) in enumerate(zip(out, golden(len(gaps) + 1, length))):
         assert np.array_equal(g_re, w_re) and np.array_equal(g_im, w_im), f"frame {k}"
     assert [round(float(x)) for x in np.diff(pysim_frame_cycles(tb))] == [nw + g for g in gaps]
+
+
+#: The buffered build at RTL (``python -m examples.ssr_fft.ssr_fft_gaps``, ``examples/ssr_fft/gaps.json``; Vitis /
+#: xsim 2025.1, xczu48dr at 250 MHz, ping-pong reorder, fixed direction; ``plans/ssr_fft_gap_throughput.md``
+#: Stage 2): on every constant gap and on ``RTL_GAPPED``'s random gaps, every interval was ``L/R + g`` and every
+#: frame took this many cycles from its first input beat to its last output beat.
+RTL_BUFFERED_LATENCY = {16: 37, 64: 113, 256: 397, 1024: 1497, 4096: 5861}
+#: pysim minus RTL on every frame of those runs, a constant per length.  The commutators are exact (their
+#: latencies traced at RTL, ``latency_cycles``); this is the delay build's own back-to-back offset, from the
+#: stages and the reorder, the same in both builds.
+PYSIM_OFFSET = {16: 0, 64: 0, 256: -1, 1024: -3, 4096: -5}
+
+
+@pytest.mark.parametrize("length", (16, 64, 256, 1024, 4096))
+def test_buffered_pysim_is_the_rtl_frame_by_frame(tmp_path, length):
+    """Buffered commutators, ``RTL_GAPPED``'s random gaps (a third 0, the rest 1 .. 2L/R): pysim's intervals are
+    ``L/R + g`` -- the RTL's, exactly -- and each frame leaves the RTL's latency after it arrives, up to the
+    build's fixed offset: so pysim is the RTL's frame for frame."""
+    gaps = RTL_GAPPED[length]["gaps"]
+    nw = length // 4
+    tb = run_pysim(tmp_path, length=length, n_frames=len(gaps) + 1, burst_gaps=list(gaps), reorder="pingpong",
+                   commutator="buffer")
+    done = [round(float(x)) for x in pysim_frame_cycles(tb)]
+    arrive = [0] + list(np.cumsum([nw + g for g in gaps]))
+    assert [d - a for d, a in zip(done, arrive)] == [RTL_BUFFERED_LATENCY[length] + PYSIM_OFFSET[length]] * len(done)

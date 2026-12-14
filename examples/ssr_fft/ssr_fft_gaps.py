@@ -10,7 +10,8 @@ measurement used (``examples/os_filterbank/fidelity.py``'s ``fft_random``: a thi
 uniform in ``1 .. 2L/R``).  Per run: every frame's bits against the golden, each interval between
 consecutive frames' last output beats against ``L/R + g``, and each frame's latency (first input
 beat to last output beat) -- one value for every frame of every run when the latency does not depend
-on arrival phase.  From csynth's own XML: per task, the estimated clock period, every loop's II and
+on arrival phase.  And the pysim on the same gaps, frame by frame: each frame's last output beat, counted
+from the first input beat, against the RTL's (``pysim_minus_rtl``).  From csynth's own XML: per task, the estimated clock period, every loop's II and
 depth, and the resources; and the top's.  Records everything in ``gaps.json`` beside this file, keyed
 ``L<L>_<commutator>``.  Vitis HLS / xsim 2025.1, ``xczu48dr`` at 250 MHz (the RFSoC 4x2 target).
 """
@@ -107,10 +108,27 @@ def xsi_run(root: Path, length: int, commutator: str, gaps: list[int]) -> dict:
     nw = length // 4
     interval = [int(x) for x in np.diff([f["done"] for f in ft])]
     ideal = [nw + g for g in gaps]
-    return {"gaps": gaps, "bits_exact": bool(len(ok) == n and all(ok)), "frames_out": len(ft),
-            "interval": interval, "ideal": ideal,
-            "excess": [a - b for a, b in zip(interval, ideal)],
-            "latency": [int(f["done"] - f["in"]) for f in ft]}
+    r = {"gaps": gaps, "bits_exact": bool(len(ok) == n and all(ok)), "frames_out": len(ft),
+         "interval": interval, "ideal": ideal,
+         "excess": [a - b for a, b in zip(interval, ideal)],
+         "latency": [int(f["done"] - f["in"]) for f in ft],
+         "done": [int(f["done"] - ft[0]["in"]) for f in ft]}
+    r.update(pysim_run(length, commutator, gaps, r["done"]))
+    return r
+
+
+def pysim_run(length: int, commutator: str, gaps: list[int], rtl_done: list[int]) -> dict:
+    """The pysim on the same gaps: each frame's last output beat (cycles from the start, where the first
+    input beat is), and its difference from the RTL's, frame by frame."""
+    import tempfile
+
+    from waveflow.dsp.ssr_fft.testbench import pysim_frame_cycles, run_pysim
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tb = run_pysim(Path(tmp), length=length, n_frames=len(gaps) + 1, burst_gaps=list(gaps),
+                       reorder=REORDER, commutator=commutator)
+        done = [round(float(x)) for x in pysim_frame_cycles(tb)]
+    return {"pysim_done": done, "pysim_minus_rtl": [a - b for a, b in zip(done, rtl_done)]}
 
 
 def measure(length: int, commutator: str) -> dict:
@@ -125,6 +143,11 @@ def measure(length: int, commutator: str) -> dict:
               f"(L/R + g = {length // 4 + g}), latency {sorted(set(r['latency']))}, "
               f"bit-exact {r['bits_exact']}", flush=True)
     rnd = xsi_run(root, length, commutator, random_gaps(length))
+    for g, r in const.items():
+        print(f"L {length:4d} {commutator:6s} gap {g:>4s}: pysim - RTL per frame {sorted(set(r['pysim_minus_rtl']))}",
+              flush=True)
+    print(f"L {length:4d} {commutator:6s} random: pysim - RTL per frame {sorted(set(rnd['pysim_minus_rtl']))}",
+          flush=True)
     print(f"L {length:4d} {commutator:6s} random: RTL {sum(rnd['interval'])} cycles against L/R + g "
           f"{sum(rnd['ideal'])}, excess per interval {sorted(set(rnd['excess']))}, latency "
           f"{sorted(set(rnd['latency']))}, bit-exact {rnd['bits_exact']}", flush=True)
@@ -142,19 +165,82 @@ def measure(length: int, commutator: str) -> dict:
     }
 
 
+def trace_hops(length: int, commutator: str) -> dict[str, tuple[int, int]]:
+    """Each commutator's latency at RTL, from a traced run (two frames back to back): its output channel's
+    first write less its input channel's, per commutator ``{inst: (D, cycles)}`` -- what ``latency_cycles``
+    models (less the cycle of pysim's own hop).  The channels are read as ``fidelity.py --fft-tasks`` reads
+    them.  Needs the build's csynth (:func:`build`)."""
+    from vcdvcd import VCDVCD  # type: ignore[import-untyped]
+
+    from waveflow.build.composite_gen import composite_top_spec
+    from waveflow.utils.trace import load_trace
+
+    root, _ = build(length, commutator)
+    rtl.generate(root, length, n_frames=2, burst_gaps=[0], reorder=REORDER, commutator=commutator)
+    rtl.run_xsi(root, trace=True)
+    scen = json.loads((root / rtl.SCENARIO_JSON).read_text(encoding="utf-8"))
+    dut = rtl.SsrFftSystem(**scen).tb.dut
+    d = {t.task.inst: t.task.d for t in dut.tasks if t.task.kind.startswith("commutator")}
+    widths = {n: int(ep.bitwidth) for n, ep in dut.boundary}
+    man = composite_top_spec(dut, width=next(iter(widths.values())), port_widths=widths).trace_manifest()
+    (vcd,) = sorted((root / rtl.SYSTEM_DIR / rtl.SYSTEM_TOP).glob("*_trace.vcd"))
+    net = man["channels"][0]["write"]["full_n"]
+    names = [s for s in VCDVCD(str(vcd), only_sigs=True).signals if s.endswith("." + net)]
+    bt = load_trace(man, vcd, scope=names[0].rsplit(".", 1)[0])
+    first = {c["producer"]: int(bt.fifo_beats(c["id"], "write")[0]) for c in man["channels"]
+             if c["kind"] != "sob"}
+    order = list(first)
+    out = {}
+    for prev, cur in zip(order, order[1:]):
+        inst = cur.removeprefix(f"{config_namespace(Geometry(length))}_").removesuffix("_U0")
+        if inst in d:
+            out[inst] = (d[inst], first[cur] - first[prev])
+    return out
+
+
+def write_record(data: dict) -> None:
+    """``gaps.json``, a list of numbers on one line (a per-frame list a line, not a number a line)."""
+    text = json.dumps(data, indent=1)
+    text = re.sub(r"\[\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*\]",
+                  lambda m: "[" + ", ".join(re.split(r"\s*,\s*", m.group(1).strip())) + "]", text)
+    RECORD.write_text(text + "\n", encoding="utf-8")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--lengths", type=int, nargs="+", default=[1024])
     ap.add_argument("--commutator", nargs="+", default=["buffer"], choices=COMMUTATORS)
+    ap.add_argument("--pysim-only", action="store_true",
+                    help="recompute only the pysim columns, against the RTL already recorded")
+    ap.add_argument("--trace-hops", action="store_true",
+                    help="trace each commutator's latency at RTL (no record written)")
     a = ap.parse_args()
     data = json.loads(RECORD.read_text(encoding="utf-8")) if RECORD.exists() else {"runs": {}}
+    if a.trace_hops:
+        k = {"delay": 3, "buffer": 4}
+        for n in a.lengths:
+            for c in a.commutator:
+                hops = trace_hops(n, c)
+                print(f"L {n:4d} {c:6s}: " + "  ".join(f"{i} D={dd}: {cyc} = {k[c]}D+{cyc - k[c] * dd}"
+                                                      for i, (dd, cyc) in hops.items()), flush=True)
+        return
+    if a.pysim_only:
+        for n in a.lengths:
+            for c in a.commutator:
+                rec = data["runs"][f"L{n}_{c}"]
+                for r in [*rec["const"].values(), rec["random"]]:
+                    r.update(pysim_run(n, c, r["gaps"], r["done"]))
+                off = sorted({x for r in [*rec["const"].values(), rec["random"]] for x in r["pysim_minus_rtl"]})
+                print(f"L {n:4d} {c:6s}: pysim - RTL per frame, every run: {off}", flush=True)
+        write_record(data)
+        return
     for n in a.lengths:
         for c in a.commutator:
             r = measure(n, c)
             r["date"] = date.today().isoformat()
             data["runs"][f"L{n}_{c}"] = r
             data["runs"] = dict(sorted(data["runs"].items(), key=lambda kv: (kv[1]["L"], kv[1]["commutator"])))
-            RECORD.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+            write_record(data)
             s = r["csynth"]
             print(f"L {n:4d} {c:6s}: bits {r['bits_exact']}, interval L/R + g {r['interval_is_ideal']}, "
                   f"latency {r['latency']}, est {s['est_clock_ns']} ns, BRAM {s['bram_18k']} URAM {s['uram']} "

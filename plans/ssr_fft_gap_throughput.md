@@ -1,7 +1,7 @@
 # Plan: SsrFft's throughput after a gap -- buffered commutators
 
 **Status: ACCEPTED 2026-12-14 -- build fix 5 (buffered commutators), in the stages of "The work" below.
-Stage 1 passed 2026-12-14 (Record, at the end).**
+Stages 1 and 2 passed 2026-12-14 (Record, at the end).**
 Proposed 2026-11-22 and parked; found by `plans/osfb_pysim_fidelity.md` (cause A, Sections 5-6 of its
 record), where the pysim *model* of today's behaviour was built. This plan is the hardware fix. The
 2026-12-14 revision added fix 5 and reranked; the findings and the mechanism below are unchanged.
@@ -268,3 +268,58 @@ boundary, fixed direction; both builds measured the same day by the same script)
   and at `D = 64` the BRAMs were under-filled. `fft_corr`'s three FFTs: +12 BRAM_18K of the device's 2,160, so
   converting only `D >= 16` is not needed.
 - Fast tests: `tests/dsp/ssr_fft` all pass; `test_xsi.py` 16 / 16 (the 12 existing and the 4 new).
+
+### Stage 2 (2026-12-14) -- every length: passed
+
+**Measured** (`python -m examples.ssr_fft.ssr_fft_gaps --lengths 1024 16 64 256 4096 --commutator buffer delay`,
+`examples/ssr_fft/gaps.json`; Vitis HLS / xsim **2025.1**, `xczu48dr` at 250 MHz, the Stage 1 configuration).
+Constant gaps `0, 1, L/64, L/8, L/4 - 1, L/4, 3L/8` (at `L = 16`: 0, 1, 2, 3, 4, 6) over 12 frames, and the
+random gaps of the original finding (`RTL_GAPPED`, 24 frames):
+
+| L | interval `L/R + g` | bit-exact | latency, delay -> buffered | random run (cycles): delay / buffered / `L/R + g` |
+|---|---|---|---|---|
+| 16 | every interval | every frame | 40-43 (by arrival) -> **37** | 156 / 156 / 156 |
+| 64 | every interval | every frame | 109-124 -> **113** (+4) | 636 / **589** / 589 |
+| 256 | every interval | every frame | 350-413 -> **397** (+47) | 2,198 / **1,936** / 1,936 |
+| 1024 | every interval | every frame | 1,276-1,531 -> **1,497** (+221) | 9,587 / **8,299** / 8,299 |
+| 4096 | every interval | every frame | 4,938-5,961 -> **5,861** (+923) | 44,264 / **39,760** / 39,760 |
+
+The delay line's latency is a range because it moves with the gaps (its back-to-back value first); the buffered
+build's is one value for every frame of every run at each length. Added latency against `sum D` (14, 58, 234,
+938): +4, +47, +221, +923 -- less, by the shallower pipelines. **At `L = 16` the buffered build is 3 cycles
+faster** (`sum D` is 2 there).
+
+**`L = 16`'s arrival phase (`docs/evaluation/timing_fidelity/index.md` row 19)** is gone with the buffered build:
+the delay line alternates intervals of 8 and 4 at a 1- or 2-cycle gap (8, 8, 8, 4 at 3) and moves each frame's
+latency over 40-43; the buffered build runs 5, 6, 7 -- `L/R + g` -- with a latency of 37 on every frame.
+
+**csynth, delay -> buffered** (every loop II = 1 in both, at every length; the buffered commutators' estimates
+are 2.066 ns where `D >= 16` and 2.662 where `D <= 4`, at every length):
+
+| L | top estimate (ns) | BRAM_18K | FF | LUT | DSP |
+|---|---|---|---|---|---|
+| 16 | 2.81 -> 2.81 | 5 -> 5 | 4,612 -> 3,016 (-34.6%) | 5,752 -> 5,414 (-5.9%) | 12 -> 12 |
+| 64 | 2.855 -> 2.855 | 6 -> 6 | 8,306 -> 5,601 (-32.6%) | 10,396 -> 9,837 (-5.4%) | 24 -> 24 |
+| 256 | 2.901 -> 2.901 | 14 -> 34 | 13,335 -> 10,633 (-20.3%) | 15,005 -> 14,225 (-5.2%) | 36 -> 36 |
+| 1024 | 2.901 -> 2.901 | 50 -> 54 | 24,713 -> 26,203 (+6.0%) | 21,400 -> 22,519 (+5.2%) | 48 -> 48 |
+| 4096 | 2.916 -> 2.916 | 122 -> 154 | 54,815 -> 76,740 (+40.0%) | 34,458 -> 43,444 (+26.1%) | 60 -> 60 |
+
+- **No buffered commutator sets a top's estimate.** At `L = 4096` the top is 2.916 ns in **both** builds, set by
+  the stages `st3` / `st4` / `st5` (2.913-2.916), unchanged: the stages' own over-2.901 path, before and after
+  this plan. `fft_corr` uses `L = 1024`, where nothing is over 2.901.
+- **Memory:** `D = 16` goes from FFs to BRAM (8 BRAM_18K a task: `L = 256` +20, its three); at `L = 4096` the
+  three `D = 256` tasks (`tp4`, `cm0`, `rc`) add BRAM (16 -> 24/32) **and** FF (each ~9.4k -> ~16.7k) and LUT
+  (~4.0k -> ~6.8k), which is the +40% / +26% there. Not looked into: csynth estimates, and `L = 4096` is used by
+  no example; for the record if a design needs it.
+
+**The pysim, frame by frame.** The per-commutator latency traced at RTL (channel write to channel write,
+`ssr_fft_gaps.py --trace-hops`, at `L = 64, 256, 1024`): buffered **`4D + 2`** where the banks
+are registers (`D <= 4`) and **`4D + 3`** where csynth put them in BRAM (`D >= 16`); the delay line `3D + 4`
+everywhere (pysim's `3D + 3`: the hop is a cycle). So `latency_cycles` gives the buffered commutator
+`4D + 1` / `4D + 2` (the Stage 1 guess `4D + 3` was 10 cycles late at `L >= 64`). With it, **pysim minus RTL is
+a constant on every frame of every run** -- constant gaps and random -- at each length: 0, 0, -1, -3, -5 at
+`L = 16 ... 4096`, exactly the delay build's own back-to-back offset (from the stages and the reorder, which both
+builds share, and inside the 5 cycles `test_composite_pysim_tracks_the_rtl` allows). So pysim is the RTL's
+interval exactly and its latency to that offset. The `max(2L/R, L/R + g)` rule (`GapRhythm`) applies to the
+delay build only (Stage 1). Pinned: `tests/dsp/ssr_fft/test_hw.py::test_buffered_pysim_is_the_rtl_frame_by_frame`
+(`L = 16 ... 4096`, `RTL_GAPPED`'s random gaps).
