@@ -142,6 +142,41 @@ def test_rtl_timing_is_exact(dag, prefix):
             assert np.all(np.diff(b) == 1)
 
 
+#: How far pysim's last status may be from the RTL's (:data:`LAST_STATUS`), a fraction of the RTL's cycle
+#: (``plans/ssr_fft_platform_ledger.md`` Stage 1).  Measured with the stages cut-through and timed
+#: (``fc.STAGE_CYC``): every status of every scenario within -0.26%, pysim short -- -6 cycles, the two
+#: FFTs in series 3 each (the library's own, ``docs/guide/dsp/ssr_fft/timing.md``); on ``long`` -15, the
+#: tag FIFO's stall a loop that counts them twice, and 3 cycles of burst granularity.  Before
+#: (store-and-forward stages): +36% to +161%.
+PYSIM_TOL = 0.01
+
+
+@pytest.mark.parametrize("kind", list(COUNTS))
+def test_pysim_timing_is_within_tolerance_of_the_rtl(kind):
+    """The composition gate: the correlator in pysim -- three library FFTs and three example stages, each
+    timed -- puts every scenario's last status within :data:`PYSIM_TOL` of the cycle the RTL pins, in either
+    direction, and streams one-pair commands at the RTL's interval exactly.  No vendor tools: the RTL
+    cycles are the XSI gate's.  pysim's cycle is a burst's last beat (delivered at ``td``: beats to
+    ``td - 1``)."""
+    sysm = harness(fc.FftCorr, workload=kind)
+    sysm.run()
+    per = sysm.dut().clk.period
+    eps = sysm.stand_ins["m_status"].stream_ep
+    got = round(eps.last_stamp.delivered / per) - 1
+    rtl = LAST_STATUS[kind]
+    assert abs(got - rtl) <= PYSIM_TOL * rtl, (kind, got, rtl, f"{(got - rtl) / rtl:+.2%}")
+
+
+def test_pysim_streams_commands_at_the_rtl_interval():
+    """``stream``: one-pair commands back to back, a status every :data:`STREAM_INTERVAL` cycles in pysim
+    as at RTL -- ``tx``'s 8 cycles at each command boundary (``fc.STAGE_CYC``) included."""
+    from examples.fft_corr.fidelity import pysim_run
+
+    st = [last for _, last, _ in pysim_run("stream")["m_status"]]
+    assert len(st) == COUNTS["stream"][1]
+    assert np.diff(st).tolist() == [STREAM_INTERVAL] * (len(st) - 1)
+
+
 @pytest.mark.xsi
 def test_rtl_streamed_commands_keep_the_frame_rate(dag):
     """One-pair commands back to back: the FFTs take each command's header gap as a gap, not as a lost

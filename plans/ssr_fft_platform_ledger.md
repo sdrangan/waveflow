@@ -66,6 +66,47 @@ follow, renumbered.
   attributed, and a `test_pysim_timing_is_within_tolerance_of_the_rtl` gate in `test_fft_corr.py`. Anything
   that does not compose is reported before Stage 2 starts.
 
+**Record (2026-12-15; RTL = the XSI gate's recordings and a traced `test` run, Vitis HLS / xsim 2025.1,
+xczu48dr, 250 MHz).** `python -m examples.fft_corr.fidelity`.
+- **It did not compose, and not because of the FFT.** pysim was late on every status: +36% at the first
+  answer, +161% on `long`, and `stream`'s interval 513 cycles against 264. The same with the FFTs on
+  `"flat"` and on `"tasks"`. All three of the example's own stages were store-and-forward, where their HLS
+  bodies forward a word a cycle -- `docs/guide/timing_model/composites.md`'s item 3:
+  - `rx` read the command's whole burst (`n` frames) before writing its first frame to the FFTs;
+  - `mult` read all of `xhat`, then all of `yhat`, then wrote -- a frame of latency, and the two inputs
+    serialised (the 513-cycle interval);
+  - `tx` wrote the command's `m_out` burst after its last frame and its `Status` after that burst, a
+    burst's length late (+3,072 cycles on `long`'s 12-frame command).
+- **Made cut-through** with the begun-burst primitives, as `os_filterbank`'s `pre` / `post`: `rx` takes its
+  burst at its first word and starts each frame as it arrives, the tag with the frame's last word; `mult`
+  starts `z` at both inputs' first words and defers its write (`call_after`, as `SsrFft`'s tasks), so its
+  depth is a latency and not a cost per frame; `tx` starts its burst at its first frame's first word
+  (`write_pipelined`). With nothing else: every status within -1.3%, `stream` 258 against 264.
+- **Then the stages' own cycles** (`fc.STAGE_CYC`), each read hop by hop off traced runs (`test`, `long`,
+  `bad_n`: `fidelity.run_rtl`, `work/fft_corr_fidelity/`), each named in the table: `rx`'s first command
+  after reset and its header to its WORDS loop; `mult`'s element-loop depth (a latency: the write is
+  deferred, or it opened a gap between every frame); `tx`'s tag to `Resp`, `Resp` to data (or, on
+  `BAD_N`, to its `Status`), and `Status` to the next command. Every link's gaps then match the RTL's.
+- **Result:** every status of `test`, `early`, `bad_n`, `stream` **-6 cycles (-0.13 to -0.22%)**, `long`
+  **-15 (-0.26%)**; intervals between statuses exact.
+- **Attributed, every cycle.** The -6 is the two FFTs in series, 3 cycles each, the library's own (its
+  timing page's table at `L = 1024`): with the FFT's pysim latency +3 (a scratch run, not kept) every
+  status of those four scenarios is **exact to the cycle**. `long` then -3: its first command has more
+  frames than the tag link's 8, so `rx` stalls on a full tag FIFO until `tx` reads the next tag -- a loop
+  through the whole chain, so the FFTs' -6 is counted twice (-12 of the 15). The last 3: at RTL the tag
+  write is in the same iteration as the frame's last word, so `rx` holds frame 9's last word for the
+  186-cycle stall; pysim moves frames whole and holds frame 10's first -- burst granularity, the limit
+  `composites.md` names, not modelled.
+- **Gates** (fast, no vendor tools): `test_pysim_timing_is_within_tolerance_of_the_rtl` (every scenario's
+  last status, 1%: the user, 2026-12-15) and `test_pysim_streams_commands_at_the_rtl_interval` (264
+  exactly).
+- **So the FFT records are not what this example needed first**: its error was entirely its own stages.
+  What is left is the library's -3 a transform at `L = 1024` (`latency_cycles`' fixed 3 for a stage where
+  csynth's depths are 3-5): Stage 2's per-configuration records, or `pysim="words"` at `L = 1024`, close it.
+- **The general lesson, for the docs (Stage 5):** a composite whose stages are store-and-forward in pysim
+  is not near its RTL -- here +36% to +161% -- and nothing failed: its RTL gates compare words. A new
+  composite needs the cycle gate from the start (`composites.md` item 4).
+
 ### Stage 2. An SsrFft record per synthesized configuration
 
 - **The record.** A module record `modules/ssr_fft-<hash>/` keyed by `SsrFft`'s resolved parameters
