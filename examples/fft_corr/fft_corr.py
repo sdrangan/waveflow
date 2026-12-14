@@ -39,6 +39,7 @@ from typing import ClassVar
 import numpy as np
 
 from waveflow.dsp.ssr_fft import model as fft_model
+from waveflow.dsp.ssr_fft.hls import DEFAULT_COMMUTATOR
 from waveflow.dsp.ssr_fft.hw import SsrFft
 from waveflow.dsp.ssr_fft.types import EdgeType
 from waveflow.hw.arrayutils import read_array, write_array
@@ -237,6 +238,10 @@ def signal(rng, amp: float = 0.25) -> np.ndarray:
 #: steady state.
 LONG_N = 12
 
+#: The ``stream`` scenario's commands, one frame pair each, back to back: what a command costs when the
+#: chain is never idle (``plans/ssr_fft_gap_throughput.md`` Stage 3).
+STREAM_N = 8
+
 #: The lag the ``lag`` frames put between ``x`` and ``y``: the correlation's peak must land on it.
 LAG = 37
 
@@ -244,9 +249,9 @@ LAG = 37
 def scenario(kind: str = "test") -> list[Cmd]:
     """The commands of a scenario.  ``test``: a lagged copy (one pair), independent noise (two pairs), a
     loud pair that saturates the multiply, and a three-pair command.  ``long``: twelve pairs in one command,
-then one.  ``bad_n`` and ``early``: two good
+then one.  ``stream``: eight one-pair commands back to back.  ``bad_n`` and ``early``: two good
     commands with the error between them -- the one after it must never be answered."""
-    rng = np.random.default_rng({"test": 1, "bad_n": 2, "early": 3, "long": 4}[kind])
+    rng = np.random.default_rng({"test": 1, "bad_n": 2, "early": 3, "long": 4, "stream": 5}[kind])
 
     def lagged():
         x = signal(rng)
@@ -265,6 +270,8 @@ then one.  ``bad_n`` and ``early``: two good
         return [cmd(1, [lagged()]), cmd(2, []), cmd(3, [noise()])]
     if kind == "long":
         return [cmd(1, [noise() for _ in range(LONG_N)]), cmd(2, [lagged()])]
+    if kind == "stream":
+        return [cmd(k + 1, [lagged() if k % 2 else noise()]) for k in range(STREAM_N)]
     if kind == "early":
         return [cmd(1, [noise()]), cmd(2, [noise(), lagged()], n_sent=NW + NW // 2), cmd(3, [noise()])]
     raise ValueError(f"no scenario {kind!r}")
@@ -546,11 +553,18 @@ class FftCorr(FreeRunMod):
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
     #: The FFTs' pysim: ``"flat"`` (one process an FFT) is the fast default; ``"tasks"`` models every task.
     fft_pysim: str = "flat"
+    #: The FFTs' commutators (``SsrFft.commutator``): the buffered default, or ``"delay"`` -- kept to measure
+    #: what the buffered ones bought (``fft_corr_delay.py``).
+    fft_commutator: str = DEFAULT_COMMUTATOR
+
+    #: The harness's copy keeps the FFTs' commutator form.
+    build_fields: ClassVar[tuple[str, ...]] = ("fft_commutator",)
 
     def __post_init__(self) -> None:
         super().__post_init__()
         n = self.name
-        fft = dict(sim=self.sim, clk=self.clk, L=L, reorder="pingpong", pysim=self.fft_pysim)
+        fft = dict(sim=self.sim, clk=self.clk, L=L, reorder="pingpong", pysim=self.fft_pysim,
+                   commutator=self.fft_commutator)
         self.rx = CorrRx(name=f"{n}_rx", sim=self.sim, clk=self.clk)
         self.fft_x = SsrFft(name=f"{n}_fft_x", **fft)
         self.fft_y = SsrFft(name=f"{n}_fft_y", **fft)          # the same configuration: nothing more to say

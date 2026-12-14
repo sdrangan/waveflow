@@ -98,8 +98,11 @@ Every recording equals pysim's, and none is empty.
 
 | scenario | blocks | frames through the FFT | statuses, channels 0 / 1 / 2 (last at cycle) | FFT busy |
 |---|---|---|---|---|
-| `test` | 13 | 26 | 2 / 1 / 3 (821 / 1067 / 888) | 39% |
-| `long` | 36 | 72 | 3 / 1 / 4 (2349 / 2371 / 2424) | 48% |
+| `test` | 13 | 26 | 2 / 1 / 3 (827 / 1081 / 893) | 38% |
+| `long` | 36 | 72 | 3 / 1 / 4 (2315 / 2337 / 2381) | 48% |
+
+(With the FFT's buffered commutators, its default since 2026-12-14. With the delay-line ones the statuses
+were 821 / 1067 / 888 and 2349 / 2371 / 2424, and the FFT 39% and 48% busy.)
 
 **pysim against it**, the bank's stream blocks timed on the platform (the arbiter and the three demuxes, by
 `platform_dir`, as the gate sets it):
@@ -117,18 +120,18 @@ within 3.4% / 0.9%.
 481, before channel 0's first (three blocks, cycle 737); channel 1, with one five-block job, finishes
 last. `test_rtl_timing_is_exact` pins each channel's last status.
 
-**The FFT is busy under half the time, and the FFT's own interval after a gap is why.** A frame takes the
-FFT 16 cycles (`L/R`) back to back, but a frame that follows its predecessor after any idle cycle leaves
-`max(2L/R, L/R + g)` after it ([its timing](../../guide/dsp/ssr_fft/timing.md)), and here `pre` leaves at
-least a cycle between frames: in the traced RTL the FFT's frames leave exactly 32 cycles apart throughout
-`long`, so it can be at most half busy. `post` comes next: 39-40 cycles a forward frame (it reads and
-multiplies the frame, 16, then writes the whole product back, 17, one after the other, as the
-store-and-forward rule asks) and 19-22 an inverse one, about 30 on average, so it is busy 91% of `long`
-and would bind if the FFT kept its rate. "FFT busy" is the frames times 16 over the run, from the counts.
-(Measured on the traced run, Vitis / xsim 2025.1: `python -m examples.os_filterbank.fidelity`,
-`plans/osfb_pysim_fidelity.md`; this paragraph used to name `post` alone.) Both are open: the FFT's half
-rate after a gap (`plans/ssr_fft_gap_throughput.md`), and splitting `post` in two -- a multiply stage, and
-a stage that writes the feedback frame from a buffer. The example keeps the simpler stage.
+**The FFT is busy under half the time, and `post` is why.** A frame takes the FFT 16 cycles (`L/R`), and a
+gap of `g` idle cycles before it costs `g` more ([its timing](../../guide/dsp/ssr_fft/timing.md)): in the
+traced RTL of `long` the FFT's output frames come as close as 20 cycles apart (`pre`'s 4-cycle gap), median
+23. `post` binds: 39-40 cycles a forward frame (it reads and multiplies the frame, 16, then writes the whole
+product back, 17, one after the other, as the store-and-forward rule asks) and 19-22 an inverse one, about
+30 on average. "FFT busy" is the frames times 16 over the run, from the counts. (Measured on the traced run,
+Vitis / xsim 2025.1: `python -m examples.os_filterbank.fidelity`, `plans/ssr_fft_gap_throughput.md` Stage 3.)
+Until 2026-12-14 the FFT's delay-line commutators bound first: after any idle cycle a frame left
+`max(2L/R, L/R + g)` after the last, so its frames left exactly 32 cycles apart throughout `long`; removing
+that moved the bank's statuses by -1.4% to -1.8% on `long`, because `post` was next. Splitting `post` in two -- a
+multiply stage, and a stage that writes the feedback frame from a buffer -- is open; the example keeps the
+simpler stage.
 
 csynth (estimates) for the bank: 40 DSP (24 in the FFT, 16 in `post`'s multiply), 80 BRAM (mostly the
 loop's FIFOs, the feedback link's 102 words the largest), 16193 FF, 19243 LUT. Every loop at II = 1,

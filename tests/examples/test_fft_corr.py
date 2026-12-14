@@ -54,7 +54,7 @@ def test_a_lagged_copy_peaks_at_its_lag():
 
 #: Per scenario, the bursts on m_out and m_status: a response header and a data burst per answered command
 #: (the header alone for n = 0), a status each; nothing after the first error.
-COUNTS = {"test": (8, 4), "long": (4, 2), "early": (4, 2), "bad_n": (3, 2)}
+COUNTS = {"test": (8, 4), "long": (4, 2), "early": (4, 2), "bad_n": (3, 2), "stream": (16, 8)}
 
 
 @pytest.mark.parametrize("kind", list(COUNTS))
@@ -109,10 +109,14 @@ def _cycles(work: Path, port: str) -> np.ndarray:
     return np.fromfile(work / "traces" / port / "cycles.bin", dtype="<u8").astype(np.int64)
 
 
-#: The cycle each scenario's last status leaves the correlator at RTL (Vitis 2025.1, xczu48dr, 250 MHz).
-#: (One cycle later than with the hand-written multiply: the complex_utils one is a pipeline stage
-#: deeper, 6 cycles from xhat to zhat against 5, and 48 DSP fewer.)
-LAST_STATUS = {"test": 4615, "long": 5639, "early": 3079, "bad_n": 2317}
+#: The cycle each scenario's last status leaves the correlator at RTL (Vitis 2025.1, xczu48dr, 250 MHz),
+#: its FFTs' commutators buffered (``SsrFft.commutator``, plans/ssr_fft_gap_throughput.md Stage 3).  With
+#: delay lines they were 4615 / 5639 / 3079 / 2317 (examples/fft_corr/delay.json): the buffered FFT's fixed
+#: latency is longer, so a lone command answers later; commands streamed back to back answer sooner.
+LAST_STATUS = {"test": 4313, "long": 6019, "early": 3273, "bad_n": 2759, "stream": 4601}
+#: ``stream``: a status every L/R + 8 cycles at RTL (Vitis 2025.1): a frame time plus the command's gap.
+#: With delay lines each gap cost the FFTs a frame (delay.json).
+STREAM_INTERVAL = fc.L // 4 + 8
 
 
 @pytest.mark.xsi
@@ -136,3 +140,13 @@ def test_rtl_timing_is_exact(dag, prefix):
     for b in bursts:
         if len(b) > 1:
             assert np.all(np.diff(b) == 1)
+
+
+@pytest.mark.xsi
+def test_rtl_streamed_commands_keep_the_frame_rate(dag):
+    """One-pair commands back to back: the FFTs take each command's header gap as a gap, not as a lost
+    frame, so a status leaves every ``STREAM_INTERVAL`` cycles."""
+    work = system_run(dag, HERE, f"stream_{TOP}", through="stream_compare")
+    st = _cycles(work, "m_status")
+    assert len(st) == COUNTS["stream"][1]
+    assert np.diff(st).tolist() == [STREAM_INTERVAL] * (len(st) - 1)

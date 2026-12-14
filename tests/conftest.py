@@ -360,7 +360,11 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: (tests/examples/test_aoa_dut_core_v2.py).
 #: 634 + 8 -> 642 on 2026-12-13 (plans/ssr_fft_as_block.md Stage 3): the FFT correlator at RTL on four
 #: scenarios, recordings equal to pysim's and its timing pinned (tests/examples/test_fft_corr.py).
-WANT_XSI_GATES = 642
+#: 642 + 4 -> 646 on 2026-12-14 (plans/ssr_fft_gap_throughput.md Stage 1): SsrFft with buffered commutators at
+#: L = 64 -- bits, an interval of L/R + g at every gap, one latency, the timing ceiling (tests/dsp/ssr_fft/test_xsi.py).
+#: 646 + 3 -> 649 on 2026-12-14 (Stage 3): the correlator's `stream` scenario (one-pair commands back to back) --
+#: recordings, timing, and a status every L/R + 8 cycles (tests/examples/test_fft_corr.py).
+WANT_XSI_GATES = 649
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

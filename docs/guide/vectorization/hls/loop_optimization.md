@@ -130,9 +130,9 @@ cycles.
 
 Some stages have **no message at all**: an element-wise operation between two blocks that frame by count,
 such as a multiply between FFTs. Such a stage needs neither a header nor a frame count, and any gap it
-leaves between frames is paid by the block behind it. An `SsrFft` that sees an idle cycle between two
-frames starts the second a whole frame later. A loop per frame, with its fill and drain each frame, would
-halve the rate. Write it the way the FFT's own tasks are written: one loop, pipelined at II=1, that runs
+leaves between frames is paid by the block behind it: an `SsrFft` that sees `g` idle cycles between two
+frames starts the second `g` cycles later. A loop per frame, with its fill and drain each frame, would lose
+a few cycles every frame, for nothing. Write it the way the FFT's own tasks are written: one loop, pipelined at II=1, that runs
 forever and moves a word whenever **every** input has one.
 
 ```cpp

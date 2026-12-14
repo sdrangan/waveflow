@@ -319,6 +319,9 @@ STAGE_CYC = {
     "post_mul": 4,      # post, pass 0: the FFT frame's last word read -> the feedback tag (MUL loop drain)
     "post_fb": 2,       # post, pass 0: the feedback tag -> its first word (FB loop entry)
     "post_ans": 5,      # post, pass 1: the FFT frame's first word -> the answer's first (OUT loop: PW words dropped)
+    "post_out": 7,      # post, pass 1: its Resp write begun -> the answer's first word (6 from its beat), when the frame is already waiting (the
+                        # OUT loop's entry and its PW dropped reads; traced, Vitis / xsim 2025.1, every frame of
+                        # `long` with the buffered FFT: plans/ssr_fft_gap_throughput.md Stage 3)
     "pre_copy": 3,      # pre: the tag and direction written -> the COPY loop's first word to the FFT
 }
 
@@ -508,10 +511,15 @@ class OsPost(FreeRunMod):
             yield from _cycles(self, "post_fb")
             yield from self.m_fb.write(pack(pr, pi, E_IN))
             return
+        t_resp = self.env.now
         yield from self.m_ans.write(Resp(ch=ch, tx_id=tag.tx_id, blk=tag.blk))
+        # The OUT loop reads the frame a word a cycle and drops its first PW: the answer's first word
+        # leaves post_ans after the frame's first arrives, or post_out after the Resp if the frame was
+        # already waiting (post busy when it came) -- whichever is later.
+        t_out = t_resp + STAGE_CYC["post_out"] * self.clk.period
         if whole:                    # the OUT loop: the answer's words leave as the frame's arrive
             y = np.asarray(x.data, dtype=np.uint64).reshape(-1, _chunks(W_ANS))
-            yield from _until(self, x.first + STAGE_CYC["post_ans"] * self.clk.period)
+            yield from _until(self, max(x.first + STAGE_CYC["post_ans"] * self.clk.period, t_out))
             w = yield from self.m_ans.begin(y[PW:])
             yield from self.s_y.end_read(x, charge_beats=True)
             yield from self.m_ans.end(w)
@@ -519,6 +527,7 @@ class OsPost(FreeRunMod):
             yield from self.s_y.end_read(x)
             y = np.concatenate([np.asarray(x.data, dtype=np.uint64).reshape(-1, _chunks(W_ANS)),
                                 (yield from self._rest(x.nwords))])
+            yield from _until(self, t_out)
             yield from self.m_ans.write(y[PW:])
         if int(tag.blk) == int(tag.nblk) - 1:
             yield from self.m_st.write(Status(ch=ch, tx_id=tag.tx_id, status=StatusCode.OK))
@@ -606,8 +615,10 @@ class OsFilterBank(FreeRunMod):
         self.arb = StreamArbiter(name=f"{n}_arb", sim=self.sim, clk=self.clk, n_in=C + 1, bitwidth=W_LOOP,
                                  frame_bursts=2, policy="priority")
         self.pre = OsPre(name=f"{n}_pre", sim=self.sim, clk=self.clk)
+        # pysim="words": the FFT's task chain a word a cycle (waveflow.dsp.ssr_fft.chain), so that when post
+        # holds y the FFT stops taking frames as the RTL does -- the per-task pysim would absorb them.
         self.fft = SsrFft(name=f"{n}_fft", sim=self.sim, clk=self.clk, L=L, reorder="pingpong",
-                          direction="runtime")
+                          direction="runtime", pysim="words")
         self.post = OsPost(name=f"{n}_post", sim=self.sim, clk=self.clk)
         self.dmx_ans = StreamDemux(name=f"{n}_dmx_ans", sim=self.sim, clk=self.clk, n_out=C, bitwidth=W_ANS,
                                    frame_bursts=2, route="header", sel_lsb=0, sel_bits=8)

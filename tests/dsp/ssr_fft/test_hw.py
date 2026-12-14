@@ -91,8 +91,10 @@ def test_generate_writes_the_build_tree(tmp_path):
     assert (tmp_path / SCENARIO_JSON).is_file()
 
 
-#: XSI, RFSoC 4x2 at 250 MHz, ping-pong reorder, 8 frames back to back (2026-10-06): the first
-#: frame's last output beat, in cycles from its first input beat.  The interval was exactly L/R.
+#: XSI, RFSoC 4x2 at 250 MHz, ping-pong reorder, 8 frames back to back (2026-10-06), the delay-line
+#: commutators (``commutator="delay"``, the default until 2026-12-14): the first frame's last output beat,
+#: in cycles from its first input beat.  The interval was exactly L/R.  (The buffered default:
+#: ``RTL_BUFFERED_LATENCY`` below.)
 #: Keyed (L, lanes): the lane builds came first; the RadixWord-port builds are what
 #: examples/ssr_fft/ssr_fft_measure.py records in measured.json (tests/examples/test_ssr_fft.py).
 #: (Frames with gaps between them: RTL_GAPPED below.)
@@ -103,13 +105,15 @@ RTL_FIRST_FRAME = {(16, True): 42, (64, True): 111, (256, True): 352, (1024, Tru
 @pytest.mark.parametrize("length,lanes", sorted(RTL_FIRST_FRAME))
 def test_composite_pysim_tracks_the_rtl(tmp_path, length, lanes):
     """The per-task latencies are analytic (``latency_cycles``) with one trim against XSI; the
-    first frame lands within 5 cycles of the RTL and frames follow every L/R, as in the RTL."""
-    tb = run_pysim(tmp_path, length=length, n_frames=3, reorder="pingpong", lanes=lanes)
+    first frame lands within 5 cycles of the RTL and frames follow every L/R, as in the RTL (the delay
+    line's build, which these were measured on)."""
+    tb = run_pysim(tmp_path, length=length, n_frames=3, reorder="pingpong", lanes=lanes, commutator="delay")
     cyc = pysim_frame_cycles(tb)
     assert abs(cyc[0] - RTL_FIRST_FRAME[(length, lanes)]) <= 5, cyc
     assert np.allclose(np.diff(cyc), length // 4), cyc
 
 
+#: The delay-line build (``commutator="delay"``).
 #: XSI, RFSoC 4x2 at 250 MHz, ping-pong reorder, runtime direction (frames 0 1 1 0 1 ...), Vitis / xsim
 #: 2025.1 (2026-11-22, ``plans/osfb_pysim_fidelity.md`` Section 6; ``python -m
 #: examples.os_filterbank.fidelity --fft-gaps 64 16 256 1024``): the interval between consecutive output
@@ -145,7 +149,7 @@ RTL_GAPPED = {
 
 def _gapped_intervals(tmp_path, length: int, gaps: list[int]) -> list[int]:
     tb = run_pysim(tmp_path, length=length, n_frames=len(gaps) + 1, burst_gaps=list(gaps), reorder="pingpong",
-                   direction="runtime", dirs=[0, 1, 1, 0, 1])
+                   direction="runtime", dirs=[0, 1, 1, 0, 1], commutator="delay")
     return [round(float(x)) for x in np.diff(pysim_frame_cycles(tb))]
 
 
@@ -229,3 +233,68 @@ def test_flat_pysim_refuses_the_sob_reorder():
     inside the chain; the flat model would not reproduce that queue, and says so."""
     with pytest.raises(ValueError, match="ping-pong reorder only"):
         SsrFft(name="f", sim=Simulation(), L=16, reorder="sob", pysim="flat")
+
+
+# --- the buffered commutator (SsrFft(commutator="buffer"), plans/ssr_fft_gap_throughput.md) ------------------
+
+
+def test_buffered_commutator_is_a_build_option():
+    """``commutator="buffer"`` puts the buffered body under every commutator (and only there), it is the
+    default (the delay line is ``"delay"``), the harness's copy keeps the option, and an unknown form is
+    refused."""
+    from waveflow.hw.hw_module import build_params
+    geo = Geometry(1024)
+    delay = hls.task_instances(geo, reorder="pingpong", commutator="delay")
+    buf = hls.task_instances(geo, reorder="pingpong", commutator="buffer")
+    assert hls.task_instances(geo, reorder="pingpong") == buf
+    assert [t.inst for t in buf] == [t.inst for t in delay]
+    cms = [t for t in buf if t.kind == "commutator_buf"]
+    assert [t.inst for t in cms] == [t.inst for t in delay if t.kind == "commutator"]
+    assert all("ssr_fft_commutator_buf_task<" in t.call for t in cms)
+    assert "commutator_buf" not in hls.render_wrappers(geo, reorder="pingpong", commutator="delay")
+    dut = SsrFft(name="f", sim=Simulation(), L=64, commutator="delay")
+    assert SsrFft(name="g", sim=Simulation(), L=64).commutator == "buffer"
+    assert build_params(dut)["commutator"] == "delay"
+    with pytest.raises(ValueError, match="commutator"):
+        SsrFft(name="h", sim=Simulation(), L=64, commutator="fifo")
+
+
+@pytest.mark.parametrize("pysim", ("tasks", "flat"))
+@pytest.mark.parametrize("length", (16, 64, 1024))
+def test_buffered_commutator_pysim_keeps_l_over_r_plus_g(tmp_path, length, pysim):
+    """With buffered commutators there is no gap rule: frames are bit-exact and a frame ``g`` cycles after
+    its predecessor leaves ``L/R + g`` after it, at every gap -- and every frame has the same latency."""
+    nw = length // 4
+    gaps = [0, 1, 1, 3, nw // 2, 0, nw, 2 * nw, 0]
+    tb = run_pysim(tmp_path, length=length, n_frames=len(gaps) + 1, burst_gaps=gaps, reorder="pingpong",
+                   commutator="buffer", pysim=pysim)
+    out = pysim_output(tb)
+    assert len(out) == len(gaps) + 1
+    for k, ((g_re, g_im), (w_re, w_im)) in enumerate(zip(out, golden(len(gaps) + 1, length))):
+        assert np.array_equal(g_re, w_re) and np.array_equal(g_im, w_im), f"frame {k}"
+    assert [round(float(x)) for x in np.diff(pysim_frame_cycles(tb))] == [nw + g for g in gaps]
+
+
+#: The buffered build at RTL (``python -m examples.ssr_fft.ssr_fft_gaps``, ``examples/ssr_fft/gaps.json``; Vitis /
+#: xsim 2025.1, xczu48dr at 250 MHz, ping-pong reorder, fixed direction; ``plans/ssr_fft_gap_throughput.md``
+#: Stage 2): on every constant gap and on ``RTL_GAPPED``'s random gaps, every interval was ``L/R + g`` and every
+#: frame took this many cycles from its first input beat to its last output beat.
+RTL_BUFFERED_LATENCY = {16: 37, 64: 113, 256: 397, 1024: 1497, 4096: 5861}
+#: pysim minus RTL on every frame of those runs, a constant per length.  The commutators are exact (their
+#: latencies traced at RTL, ``latency_cycles``); this is the delay build's own back-to-back offset, from the
+#: stages and the reorder, the same in both builds.
+PYSIM_OFFSET = {16: 0, 64: 0, 256: -1, 1024: -3, 4096: -5}
+
+
+@pytest.mark.parametrize("length", (16, 64, 256, 1024, 4096))
+def test_buffered_pysim_is_the_rtl_frame_by_frame(tmp_path, length):
+    """Buffered commutators, ``RTL_GAPPED``'s random gaps (a third 0, the rest 1 .. 2L/R): pysim's intervals are
+    ``L/R + g`` -- the RTL's, exactly -- and each frame leaves the RTL's latency after it arrives, up to the
+    build's fixed offset: so pysim is the RTL's frame for frame."""
+    gaps = RTL_GAPPED[length]["gaps"]
+    nw = length // 4
+    tb = run_pysim(tmp_path, length=length, n_frames=len(gaps) + 1, burst_gaps=list(gaps), reorder="pingpong",
+                   commutator="buffer")
+    done = [round(float(x)) for x in pysim_frame_cycles(tb)]
+    arrive = [0] + list(np.cumsum([nw + g for g in gaps]))
+    assert [d - a for d, a in zip(done, arrive)] == [RTL_BUFFERED_LATENCY[length] + PYSIM_OFFSET[length]] * len(done)

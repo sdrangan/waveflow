@@ -21,6 +21,7 @@ wrapper and the build writes it.  No arithmetic lives in this file.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import ClassVar
 
@@ -40,6 +41,7 @@ from waveflow.utils import complexutils as cx
 
 from . import hls
 from . import model as m
+from .chain import chain_for
 from .types import EdgeType, edge_types
 
 #: In-flight frames a child may hold: read, transformed, not yet written.  Two is enough for the
@@ -123,6 +125,12 @@ def latency_cycles(t: hls.TaskInstance) -> int:
     """
     if t.kind == "commutator":
         return 3 * t.d + 3
+    if t.kind == "commutator_buf":
+        # A whole group (R*D words) in before its first word leaves, plus its pipeline.  Traced at RTL
+        # (Vitis / xsim 2025.1, L = 64, 256, 1024; plans/ssr_fft_gap_throughput.md Stage 2), channel write
+        # to channel write: 4D + 2 where the banks are registers (D <= 4, depth 2), 4D + 3 where csynth put
+        # them in BRAM (D >= 16, depth 3).  Less 1, as for the delay line (3D + 4 there): the pysim hop.
+        return 4 * t.d + (2 if t.d >= 16 else 1)
     if t.kind == "reorder_pingpong":
         return t.d + 1                       # a whole frame in before its first word can leave
     if t.kind in ("pass", "dir_in"):
@@ -160,9 +168,11 @@ class SsrTask(FreeRunMod):
         self._slots = simpy.Container(self.sim.env, init=MAX_INFLIGHT, capacity=MAX_INFLIGHT)
         self._wlock = simpy.Resource(self.sim.env, capacity=1)
         self.lat = latency_cycles(self.task)
-        #: The transposer's last commutator sets the interval after a gap (:class:`GapRhythm`).
+        #: The transposer's last commutator sets the interval after a gap (:class:`GapRhythm`) -- the
+        #: delay-line commutator's; the buffered one keeps ``L/R + g``, so it has none.
         self._rhythm = (gap_rhythm(self.geo, self.clk.period)
-                        if self.timed and self.task.inst == f"tp{self.geo.S - 2}" else None)
+                        if self.timed and self.task.kind == "commutator"
+                        and self.task.inst == f"tp{self.geo.S - 2}" else None)
         for name, ty in self.task.params:
             ep = self._make_endpoint(name, ty)
             setattr(self, name, ep)
@@ -345,11 +355,12 @@ class SsrReorder(SsrTask):
             yield from self.s_blk.release_read()
 
 
-_KIND_CLASS = {"commutator": SsrStream, "stage": SsrStream, "lanes_in": SsrLanes,
+_KIND_CLASS = {"commutator": SsrStream, "commutator_buf": SsrStream, "stage": SsrStream, "lanes_in": SsrLanes,
                "lanes_out": SsrLanes, "reorder_write": SsrReorder, "reorder_read": SsrReorder,
                "reorder_pingpong": SsrStream, "pass": SsrStream, "dir_in": SsrStream}
 
 DIRECTIONS = ("fixed", "runtime")
+PYSIMS = ("tasks", "flat", "words")
 
 
 @dataclass
@@ -396,6 +407,12 @@ class SsrFft(HlsCopy, FreeRunMod):
     #: reorder (a new frame every ``L/R`` cycles) with an output that is not back-pressured, since
     #: the chain buffers more frames than one process does.  Not offered for ``"sob"``, whose reader
     #: is slower than its input (``L/R + 5``), so its frames queue and that queue is the timing.
+    #: ``"words"``: one process steps the task chain a word a cycle (:mod:`.chain`, measured at RTL beat for
+    #: beat) while the FFT holds data -- exact under input gaps and under back-pressure, which ``"tasks"`` is
+    #: not (each of its children may hold ``MAX_INFLIGHT`` frames; the RTL holds a few words).  Coupled at
+    #: the boundary a frame at a time: an input frame is released when the chain has taken its last word,
+    #: an output frame written as one burst once its consumer has room for it.  Only for a build whose depths
+    #: were measured (``chain.DEPTHS``).
     pysim: str = "tasks"
     #: ``"fixed"`` (default): the direction is ``inverse``, fixed at build time.  ``"runtime"``: chosen
     #: per frame on a third boundary port ``s_dir``, one word a frame before or with its first sample
@@ -405,16 +422,25 @@ class SsrFft(HlsCopy, FreeRunMod):
     #: bits read as :attr:`inv_out_fmt` (the inverse build's ``out_fmt``: the ``1/L``).  RadixWord
     #: boundary only (``lanes=False``).
     direction: str = "fixed"
+    #: Every commutator's form.  ``"buffer"`` (default): a ping-pong buffer of one group, read when complete
+    #: -- the interval is ``L/R + g`` at every gap ``g``, and the latency one value whatever the gaps; it
+    #: costs about ``D`` more latency per commutator (221 cycles at ``L = 1024``).  ``"delay"``: delay lines,
+    #: latency ``(R-1)*D`` each; a frame that follows an idle cycle waits for a group boundary, so after any
+    #: gap the interval is ``max(2L/R, L/R + g)`` at ``L >= 64`` (:class:`GapRhythm`).  Measured at RTL in
+    #: ``plans/ssr_fft_gap_throughput.md`` (``examples/ssr_fft/gaps.json``).
+    commutator: str = hls.DEFAULT_COMMUTATOR
 
     #: The harness's and the system top's fresh copy keep these (``hw_module.build_params``).
-    build_fields: ClassVar[tuple[str, ...]] = ("reorder", "lanes", "inverse", "direction")
+    build_fields: ClassVar[tuple[str, ...]] = ("reorder", "lanes", "inverse", "direction", "commutator")
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if self.pysim not in ("tasks", "flat"):
-            raise ValueError(f"SsrFft.pysim must be 'tasks' or 'flat', got {self.pysim!r}")
+        if self.pysim not in PYSIMS:
+            raise ValueError(f"SsrFft.pysim must be one of {PYSIMS}, got {self.pysim!r}")
         if self.direction not in DIRECTIONS:
             raise ValueError(f"SsrFft.direction must be one of {DIRECTIONS}, got {self.direction!r}")
+        if self.commutator not in hls.COMMUTATORS:
+            raise ValueError(f"SsrFft.commutator must be one of {hls.COMMUTATORS}, got {self.commutator!r}")
         runtime = self.direction == "runtime"
         if runtime and (self.inverse or self.lanes):
             raise ValueError("SsrFft(direction='runtime') takes the direction per frame on s_dir: "
@@ -431,14 +457,15 @@ class SsrFft(HlsCopy, FreeRunMod):
         self.out_fmt = self.geo.out_fmt
         self.inv_out_fmt = self.geo.inv_out_fmt
         self.tasks: list[SsrTask] = []
-        tis = hls.task_instances(self.geo, reorder=self.reorder, lanes=self.lanes)
+        tis = hls.task_instances(self.geo, reorder=self.reorder, lanes=self.lanes,
+                                 commutator=self.commutator)
         for k, t in enumerate(tis):
             ports = tuple(n for n, _ in t.params
                           if (k == 0 and (n.startswith("s_in") or n == "s_dir")) or
                           (k == len(tis) - 1 and n.startswith("m_out")))
             c = _KIND_CLASS[t.kind](name=f"{self.name}_{t.inst}", sim=self.sim, geo=self.geo, task=t,
                                     clk=self.clk, timed=self.timed, boundary_ports=ports,
-                                    passive=self.pysim == "flat")
+                                    passive=self.pysim != "tasks")
             self.tasks.append(c)
             self.add_comp(c)
         self._wire()
@@ -472,7 +499,14 @@ class SsrFft(HlsCopy, FreeRunMod):
             self._flat_wlock = simpy.Resource(self.sim.env, capacity=1)
             # The interval after a gap, applied at the boundary: the chain's tp{S-2} sees each frame a
             # fixed number of cycles later, so the same rule on the boundary times is the chain's.
-            self._flat_rhythm = gap_rhythm(self.geo, self.clk.period) if self.timed else None
+            self._flat_rhythm = (gap_rhythm(self.geo, self.clk.period)
+                                 if self.timed and self.commutator == "delay" else None)
+        if self.pysim == "words":
+            # Refuses a build whose chain was not measured, naming the ones that were.
+            self._chain = chain_for(self.geo, reorder=self.reorder, commutator=self.commutator,
+                                    lanes=self.lanes)
+            if not self.timed:
+                raise ValueError("SsrFft(pysim='words') is a timing model: it needs timed=True.")
 
     def kernel_block(self) -> KernelTask:
         """The FFT as ONE function in a top that holds it (``composite_gen.hls_block``):
@@ -491,13 +525,149 @@ class SsrFft(HlsCopy, FreeRunMod):
 
     # -- the flat pysim (pysim="flat") ----------------------------------------------------------
     def run_proc(self):
+        if self.pysim == "words":
+            return self._words_forever()
         if self.pysim != "flat":
             return super().run_proc()
         return self._flat_forever()
 
+    # -- the word-level pysim (pysim="words") ---------------------------------------------------
+    def _words_forever(self):
+        """The chain (:mod:`.chain`) a cycle at a time while it holds a word or one is offered; asleep
+        otherwise.  Input frames come from :meth:`_words_reader`, directions from :meth:`_words_dirs`;
+        each output frame is computed from its input frame and written as one burst at its first word."""
+        env, per, n = self.env, self.clk.period, self.geo.n_words
+        first, last = self.tasks[0], self.tasks[-1]
+        ch = self._chain
+        self._win: list = []                 # begun input frames: [xfer, words taken]
+        self._wake = env.event()
+        self._dirs: list[bool] = []          # each frame's direction bit, as they arrive
+        self._frames_in: list = []           # each input frame's words, for its output
+        self._wlock = simpy.Resource(env, capacity=1)
+        env.process(self._words_reader())
+        if self.geo.runtime:
+            env.process(self._words_dirs())
+        slave = last.m_out.interface.endpoints["slave"]
+        e_in = first._edge_of(dict(first.task.params)["s_in"])
+        while True:
+            cur = self._win[0] if self._win else None
+            due = None if cur is None else cur[0].first + cur[1] * per     # the next input word's arrival
+            offered = due is not None and env.now >= due - 1e-6 * per
+            j = ch.n_out                         # the next output word
+            ready = j % n != 0 or self._room(slave, n)
+            took, gave = ch.step(offered, ready, len(self._dirs))
+            if took:
+                cur[1] += 1
+                if cur[1] == n:                  # the frame's last word is in: release it upstream
+                    self._win.pop(0)
+                    cur[2].succeed()
+            if gave and j % n == 0:              # a frame's first word leaves: write the whole frame
+                f = j // n
+                geo = self.geo.direction(self._dirs[f]) if self.geo.runtime else self.geo
+                re, im = first._unpack(self._frames_in[f], e_in)
+                self._frames_in[f] = None
+                re, im, edge = self._transform(geo, re, im)
+                env.process(self._words_store(last.m_out, last._pack(re, im, edge), env.now - per))
+            if ch.moved:
+                yield env.timeout(per)
+            else:
+                # Nothing moved: empty, or frozen behind its output, or waiting for a word or a direction.
+                # Sleep until one of those changes -- never poll a consumer that may never read again.
+                self._wake = env.event()
+                waits = [self._wake]
+                if due is not None and not offered:
+                    waits.append(env.timeout(due - env.now))
+                if ch.busy() and not ready:
+                    waits.append(env.process(self._wait_room(slave, n)))
+                yield env.any_of(waits)
+                yield from self._to_cycle()
+            yield from self._last_at_instant()
+
+    def _to_cycle(self):
+        """On to the next cycle boundary (now, if on one)."""
+        per = self.clk.period
+        k = math.ceil(self.env.now / per - 1e-6)
+        if k * per > self.env.now:
+            yield self.env.timeout(k * per - self.env.now)
+
+    def _last_at_instant(self, rounds: int = 8):
+        """Step after the other events of this instant -- a frame begun, a direction arrived, room made --
+        so what the chain sees this cycle does not depend on the order SimPy happened to queue them in.  An
+        event within a millionth of a cycle is of this instant: a wait computed as a difference of times
+        (``begin_read``'s) lands a hair past the cycle.  A few rounds at most: two FFTs doing this at one
+        instant would otherwise wait for each other forever."""
+        tol = 1e-6 * self.clk.period
+        for _ in range(rounds):
+            nxt = self.env.peek()
+            if nxt > self.env.now + tol:
+                return
+            yield self.env.timeout(max(0.0, nxt - self.env.now))
+
+    @staticmethod
+    def _room(slave, n: int) -> bool:
+        """Would the consumer's queue admit a frame now?  As a write's admission asks
+        (``interface._admit_blocking``): room for ``min(n, capacity)`` words."""
+        cap = slave.nrx.capacity
+        return slave.nrx.level + min(n, cap) <= cap
+
+    @staticmethod
+    def _wait_room(slave, n: int):
+        """Until the consumer's queue would admit a frame: reserve the room and give it straight back."""
+        k = min(n, slave.nrx.capacity)
+        yield slave.nrx.put(k)
+        yield slave.nrx.get(k)
+
+    def _words_reader(self):
+        """Begin each input frame as it comes; release it when the chain has taken its last word."""
+        ep = self.tasks[0].s_in
+        while True:
+            x = yield from ep.begin_read(pending_ok=True)
+            done = self.env.event()
+            self._frames_in.append(np.asarray(x.data))
+            self._win.append([x, 0, done])
+            if not self._wake.triggered:
+                self._wake.succeed()
+            yield done
+            yield from ep.end_read(x)
+
+    def _words_dirs(self):
+        """Each frame's direction word, as it arrives (a runtime build)."""
+        ep = self.tasks[0].s_dir
+        while True:
+            d = np.asarray((yield from ep.get(nwords_max=1)))
+            self._dirs.append(bool(int(d.reshape(-1)[0]) & 1))
+            if not self._wake.triggered:
+                self._wake.succeed()
+
+    def _words_store(self, ep, words, start: float):
+        with self._wlock.request() as req:
+            yield req
+            yield from ep.write_pipelined(words, start)
+
     def _flat_forever(self):
         while True:
             yield from self._flat_frame()
+
+    def _transform(self, geo: m.Geometry, re: np.ndarray, im: np.ndarray):
+        """Every block's model function in task order: a frame's output ``(re, im)`` and the edge its words
+        are packed at -- what the children compute, without the edges between them."""
+        edge = None                              # the edge the last word-moving block packs at
+        for t in self.tasks:
+            kind = t.task.kind
+            if kind == "stage":
+                re, im = m.stage(geo, t.task.s, re, im)
+            elif kind in ("commutator", "commutator_buf"):
+                re, im = m.commute(re, t.task.d), m.commute(im, t.task.d)
+            elif kind == "reorder_pingpong":     # whole words move: its input edge's packing stays
+                perm = m.reorder_word_perm(self.geo)
+                r2, i2 = np.empty_like(re), np.empty_like(im)
+                r2[perm], i2[perm] = re, im
+                re, im = r2, i2
+                edge = t._edge_of(dict(t.task.params)["s_in"])
+                continue
+            if "m_out" in dict(t.task.params):
+                edge = t._edge_of(dict(t.task.params)["m_out"])
+        return re, im, edge
 
     def _flat_frame(self):
         """One frame: the boundary read, every block's model function in task order, the boundary
@@ -510,22 +680,7 @@ class SsrFft(HlsCopy, FreeRunMod):
         else:
             words, t0 = yield from first._get_words(first.s_in, self.geo.n_words)
             re, im = first._unpack(words, first._edge_of(dict(first.task.params)["s_in"]))
-        edge = None                              # the edge the last word-moving block packs at
-        for t in self.tasks:
-            kind = t.task.kind
-            if kind == "stage":
-                re, im = m.stage(geo, t.task.s, re, im)
-            elif kind == "commutator":
-                re, im = m.commute(re, t.task.d), m.commute(im, t.task.d)
-            elif kind == "reorder_pingpong":     # whole words move: its input edge's packing stays
-                perm = m.reorder_word_perm(self.geo)
-                r2, i2 = np.empty_like(re), np.empty_like(im)
-                r2[perm], i2[perm] = re, im
-                re, im = r2, i2
-                edge = t._edge_of(dict(t.task.params)["s_in"])
-                continue
-            if "m_out" in dict(t.task.params):
-                edge = t._edge_of(dict(t.task.params)["m_out"])
+        re, im, edge = self._transform(geo, re, im)
         if self._flat_rhythm is not None:
             t0 = self._flat_rhythm.start(t0, t0)
         start = t0 + self._flat_lat if self.timed else self.now

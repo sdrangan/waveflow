@@ -48,11 +48,13 @@ static void conj_mult_task(hls::stream<ap_uint<CORR_W_SPEC> >& s_x, hls::stream<
 Most Waveflow bodies follow the guide's default shape, a **loop per message**
 ([Design patterns for loop optimization](../../guide/vectorization/hls/loop_optimization.md)): a blocking
 read of the header, then a pipelined loop over the message's words. Here that would be a loop per frame:
-256 words of each spectrum, then return. It would be correct, and it would halve the correlator's rate.
+256 words of each spectrum, then return. It would be correct, and it would lose a few cycles every frame.
 
 A pipelined loop costs a few cycles to start and drain, so a loop per frame leaves a gap of a few cycles
-between frames. The inverse FFT behind `mult` turns any gap between two input frames into the loss of a
-whole frame time ([Timing](timing.md)). So `mult` has **no frame loop at all**. It is the shape of the
+between frames, and the inverse FFT behind `mult` passes a gap on: a few cycles lost every frame
+([Timing](timing.md)). (Before 2026-12-14 the FFT's delay-line commutators turned any gap into the loss of a
+whole frame time, half the correlator's rate.) Nothing requires that loss, so `mult` has **no frame loop
+at all**. It is the shape of the
 FFT's own tasks: one `while (1)` loop, pipelined at II=1, that does a word whenever **both** inputs have
 one. The guide gives the pattern, [a free-running element
 stage](../../guide/vectorization/hls/loop_optimization.md#a-free-running-element-stage-a-word-whenever-its-inputs-have-one).

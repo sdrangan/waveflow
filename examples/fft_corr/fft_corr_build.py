@@ -6,6 +6,7 @@
     python -m examples.fft_corr.fft_corr_build --through long_compare     # one 12-frame command
     python -m examples.fft_corr.fft_corr_build --through early_compare    # the early-TLAST scenario
     python -m examples.fft_corr.fft_corr_build --through bad_n_compare    # the n = 0 scenario
+    python -m examples.fft_corr.fft_corr_build --through stream_compare   # one-pair commands back to back
 
 The three stage bodies are hand-written (``src/``); everything else is generated: the schemas' C++, the three
 FFTs' sources (``ssr_fft.hls.write_sources_for``: the two forward FFTs as two copies, every shared format's
@@ -43,10 +44,10 @@ WORK_DIR = "xsi_work"
 #: The system top; it wraps the csynth'd kernel of the module's own name, so it is not called the same.
 TOP = "fft_corr_top"
 #: The scenarios run at RTL, each its own harness (``prefix`` in the DAG), and their bounds in cycles.
-SCENARIOS = {"": "test", "long_": "long", "early_": "early", "bad_n_": "bad_n"}
+SCENARIOS = {"": "test", "long_": "long", "early_": "early", "bad_n_": "bad_n", "stream_": "stream"}
 #: The traced run of ``test`` (``trace_compare``): what ``fft_corr_figures.py`` draws.
 TRACE_PREFIX = "trace_"
-N_CYCLES = {"test": 40000, "long": 40000, "early": 20000, "bad_n": 20000}
+N_CYCLES = {"test": 40000, "long": 40000, "early": 20000, "bad_n": 20000, "stream": 40000}
 CONFIG_H = "fft_corr_config.h"
 #: The package's complex toolkit (conj, cmult, cshift, cx_requantize), which ``mult`` computes with.
 COMPLEX_HEADERS = ("complex_utils", "wf_cint")
@@ -74,11 +75,16 @@ def render_config() -> str:
     ])
 
 
-def gen_headers(root: Path = HERE) -> None:
+def corr(commutator: str = fft_hls.DEFAULT_COMMUTATOR, name: str = "fft_corr") -> fc.FftCorr:
+    """The correlator, its FFTs' commutators *commutator* (``SsrFft.commutator``)."""
+    return fc.FftCorr(name=name, sim=Simulation(), fft_commutator=commutator)
+
+
+def gen_headers(root: Path = HERE, commutator: str = fft_hls.DEFAULT_COMMUTATOR) -> None:
     root = Path(root)
     # The three FFTs' sources in one call: the two forward FFTs are numbered into two copies exactly as
     # the top will be, and the input format's lane routines also get the 256-bit input word's width.
-    fft_hls.write_sources_for(fc.FftCorr(name="fft_corr", sim=Simulation()), root, INCLUDE_DIR,
+    fft_hls.write_sources_for(corr(commutator), root, INCLUDE_DIR,
                               extra_widths={fc.E_XY.elem: {fc.W_IN}})
     dag = BuildDag()
     dag.add(StreamUtilsStep(output_dir=INCLUDE_DIR))
@@ -105,10 +111,10 @@ def gen_top(mod, root: Path = HERE) -> str:
     return spec.top_name
 
 
-def generate(root: Path = HERE) -> str:
+def generate(root: Path = HERE, commutator: str = fft_hls.DEFAULT_COMMUTATOR) -> str:
     """Everything before csynth: the headers, and the top with its ``.tcl``."""
-    gen_headers(root)
-    return gen_top(fc.FftCorr(name=fc.FftCorr.cpp_kernel_name, sim=Simulation()), root)
+    gen_headers(root, commutator)
+    return gen_top(corr(commutator, fc.FftCorr.cpp_kernel_name), root)
 
 
 @dataclass(kw_only=True)
@@ -118,25 +124,27 @@ class CorrCodegenStep(BuildStep):
     description = "Generate the headers, the FFTs' sources and the top."
     params: ClassVar[dict] = {}
     produces: ClassVar[dict] = {"include": Path(INCLUDE_DIR), "gen": Path(GEN_DIR)}
+    commutator: str = fft_hls.DEFAULT_COMMUTATOR
 
     def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
         return False
 
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
         root = Path(config.root_dir)
-        generate(root)
+        generate(root, self.commutator)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR}
 
 
-def build_dag(work_dir=WORK_DIR) -> BuildDag:
-    """``codegen``, then the correlator's harness on each scenario (``""``, ``long_``, ``early_``, ``bad_n_``)."""
+def build_dag(work_dir=WORK_DIR, commutator: str = fft_hls.DEFAULT_COMMUTATOR) -> BuildDag:
+    """``codegen``, then the correlator's harness on each scenario (``""``, ``long_``, ``early_``, ``bad_n_``,
+    ``stream_``).  *commutator* is the FFTs' commutator form (``fft_corr_delay.py`` builds ``"delay"``)."""
     dag = BuildDag()
-    dag.add(CorrCodegenStep(name="codegen"))
+    dag.add(CorrCodegenStep(name="codegen", commutator=commutator))
     for prefix, kind in SCENARIOS.items():
-        add_system_steps(dag, harness(fc.FftCorr, workload=kind, n_cycles=N_CYCLES[kind]),
+        add_system_steps(dag, harness(corr(commutator), workload=kind, n_cycles=N_CYCLES[kind]),
                          work_dir=work_dir, top=TOP, prefix=prefix)
     # ``test`` again, traced: the waveform the timing page's activity figure is drawn from (fft_corr_figures.py).
-    add_system_steps(dag, harness(fc.FftCorr, workload="test", n_cycles=N_CYCLES["test"]),
+    add_system_steps(dag, harness(corr(commutator), workload="test", n_cycles=N_CYCLES["test"]),
                      work_dir=work_dir, top=TOP, prefix=TRACE_PREFIX, trace=True)
     return dag
 

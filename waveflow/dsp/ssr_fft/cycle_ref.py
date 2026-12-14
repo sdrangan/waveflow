@@ -1,4 +1,8 @@
-"""The commutator task, one tick at a time -- the C++ body's algorithm, written in Python.
+"""The commutator tasks, one tick at a time -- the C++ bodies' algorithms, written in Python.
+
+Two forms: :class:`CommutatorTask`, the delay line (``ssr_fft_commutator_task``, described below), and
+:class:`BufferedCommutatorTask`, the ping-pong buffer (``ssr_fft_commutator_buf_task``,
+``SsrFft(commutator="buffer")``).
 
 :func:`.model.commute` says *what* a commutator computes (a block-transpose gather).  This module
 says *how* the free-running task computes it, at one word per tick, with nothing but delay lines
@@ -106,15 +110,76 @@ class CommutatorTask:
         return self.cnt != 0 or self.flush
 
 
+class BufferedCommutatorTask:
+    """The buffered commutator (``SsrFft(commutator="buffer")``), one loop iteration a :meth:`step` --
+    ``ssr_fft_commutator_buf_task``'s ``while(1)`` body, statement for statement.
+
+    A ping-pong buffer of one group a half.  The write side stores each arriving word into the filling
+    half at its natural word (a gap stalls it; nothing ticks); the read side, once a half holds a
+    complete group, writes output word ``{j, e}`` a cycle, lane ``l`` taking input (slot ``l``, lane
+    ``j``).  No flush and no phase: the latency is ``R*D`` cycles whatever the gaps.
+
+    The banks are skewed: sample (slot ``i``, lane ``j``) lives in bank ``(i + j) mod R`` at word
+    ``i*D + e``, so each side touches every bank once a cycle (see the C++ body)."""
+
+    def __init__(self, d: int, r: int = 4) -> None:
+        self.d, self.r = d, r
+        self.group = r * d
+        self.bank = [[0] * (2 * self.group) for _ in range(r)]
+        self.wcnt = self.rcnt = 0
+        self.whalf = self.rhalf = False
+        self.full = [False, False]
+
+    def step(self, fifo_in: deque, out: list) -> bool:
+        """One loop iteration.  Returns False if it neither read nor wrote."""
+        r, d, g = self.r, self.d, self.group
+        wfull = self.full[self.whalf]
+        rfull = self.full[self.rhalf]
+        do_w = not wfull and bool(fifo_in)
+        do_r = rfull
+        if do_r:
+            j, e = self.rcnt // d, self.rcnt % d
+            v = [self.bank[b][(g if self.rhalf else 0) + ((b - j) % r) * d + e] for b in range(r)]
+            out.append([v[(ln + j) % r] for ln in range(r)])
+        if do_w:
+            i = self.wcnt // d
+            x = fifo_in.popleft()
+            for b in range(r):
+                self.bank[b][(g if self.whalf else 0) + self.wcnt] = x[(b - i) % r]
+        r_done = do_r and self.rcnt == g - 1
+        w_done = do_w and self.wcnt == g - 1
+        if do_r:
+            self.rcnt = 0 if r_done else self.rcnt + 1
+        if do_w:
+            self.wcnt = 0 if w_done else self.wcnt + 1
+        if r_done:
+            self.full[self.rhalf] = False
+            self.rhalf = not self.rhalf
+        if w_done:
+            self.full[self.whalf] = True
+            self.whalf = not self.whalf
+        return do_r or do_w
+
+    @property
+    def busy(self) -> bool:
+        """A complete group still to read out (a part-filled half waits for its words)."""
+        return any(self.full)
+
+
+#: The commutator forms by ``SsrFft.commutator``: the delay line (default) and the buffered one.
+TASKS = {"delay": CommutatorTask, "buffer": BufferedCommutatorTask}
+
+
 def run(words: np.ndarray, d: int, r: int = 4, *, gaps: dict[int, int] | None = None,
-        max_ticks: int = 10_000_000) -> np.ndarray:
+        max_ticks: int = 10_000_000, commutator: str = "buffer") -> np.ndarray:
     """Feed ``words`` (shape ``(n, R)``) through one commutator; return everything it writes.
 
     ``gaps`` maps an input word index to a number of idle cycles before that word is offered --
     the input FIFO is empty during them, so the task stalls, bubbles or idles as the rules say.
+    ``commutator`` picks the form (:data:`TASKS`).
     """
     gaps = gaps or {}
-    task = CommutatorTask(d, r)
+    task = TASKS[commutator](d, r)
     fifo: deque = deque()
     out: list = []
     pending = list(range(len(words)))

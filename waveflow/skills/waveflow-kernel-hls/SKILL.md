@@ -21,8 +21,8 @@ something else.
    the pipeline drain between messages matters), and no straight-line body without a loop (it cannot
    reach II=1).
    **The one exception: a free-running element stage**, a stage with no message at all between blocks
-   that frame by count (a multiply between FFTs), where a gap between frames costs the block behind it
-   a frame. It is one `while (1)` loop at `PIPELINE II=1` that tests `!s_x.empty() && !s_y.empty()`
+   that frame by count (a multiply between FFTs), where every idle cycle between frames is a cycle lost
+   in the block behind it. It is one `while (1)` loop at `PIPELINE II=1` that tests `!s_x.empty() && !s_y.empty()`
    and then reads **every input or none**: never a blocking read at the loop head (it strands a
    burst's tail). Only for inputs that arrive aligned, and only with no state across words
    (`loop_optimization.md`, *A free-running element stage*).

@@ -1,0 +1,119 @@
+{
+ "tools": "Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz",
+ "delay": {
+  "csynth": {
+   "estimate_ns": 2.901,
+   "BRAM_18K": 150,
+   "DSP": 176,
+   "FF": 80070,
+   "LUT": 67761,
+   "URAM": 0
+  },
+  "scenarios": {
+   "test": {
+    "compared_clean": true,
+    "status": [
+     2311,
+     3079,
+     3591,
+     4615
+    ],
+    "intervals": [
+     768,
+     512,
+     1024
+    ]
+   },
+   "long": {
+    "compared_clean": true,
+    "status": [
+     5127,
+     5639
+    ],
+    "intervals": [
+     512
+    ]
+   },
+   "stream": {
+    "compared_clean": true,
+    "status": [
+     2311,
+     2823,
+     3335,
+     3847,
+     4359,
+     4871,
+     5383,
+     5895
+    ],
+    "intervals": [
+     512,
+     512,
+     512,
+     512,
+     512,
+     512,
+     512
+    ]
+   }
+  }
+ },
+ "buffer": {
+  "csynth": {
+   "estimate_ns": 2.901,
+   "BRAM_18K": 162,
+   "DSP": 176,
+   "FF": 84540,
+   "LUT": 71118,
+   "URAM": 0
+  },
+  "scenarios": {
+   "test": {
+    "compared_clean": true,
+    "status": [
+     2753,
+     3273,
+     3537,
+     4313
+    ],
+    "intervals": [
+     520,
+     264,
+     776
+    ]
+   },
+   "long": {
+    "compared_clean": true,
+    "status": [
+     5755,
+     6019
+    ],
+    "intervals": [
+     264
+    ]
+   },
+   "stream": {
+    "compared_clean": true,
+    "status": [
+     2753,
+     3017,
+     3281,
+     3545,
+     3809,
+     4073,
+     4337,
+     4601
+    ],
+    "intervals": [
+     264,
+     264,
+     264,
+     264,
+     264,
+     264,
+     264
+    ]
+   }
+  }
+ }
+}

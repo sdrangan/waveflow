@@ -5,7 +5,7 @@ grand_parent: DSP Blocks
 nav_order: 0.5
 audience: python
 api: [SsrFft, Geometry]
-summary: "How SsrFft is built: the input transposer, the radix-4 stages and their twiddle rotations, the commutators between them, the digit-reversal reorder, as one free-running hls::task each; what a commutator actually is (an R x R block transpose made of delay lines and a switch, with a worked example); why the digit reversal is a commutator plus a whole-word permutation; why nothing stops between frames; where the arithmetic loses precision and how the output grows; and what each layer of Waveflow contributes."
+summary: "How SsrFft is built: the input transposer, the radix-4 stages and their twiddle rotations, the commutators between them, the digit-reversal reorder, as one free-running hls::task each; what a commutator actually is (an R x R block transpose through a ping-pong buffer of one group, skewed across banks, with a worked example; and the delay-line form it replaced); why the digit reversal is a commutator plus a whole-word permutation; why nothing stops between frames; where the arithmetic loses precision and how the output grows; and what each layer of Waveflow contributes."
 ---
 
 # Architecture
@@ -67,22 +67,38 @@ places in the FFT need different `D` -- the transposer uses `D = 1, 4, 16, ...`,
 commutators the same sizes in reverse -- but it is one operation, one Python function
 (`model.commute`) and one C++ body, templated on `D`.
 
-In hardware it needs no memory addressing at all, only shift registers and a switch, in three parts:
+In hardware it is a **ping-pong buffer of one group**: `R` banks, each two halves of `R·D` words. The
+write side fills one half as words arrive; once the half holds a whole group, the read side empties it
+in output order while the write side fills the other. A word can only be read once its group is
+complete, so every sample comes out one group, `R·D` words, after it went in, plus the task's pipeline.
 
-1. an **input triangle**: lane `j` is delayed `j·D` words;
-2. a **rotating switch**: output lane `l` takes input lane `(k − l) mod R`, where the slot `k`
-   advances every `D` words;
-3. an **output triangle**: lane `l` is delayed `(R − 1 − l)·D` words.
+Each output word takes one sample from each of `R` input words, so the samples are **skewed across the
+banks** for every read to hit a different bank: input slot `i`, lane `j`, position `e` is written to bank
+`(i + j) mod R` at word `i·D + e`. A write puts each of its `R` samples in a different bank; a read of
+output slot `j` takes lane `i` from bank `(i + j) mod R` at word `i·D + e`, again one per bank. Both run
+every cycle, at II = 1. The smallest case, `R = 2`, `D = 1`, turns words `(a0, b0), (a1, b1)` into
+`(a0, a1), (b0, b1)`:
 
-Every sample comes out `(R − 1)·D` words later; the triangles undo each other's skew, and the switch
-moves each block to its lane. The smallest case, `R = 2`, `D = 1`, turns words `(a0, b0), (a1, b1)`
-into `(a0, a1), (b0, b1)`:
-
-| tick | after input delay (lane 1 delayed 1) | switch | after output delay (lane 0 delayed 1) |
+| step | bank 0 | bank 1 | word out |
 |---|---|---|---|
-| 0 | (a0, –) | straight → (a0, –) | (–, –) |
-| 1 | (a1, b0) | swap → (b0, a1) | **(a0, a1)** |
-| 2 | (–, b1) | straight → (–, b1) | **(b0, b1)** |
+| write slot 0, `(a0, b0)` | `a0` at 0 | `b0` at 0 | |
+| write slot 1, `(a1, b1)`: skewed, lane 0 to bank 1 | `b1` at 1 | `a1` at 1 | |
+| read slot 0: lane 0 from bank 0 at 0, lane 1 from bank 1 at 1 | | | **`(a0, a1)`** |
+| read slot 1: lane 0 from bank 1 at 0, lane 1 from bank 0 at 1 | | | **`(b0, b1)`** |
+
+The buffer keeps no phase and needs no flush: the read side starts when a half is full, whenever that
+is. So an idle cycle at the input is an idle cycle at the output, and no more -- the frame interval after
+a gap of `g` cycles is `L/R + g`, and a frame's latency is one value whatever arrived before it
+([Timing](timing.md)).
+
+**The delay-line form**, `SsrFft(commutator="delay")`, the default until 2026-12-14, is kept for
+comparison. It needs no addressing, only shift registers and a switch: lane `j` delayed `j·D` words, a
+switch that moves output lane `l` to input lane `(k − l) mod R` as the slot `k` advances every `D` words,
+and lane `l` delayed `(R − 1 − l)·D` more. Every sample comes out `(R − 1)·D` words later, `D` sooner
+than the buffer's. But it ticks in whole groups and must push a group of bubbles through after its last
+data to empty the output triangle, so after **any** idle cycle the FFT loses a frame-time:
+`max(2L/R, L/R + g)`. The buffered form costs a group of latency per commutator (about `11L/48` over the
+FFT, 221 cycles at `L = 1024`) and a few BRAM to remove that (`plans/ssr_fft_gap_throughput.md`).
 
 A group spans `R·D` words, never more than a frame, so a commutator never mixes frames: output frame
 `k` comes entirely from input frame `k`, delayed. That is what lets the Python model treat each
@@ -102,9 +118,9 @@ At `L = 16` and 64 the permutation is the identity. The buffer has two implement
 
 Every task is a `while (1)` loop at one word per cycle. There is no per-frame function to return
 from, no loop bound to reach, no window to drain; a frame exists only as a **counter** -- the word's
-position in its sub-transform, which addresses the twiddle ROM, and the commutator's tick, which
-drives its switch. So frames follow each other with no gap, and the interval is `L/R` by
-construction.
+position in its sub-transform, which addresses the twiddle ROM, and a commutator's place in its
+group. So frames follow each other with no gap, and the interval is `L/R` back to back -- and, with the
+buffered commutators, `L/R + g` after a gap of `g`.
 
 That is the whole difference from the vendor core, whose blocks are functions a dataflow region
 calls once per frame. [The Vitis FFT](../../vitis_l1/fft/index.md#why-vitisfft-is-far-below-the-architectures-rate)
