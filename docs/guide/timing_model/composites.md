@@ -39,6 +39,20 @@ least (the stage idle, nothing queued). os_filterbank keeps them in one table, `
 Never a constant at the end to absorb cycles no cause explains. When the stage is a candidate for reuse,
 declare it as a [timed phase](./timed_phases.md) and calibrate it instead.
 
+fft_corr does that. Each of its three stages (`rx`, `mult`, `tx`) declares its timed phases and is fitted
+alone, in its own harness at RTL (`fft_corr_build --through mult_calib_phases`). The numbers go to a store
+under the stage's identity, and the correlator's pysim finds them there. Composed with nothing else read
+off the correlator, every status lands within 0.14% of the RTL, and the stream interval is exact (Vitis HLS
+/ xsim 2025.1). Two things made the stand-alone numbers transfer:
+
+- **A span starts at an event the body waits on.** Alone, a stage's ports have Vitis's register slices,
+  so an input is accepted up to two words before the body reads it. A span from an input that was already
+  waiting measures that queue, not the body. When a step waits on two things (a command's first answer
+  waits for the command *and* for the previous command to finish), declare one lead for each, ending at
+  the same event. They are lower bounds, and the fit takes each one's lower envelope.
+- **A free-running stage overlaps its frames.** `mult`'s latency is paid once, not once a frame:
+  `pipeline(..., overlap=2)` ([Pipelined bodies](./streaming.md)).
+
 ### 2. Calibrated on the patterns it will see
 
 A block's model is only as good as the inputs it was measured on. `SsrFft` was measured back to back and on

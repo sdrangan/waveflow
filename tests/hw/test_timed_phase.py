@@ -301,6 +301,106 @@ Float32 = FloatField.specialize(bitwidth=32)
 Int32 = IntField.specialize(bitwidth=32)
 
 
+@dataclass
+class _ElemMult(FreeRunMod):
+    """Pattern 2 with two loads: a free-running element stage, a word of each input to a word out --
+    latency 5 from each input's first word, then a word a cycle."""
+
+    clk: Clock = field(default_factory=lambda: Clock(freq=1.0))
+    overlap: int = 0
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.s_a = StreamIFSlave(name=f"{self.name}_s_a", sim=self.sim, bitwidth=64)
+        self.s_b = StreamIFSlave(name=f"{self.name}_s_b", sim=self.sim, bitwidth=64)
+        self.m_out = StreamIFMaster(name=f"{self.name}_m_out", sim=self.sim, bitwidth=64)
+        for ep in (self.s_a, self.s_b, self.m_out):
+            self.add_endpoint(ep)
+        self.phase = TimedPhase(
+            "elem", spans={"lat_a": (self.s_a.first, self.m_out.first),
+                           "lat_b": (self.s_b.first, self.m_out.first),
+                           "fill": (self.m_out.first, self.m_out.last)},
+            seed={"lat_a": {"intercept": 5.0}, "lat_b": {"intercept": 5.0}, "fill": {"intercept": 7.0}})
+        self.add_timing_phase(self.phase)
+
+    def run_iter(self):
+        yield from self.phase.pipeline(lambda a, b: a * b, load=(self.s_a.get(nwords_max=8),
+                                                                 self.s_b.get(nwords_max=8)),
+                                       store=self.m_out.write(), overlap=self.overlap)
+
+
+def _elem_run(frames: int, overlap: int, b_at: float = 0.0):
+    """*frames* bursts of 8 on each input (``b`` from *b_at*); the module and ``[(delivery, words)]``."""
+    sim = Simulation()
+    env = sim.env
+    dut = _ElemMult(name="dut", sim=sim, overlap=overlap)
+    da = StreamIFMaster(name="da", sim=sim, bitwidth=64)
+    db = StreamIFMaster(name="db", sim=sim, bitwidth=64)
+    snk = StreamIFSlave(name="snk", sim=sim, bitwidth=64, queue_size=64)
+    for name, m, s in (("a", da, dut.s_a), ("b", db, dut.s_b), ("o", dut.m_out, snk)):
+        f = StreamIF(name=name, sim=sim, bitwidth=64, clk=Clock(freq=1.0), depth=16)
+        f.bind("master", m)
+        f.bind("slave", s)
+    out = []
+
+    def drv(ep, delay):
+        if delay:
+            yield env.timeout(delay)
+        for k in range(frames):
+            yield from ep.write(np.arange(8, dtype=np.uint64) + k)
+
+    def sink():
+        for _ in range(frames):
+            w = yield from snk.get()
+            out.append((env.now, [int(x) for x in w]))
+
+    env.process(drv(da, 0))
+    env.process(drv(db, b_at))
+    env.process(sink())
+    env.process(dut._run_iter_forever())
+    env.run(until=500)
+    return dut, out
+
+
+class TestSeveralLoads:
+    """``pipeline(load=(a, b), overlap=k)``: an element stage on aligned inputs, free-running."""
+
+    def test_the_compute_takes_a_word_of_each_input(self):
+        _dut, out = _elem_run(1, 0)
+        assert out[0][1] == [k * k for k in range(8)]
+
+    def test_sequential_firings_pay_the_latency_every_frame(self):
+        """overlap=0: the next frame is read only once this one's store is done -- a gap a frame."""
+        dut, out = _elem_run(3, 0)
+        assert [t for t, _w in out] == [13.0, 25.0, 37.0]
+
+    def test_overlapped_firings_stream_the_frames_back_to_back(self):
+        """overlap=2: the next frame is read while this one's store leaves -- the latency is paid once
+        (first word at 1, the first result at 6, then a frame every 8 cycles)."""
+        dut, out = _elem_run(3, 2)
+        assert [t for t, _w in out] == [13.0, 21.0, 29.0]
+        assert [x[1] for x in dut.m_out.xfer_log] == [6.0, 14.0, 22.0]
+        recs = [(r.span, r.start[3], r.end[3], r.actual) for r in dut.phase.records[:3]]
+        assert recs == [("lat_a", 1.0, 6.0, 5.0), ("lat_b", 1.0, 6.0, 5.0), ("fill", 6.0, 13.0, 7.0)]
+
+    def test_the_later_input_sets_the_start(self):
+        """``b`` 4 cycles late: the store starts its latency after b's first word; a's span is the
+        longer, and both are lower bounds (they share their end event)."""
+        dut, out = _elem_run(1, 2, b_at=4.0)
+        assert [t for t, _w in out] == [17.0]
+        lat = {r.span: (r.start[3], r.actual) for r in dut.phase.records if r.span != "fill"}
+        assert lat == {"lat_a": (1.0, 9.0), "lat_b": (5.0, 5.0)}
+        assert dut.phase.lower_bounds == {"lat_a", "lat_b"}
+
+    def test_a_load_with_no_latency_span_is_refused(self):
+        sim = Simulation()
+        a = _PipeDoubler(name="a", sim=sim)
+        gen = a.phase.pipeline(lambda x, y: x, load=(a.s_in.get(), a.s_b.get()),
+                               store=a.m_out.write(), nwords=8)
+        with pytest.raises(RuntimeError, match=r"needs one span \(a_s_b.first"):
+            next(gen)
+
+
 def _f32_words(x, word_bw):
     from waveflow.hw.arrayutils import write_array
 

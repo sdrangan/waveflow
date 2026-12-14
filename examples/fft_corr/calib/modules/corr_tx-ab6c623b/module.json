@@ -1,0 +1,7 @@
+{
+  "key": "corr_tx-ab6c623b",
+  "cls_name": "CorrTx",
+  "cls_module": "examples.fft_corr.fft_corr",
+  "params": {},
+  "signature": "ab6c623bdb21f23785884c5cb462a0595b9f2c6e8a58518206135c487d9b1e85"
+}

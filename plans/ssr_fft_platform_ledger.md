@@ -121,6 +121,37 @@ xczu48dr, 250 MHz).** `python -m examples.fft_corr.fidelity`.
   composes from parts calibrated alone. If not, the difference is the finding (a stage that costs less or
   more in context, `composites.md` item 2's last point).
 
+**Record (2026-12-15; Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz).** Done: **fft_corr composes from parts
+calibrated alone.**
+
+- **The harnesses.** Each stage gets its own free-running top (`fft_corr_build.STAGES`), a `calib`
+  workload (five commands of 1-3 frames back to back, then `n = 0`) and `add_calib_steps` into the store
+  `examples/fft_corr/calib/` (`<stage>_calib_phases`). A stand-alone csynth plus a traced XSI run is about
+  a minute a stage.
+- **The phases.**
+  - `mult`: Pattern 2 with two loads, `lat_x` = `lat_y` = 5, fill 255.
+  - `rx`: one phase of two leads to the command's first `x`: `cmd` 7 from the command, `after` 9 from the
+    previous command's last `x`.
+  - `tx`: one phase of two leads to the Resp (`tag` 2, `after` 2 from the previous Status), `bad` 2,
+    `status` 1.
+  - Each fit's rows are all equal: no residual.
+- **Two framework extensions it needed** (`waveflow/hw/timed_phase.py`, tests in `test_timed_phase.py`):
+  - `pipeline(load=(a, b), overlap=k)`: several aligned loads, and a free-running stage whose next frame
+    is read while its store leaves.
+  - `timeout()` on a phase of several spans that end at one event: leads, each a lower bound; a lead
+    whose start has no new transfer (the first command) is absent.
+- **The finding that made it transfer.** The first calibration used one span a step (`tx`: tag -> Resp,
+  Resp -> z, Status -> next tag). Its rows were 2 to 522 cycles and negative. Alone, a stage's ports carry
+  Vitis's register slices, so an input is accepted up to two words before the body reads it, and a span
+  from it measures the queue. Declaring what the body waits on (two leads, the envelope) gave constant
+  rows. Rule in `composites.md` item 1.
+- **The gate.** With only these records and the FFT's platform records, every status is −2 (`bad_n`'s
+  last −4, `long` −6 / −5): at most −0.14%, inside the 1% gate. The stream interval is exactly 264, and
+  the residual is uniform. Stage 1's constants, read off the correlator, were exact but for `long` −3.
+  The −2 is mostly the reset: the correlator's RTL accepts its first word at cycle 2, the pysim driver at
+  0. Plus a cycle of the register slices (`mult`'s latency is 5 alone, 6 between the FFTs' FIFOs).
+  `STAGE_CYC` is deleted.
+
 ### Stage 2. An SsrFft record per synthesized configuration
 
 - **The record.** A module record `modules/ssr_fft-<hash>/` keyed by `SsrFft`'s resolved parameters

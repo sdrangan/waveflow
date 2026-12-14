@@ -7,11 +7,17 @@
     python -m examples.fft_corr.fft_corr_build --through early_compare    # the early-TLAST scenario
     python -m examples.fft_corr.fft_corr_build --through bad_n_compare    # the n = 0 scenario
     python -m examples.fft_corr.fft_corr_build --through stream_compare   # one-pair commands back to back
+    python -m examples.fft_corr.fft_corr_build --through rx_calib_phases  # rx's timed phases, alone at RTL
+    python -m examples.fft_corr.fft_corr_build --through mult_calib_phases   # (and tx_calib_phases)
 
 The three stage bodies are hand-written (``src/``); everything else is generated: the schemas' C++, the three
 FFTs' sources (``ssr_fft.hls.write_sources_for``: the two forward FFTs as two copies, every shared format's
 lane routines at every width it needs), a configuration header of the example's constants, and the
 free-running top.  Built for the RFSoC 4x2 at 250 MHz, the FFT's target.
+
+Each stage also has a top of its own, for its calibration (``<stage>_calib_phases``): the stage alone in its
+harness on its ``calib`` workload, traced at RTL, its timed phases fitted and filed in ``calib/`` under its
+identity -- what the correlator's pysim loads (``plans/ssr_fft_platform_ledger.md`` Stage 1b).
 """
 from __future__ import annotations
 
@@ -21,6 +27,7 @@ from typing import Any, ClassVar
 
 import examples.fft_corr.fft_corr as fc
 from waveflow.build.build import BuildConfig, BuildDag, BuildStep
+from waveflow.build.phase_calib import add_calib_steps
 from waveflow.build.composite_gen import (
     GEN_DIR,
     INCLUDE_DIR,
@@ -33,6 +40,7 @@ from waveflow.build.composite_gen import (
 )
 from waveflow.build.streamutils import ArithUtilsStep, MemMgrStep, StreamUtilsStep
 from waveflow.build.system_dag import add_system_steps
+from waveflow.calib.record_store import ModuleStore
 from waveflow.dsp.ssr_fft import hls as fft_hls
 from waveflow.hw.arrayutils import _array_utils_filename, _array_utils_namespace
 from waveflow.hw.dataschema import DataSchemaStep
@@ -49,6 +57,9 @@ SCENARIOS = {"": "test", "long_": "long", "early_": "early", "bad_n_": "bad_n", 
 TRACE_PREFIX = "trace_"
 N_CYCLES = {"test": 40000, "long": 40000, "early": 20000, "bad_n": 20000, "stream": 40000}
 CONFIG_H = "fft_corr_config.h"
+#: The stages calibrated alone (``<prefix>calib_phases``), each its own top.
+STAGES = {"rx": fc.CorrRx, "mult": fc.ConjMult, "tx": fc.CorrTx}
+STAGE_N_CYCLES = 20000
 #: The package's complex toolkit (conj, cmult, cshift, cx_requantize), which ``mult`` computes with.
 COMPLEX_HEADERS = ("complex_utils", "wf_cint")
 
@@ -100,8 +111,10 @@ def gen_headers(root: Path = HERE, commutator: str = fft_hls.DEFAULT_COMMUTATOR)
 
 
 def gen_top(mod, root: Path = HERE) -> str:
-    spec = composite_top_spec(mod, width=fc.W_IN,
-                              port_widths={n: int(ep.bitwidth) for n, ep in mod.boundary})
+    """The free-running top of *mod* -- the correlator, or one stage alone (each port at its own width)."""
+    widths = ({n: int(ep.bitwidth) for n, ep in mod.boundary} if isinstance(mod, fc.FftCorr)
+              else None)                     # a stage: its endpoint_port_widths
+    spec = composite_top_spec(mod, width=fc.W_IN, port_widths=widths)
     gen = Path(root) / GEN_DIR
     gen.mkdir(parents=True, exist_ok=True)
     (gen / f"{spec.top_name}.cpp").write_text(render_top(spec), encoding="utf-8")
@@ -114,6 +127,8 @@ def gen_top(mod, root: Path = HERE) -> str:
 def generate(root: Path = HERE, commutator: str = fft_hls.DEFAULT_COMMUTATOR) -> str:
     """Everything before csynth: the headers, and the top with its ``.tcl``."""
     gen_headers(root, commutator)
+    for cls in STAGES.values():
+        gen_top(cls(name=cls.cpp_kernel_name, sim=Simulation()), root)
     return gen_top(corr(commutator, fc.FftCorr.cpp_kernel_name), root)
 
 
@@ -146,6 +161,11 @@ def build_dag(work_dir=WORK_DIR, commutator: str = fft_hls.DEFAULT_COMMUTATOR) -
     # ``test`` again, traced: the waveform the timing page's activity figure is drawn from (fft_corr_figures.py).
     add_system_steps(dag, harness(corr(commutator), workload="test", n_cycles=N_CYCLES["test"]),
                      work_dir=work_dir, top=TOP, prefix=TRACE_PREFIX, trace=True)
+    # Each stage alone, its timed phases calibrated at RTL and filed in calib/ (Stage 1b): <stage>_calib_*.
+    for stage, cls in STAGES.items():
+        add_calib_steps(dag, harness(cls, workload="calib", n_cycles=STAGE_N_CYCLES), work_dir=work_dir,
+                        top=f"{cls.cpp_kernel_name}_top", prefix=f"{stage}_calib_",
+                        store=ModuleStore(fc.CALIB))
     return dag
 
 

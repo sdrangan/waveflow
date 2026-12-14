@@ -190,6 +190,33 @@ print(dut.results[0].load.nwords, [rec.short for rec in dut.loop_phase.records])
 5 [True, True]
 ```
 
+## Several inputs, free-running
+
+An **element stage** reads a word of each of several inputs that arrive aligned and writes a word: the
+multiply between two FFTs, say. Its HLS body is one `while (1)` loop with no message between frames
+(`loop_optimization.md`, *A free-running element stage*). Two things change from the pattern above:
+
+- **One load an input.** Pass a tuple, `load=(ep_a.get(...), ep_b.get(...))`. `compute` takes one
+  argument a load. The phase declares a latency span from each load's `first` to the store's `first`,
+  plus the fill. The store starts when every input allows, so each latency is a **lower bound**: it
+  shares its end event with the others, and the fit takes the lower envelope of its rows.
+- **`overlap=k`.** With nothing between frames, the next frame is read while this one's store is still
+  leaving: the latency is paid once, not once a frame. The body returns as soon as its loads are read.
+  The store finishes in the background, in order, with up to `k` in flight (`k = 2`: a frame written
+  while the next is read). `r.store` is then `None`.
+
+<!-- snippet: skip -->
+```python
+# examples/fft_corr/fft_corr.py, ConjMult: lat_x, lat_y and fill, fitted alone in its harness at RTL
+yield from self.elem_phase.pipeline(compute, load=(self.s_x.get(nwords_max=NW),
+                                                   self.s_y.get(nwords_max=NW)),
+                                    store=self.m_z.write(), overlap=2)
+```
+
+Without `overlap`, the same three frames pay the latency every frame. Latency 5, 8 words a frame:
+results at 13, 25 and 37 sequential, against 13, 21 and 29 overlapped (`tests/hw/test_timed_phase.py`,
+`TestSeveralLoads`).
+
 ## Streaming versus block is one event
 
 A [sequential body](./block.md) is the same idea with the span starting at the input's **last** beat:
