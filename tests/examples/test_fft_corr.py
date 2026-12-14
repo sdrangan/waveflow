@@ -144,10 +144,11 @@ def test_rtl_timing_is_exact(dag, prefix):
 
 #: How far pysim's last status may be from the RTL's (:data:`LAST_STATUS`), a fraction of the RTL's cycle
 #: (``plans/ssr_fft_platform_ledger.md`` Stage 1).  Measured with the stages cut-through and timed
-#: (``fc.STAGE_CYC``): every status of every scenario within -0.26%, pysim short -- -6 cycles, the two
-#: FFTs in series 3 each (the library's own, ``docs/guide/dsp/ssr_fft/timing.md``); on ``long`` -15, the
-#: tag FIFO's stall a loop that counts them twice, and 3 cycles of burst granularity.  Before
-#: (store-and-forward stages): +36% to +161%.
+#: (``fc.STAGE_CYC``) and the FFTs' task latencies looked up on the platform (``SsrFft.platform_dir``,
+#: Stage 2): every status of ``test``, ``early``, ``bad_n``, ``stream`` on the RTL's cycle, ``long`` -3
+#: (-0.05%: at RTL ``rx`` holds a frame's last word through its tag FIFO's stall, pysim a whole frame --
+#: burst granularity).  With the analytic FFT latencies, -6 (-15 on ``long``); with store-and-forward
+#: stages, +36% to +161%.
 PYSIM_TOL = 0.01
 
 

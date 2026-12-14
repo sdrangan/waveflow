@@ -106,6 +106,20 @@ xczu48dr, 250 MHz).** `python -m examples.fft_corr.fidelity`.
 - **The general lesson, for the docs (Stage 5):** a composite whose stages are store-and-forward in pysim
   is not near its RTL -- here +36% to +161% -- and nothing failed: its RTL gates compare words. A new
   composite needs the cycle gate from the start (`composites.md` item 4).
+- **What this does not show (the user's question, 2026-12-15).** `STAGE_CYC` was read off the composite's
+  own traces, so the gate shows the structure is right (cut-through, the FFT's library timing composing
+  with the rest) but the stages' constants were fitted on the whole, not calibrated alone. The stages have
+  harnesses for bits only, no timing model and nothing in the ledger. **Stage 1b** below does it the
+  intended way.
+
+### Stage 1b. `rx`, `mult`, `tx` calibrated alone, then composed
+
+- Declare each stage's timing as a timed phase (`docs/guide/timing_model/timed_phases.md`), calibrated in
+  its own harness at RTL (`harness(fc.ConjMult)` etc. through the system flow), the result a record the
+  stage's pysim looks up -- not `STAGE_CYC`.
+- Rerun the composite gate with only those (no constant read off the composite). Within 1%: fft_corr
+  composes from parts calibrated alone. If not, the difference is the finding (a stage that costs less or
+  more in context, `composites.md` item 2's last point).
 
 ### Stage 2. An SsrFft record per synthesized configuration
 
@@ -128,6 +142,36 @@ xczu48dr, 250 MHz).** `python -m examples.fft_corr.fidelity`.
   key, and test that a traced rerun writes a fresh VCD.
 - **Done when:** `test_chain.py` and `test_words.py` pass from the records alone; the two `L = 64` records
   are published.
+
+**Record, part 1 -- the task latencies (2026-12-15; Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz).** Started
+here because Stage 1 left exactly the FFT's -3 a transform at `L = 1024`.
+- **Where it was.** Every task's hop traced at RTL (`ssr_fft_gaps.trace_task_hops`: each channel's first
+  write less the one before, and the two boundary hops), at `L` = 16, 64, 256, 1024, 4096 forward, 1024
+  inverse, 64 runtime. The commutators were already exact. **A stage's hop is csynth's pipeline depth**
+  (its `PipelineDepth`, 3 to 5), where pysim charged a fixed 4 (3 + its hop); and the ping-pong reorder's
+  output hop is `L/R + 3` against pysim's `L/R + 2`. Together they are the whole of pysim's per-length
+  constant (0, 0, -1, -3, -5) -- to the cycle.
+- **No analytic rule.** On the fixed builds the depths fit a rule (3 for the last stage; 5 when the
+  twiddle ROM is in BRAM or the stage's input is 23 bits or more; 4 otherwise), but the runtime build's
+  `st1` is 5 where it says 4: they are csynth's choices. So they are measured, per configuration.
+- **The record** (`waveflow/dsp/ssr_fft/calib.py`): one `target="timing"`, `source="xsi"` record in the
+  platform's module store (`modules/ssr_fft-<key>/timing/records.jsonl`), keyed by the FFT's build
+  parameters (its `module_key`, which excludes `pysim`), payload the traced hops and each task's pysim
+  latency (`hop - 1`; the input task `hop - 2`). Written by
+  `python -m examples.ssr_fft.ssr_fft_calibrate --length ... [--inverse] [--direction runtime] [--reuse]`.
+  Seven configurations filed on the packaged `xczu48dr_250mhz_vitis2025_1`.
+- **Lookup:** `SsrFft(platform_dir=...)` -- each task's latency from the record, an unmeasured
+  configuration refused (`LookupError` naming the command); `None` keeps the analytic latencies. Not a
+  build field (changes no hardware).
+- **Result:** pysim on the RTL's cycle on **every frame** -- `gaps.json`'s back-to-back, constant-gap and
+  random-gap runs at `L` = 16, 64, 256, 1024; the traced runs at 4096, 1024 inverse and 64 runtime (the
+  analytic latencies -1 to -5). `tests/dsp/ssr_fft/test_calib.py`.
+- **`fft_corr` with it** (its FFTs given the packaged platform): **every status of `test`, `early`,
+  `bad_n`, `stream` exact; `long` -3** (Stage 1's burst granularity).
+- **Not yet:** the chain depths for `pysim="words"` (still `chain.DEPTHS`), resources and the estimate in
+  the record, a DAG step, and the trace-freshness fix. The traces here were each the first traced run of
+  their scenario in that root or re-traced the same RTL; the hops agree with csynth's depths and with
+  pysim to the cycle, so none is stale -- but the fix is still owed before a fit reads traces unattended.
 
 ### Stage 3. Coverage: the lengths the examples use, and the others the library ships
 

@@ -1,0 +1,13 @@
+{
+  "key": "ssr_fft-195a945f",
+  "cls_name": "SsrFft",
+  "cls_module": "waveflow.dsp.ssr_fft.hw",
+  "params": {
+    "L": 1024,
+    "in_i": 2,
+    "in_w": 16,
+    "tw_i": 2,
+    "tw_w": 18
+  },
+  "signature": "195a945f9aabf46087f8dfe04fd955d4dc1b0390df2d0e126616e938d7696035"
+}

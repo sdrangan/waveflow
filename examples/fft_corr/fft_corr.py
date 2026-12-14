@@ -627,6 +627,14 @@ DEPTH = {
 }
 
 
+def _fft_platform():
+    """The packaged platform the FFTs' timing was measured on (xczu48dr at 250 MHz, Vitis 2025.1)."""
+    from waveflow.calib.platform import packaged_platforms_dir
+    from waveflow.streams.timing import PLATFORM
+
+    return packaged_platforms_dir() / PLATFORM
+
+
 @dataclass
 class FftCorr(FreeRunMod):
     """The correlator: ``rx``, two forward ``SsrFft``, ``mult``, the inverse ``SsrFft``, ``tx``; boundary
@@ -648,8 +656,10 @@ class FftCorr(FreeRunMod):
     def __post_init__(self) -> None:
         super().__post_init__()
         n = self.name
+        # The FFTs' task latencies as measured on the platform (SsrFft.platform_dir): the library's own
+        # calibration, looked up, not this example's.
         fft = dict(sim=self.sim, clk=self.clk, L=L, reorder="pingpong", pysim=self.fft_pysim,
-                   commutator=self.fft_commutator)
+                   commutator=self.fft_commutator, platform_dir=_fft_platform())
         self.rx = CorrRx(name=f"{n}_rx", sim=self.sim, clk=self.clk)
         self.fft_x = SsrFft(name=f"{n}_fft_x", **fft)
         self.fft_y = SsrFft(name=f"{n}_fft_y", **fft)          # the same configuration: nothing more to say

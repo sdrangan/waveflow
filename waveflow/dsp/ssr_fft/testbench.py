@@ -159,6 +159,8 @@ class SsrFftTB(FreeRunMod):
     #: seed (:class:`~waveflow.simulation.policy.StandInPolicy`).  ``0`` (the default): always ready.
     sink_stall_pct: int = 0
     stall_seed: int = 1
+    #: ``SsrFft.platform_dir``: the measured task latencies (``calib.py``); ``None``, the analytic ones.
+    platform_dir: Path | None = None
     root: Path | None = None
     clk: Clock = field(default_factory=lambda: Clock(freq=CLK_HZ))
 
@@ -168,7 +170,7 @@ class SsrFftTB(FreeRunMod):
                           in_w=self.in_w, in_i=self.in_i, tw_w=self.tw_w, tw_i=self.tw_i,
                           timed=self.timed, reorder=self.reorder, lanes=self.lanes,
                           inverse=self.inverse, pysim=self.pysim, direction=self.direction,
-                          commutator=self.commutator)
+                          commutator=self.commutator, platform_dir=self.platform_dir)
         ins, outs = port_names(self.lanes, self.direction == "runtime")
         d_in = self.dut.s_in if self.lanes else [self.dut.s_in]
         if self.direction == "runtime":

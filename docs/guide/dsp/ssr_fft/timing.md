@@ -141,6 +141,31 @@ constant gaps and at random ones (`examples/ssr_fft/gaps.json`):
 
 `tests/dsp/ssr_fft/test_hw.py::test_buffered_pysim_is_the_rtl_frame_by_frame` pins it, at every length.
 
+**Exact, from the platform.** The constant is the stages: each stage's latency at RTL is csynth's pipeline
+depth for it, 3 to 5 cycles by stage, length, format and direction (more for a twiddle ROM in BRAM or a wider
+input), where the analytic model charges a fixed 3; and the ping-pong reorder takes one cycle more than it
+charges. Those depths are csynth's choices, so they are measured rather than modelled: a traced run of a
+configuration gives every task's latency, filed on the calibration platform under the FFT's key, its build
+parameters (`waveflow/dsp/ssr_fft/calib.py`). Give the FFT the platform and pysim takes them from there:
+
+```python
+from waveflow.calib.platform import packaged_platforms_dir
+
+fft = SsrFft(name="fft", sim=sim, L=1024, reorder="pingpong",
+             platform_dir=packaged_platforms_dir() / "xczu48dr_250mhz_vitis2025_1")
+```
+
+Then pysim is on the RTL's cycle on every frame, back to back and at any gap (`tests/dsp/ssr_fft/test_calib.py`;
+Vitis HLS / xsim 2025.1). The packaged `xczu48dr` platform has `L` = 16, 64, 256, 1024, 4096 forward,
+1024 inverse and 64 runtime (ping-pong reorder, buffered commutators); a configuration it has not measured
+is refused, naming the command that measures it:
+
+```text
+python -m examples.ssr_fft.ssr_fft_calibrate --length 2048 [--inverse] [--direction runtime]
+```
+
+Without `platform_dir` the FFT keeps the analytic latencies of the table above.
+
 **Cost.** One process per task per frame, so a frame costs about as many SimPy events as there are
 tasks, plus the vectorized arithmetic: 0.1 s for four frames at `L = 64`, 1.6 s at `L = 1024`. The
 XSI run of the same four frames costs a 1.5-2 minute csynth and 10-20 s of simulation.

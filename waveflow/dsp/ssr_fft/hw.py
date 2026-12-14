@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import ClassVar
 
 import numpy as np
@@ -432,6 +433,11 @@ class SsrFft(HlsCopy, FreeRunMod):
 
     #: The harness's and the system top's fresh copy keep these (``hw_module.build_params``).
     build_fields: ClassVar[tuple[str, ...]] = ("reorder", "lanes", "inverse", "direction", "commutator")
+    #: A calibration platform holding this configuration's measured task latencies
+    #: (:mod:`~waveflow.dsp.ssr_fft.calib`): each task's pysim latency is then the one traced at RTL,
+    #: not :func:`latency_cycles`' analytic one, and a configuration it has not measured is refused.
+    #: ``None``: the analytic latencies.  Changes no hardware (not a build field).
+    platform_dir: "str | Path | None" = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -485,6 +491,12 @@ class SsrFft(HlsCopy, FreeRunMod):
                 self.s_dir = self.tasks[0].s_dir
                 self.boundary = ["s_in", "s_dir", "m_out"]
         self.extra_includes = ("hls_streamofblocks.h",)
+        if self.platform_dir is not None:
+            # The measured latencies (calib.py): refused when the platform has not measured this build.
+            from .calib import task_latency
+
+            for t in self.tasks:
+                t.lat = task_latency(self, self.platform_dir).get(t.task.inst, t.lat)
         if self.pysim == "flat":
             # First word in -> start of the output write, as the per-task chain composes it: each
             # hop's writer starts `lat` after its frame's first word, and the next task sees that
