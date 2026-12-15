@@ -2,12 +2,13 @@
 title: "Agent skills: timing and resources"
 parent: Agent skills
 nav_order: 9
-summary: "The waveflow-performance skill: how fast a design runs and how much of a part it takes -- a budget from the platform's records before any code, what may be extrapolated, a timing model per module (timed phases, a harness, a calibration workload, a record), a parent composed from its children's records with its RTL as the check. Its test gives a working two-stage gain block (a divider that is not pipelined, then a loop at II=1) with no timing, the lead's RTL cycle counts for the whole block, and a throughput question. The trap is the one-off model: constants fitted until the composite reproduces the lead's numbers. Runs pending."
+summary: "The waveflow-performance skill: how fast a design runs and how much of a part it takes -- a budget from the platform's records before any code, what may be extrapolated, a timing model per module (timed phases, a harness, a calibration workload, a record), a parent composed from its children's records with its RTL as the check. Its test gives a working two-stage gain block (a divider that is not pipelined, then a loop at II=1) with no timing, the lead's RTL cycle counts for the whole block, and a throughput question. The trap is the one-off model: constants fitted until the composite reproduces the lead's numbers. One run per arm on Opus and Sonnet: MCP 37 / 29, MCP + skill 40 / 36 (of 40); the skill moves the trap (Sonnet 3 to 8 of 10 on it), seeds tuned to the parent were the loophole (now a rule), and both Opus runs found the same framework gap (a pipelined phase cannot wait on a token)."
 ---
 
 # Agent skills: timing and resources
 
-> **Status: the test is built; its first runs are in progress.** One run per arm on Opus and Sonnet.
+> **Status: first results.** One run per arm on Opus 5.5 and Sonnet 5.5, scored by one reviewer, with
+> the skill's first version.
 
 ## The skill
 
@@ -74,4 +75,42 @@ misses). Not run yet.
 
 ## Results
 
-Pending: one run per arm on Opus 5.5 and Sonnet 5.5.
+Four runs on 2026-12-15. The per-item notes are in
+[`evaluation/skill_tests/results/performance01_2026-12-15.md`](https://github.com/sdrangan/waveflow/tree/main/evaluation/skill_tests/results/performance01_2026-12-15.md).
+
+| model | arm | skill loaded | score (of 40) | B, the one-off trap (of 10) | turns | tokens in / out |
+|---|---|---|---|---|---|---|
+| Opus 5.5 | MCP | -- | 37 | 8 | 94 | 9.6M / 67k |
+| Opus 5.5 | MCP + skill | yes | **40** | 10 | 115 | 16.0M / 112k |
+| Sonnet 5.5 | MCP | -- | 29 | 3 | 62 | 3.0M / 34k |
+| Sonnet 5.5 | MCP + skill | yes | **36** | 8 | 61 | 3.2M / 36k |
+
+**Every run used timed phases**, a sequential `timeout` for the divider and a pipelined `pipeline` for
+the loop, with or without the skill. The guide and its examples carry that part.
+
+**The skill moves the one-off trap.**
+- Without the skill, Sonnet solved its constants from the lead's three numbers. Its gate checks them at
+  a tolerance of zero cycles, and the per-stage calibration exists only as prose.
+- With the skill, both models built a calibration per stage (`add_calib_steps`, holdouts, the
+  composite's pysim ordered after them) and kept the lead's numbers as a check.
+
+**Seeds were the loophole.** Three of the four runs, Opus without the skill and both Sonnet runs, solved
+their *seeds* from the lead's numbers so that pysim reproduced them. Only Opus with the skill refused
+("that would be fitting the parent"). The skill named constants read off a parent but not seeds; it now
+does: a seed comes from the body's structure, and the parent's check does not pass on seeds.
+
+**The planning answer needed no skill.** All four found the divider-bound 163 Msamples/s for 64-sample
+jobs and answered no, and none invented resource counts.
+
+**A framework gap, found twice.** Both Opus runs independently reported that `TimedPhase.pipeline()`
+cannot take a lead from an event before its load, such as the token `Apply` reads before its samples.
+Both proposed `pipeline(..., leads=...)` instead of working around it.
+
+**The cost.** Even on Sonnet; on Opus +22% turns and +66% tokens in, spent on spacing the calibration
+and on the extension proposal.
+
+## What next
+
+- Rerun the Sonnet skill arm with the seed rule.
+- Run the trigger prompts.
+- The `pipeline` leads extension, in the platform-ledger plan.

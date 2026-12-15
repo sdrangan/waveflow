@@ -26,6 +26,11 @@ There is one pattern, with no shortcut:
 - **A constant read off a composite's trace is not a model.** A "copy takes 18 cycles" seen in the
   parent's waveform is still a guess, and it breaks when anything around the module changes. Give
   that stage a harness instead (`os_filterbank` gave each of its three stages one).
+- **A seed is not tuned to the parent either.** Before calibration a phase predicts its seed. Take
+  it from the body's structure (iterations, II, depth), label it a placeholder, and let the parent's
+  check fail until the records exist (skip or strict-xfail it). Seeds solved from the parent's
+  numbers so that pysim reproduces them are the one-off model by another name: the check would pass
+  by construction and prove nothing.
 - **Library blocks are looked up, not re-measured.** `SsrFft`, the stream blocks and the memories
   carry records on the packaged platform. A configuration it lacks is refused with the command that
   measures it, and that record joins the platform.
@@ -108,6 +113,7 @@ outside the Waveflow repository, ask the user before changing Waveflow.
 - [ ] Every timed module has its own harness, a `calib` workload, `calib_holdout` and a record filed by
       `add_calib_steps`. No stage is timed by a constant read off its parent.
 - [ ] No parent is fitted: its RTL is a check, and the bound is stated beside the gate.
+- [ ] No seed was solved from the parent's numbers, and the parent's check does not pass on seeds.
 - [ ] Each library block's configuration is on the platform, or the command that measures it was run.
 - [ ] A miss against the RTL was located to a module or event before anything was changed.
 - [ ] Resource numbers name their part and tool version, and a total is read with its `weakest:`
