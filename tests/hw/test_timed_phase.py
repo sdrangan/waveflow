@@ -642,6 +642,67 @@ class TestSeveralLeads:
         assert dut.phase.lower_bounds == {"turn", "input"}
 
 
+@dataclass
+class _CutThrough(FreeRunMod):
+    """A pipelined body timed from a read it is **in**: ``begin_read``, then the phase from the frame's
+    first word (and, a second lead, from the last answer's last word), then the answer, then the read
+    ended -- the HLS loop that writes while its frame arrives."""
+
+    clk: Clock = field(default_factory=lambda: Clock(freq=1.0))
+    leads: bool = False
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.s_in = StreamIFSlave(name=f"{self.name}_s_in", sim=self.sim, bitwidth=64)
+        self.m_out = StreamIFMaster(name=f"{self.name}_m_out", sim=self.sim, bitwidth=64)
+        for ep in (self.s_in, self.m_out):
+            self.add_endpoint(ep)
+        spans = {"y": (self.s_in.first, self.m_out.first)}
+        if self.leads:
+            spans["after"] = (self.m_out.last, self.m_out.first)
+        self.phase = TimedPhase("out", spans=spans, seed={s: {"intercept": 4.0} for s in spans})
+        self.add_timing_phase(self.phase)
+
+    def run_iter(self):
+        x = yield from self.s_in.begin_read(pending_ok=True)
+        yield self.phase.timeout()
+        yield from self.m_out.write(np.asarray(x.data, dtype=np.uint64))
+        yield from self.s_in.end_read(x)
+
+
+@pytest.mark.parametrize("leads", [False, True])
+def test_a_span_from_a_begun_read_starts_at_that_reads_first_word(leads):
+    """The span starts at the first word of the transfer being read -- not, as when only ended
+    transfers were looked at, the previous frame's (the first firing then had no start at all).  Frames
+    at 1 and 101: each answer 4 cycles after its own frame's first word."""
+    sim = Simulation()
+    env = sim.env
+    dut = _CutThrough(name="dut", sim=sim, leads=leads)
+    drv = StreamIFMaster(name="drv", sim=sim, bitwidth=64)
+    snk = StreamIFSlave(name="snk", sim=sim, bitwidth=64)
+    for name, m, s in (("a", drv, dut.s_in), ("b", dut.m_out, snk)):
+        f = StreamIF(name=name, sim=sim, bitwidth=64, clk=Clock(freq=1.0), depth=16)
+        f.bind("master", m)
+        f.bind("slave", s)
+
+    def driver():
+        for k in range(2):
+            yield env.timeout(100.0 * k)
+            yield from drv.write(np.asarray([1, 2, 3], dtype=np.uint64))
+
+    def sink():
+        for _ in range(2):
+            yield from snk.get()
+
+    for p in (driver(), sink(), dut._run_iter_forever()):
+        env.process(p)
+    env.run(until=400)
+    ys = [r for r in dut.phase.records if r.span == "y"]
+    assert [r.start[:3] for r in ys] == [("dut_s_in", 0, "first"), ("dut_s_in", 1, "first")]
+    assert [r.start[3] for r in ys] == [x[1] for x in dut.s_in.xfer_log]
+    assert [r.actual for r in ys] == pytest.approx([4.0, 4.0])
+
+
 def test_an_unframed_port_is_framed_by_pysims_counts():
     """A port with no TLAST: its one burst of beats split by the word counts pysim logged."""
     from waveflow.calib.phases import _frame_by_counts

@@ -105,16 +105,18 @@ Every recording equals pysim's, and none is empty.
 were 821 / 1067 / 888 and 2349 / 2371 / 2424, and the FFT 39% and 48% busy.)
 
 **pysim against it**, the bank's stream blocks timed on the platform (the arbiter and the three demuxes, by
-`platform_dir`, as the gate sets it):
+`platform_dir`, as the gate sets it), and the example's own stages -- each channel's `front`, `pre` and
+`post` -- on their records, each fitted alone at RTL in its calibration shell (the stage behind internal
+FIFOs, as in the bank; `os_filterbank_build --through front0_calib_phases`, `pre_calib_phases`, ...):
 
 | scenario | statuses' last cycle, pysim | against the RTL's |
 |---|---|---|
-| `test` | 799 / 1044 / 886 | -2.7% / -2.2% / -0.2% |
-| `long` | 2334 / 2358 / 2422 | -0.6% / -0.5% / -0.1% |
+| `test` | 822 / 1071 / 889 | -0.60% / -0.93% / -0.45% |
+| `long` | 2314 / 2337 / 2382 | -0.04% / 0.00% / +0.04% |
 
 It used to run 16-26% short; how it was closed, cause by cause, is
-[Timing fidelity: os_filterbank](../../evaluation/timing_fidelity/os_filterbank.md). Untimed, pysim is
-within 3.4% / 0.9%.
+[Timing fidelity: os_filterbank](../../evaluation/timing_fidelity/os_filterbank.md). With the stream blocks
+untimed, pysim is within 2.9% / 1.4%, outside `long`'s bound.
 
 **The channels answer out of order.** In `test`, channel 2's first job (one block) is answered at cycle
 481, before channel 0's first (three blocks, cycle 737); channel 1, with one five-block job, finishes

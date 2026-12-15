@@ -245,6 +245,27 @@ Measure at least the configurations below (`L = 1024` already traced in Stage 1:
 - **Done when:** `test` is within 3% on every channel with the xfail removed, and `long` is still within
   1%. No cycles may be absorbed that the attribution cannot name (`plans/osfb_pysim_fidelity.md`'s rule).
 
+**Status (2026-12-15): done.** `STAGE_CYC` is gone. Every stage is timed phases, fitted alone at RTL, and
+the bank is composed from those records with nothing read off it: `test` -0.60 / -0.93 / -0.45%, `long`
+-0.04 / 0.00 / +0.04% (Vitis HLS / xsim 2025.1). The xfail is removed and the bounds are unchanged. On the
+way:
+
+- **The begun-read bug** (framework; fidelity row 27). A span from a read's first word, taken while the
+  read was begun and not ended, started at the previous transfer. `post`'s answer span was fitted at 38
+  cycles; it is 6. Fixed in `timed_phase.py` (`_held_first`), with a test.
+- **Calibration context** (row 28). Alone, a stage's ports are a top's AXI-Stream ports with register
+  slices. In the bank they are internal FIFOs, and its loops are 1-2 cycles shorter there (`post`'s
+  feedback 22 cycles against 23). Hence the **calibration shell**:
+  - `waveflow/hw/shell.py`: `shell_of(cls)` puts a `StreamPass` on every port (`waveflow/streams/passthru.py`;
+    numbered copies, so the trace manifest names each);
+  - `harness(..., context="internal")`;
+  - records carry `context`, and a module inside a composite loads the `internal` one.
+- **Fronts 1 and 2 had no record.** `ch` is a template argument, so each is a module of its own. On seeds,
+  their first frames went 12 cycles early, and the arbiter's tie (all three at cycle 25 at RTL) broke the
+  other way. `OsFront.kernel_name_params = ("ch",)`, and every channel's front is calibrated.
+- **The arbiter, the demux.** No change was needed. With the fronts calibrated, the arbiter's order
+  matches the RTL's, and each frame's FFT latency is within a cycle of it.
+
 ### Stage 5. Docs
 
 - A guide page for `pysim="words"` and the ledger record: what is measured, how to measure your own

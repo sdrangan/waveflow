@@ -190,14 +190,19 @@ class TimedPhase:
     def _stored_params(self) -> dict | None:
         """``{span: params}`` from a record store, when :attr:`calib_dir` is one (it holds a
         ``modules/`` directory, ``plans/unit_harness.md`` D7): the newest timed-phase record filed
-        under the owner's identity -- found from the identity alone, verified against it -- else
+        under the owner's identity -- found from the identity alone, verified against it, and measured
+        in the owner's context if there is one (:func:`~waveflow.calib.phases.phase_context`) -- else
         ``None`` (the per-span files, or the seed)."""
         if self.calib_dir is None or self.owner is None or not (self.calib_dir / "modules").is_dir():
             return None
-        from waveflow.calib.phases import stored_phases
+        from waveflow.calib.phases import phase_context, stored_phases
         from waveflow.calib.record_store import ModuleStore
 
-        rec = stored_phases(ModuleStore(self.calib_dir), self.owner)
+        # The record measured on the ports the module has where it sits (inside a composite: internal
+        # FIFOs; alone: a top's ports), else the newest of either -- a module calibrated only one way.
+        store = ModuleStore(self.calib_dir)
+        rec = (stored_phases(store, self.owner, context=phase_context(self.owner))
+               or stored_phases(store, self.owner))
         return None if rec is None else rec.payload["phases"].get(self.name)
 
     def predict(self, **feats) -> dict[str, float]:
@@ -266,11 +271,9 @@ class TimedPhase:
         ep = start.ep
         log = ep.xfer_log
         used = self._used.get(ep.name, -1)
-        held = getattr(ep, "open_block", None)
-        if start.edge == "first" and held is not None and held[0] > used:
-            # A block the body holds now (acquired, not yet released): the span runs from its
-            # acquire -- the work on a block cannot start before the block is there.
-            index, first, last, _n, stalled = (*held, None, 1, False)
+        held = _held_first(ep, start, used)
+        if held is not None:
+            index, first, last, _n, stalled = held
         elif not log or log[-1][0] <= used:
             raise RuntimeError(
                 f"phase {self.name!r}: span {span!r} starts at {start!r}, but '{ep.name}' has no "
@@ -307,9 +310,9 @@ class TimedPhase:
             ep = start.ep
             log = ep.xfer_log
             used = self._used.get(ep.name, -1)
-            held = getattr(ep, "open_block", None)
-            if start.edge == "first" and held is not None and held[0] > used:
-                index, first, last, stalled = held[0], held[1], None, False
+            held = _held_first(ep, start, used)
+            if held is not None:
+                index, first, last, _n, stalled = held
             elif log and log[-1][0] > used:
                 index, first, last, _n, stalled = log[-1]
             else:
@@ -607,6 +610,25 @@ def _is_writer(ep) -> bool:
     from waveflow.hw.interface import QueuedTransferIFMaster
 
     return isinstance(ep, QueuedTransferIFMaster)
+
+
+def _held_first(ep, start, used: int):
+    """A span's start on a transfer the body is **in** -- begun, not yet ended, so not in the endpoint's
+    log -- as a log row ``(index, first, None, 1, False)``, or ``None``.  Only a ``first`` edge has one:
+    a transfer's last beat is not known until it ends.  Two kinds: a stream-of-blocks block the body
+    holds (acquired, not released: the work on a block cannot start before it is there), and a read
+    begun with ``begin_read`` (a pipelined body times its work from the first word while the rest
+    arrive).  Without this, the span would start at the previous transfer's first word -- the last
+    one logged -- which pairs it with the wrong transfer at RTL too."""
+    if start.edge != "first":
+        return None
+    held = getattr(ep, "open_block", None)
+    if held is not None and held[0] > used:
+        return (held[0], held[1], None, 1, False)
+    x = getattr(ep, "_reading", None)
+    if x is not None and x.index > used:
+        return (x.index, x.first, None, 1, False)
+    return None
 
 
 def _until(env, t: float):

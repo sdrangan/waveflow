@@ -315,11 +315,31 @@ def phase_declaration(module) -> dict:
     return out
 
 
+#: The ports a module's phases were measured on, as a record states it: the top-level ports of a build of
+#: its own, or internal FIFOs (a task inside a composite -- its calibration shell, or its parent).
+PHASE_CONTEXTS = ("ports", "internal")
+
+
+def phase_context(module) -> str:
+    """Which ports *module* has where it sits: ``"internal"`` when its parent is synthesized as one
+    kernel with it inside (a composite, or a calibration shell -- ``waveflow.hw.shell``), else
+    ``"ports"`` (a kernel of its own: a harness's DUT, a system's device).  A record measured in the one
+    does not describe the other: the same body, compiled against other port types and interfaces, runs
+    its loops about a cycle apart (``plans/ssr_fft_platform_ledger.md``, Stage 4)."""
+    from waveflow.hw.hw_module import kernel_name
+
+    parent = getattr(module, "parent", None)
+    return "internal" if parent is not None and kernel_name(parent) else "ports"
+
+
 def phase_record(module, fits: dict, *, workload: str, part: str = "", period_ns: float = 0.0,
-                 tool: str = "", cost_seconds: float = 0.0, source: str = "xsi"):
+                 tool: str = "", cost_seconds: float = 0.0, source: str = "xsi", context: str = "ports"):
     """One timing :class:`~waveflow.calib.record_store.Record` for *module*'s fitted phases: *fits* is
-    ``{phase: fit_phase report}``; the payload keeps each span's parameters, its residuals and the
-    workload's digest (what a repeat compares against)."""
+    ``{phase: fit_phase report}``; the payload keeps each span's parameters, its residuals, the
+    workload's digest (what a repeat compares against) and the *context* the module was measured in
+    (:func:`phase_context`)."""
+    if context not in PHASE_CONTEXTS:
+        raise ValueError(f"phase_record: context must be one of {PHASE_CONTEXTS}, got {context!r}")
     from waveflow.calib.record_store import Provenance, Record
 
     ident = module_identity(module)
@@ -329,25 +349,28 @@ def phase_record(module, fits: dict, *, workload: str, part: str = "", period_ns
         resid[pname] = {span: max([abs(rtl - pred) for _f, rtl, pred in r["train"] + r["holdout"]]
                                   or [0.0]) for span, r in rep.items()}
     rec = Record(key=ident.key, target="timing", source=source, cost_seconds=float(cost_seconds),
-                 payload={"kind": PHASE_RECORD_KIND, "workload": workload, "phases": phases,
+                 payload={"kind": PHASE_RECORD_KIND, "workload": workload, "context": context,
+                          "phases": phases,
                           "declared": phase_declaration(module), "max_abs_residual": resid},
                  provenance=Provenance(signature=ident.signature, part=part,
                                        period_ns=float(period_ns), tool=tool))
     return rec, ident
 
 
-def stored_phases(store, module, *, workload: str | None = None):
+def stored_phases(store, module, *, workload: str | None = None, context: str | None = None):
     """The newest timed-phase record for *module* in *store* -- verified against its identity, so a
     record of different hardware raises rather than loads -- or ``None``.  Only a record of the phases
     as declared now counts (:func:`phase_declaration`): one fitted to other spans would load the wrong
     numbers, and a repeat would mistake it for this calibration.  With *workload*, only a record
-    measured on that workload counts."""
+    measured on that workload counts; with *context*, only one measured in that context (a record that
+    names none was measured at a top's ports)."""
     ident = module_identity(module)
     declared = phase_declaration(module)
     recs = [r for r in store.read(ident.key, "timing", identity=ident)
             if r.payload.get("kind") == PHASE_RECORD_KIND
             and r.payload.get("declared") == declared
-            and (workload is None or r.payload.get("workload") == workload)]
+            and (workload is None or r.payload.get("workload") == workload)
+            and (context is None or r.payload.get("context", "ports") == context)]
     return recs[-1] if recs else None
 
 
@@ -383,5 +406,5 @@ def scenario_digest(sysm) -> str:
 _PACING = ("burst_gap_cycles", "burst_gaps", "start_gap_cycles", "stall_pct", "stall_seed")
 
 
-__all__ = ["PHASE_RECORD_KIND", "fit_phase", "module_identity", "phase_corpus", "phase_record",
+__all__ = ["PHASE_CONTEXTS", "PHASE_RECORD_KIND", "fit_phase", "phase_context", "module_identity", "phase_corpus", "phase_record",
            "phase_declaration", "rtl_xfers", "scenario_digest", "stored_phases", "timed_ports"]

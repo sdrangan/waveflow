@@ -1,0 +1,9 @@
+{
+  "key": "os_front-f0662590",
+  "cls_name": "OsFront",
+  "cls_module": "examples.os_filterbank.os_filterbank",
+  "params": {
+    "ch": 0
+  },
+  "signature": "f066259047d9a902d1f5f9048657264175e959751e3255fc8aed5cc690ead0b5"
+}

@@ -26,6 +26,12 @@ There is one pattern, with no shortcut:
 - **A constant read off a composite's trace is not a model.** A "copy takes 18 cycles" seen in the
   parent's waveform is still a guess, and it breaks when anything around the module changes. Give
   that stage a harness instead (`os_filterbank` gave each of its three stages one).
+- **Calibrate a module on the ports it has where it is used.** Alone, its ports are a top's
+  AXI-Stream ports with register slices. Inside a composite they are internal FIFOs, and its loops
+  are not timed the same there. A stage used inside a composite is calibrated in a shell,
+  `harness(Stage, workload="calib", context="internal")`. The shell puts a `StreamPass` on every port,
+  so the stage sits on FIFOs as it will in its parent. The record carries its context, and the
+  parent's pysim loads the one that matches.
 - **A seed is not tuned to the parent either.** Before calibration a phase predicts its seed. Take
   it from the body's structure (iterations, II, depth), label it a placeholder, and let the parent's
   check fail until the records exist (skip or strict-xfail it). Seeds solved from the parent's
@@ -112,6 +118,8 @@ outside the Waveflow repository, ask the user before changing Waveflow.
       row of the table) or assumed.
 - [ ] Every timed module has its own harness, a `calib` workload, `calib_holdout` and a record filed by
       `add_calib_steps`. No stage is timed by a constant read off its parent.
+- [ ] A stage used inside a composite was calibrated in its shell (`context="internal"`), not at its
+      own top's ports.
 - [ ] No parent is fitted: its RTL is a check, and the bound is stated beside the gate.
 - [ ] No seed was solved from the parent's numbers, and the parent's check does not pass on seeds.
 - [ ] Each library block's configuration is on the platform, or the command that measures it was run.

@@ -2,7 +2,7 @@
 title: "Timing fidelity: os_filterbank"
 parent: Timing fidelity
 nav_order: 2
-summary: "The shared-FFT filter bank, pysim against RTL (Vitis HLS / xsim 2025.1, xczu48dr at 250 MHz). Every RTL gate passed while its pysim ran 16% (test) and 26% (long) short. Attributed hop by hop along the RTL's critical path: 92-103% of the gap was SsrFft's interval after a gap, a rule its block-level sweep had never measured; the rest the example's own stages (charged only their links' word rate, one stored and forwarded) and the stream blocks (the arbiter's width, the demux untimed and store-and-forward). Seven steps of fixes later the bank is within 2.7% (test) and 0.6% (long) per channel, gated at 3% / 1%, for 1-4% more wall time and no word-level events. One cause, 14 cycles of a post wait, is open."
+summary: "The shared-FFT filter bank, pysim against RTL (Vitis HLS / xsim 2025.1, xczu48dr at 250 MHz). Every RTL gate passed while its pysim ran 16% (test) and 26% (long) short. Attributed hop by hop along the RTL's critical path: 92-103% of the gap was SsrFft's interval after a gap, a rule its block-level sweep had never measured; the rest the example's own stages (charged only their links' word rate, one stored and forwarded) and the stream blocks (the arbiter's width, the demux untimed and store-and-forward). Seven steps of fixes later the bank is within 2.7% (test) and 0.6% (long) per channel, gated at 3% / 1%, for 1-4% more wall time and no word-level events. One cause, 14 cycles of a post wait, is open. Since 2026-12-15, every stage calibrated alone in its calibration shell (behind internal FIFOs, as in the bank), within 0.93% (test) and 0.04% (long)."
 ---
 
 # Timing fidelity: os_filterbank
@@ -113,6 +113,38 @@ either direction. **Tolerance: 3% on `test`, 1% on `long`** (the user, 2026-11-2
 Mean error 1.05% (`dse_cg`'s whole system reached 1.44%). pysim is short on every channel; the untimed bank
 fails `test`'s bound, so dropping the stream blocks' tables fails the gate.
 
+### With every stage calibrated in its shell (2026-12-15)
+
+After the FFT's fix (rows 11, 23) the hardware changed and so did the RTL's cycles. The example's stages then
+moved from constants read off traces to [timed phases](../../guide/timing_model/timed_phases.md), each fitted
+alone at RTL (`plans/ssr_fft_platform_ledger.md`, Stage 4). Three things stood between those records and
+the bank:
+
+- **A span from a read that had begun** started at the previous transfer (row 27): `post`'s answer span was
+  fitted at 38 cycles where the body spends 6.
+- **Each stage was fitted at its own top's ports**, where Vitis puts register slices; in the bank its ports
+  are internal FIFOs, and its loops a cycle or two shorter (row 28). `post` drained the FFT's output 2 cycles a
+  firing slower in pysim than at RTL, and 23 of 43 frames finished 19-24 cycles late.
+- **Fronts 1 and 2 were on seeds.** `ch` is a template argument of the body, so each channel's front is a
+  module of its own, and only front 0 had a record. All three fronts present their first frame on the same
+  cycle at RTL; a front on seeds sent its frame 12 cycles early, and the arbiter took the frames in another
+  order.
+
+Each stage is now calibrated in its **calibration shell** (`harness(..., context="internal")`): a
+[`StreamPass`](../../guide/streams/pass.md) on every port, so the stage sits behind internal FIFOs as it does in
+the bank; every channel's front has its own. Nothing else was read off the bank.
+
+| scenario, channel | RTL | pysim | error |
+|---|---|---|---|
+| `test`, 0 | 827 | 822 | -5 (-0.60%) |
+| `test`, 1 | 1,081 | 1,071 | -10 (-0.93%) |
+| `test`, 2 | 893 | 889 | -4 (-0.45%) |
+| `long`, 0 | 2,315 | 2,314 | -1 (-0.04%) |
+| `long`, 1 | 2,337 | 2,337 | 0 |
+| `long`, 2 | 2,381 | 2,382 | +1 (+0.04%) |
+
+The `test` gate, a strict xfail since row 23, passes again; the bounds are unchanged (Vitis HLS / xsim 2025.1).
+
 ## What it cost in speed
 
 The bank's pysim, Stage 7 (`8bd6f12`, before Stage 8 and this plan) against this plan's end (`f2704b00`):
@@ -149,8 +181,11 @@ events: one event a word on the links alone would be twice today's count. `long`
 - **`L = 16`** (row 19): no rate lost after a gap, but an arrival-phase jitter of up to 3 cycles a frame,
   stated and not modelled.
 - **The hardware itself:** the FFT at half rate after a gap, and `pre`'s cycle between frames (rows 11, 13).
-  Fixed 2026-12-14; pysim models the fixed hardware, and the gate re-measured it: short, by back-pressure on
-  the FFT's output that pysim does not model (row 23, open; `post`'s answer pass fixed).
+  Fixed 2026-12-14; pysim models the fixed hardware. The gate re-measured it short (row 23), and closed again
+  when every stage was calibrated in its shell (rows 27, 28): within 0.93% (`test`) and 0.04% (`long`).
+- **The arbiter's order is a tie at RTL.** The three fronts present their first frames on one cycle, so a
+  cycle's error in a front reorders the FFT's frames and moves every channel's end. A composite with an arbiter
+  needs every client calibrated, not the slowest one only.
 - **One design, two scenarios.** The lessons are written for the next composite as a checklist:
   [Timing a composite](../../guide/timing_model/composites.md).
 

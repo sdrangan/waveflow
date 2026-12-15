@@ -10,7 +10,8 @@ from waveflow.streams.broadcast import StreamBroadcast, StreamBroadcastStep
 from waveflow.streams.demux import StreamDemux, StreamDemuxStep
 from waveflow.streams.dispatch import StreamDispatch, StreamDispatchStep
 from waveflow.streams.framer import StreamFramer, StreamFramerStep
+from waveflow.streams.passthru import StreamPass, StreamPassStep
 
 __all__ = ["StreamArbiter", "StreamArbiterStep", "StreamBodyStep", "StreamBroadcast", "StreamBroadcastStep",
            "StreamDemux", "StreamDemuxStep", "StreamDispatch", "StreamDispatchStep",
-           "StreamFramer", "StreamFramerStep"]
+           "StreamFramer", "StreamFramerStep", "StreamPass", "StreamPassStep"]
