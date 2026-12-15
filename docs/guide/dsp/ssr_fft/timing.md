@@ -164,7 +164,8 @@ is refused, naming the command that measures it:
 python -m examples.ssr_fft.ssr_fft_calibrate --length 2048 [--inverse] [--direction runtime]
 ```
 
-Without `platform_dir` the FFT keeps the analytic latencies of the table above.
+Without `platform_dir` the FFT keeps the analytic latencies of the table above. What a record holds, and
+how to measure a configuration of your own, is on [Measuring a configuration](calibration.md).
 
 **Cost.** One process per task per frame, so a frame costs about as many SimPy events as there are
 tasks, plus the vectorized arithmetic: 0.1 s for four frames at `L = 64`, 1.6 s at `L = 1024`. The
@@ -198,11 +199,34 @@ Two limits, both stated by the class:
 about half the per-task model's time (measured 2026-10-13: 4.1 against 7.8 ms a frame on one
 machine), and most of what is left is the bit-exact arithmetic itself.
 
+## The word pysim: the task chain a cycle at a time
+
+`SsrFft(pysim="words")` steps the FFT's task chain one cycle at a time while the FFT holds data
+(`waveflow/dsp/ssr_fft/chain.py`). Each task is an input side and a rigid pipeline of `p` slots. The input
+side is either a pass-through or a ping-pong of two groups. A blocked write freezes the whole task. Between
+tasks are FIFOs of 2 words, and at each port a register slice of 2. At the boundary it is coupled to pysim a
+frame at a time.
+
+It is the one pysim that is **exact under back-pressure**: a consumer that stalls the FFT, the limit
+above. Against the RTL (Vitis HLS / xsim 2025.1) it reproduces:
+
+- every input and output beat of nine `L = 64` runs, with the sink stalling 0 to 75% of cycles, frames
+  back to back or at random gaps, the direction fixed or runtime (`tests/dsp/ssr_fft/test_chain.py`,
+  `examples/ssr_fft/backpressure.json`);
+- every frame's latency and interval in `gaps.json`, at `L` = 16 to 4096, back to back, at each constant
+  gap and at random gaps.
+
+The depths `p` are csynth's, so they come from the same platform record as the task latencies: `hop =
+group + p + 1` for each task (a pass-through's group is 0), from the traced hops. With no `platform_dir`
+the word pysim uses the packaged platform, since it has no analytic fallback. A configuration that
+platform has not measured is refused. It models the buffered commutators and the ping-pong reorder on the
+`RadixWord` boundary, not `reorder="sob"`, `lanes=True` or `commutator="delay"`.
+
 ## What is open
 
 - **The SOB reorder in the pysim** is timed with a fixed reader start-up matched to XSI (5 cycles),
-  which reproduces the RTL's `L/R + 5`; it is a constant fitted at one length (`L = 64`).
+  which reproduces the RTL's `L/R + 5`; it is a constant fitted at one length (`L = 64`). The word pysim
+  does not model it.
 - **Widths other than 16 bits** are unmeasured against the pysim.
-- **The stages' pipeline depths** are a flat 3 in pysim; a per-stage table (from `--trace-hops`) would close
-  the 1-5 cycle offsets above. Not built.
-- **A back-pressured output** (above): the FFT holding a frame is not modelled.
+- **A back-pressured output** in `pysim="tasks"` or `"flat"` (above): the FFT holding a frame is not
+  modelled there. Use `pysim="words"`.
