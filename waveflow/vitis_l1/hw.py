@@ -116,6 +116,10 @@ class VitisFft(FreeRunMod):
 
     cpp_kernel_name: ClassVar[str | None] = "vitis_fft"
     cpp_namespace: ClassVar[str | None] = "vitis_fft_impl"
+    #: Each boundary port of its csynth top is its own edge's width (``rtl.generate`` passes them): the
+    #: output grows with ``log2 L``.  Without it a system top took every port as the bus width (the
+    #: widest edge), and a 32-bit input on a 42-bit net was refused as wider than its net.
+    endpoint_port_widths: ClassVar[bool] = True
 
     # -- build-time; each is a C++ template argument, so distinct values are distinct artifacts --
     L: HwParam[int] = 1024      # ssr_fft_param_struct::N — there is no runtime N
