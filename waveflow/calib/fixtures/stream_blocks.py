@@ -499,7 +499,7 @@ class DispatchFixture(_StreamBlockFixture, ComponentFixture):
 class ArbiterInternalFixture(_StreamBlockFixture, ComponentFixture):
     """The arbiter in its calibration shell (``--context internal``)."""
     component = st.component("arbiter", "internal")
-    basis = st.basis("arbiter", "internal")  # noqa: RUF012  (ComponentFixture's contract: a class attribute)
+    basis = st.basis("arbiter", "internal")
     block = "arbiter"
     context = "internal"
     run_pysim = _no_run_pysim
@@ -508,7 +508,7 @@ class ArbiterInternalFixture(_StreamBlockFixture, ComponentFixture):
 class DispatchInternalFixture(_StreamBlockFixture, ComponentFixture):
     """The dispatcher in its calibration shell (``--context internal``)."""
     component = st.component("dispatch", "internal")
-    basis = st.basis("dispatch", "internal")  # noqa: RUF012  (ComponentFixture's contract: a class attribute)
+    basis = st.basis("dispatch", "internal")
     block = "dispatch"
     context = "internal"
     run_pysim = _no_run_pysim

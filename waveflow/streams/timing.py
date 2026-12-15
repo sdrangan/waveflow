@@ -63,9 +63,9 @@ COMPONENTS = {"arbiter": "stream_arbiter_task.decision", "dispatch": "stream_dis
 #: The demux's ``hdr``: 1 for ``route="header"`` (``stream_demux_hdr_task``), 0 by ``s_sel``.
 BASIS = {"arbiter": ["n", "rr", "w", "fb"], "dispatch": ["n", "rr", "kind"], "demux": ["n", "hdr", "w", "fb"]}
 
-#: The shell tables' bases: each block keyed by its width and frame too -- measured at one, a shell table
-#: does not stand for another (the alone dispatcher's spot check found every job gap a cycle longer at 128
-#: bits with 2-burst jobs).
+#: The shell tables' bases: each block keyed by its width and frame too.  Measured at 32 bits and 1-burst
+#: frames only, a shell table is not stretched to another width or frame before it is measured there (alone,
+#: 2-burst frames at 128 bits made every job gap a cycle longer; 1-burst ones at 128 bits did not).
 BASIS_INTERNAL = {"arbiter": ["n", "rr", "w", "fb"], "dispatch": ["n", "rr", "kind", "w", "fb"]}
 
 #: The dispatcher's two firings.

@@ -1,7 +1,8 @@
 # Plan: SsrFft's timing in the platform ledger; examples calibrate only their own stages
 
-**Status (2026-12-15): Stages 1-5 MERGED (PR #415, Stage 3 in PR #416). Stages 6-11 are handed to the lab
-machine: see [§4](#4-hand-off-to-the-lab-machine-stages-6-11), which is where the lab agent takes over.**
+**Status (2026-12-15): Stages 1-5 MERGED (PR #415, Stage 3 in PR #416). Stages 6-11 done on the lab
+machine, on branch `ssr-fft-finish` (PR #417, not merged): see [§4](#4-hand-off-to-the-lab-machine-stages-6-11)
+and the report, `plans/ssr_fft_finish.md`.**
 Follows `plans/ssr_fft_gap_throughput.md` (merged, PR #414). Measure with
 Vitis HLS / xsim **2025.1** on `xczu48dr` at 250 MHz, and name the version next to every number. One branch,
 one PR, a commit per stage.
@@ -593,9 +594,11 @@ measured at 64, 256 and 1024.
     by function, ignores). **Decision:** the first cut keyed the dispatcher's shell table by function, as
     its alone table is. That reached `aoa_detect`'s controller, whose 128-bit dispatchers sit in its
     synthesized top, and moved its DUT pysim a cycle off its study model
-    (`test_aoa_dut.py::test_the_system_is_the_study_model`). A table measured at 32 bits says nothing of
-    128, and the alone table's spot check found every job gap a cycle longer at 128 bits with 2-burst
-    jobs, so the key was widened and the eight points re-measured (the same spans). `os_filterbank`'s
+    (`test_aoa_dut.py::test_the_system_is_the_study_model`, which compares two pysims). Nothing measured
+    the shell at 128 bits, and alone the width mattered at 2-burst frames (a cycle on every job gap) though
+    not at 1-burst ones (the fixture's `--spot`). Rather than stretch the table to an unmeasured width,
+    the key was widened and the eight points re-measured (the same spans). Which `aoa` pysim is nearer
+    the RTL stays open until the shell is measured at 128 bits. `os_filterbank`'s
     arbiter (128 bits, 2-burst frames) and demuxes (no shell table), and `aoa_detect`'s pools, are
     unchanged.
   - In the shell, the dispatcher's job gap / credit firing are 2 / 3 at 2 workers first-free and 4 / 5 at 4
@@ -617,7 +620,7 @@ measured at 64, 256 and 1024.
   - Rewritten as a `while(1)` `PIPELINE II=1` element stage (`stream_broadcast_task.h`, as `StreamPass`'s).
     Remeasured: a word in and out every cycle, 3 cycles in to out (32 words in 32 cycles, was 64).
   - Its two gates and `block_eq`'s four (the one design using it; recordings only, nothing timed) pass at
-    RTL. `broadcast.md` updated.
+    RTL. `broadcast.md` updated; timing-fidelity row 31 (a design flaw, closed).
 - **The pysim-twice trap: fixed.**
   - Cause: a run moves the identities the stages' calibration records are found by (their counters), so
     the records digest taken after it named other records; the pysim step looked stale and ran the used
@@ -633,6 +636,52 @@ measured at 64, 256 and 1024.
 
 - Run `pytest -m xsi` on the branch head, with the output written to a log. It takes about 5 hours.
 - Triage every failure as in Stage 6. Commit the fixes, and push.
+
+**Status (2026-12-15): done; nothing from this branch or #416, no fix needed.**
+
+- **The run:** `pytest -m xsi` on `98b048fe` (Stage 10's head) with `WAVEFLOW_RESYNTH=1`; Vitis HLS / Vivado
+  / xsim 2025.1; 4 h 36 min.
+  - 636 gates selected, which with the quarantined ones meets `WANT_XSI_GATES` = 653.
+  - **506 passed, 13 failed, 82 errors, 29 skipped, 6 xfailed.** The session gate failed on the 29
+    skips.
+- **Triage**, each rerun on the branch after building what was missing, and the doubtful ones on the base
+  `de142289` (an export):
+  - **82 errors and 2 failures: environment.**
+    - Nine examples generate `include/` and `gen/` in a hand-run step: `state_toy`, `fir_block`,
+      `rf_blk_delay`, `rf_repeat_play` (`rf_circ_play`'s gates), `rf_samp_buf_rx` / `_tx`, `rf_shot_rx` /
+      `_tx` and their `_abs` builds.
+    - Their gates' system DAG only names `include/` as a source (`Source file not found: .../include`),
+      and a fresh tree has never had the step. `state_toy` fails identically on the base.
+    - Built by each example's own build (through `csynth`, `csynth_abs` and `pysim`): **every one passed**.
+  - **29 skips: environment.** A fresh tree has no csynth RTL (`interleaver`'s `mem_r_stream` /
+    `mem_w_stream`, `mem_copy`, `rf_relayout`, `rf_shot_*`, `vitis_fft`) or no pysim result. Built:
+    **26 passed**; `vitis_fft`'s three then errored (below).
+    - `mem_copy_build --through csynth` resynthesized but writes no stamp. So the snapshot gates read the
+      RTL as another checkout's, by the stale stamp an earlier system csynth had left (the known trap).
+    - `mem_copy_system_build --through csynth`, which stamps, cleared it, and both passed.
+  - **10 failures: environment.** `ltbf_cg_mem_dse` (9) and `test_dse_cg_live` (1).
+    - Their drop data is git-ignored (`examples/ltbf_cg_mem_dse/data/`): it is in the main checkout, not
+      in a worktree.
+    - With it copied in (ignored, not committed; the tarball was not touched), they need Sionna RT
+      (`mitsuba`), which this venv lacks. It was not installed, because the venv is shared.
+  - **1 failure: pre-existing.** `test_markov_routes::test_a_fresh_run_reproduces_the_documented_area`.
+    - A fresh Vivado 2025.1 run gives the global route's opt / synth LUTs as **6,229 / 6,284** against
+      the documented 6,233 / 6,286 (FF and BRAM equal).
+    - The base gives the same, and markov uses nothing this branch changed.
+    - Not re-recorded: which number stands is the user's call.
+  - **3 errors: pre-existing,** seen once `vitis_fft` was built. In `test_vitis_fft_xsi.py`:
+    `LoweringError: stream link 'in_if_0' (32 bits, a 42-bit net on a 42-bit bus): u_vitis_fft.s_in_0 is
+    42 bits, wider than the net`.
+    - `system_top._check_net_width` (`323dd224`, 2026-11-28, before #416) rounds the 42-bit port up to
+      48 bits and compares it with a 42-bit net.
+    - Identical on the base. Not fixed: it belongs to `plans/stream_width_and_views`.
+- **After triage, on the branch: 616 passed, 6 xfailed, 14 not passing** (10 environment, for Sionna RT;
+  4 pre-existing: markov 1, `vitis_fft` 3).
+- **On the way:** `rf_relayout`'s build regenerates four committed generated files
+  (`include/rf_*_elem_array_utils.h`, `include/streamutils_hls.h`, `rf_relayout.tcl`). Main's framework
+  has moved past them (`read_msg` and the `last` flag, `-Isrc`). They were restored, not committed
+  (pre-existing).
+- Logs: `work/logs/stage11_*.log` (not committed).
 
 ### The report
 
