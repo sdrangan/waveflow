@@ -4,7 +4,7 @@ parent: Timing Models
 nav_order: 9.7
 audience: python
 api: [copy_burst, StreamIFSlave.begin_read, StreamIFSlave.end_read, StreamIFMaster.begin, wait_any]
-summary: "What a composite's pysim needs beyond calibrated blocks, learned on os_filterbank (a loop of eight tasks around one shared FFT, 27% short of its RTL while every gate passed, now within 2.7%): every task in the loop timed, not only the library's; each block calibrated on the input patterns it sees in the composite, gapped frames included; cut-through at burst granularity, not store-and-forward and not word by word; and a cycle gate against the RTL, both directions, a stated tolerance. A checklist, the reason for each item, and what it cost in speed (1-4% more wall time)."
+summary: "What a composite's pysim needs beyond calibrated blocks, learned on os_filterbank (a loop of eight tasks around one shared FFT, 27% short of its RTL while every gate passed, now within 0.93%): every task in the loop timed, not only the library's; each block calibrated on the input patterns it sees in the composite, gapped frames included; cut-through at burst granularity, not store-and-forward and not word by word; and a cycle gate against the RTL, both directions, a stated tolerance. A checklist, the reason for each item, and what it cost in speed (1-4% more wall time)."
 ---
 
 # Timing a composite
@@ -12,8 +12,8 @@ summary: "What a composite's pysim needs beyond calibrated blocks, learned on os
 Calibrated blocks are necessary, not sufficient. A composite -- a pipeline, a shared kernel's loop, a pool of
 workers -- is timed right in pysim only when four more things hold. Each item below is a cause found in
 [`examples/os_filterbank`](../../examples/os_filterbank/index.md), whose pysim ran 9-27% short of its RTL
-while every RTL gate passed (they compared words, not cycles), and which now lands within 2.7% (`test`) and
-0.6% (`long`) of it; the record is [Timing fidelity: os_filterbank](../../evaluation/timing_fidelity/os_filterbank.md).
+while every RTL gate passed (they compared words, not cycles), and which now lands within 0.93% (`test`) and
+0.04% (`long`) of it, its stages calibrated alone in their shells; the record is [Timing fidelity: os_filterbank](../../evaluation/timing_fidelity/os_filterbank.md).
 
 ## The checklist
 
@@ -33,11 +33,23 @@ a header's clear loop, a block read a word a cycle after its credit. At the star
 `test`'s gap (`post` 21, `front` 15, the first block's start 12), and `pre`'s copy-loop entry 9 more, found
 last; each sits on the loop, so every frame after it is late too.
 
-Charge what the stage's HLS body spends, from its loop structure, read off a traced RTL run at each loop's
-least (the stage idle, nothing queued). os_filterbank keeps them in one table, `STAGE_CYC`, each a short
-`timeout` in its `run_iter`, and reads a buffered burst a word a cycle with `end_read(charge_beats=True)`.
-Never a constant at the end to absorb cycles no cause explains. When the stage is a candidate for reuse,
-declare it as a [timed phase](./timed_phases.md) and calibrate it instead.
+Charge what the stage's HLS body spends: declare its steps as [timed phases](./timed_phases.md) and
+calibrate the stage alone. Never a constant at the end to absorb cycles no cause explains, and never a
+constant read off the composite's trace: it is right only for the composite it was read from.
+
+fft_corr and os_filterbank do that. Each of its three stages (`rx`, `mult`, `tx`) declares its timed phases and is fitted
+alone, in its own harness at RTL (`fft_corr_build --through mult_calib_phases`). The numbers go to a store
+under the stage's identity, and the correlator's pysim finds them there. Composed with nothing else read
+off the correlator, every status lands within 0.14% of the RTL, and the stream interval is exact (Vitis HLS
+/ xsim 2025.1). Two things made the stand-alone numbers transfer:
+
+- **A span starts at an event the body waits on.** Alone, a stage's ports have Vitis's register slices,
+  so an input is accepted up to two words before the body reads it. A span from an input that was already
+  waiting measures that queue, not the body. When a step waits on two things (a command's first answer
+  waits for the command *and* for the previous command to finish), declare one lead for each, ending at
+  the same event. They are lower bounds, and the fit takes each one's lower envelope.
+- **A free-running stage overlaps its frames.** `mult`'s latency is paid once, not once a frame:
+  `pipeline(..., overlap=2)` ([Pipelined bodies](./streaming.md)).
 
 ### 2. Calibrated on the patterns it will see
 
@@ -61,7 +73,15 @@ So, for each block in the composite:
   source whose frames come when their data does. A source the FFT stalls -- a testbench driver -- is 6-8%
   early in pysim on random gaps; the block's page and its tests say so.
 - **Inside a composite a block can cost less than alone**: a firing on an internal FIFO, 2-4 cycles less
-  for the dispatcher's credit. Where it matters, calibrate in context, by tracing the composite itself.
+  for the dispatcher's credit. Calibrate such a stage in its **shell**:
+  `harness(Stage, workload="calib", context="internal")`. The shell puts a
+  [`StreamPass`](../streams/pass.md) on every port, so the stage sits behind internal FIFOs, as it does in
+  its composite, and the passes take the top's AXI-Stream ports. The record carries its context, and a
+  stage inside a composite loads the `internal` one. In os_filterbank, the stages' spans in their shells
+  were 1-2 cycles shorter than at their own ports (`post`'s feedback 22 cycles against 23, the 22 its
+  trace in the bank shows). Composed from the shell records, the bank lands within 0.93% (`test`) and
+  0.04% (`long`) of its RTL (Vitis HLS / xsim 2025.1). Calibrate every client of an arbiter: in the bank
+  the three fronts' first frames tie at RTL, and one front on seeds reordered the FFT's frames.
 
 ### 3. Cut-through, at burst granularity
 

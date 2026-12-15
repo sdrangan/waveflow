@@ -355,6 +355,40 @@ def test_the_top_and_harness_do_not_depend_on_pysim_having_run(tmp_path, which):
     assert render(SYSTEMS[which](), False) == render(SYSTEMS[which](), True)
 
 
+def test_turning_the_trace_on_reruns_system_xsi_and_a_lost_waveform_too(tmp_path):
+    """The trace options are part of system_xsi's freshness: an untraced run's stamp does not make a
+    traced run of the same scenario fresh (it would write no waveform, and a fit would read a stale one),
+    and a traced run is fresh only while its waveform and manifests are there."""
+    from waveflow.build.system_dag import SystemRtlStep, SystemXsiStep
+    cfg = BuildConfig(root_dir=tmp_path)
+    sysm = _markov()
+    rtl = SystemRtlStep(sysm=sysm, work=Path("w"), top="t")
+    xsi = SystemXsiStep(sysm=sysm, work=Path("w"), rtl=rtl)
+    w = tmp_path / "w"
+    paths = {xsi.a("traces"): w / "traces", xsi.a("report"): w / "report.json"}
+    (w / "traces").mkdir(parents=True)
+    (w / "report.json").write_text("{}")
+
+    def ran():                                 # what the DAG does around a successful run
+        assert xsi.is_fresh(cfg, paths) is False
+        xsi.after_run(cfg)
+
+    ran()
+    assert xsi.is_fresh(cfg, paths) is True    # untraced: fresh, stamps as before
+    xsi.trace = True
+    ran()                                      # tracing turned on: not fresh
+    assert xsi.is_fresh(cfg, paths) is False   # ... and still not, with no waveform written
+    vcd = w / f"{rtl.spec.top}_trace.vcd"
+    vcd.write_text("$end")
+    (w / "hazards.json").write_text("[]")
+    assert xsi.is_fresh(cfg, paths) is True
+    vcd.unlink()                               # the waveform lost: rerun
+    assert xsi.is_fresh(cfg, paths) is False
+    vcd.write_text("$end")
+    xsi.trace = False                          # back off: the traced stamp does not serve it
+    assert xsi.is_fresh(cfg, paths) is False
+
+
 def test_report_round_trips(tmp_path):
     from waveflow.build.system_xsi import XsiRun, load_run, parse_output, write_report
     out = "DONE done=1 cycles=618 polls=0 nops=3\nOP W 0x40000000 n=2 s=5 e=9\nOP R 0x10 n=1 s=12 e=20\n"

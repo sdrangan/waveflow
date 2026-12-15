@@ -180,7 +180,7 @@ class PhaseCalibStep(_SystemStep):
         """One timing record per calibrated module, under its identity, with its provenance."""
         from waveflow.build.hls_ip import csynth_part
         from waveflow.build.system_dag import rtl_rel
-        from waveflow.calib.phases import phase_record
+        from waveflow.calib.phases import phase_context, phase_record
         from waveflow.hw.hw_module import kernel_name
 
         root = Path(config.root_dir)
@@ -192,7 +192,7 @@ class PhaseCalibStep(_SystemStep):
             rec, ident = phase_record(mod, rep[mod.name], workload=self.workload_digest, part=part,
                                       period_ns=float(mod.clk.period) * 1e9,
                                       tool=f"vitis {config.vitis_version or ''}".strip(),
-                                      cost_seconds=seconds)
+                                      cost_seconds=seconds, context=phase_context(mod))
             self.store.append(rec, identity=ident)
 
 
@@ -296,7 +296,7 @@ def add_calib_steps(dag: BuildDag, sysm, *, work_dir, top: str | None = None,
     calibrated module already has a record measured on this workload (same digest, provenance
     verified against the module), only a :class:`PhaseCalibCachedStep` is added, and a repeated
     calibration runs no simulation."""
-    from waveflow.calib.phases import module_identity, scenario_digest, stored_phases
+    from waveflow.calib.phases import module_identity, phase_context, scenario_digest, stored_phases
 
     wl = sysm.calibration_workload()
     if wl is None:
@@ -307,10 +307,12 @@ def add_calib_steps(dag: BuildDag, sysm, *, work_dir, top: str | None = None,
     digest = scenario_digest(wl.system) if store is not None else ""
     if store is not None:
         mods = timed_modules(wl.system)
-        found = [stored_phases(store, m, workload=digest) for m in mods]
+        # Measured on this workload and in this context: a shell's scenario is its module's, byte for
+        # byte, so the digest alone would take a record of the module at its own ports for this one.
+        found = [stored_phases(store, m, workload=digest, context=phase_context(m)) for m in mods]
         if mods and all(r is not None for r in found):
-            hits = [{"module": m.name, "key": module_identity(m).key, "workload": digest}
-                    for m in mods]
+            hits = [{"module": m.name, "key": module_identity(m).key, "workload": digest,
+                     "context": phase_context(m)} for m in mods]
             step = PhaseCalibCachedStep(sysm=wl.system, work=Path(work_dir) / f"{prefix}{top}",
                                         prefix=prefix, hits=hits)
             dag.add(step)

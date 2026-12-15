@@ -5,7 +5,7 @@ resident filters, per-channel credits and demuxes back to each channel.
 pysim: the golden is the FFT's own model, so the chain is bit-exact by construction -- and close to the
 filter it implements (``float_check``); each stage alone and the bank on two scenarios against it, more
 blocks than credits so the loop runs full, the channels finishing out of order; without the credit the
-same bank deadlocks and the run still returns.  At RTL (``-m xsi``): a front alone, post alone, the bank
+same bank deadlocks and the run still returns.  At RTL (``-m xsi``): a front, pre and post alone, the bank
 on both scenarios -- every recording equal to pysim's -- and the bank's timing pinned.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ from examples.os_filterbank.os_filterbank_build import (
     FRONT_TOP,
     HERE,
     POST_TOP,
+    PRE_TOP,
     TOP,
     build_dag,
     gen_top,
@@ -64,9 +65,13 @@ def test_the_bank_matches_the_golden(kind):
         assert len(_bursts(sysm, f"m_out_{ch}")) == 2 * _n_blocks(kind, ch)
 
 
-@pytest.mark.parametrize("cls", [fb.OsFront, fb.OsPost], ids=["front", "post"])
-def test_each_stage_alone_matches_the_golden(cls):
-    sysm = harness(cls, workload="test")
+@pytest.mark.parametrize("context", ["ports", "internal"])
+@pytest.mark.parametrize("kind", ["test", "calib"])
+@pytest.mark.parametrize("cls", [fb.OsFront, fb.OsPre, fb.OsPost], ids=["front", "pre", "post"])
+def test_each_stage_alone_matches_the_golden(cls, kind, context):
+    """Each stage in its own harness, on the test scenario and on the calibration workload that times it
+    -- at its own ports, and in its calibration shell (its ports internal FIFOs, as inside the bank)."""
+    sysm = harness(cls, workload=kind, context=context)
     sysm.run()
     _assert_golden(sysm)
 
@@ -132,10 +137,11 @@ def dag():
     ("", TOP, [f"m_out_{c}" for c in range(fb.C)] + [f"m_status_{c}" for c in range(fb.C)]),
     ("long_", TOP, [f"m_out_{c}" for c in range(fb.C)] + [f"m_status_{c}" for c in range(fb.C)]),
     ("front_", FRONT_TOP, ["m_blk"]),
+    ("pre_", PRE_TOP, ["m_dir", "m_tag", "m_x"]),
     ("post_", POST_TOP, ["m_ans", "m_crd", "m_fb", "m_st"]),
-], ids=["bank", "long", "front", "post"])
+], ids=["bank", "long", "front", "pre", "post"])
 def test_rtl_recordings_match_pysim(dag, prefix, top, outs):
-    """THE gates: a front alone, post alone, and the bank with its loop on both scenarios -- every
+    """THE gates: a front, pre and post alone, and the bank with its loop on both scenarios -- every
     recording at RTL equal to pysim's, word for word and TLAST for TLAST."""
     work = system_run(dag, HERE, f"{prefix}{top}", through=f"{prefix}compare")
     assert sorted(recorded_names(work)) == sorted(outs)
@@ -167,16 +173,13 @@ def test_rtl_timing_is_exact(dag, prefix, kind):
 #: (channel 0 at -3.41%).
 PYSIM_TOL = {"test": 0.03, "long": 0.01}
 
-#: With the buffered commutators (``plans/ssr_fft_gap_throughput.md``) and the FFT on ``pysim="words"``:
-#: ``test`` -3.02 / -2.04 / -3.36%, ``long`` -0.60 / -0.64 / -0.76%.  ``fidelity.py --attribute`` puts what
-#: remains in the bank's own stages (arbiter +27, front +17, post +26 cycles), left to
-#: ``plans/ssr_fft_platform_ledger.md``; strict, so the gate's closing is seen.
-_TEST_GATE_OPEN = pytest.mark.xfail(
-    strict=True, reason="test scenario at -3.36% (bound 3%): the arbiter/front/post timing is uncalibrated"
-)
+#: With the buffered commutators (``plans/ssr_fft_gap_throughput.md``), the FFT on ``pysim="words"`` and every
+#: stage -- each channel's front, pre and post -- on its record, fitted in its calibration shell at RTL
+#: (``plans/ssr_fft_platform_ledger.md`` Stage 4): ``test`` -0.60 / -0.93 / -0.45%, ``long`` -0.04 / 0.00 /
+#: +0.04% (Vitis HLS / xsim 2025.1).  The gate on ``test`` was a strict xfail until then (-3.36%).
 
 
-@pytest.mark.parametrize("kind", [pytest.param("test", marks=_TEST_GATE_OPEN), "long"])
+@pytest.mark.parametrize("kind", ["test", "long"])
 def test_pysim_timing_is_within_tolerance_of_the_rtl(kind):
     """The pysim gate (``plans/osfb_pysim_fidelity.md`` Step 5): the bank in pysim with every stream block
     timed on the packaged platform -- the arbiter and the three demuxes, the blocks with a decision table

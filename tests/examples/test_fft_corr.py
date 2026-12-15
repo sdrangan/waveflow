@@ -142,6 +142,42 @@ def test_rtl_timing_is_exact(dag, prefix):
             assert np.all(np.diff(b) == 1)
 
 
+#: How far pysim's last status may be from the RTL's (:data:`LAST_STATUS`), a fraction of the RTL's cycle
+#: (``plans/ssr_fft_platform_ledger.md`` Stages 1 and 1b).  Measured with every part calibrated alone: the
+#: three stages' timed phases fitted each in its own harness at RTL (``fc.CALIB``), the FFTs' task latencies
+#: looked up on the platform (``SsrFft.platform_dir``, Stage 2) -- nothing read off the correlator.  Every
+#: status -2 (``bad_n``'s last -4, ``long``'s -6 / -5; at most -0.14%; Vitis HLS / xsim 2025.1).  With
+#: constants read off the correlator's own traces (Stage 1) it was exact but for ``long`` -3; with the
+#: analytic FFT latencies, -6 (-15 on ``long``); with store-and-forward stages, +36% to +161%.
+PYSIM_TOL = 0.01
+
+
+@pytest.mark.parametrize("kind", list(COUNTS))
+def test_pysim_timing_is_within_tolerance_of_the_rtl(kind):
+    """The composition gate: the correlator in pysim -- three library FFTs and three example stages, each
+    timed -- puts every scenario's last status within :data:`PYSIM_TOL` of the cycle the RTL pins, in either
+    direction, and streams one-pair commands at the RTL's interval exactly.  No vendor tools: the RTL
+    cycles are the XSI gate's.  pysim's cycle is a burst's last beat (delivered at ``td``: beats to
+    ``td - 1``)."""
+    sysm = harness(fc.FftCorr, workload=kind)
+    sysm.run()
+    per = sysm.dut().clk.period
+    eps = sysm.stand_ins["m_status"].stream_ep
+    got = round(eps.last_stamp.delivered / per) - 1
+    rtl = LAST_STATUS[kind]
+    assert abs(got - rtl) <= PYSIM_TOL * rtl, (kind, got, rtl, f"{(got - rtl) / rtl:+.2%}")
+
+
+def test_pysim_streams_commands_at_the_rtl_interval():
+    """``stream``: one-pair commands back to back, a status every :data:`STREAM_INTERVAL` cycles in pysim
+    as at RTL -- the stages' cycles at each command boundary (their timed phases' ``after`` leads) included."""
+    from examples.fft_corr.fidelity import pysim_run
+
+    st = [last for _, last, _ in pysim_run("stream")["m_status"]]
+    assert len(st) == COUNTS["stream"][1]
+    assert np.diff(st).tolist() == [STREAM_INTERVAL] * (len(st) - 1)
+
+
 @pytest.mark.xsi
 def test_rtl_streamed_commands_keep_the_frame_rate(dag):
     """One-pair commands back to back: the FFTs take each command's header gap as a gap, not as a lost
@@ -150,3 +186,21 @@ def test_rtl_streamed_commands_keep_the_frame_rate(dag):
     st = _cycles(work, "m_status")
     assert len(st) == COUNTS["stream"][1]
     assert np.diff(st).tolist() == [STREAM_INTERVAL] * (len(st) - 1)
+
+
+@pytest.mark.parametrize("cls", [fc.CorrRx, fc.ConjMult, fc.CorrTx])
+def test_each_stage_is_timed_by_its_own_calibration(cls):
+    """Every stage's timed phases come from a record in ``fc.CALIB``, fitted alone in its own harness at
+    RTL (``fft_corr_build --through <stage>_calib_phases``) and filed under its identity -- found from the
+    stage as it sits in the correlator, not from a seed."""
+    from waveflow.calib.phases import stored_phases
+    from waveflow.calib.record_store import ModuleStore
+
+    corr = fc.FftCorr(name="fft_corr", sim=Simulation())
+    stage = next(c for c in corr.sub_comps.values() if isinstance(c, cls))
+    rec = stored_phases(ModuleStore(fc.CALIB), stage)
+    assert rec is not None, f"{cls.__name__}: no calibration record in {fc.CALIB}"
+    assert "vitis" in rec.provenance.tool
+    for name, phase in stage.timing_phases.items():
+        for span, params in rec.payload["phases"][name].items():
+            assert phase.predict()[span] == pytest.approx(params["intercept"]), (name, span)

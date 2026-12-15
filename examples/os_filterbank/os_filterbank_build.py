@@ -5,14 +5,19 @@
     python -m examples.os_filterbank.os_filterbank_build                           # the bank through compare
     python -m examples.os_filterbank.os_filterbank_build --through long_compare    # the long scenario
     python -m examples.os_filterbank.os_filterbank_build --through front_compare   # a front alone, at RTL
+    python -m examples.os_filterbank.os_filterbank_build --through pre_compare     # pre alone, at RTL
     python -m examples.os_filterbank.os_filterbank_build --through post_compare    # post alone, at RTL
+    python -m examples.os_filterbank.os_filterbank_build --through front0_calib_phases # front 0's timing, fitted alone
+                                                                   # (front1_, front2_: each channel's front)
+    python -m examples.os_filterbank.os_filterbank_build --through pre_calib_phases    # pre's timing, fitted alone
+    python -m examples.os_filterbank.os_filterbank_build --through post_calib_phases   # post's timing, fitted alone
 
 The three stage bodies are hand-written (``src/``); everything else is generated: the schemas' C++ (framed,
 at the widths each travels at), the FFT's configuration, wrappers and lane routines (``ssr_fft.hls``), the
-stream blocks' bodies, a configuration header of the example's constants, and three free-running tops --
-the bank, a front alone and post alone.  The arbiter and the demuxes have gates of their own
-(``tests/streams/test_arbiter_demux.py``) and the FFT its own (``tests/dsp/ssr_fft/test_xsi.py``); ``pre``
-is verified inside the bank.  Built for the RFSoC 4x2 at 250 MHz, the FFT's target.
+stream blocks' bodies, a configuration header of the example's constants, and four free-running tops --
+the bank, a front alone, pre alone and post alone -- and each stage's calibration shell (``waveflow.hw.shell``: the
+stage behind internal FIFOs, as inside the bank, which is where its timing is measured).  The arbiter and the demuxes have gates of their own
+(``tests/streams/test_arbiter_demux.py``) and the FFT its own (``tests/dsp/ssr_fft/test_xsi.py``).  Built for the RFSoC 4x2 at 250 MHz, the FFT's target.
 """
 from __future__ import annotations
 
@@ -22,6 +27,7 @@ from typing import Any, ClassVar
 
 import examples.os_filterbank.os_filterbank as fb
 from waveflow.build.build import BuildConfig, BuildDag, BuildStep
+from waveflow.build.phase_calib import add_calib_steps
 from waveflow.build.composite_gen import (
     GEN_DIR,
     INCLUDE_DIR,
@@ -34,20 +40,29 @@ from waveflow.build.composite_gen import (
 )
 from waveflow.build.streamutils import MemMgrStep, StreamUtilsStep
 from waveflow.build.system_dag import add_system_steps
+from waveflow.calib.record_store import ModuleStore
 from waveflow.dsp.ssr_fft import hls as fft_hls
 from waveflow.hw.arrayutils import _array_utils_filename, _array_utils_namespace
 from waveflow.hw.dataschema import DataSchemaStep
 from waveflow.hw.harness import harness
+from waveflow.hw.hw_module import kernel_name
 from waveflow.simulation.simulation import Simulation
-from waveflow.streams import StreamArbiterStep, StreamDemuxStep
+from waveflow.hw.shell import shell_of
+from waveflow.streams import StreamArbiterStep, StreamDemuxStep, StreamPassStep
 
 HERE = Path(__file__).resolve().parent
 WORK_DIR = "xsi_work"
-#: The system tops: the bank, a front alone, post alone.  Each wraps the csynth'd kernel of the
+#: The system tops: the bank, a front alone, pre alone, post alone.  Each wraps the csynth'd kernel of the
 #: module's own name (``cpp_kernel_name``), so it must not be called the same.
-TOP, FRONT_TOP, POST_TOP = "os_filterbank_top", "os_front_top", "os_post_top"
+TOP, FRONT_TOP, PRE_TOP, POST_TOP = "os_filterbank_top", "os_front_top", "os_pre_top", "os_post_top"
 #: Bounds on the RTL runs, in cycles.
-N_CYCLES = {"test": 20000, "long": 60000}
+N_CYCLES = {"test": 20000, "long": 60000, "calib": 20000}
+#: The stages timed by phases of their own, each calibrated alone at RTL (``fb.CALIB``) -- in its calibration
+#: shell (``harness(..., context="internal")``): the stage behind internal FIFOs, its ports as they are
+#: inside the bank.  Each shell's top wraps the kernel ``<stage>_shell`` (a front's ``os_front_shell_ch<k>``):
+#: every channel's front is calibrated, since ``ch`` is a template argument of its body.
+CALIB_STAGES = {**{f"front{k}": (fb.OsFront, {"ch": k}, f"os_front{k}_shell_top") for k in range(fb.C)},
+                "pre": (fb.OsPre, {}, "os_pre_shell_top"), "post": (fb.OsPost, {}, "os_post_shell_top")}
 CONFIG_H = "os_filterbank_config.h"
 
 
@@ -82,6 +97,7 @@ def gen_headers(root: Path = HERE) -> None:
         dag.add(DataSchemaStep(cls, word_bw_supported=widths, include_dir=INCLUDE_DIR, framed=True))
     dag.add(StreamArbiterStep(output_dir=INCLUDE_DIR))
     dag.add(StreamDemuxStep(output_dir=INCLUDE_DIR))
+    dag.add(StreamPassStep(output_dir=INCLUDE_DIR))
     res = dag.run(BuildConfig(root_dir=root, params={}), force=True)
     bad = [k for k, r in res.items() if not r.success]
     if bad:
@@ -102,14 +118,18 @@ def gen_top(mod, root: Path = HERE) -> str:
 
 
 def modules() -> list:
-    """The modules a top is built for, as the harness's fresh copies are."""
-    return [fb.OsFilterBank(name=fb.OsFilterBank.cpp_kernel_name, sim=Simulation()),
-            fb.OsFront(name=fb.OsFront.cpp_kernel_name, sim=Simulation(), ch=0),
-            fb.OsPost(name=fb.OsPost.cpp_kernel_name, sim=Simulation())]
+    """The modules a top is built for, as the harness's fresh copies are: the bank, each stage alone, and
+    each stage's calibration shell."""
+    stages = [fb.OsFront(name=kernel_name(fb.OsFront, {"ch": 0}), sim=Simulation(), ch=0),
+              fb.OsPre(name=fb.OsPre.cpp_kernel_name, sim=Simulation()),
+              fb.OsPost(name=fb.OsPost.cpp_kernel_name, sim=Simulation())]
+    shells = [shell_of(cls)(name=kernel_name(shell_of(cls), kw), sim=Simulation(), **kw)
+              for cls, kw, _top in CALIB_STAGES.values()]
+    return [fb.OsFilterBank(name=fb.OsFilterBank.cpp_kernel_name, sim=Simulation()), *stages, *shells]
 
 
 def generate(root: Path = HERE) -> list[str]:
-    """Everything before csynth: the headers, and the three tops with their ``.tcl``."""
+    """Everything before csynth: the headers, and the tops with their ``.tcl``."""
     gen_headers(root)
     return [gen_top(m, root) for m in modules()]
 
@@ -118,7 +138,7 @@ def generate(root: Path = HERE) -> list[str]:
 class OsCodegenStep(BuildStep):
     """``codegen``: :func:`generate`.  Never fresh; csynth decides by content."""
 
-    description = "Generate the headers, the FFT's sources, the stream blocks' bodies and the three tops."
+    description = "Generate the headers, the FFT's sources, the stream blocks' bodies and the tops."
     params: ClassVar[dict] = {}
     produces: ClassVar[dict] = {"include": Path(INCLUDE_DIR), "gen": Path(GEN_DIR)}
 
@@ -132,8 +152,8 @@ class OsCodegenStep(BuildStep):
 
 
 def build_dag(work_dir=WORK_DIR) -> BuildDag:
-    """``codegen``; the bank's harness (no prefix) and on the long scenario (``long_``); a front's and
-    post's harnesses (``front_``, ``post_``)."""
+    """``codegen``; the bank's harness (no prefix) and on the long scenario (``long_``); a front's, pre's
+    and post's harnesses (``front_``, ``pre_``, ``post_``); and their calibrations (``<stage>_calib_``)."""
     dag = BuildDag()
     dag.add(OsCodegenStep(name="codegen"))
     for prefix, kind in (("", "test"), ("long_", "long")):
@@ -141,8 +161,12 @@ def build_dag(work_dir=WORK_DIR) -> BuildDag:
                          work_dir=work_dir, top=TOP, prefix=prefix)
     add_system_steps(dag, harness(fb.OsFront, workload="test"), work_dir=work_dir, top=FRONT_TOP,
                      prefix="front_")
-    add_system_steps(dag, harness(fb.OsPost, workload="test"), work_dir=work_dir, top=POST_TOP,
-                     prefix="post_")
+    for prefix, cls, top in (("pre_", fb.OsPre, PRE_TOP), ("post_", fb.OsPost, POST_TOP)):
+        add_system_steps(dag, harness(cls, workload="test"), work_dir=work_dir, top=top, prefix=prefix)
+    for stage, (cls, kw, top) in CALIB_STAGES.items():
+        mod = cls(name=kernel_name(cls, kw), sim=Simulation(), **kw)
+        add_calib_steps(dag, harness(mod, workload="calib", n_cycles=N_CYCLES["calib"], context="internal"),
+                        work_dir=work_dir, top=top, prefix=f"{stage}_calib_", store=ModuleStore(fb.CALIB))
     return dag
 
 

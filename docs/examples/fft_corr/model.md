@@ -59,6 +59,9 @@ pysim's unit is a burst, not a cycle, so a stage's firing is not its HLS body's 
 command's frames and writes them as the one burst the RTL's TLAST closes, while its HLS body forwards
 each word as it comes.
 
+Each stage's cycles come from timed phases declared in `__post_init__` and waited on in `run_iter`, fitted
+in the stage's own harness at RTL: [The timing model](calibration.md).
+
 ## The scenarios
 
 | scenario | commands |

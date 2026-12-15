@@ -49,12 +49,16 @@ from waveflow.hw.hw_freerun import FreeRunMod
 from waveflow.hw.interface import (FramedStreamIFMaster, FramedStreamIFSlave, StreamIF, StreamIFMaster,
                                    StreamIFSlave)
 from waveflow.hw.mem_stream import KernelTask
+from waveflow.hw.timed_phase import TimedPhase
 from waveflow.utils import complexutils as cx
 from waveflow.utils import fixputils as fp
 from waveflow.utils.burst_io import StreamBurst
 
 HERE = Path(__file__).resolve().parent
 INCLUDE_DIR = "include"
+#: The stages' calibration store: each stage's timed phases, fitted in its own harness at RTL, one record
+#: under the stage's identity (``plans/ssr_fft_platform_ledger.md`` Stage 1b).
+CALIB = HERE / "calib"
 
 # ---------------------------------------------------------------------------
 # 0. The numbers
@@ -250,8 +254,9 @@ def scenario(kind: str = "test") -> list[Cmd]:
     """The commands of a scenario.  ``test``: a lagged copy (one pair), independent noise (two pairs), a
     loud pair that saturates the multiply, and a three-pair command.  ``long``: twelve pairs in one command,
 then one.  ``stream``: eight one-pair commands back to back.  ``bad_n`` and ``early``: two good
-    commands with the error between them -- the one after it must never be answered."""
-    rng = np.random.default_rng({"test": 1, "bad_n": 2, "early": 3, "long": 4, "stream": 5}[kind])
+    commands with the error between them -- the one after it must never be answered.  ``calib``: what each
+    stage's timed phases are fitted on, alone in its harness."""
+    rng = np.random.default_rng({"test": 1, "bad_n": 2, "early": 3, "long": 4, "stream": 5, "calib": 6}[kind])
 
     def lagged():
         x = signal(rng)
@@ -274,6 +279,10 @@ then one.  ``stream``: eight one-pair commands back to back.  ``bad_n`` and ``ea
         return [cmd(k + 1, [lagged() if k % 2 else noise()]) for k in range(STREAM_N)]
     if kind == "early":
         return [cmd(1, [noise()]), cmd(2, [noise(), lagged()], n_sent=NW + NW // 2), cmd(3, [noise()])]
+    if kind == "calib":
+        # Each stage's calibration in its own harness: commands of one to three frames back to back (every
+        # span between commands and between frames), then n = 0 (BAD_N's spans; fatal, so last).
+        return [cmd(k + 1, [noise() for _ in range(m)]) for k, m in enumerate((1, 2, 1, 3, 1))] + [cmd(6, [])]
     raise ValueError(f"no scenario {kind!r}")
 
 
@@ -344,17 +353,37 @@ def _ep(cls, owner, name: str, bw: int):
     return ep
 
 
-def _frame(ep, bw: int):
-    """Exactly ``NW`` words off an unframed link (an FFT frames by count; ``get`` may deliver a frame in
-    pieces)."""
-    parts, have = [], 0
+def _phase(mod, name: str, seed: float = 1.0, **spans) -> TimedPhase:
+    """A timed phase of *mod* waited with ``timeout()`` (``docs/guide/timing_model/timed_phases.md``,
+    Pattern 1): *spans* ``{span: (start, end)}``, each an endpoint's ``.first`` or ``.last``.  Several spans
+    end at one event: each is a lead, a lower bound on it.  Registered and returned.  Its numbers are
+    fitted in the stage's own harness at RTL (``fft_corr_build --through <stage>_calib_phases``) and filed in
+    :data:`CALIB` under the stage's identity; *seed* is what each predicts before that.
+
+    A span starts at an event the body waits on.  Alone in its harness a stage's ports have Vitis's register
+    slices, so an input is accepted up to two words before the body reads it: a span from an input
+    that was already waiting measures the queue, not the body -- the lead's lower envelope does not."""
+    ph = TimedPhase(name, spans=spans, seed={s: {"intercept": float(seed)} for s in spans},
+                    calib_dir=CALIB)
+    mod.add_timing_phase(ph)
+    return ph
+
+
+def _until(mod, t: float):
+    if t > mod.env.now:
+        yield mod.env.timeout(t - mod.env.now)
+
+
+def _frame_rest(ep, bw: int, have: int):
+    """The rest of an ``NW``-word frame past the *have* words already read."""
+    parts = []
     while have < NW:
         got = np.asarray((yield from ep.get(nwords_max=NW - have)), dtype=np.uint64).reshape(-1, _chunks(bw))
         if got.shape[0] == 0:
             raise RuntimeError(f"{ep.name}: the link stopped mid-frame")
         parts.append(got)
         have += got.shape[0]
-    return np.concatenate(parts)
+    return np.concatenate(parts) if parts else np.zeros((0, _chunks(bw)), dtype=np.uint64)
 
 
 @dataclass
@@ -366,6 +395,8 @@ class CorrRx(FreeRunMod):
 
     cpp_kernel_name: ClassVar[str | None] = "corr_rx"
     endpoint_port_widths: ClassVar[bool] = True
+    #: Its phases are constants (no feature), so nothing is held out of their fit.
+    calib_holdout: ClassVar[dict] = {}
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
 
     def __post_init__(self) -> None:
@@ -375,6 +406,12 @@ class CorrRx(FreeRunMod):
         _ep(StreamIFMaster, self, "m_y", E_IN.bitwidth)
         _ep(FramedStreamIFMaster, self, "m_tag", W_TAG)
         self.halted = False
+        #: A command's first word of ``x`` waits for the command (``cmd``: read, the loop entered) and for
+        #: the last command's loop to drain (``after``: its last ``x`` to this first), each a lead.  After
+        #: it a word a cycle, the frames back to back and each tag with its frame's last word -- the link's
+        #: own rate, nothing to fit.
+        self.enter_phase = _phase(self, "enter", cmd=(self.s_in.first, self.m_x.first),
+                                  after=(self.m_x.last, self.m_x.first))
 
     def kernel_task(self) -> KernelTask:
         return KernelTask("corr_rx_task", "corr_rx_task.h", ("s_in", "m_x", "m_y", "m_tag"),
@@ -392,21 +429,35 @@ class CorrRx(FreeRunMod):
         if n == 0:
             yield from self.m_tag.write(Tag(tx_id=cmd.tx_id, n=0, frame=0, err=StatusCode.BAD_N))
             yield from self._stop()
-        data = np.asarray((yield from self.s_in.get(nwords_max=n * NW)),
-                          dtype=np.uint64).reshape(-1, _chunks(W_IN))
+        # Cut-through, as the body's WORDS loop: the loop entered (enter), the command's burst taken at its
+        # first word, each frame's x and y started as its first word arrives (word f * NW of the burst),
+        # and its tag written with its last word -- the frames back to back.
+        yield self.enter_phase.timeout()
+        xin = yield from self.s_in.begin_read(pending_ok=True)
+        data = np.asarray(xin.data, dtype=np.uint64).reshape(-1, _chunks(W_IN))
         sent = data.shape[0]
+        per = self.clk.period
+        t0 = max(self.env.now, xin.first)
         for f in range(-(-sent // NW)):
             seg = data[f * NW:(f + 1) * NW]
             if seg.shape[0] < NW:                              # the burst ended inside this frame
                 seg = np.concatenate([seg, np.zeros((NW - seg.shape[0], seg.shape[1]), dtype=np.uint64)])
             re, im = unpack(seg, E_XY)
-            yield from self.m_x.write(pack(re[:, :R], im[:, :R], E_IN))
-            yield from self.m_y.write(pack(re[:, R:], im[:, R:], E_IN))
+            t_f = t0 + f * NW * per
+            yield from _until(self, t_f)
+            wx = yield from self.m_x.begin(pack(re[:, :R], im[:, :R], E_IN))
+            wy = yield from self.m_y.begin(pack(re[:, R:], im[:, R:], E_IN))
             early = sent < n * NW and (f + 1) * NW >= sent
-            yield from self.m_tag.write(Tag(tx_id=cmd.tx_id, n=n, frame=f,
-                                            err=StatusCode.TLAST_EARLY if early else StatusCode.OK))
+            yield from _until(self, t_f + (NW - 1) * per)
+            wt = yield from self.m_tag.begin(Tag(tx_id=cmd.tx_id, n=n, frame=f,
+                                                 err=StatusCode.TLAST_EARLY if early else StatusCode.OK))
+            yield from self.m_x.end(wx)
+            yield from self.m_y.end(wy)
+            yield from self.m_tag.end(wt)
             if early:
+                yield from self.s_in.end_read(xin, charge_beats=True)
                 yield from self._stop()
+        yield from self.s_in.end_read(xin, charge_beats=True)
 
     def workload(self, kind: str = "test") -> dict:
         return {"s_in": stimulus(scenario(kind))}
@@ -430,6 +481,8 @@ class ConjMult(FreeRunMod):
     #: The body keeps no state between firings.
     hls_stateless: ClassVar[bool] = True
     endpoint_port_widths: ClassVar[bool] = True
+    #: Its phases are constants (no feature), so nothing is held out of their fit.
+    calib_holdout: ClassVar[dict] = {}
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
 
     def __post_init__(self) -> None:
@@ -437,14 +490,35 @@ class ConjMult(FreeRunMod):
         _ep(StreamIFSlave, self, "s_x", E_SPEC.bitwidth)
         _ep(StreamIFSlave, self, "s_y", E_SPEC.bitwidth)
         _ep(StreamIFMaster, self, "m_z", E_IN.bitwidth)
+        #: Its timing (``docs/guide/timing_model/timed_phases.md``, Pattern 2 with two loads): a word of
+        #: each spectrum to its word of ``z`` (the element loop's depth), and the frame's fill.  Fitted
+        #: alone, in its own harness at RTL (``fft_corr_build --through mult_calib_phases``).
+        self.elem_phase = TimedPhase(
+            "elem", spans={"lat_x": (self.s_x.first, self.m_z.first),
+                           "lat_y": (self.s_y.first, self.m_z.first),
+                           "fill": (self.m_z.first, self.m_z.last)},
+            seed={"lat_x": {"intercept": 1.0}, "lat_y": {"intercept": 1.0},
+                  "fill": {"intercept": float(NW - 1)}}, calib_dir=CALIB)
+        self.add_timing_phase(self.elem_phase)
 
     def kernel_task(self) -> KernelTask:
         return KernelTask("conj_mult_task", "conj_mult_task.h", ("s_x", "s_y", "m_z"))
 
     def run_iter(self):
-        a = yield from _frame(self.s_x, E_SPEC.bitwidth)
-        b = yield from _frame(self.s_y, E_SPEC.bitwidth)
-        yield from self.m_z.write(pack(*conj_mult(*unpack(a, E_SPEC), *unpack(b, E_SPEC)), E_IN))
+        """As the body, a free-running element loop: a word of each spectrum in, a word of ``z`` out, so the
+        frame of ``z`` starts once both inputs' first words are in, and the next frame is read while this
+        one's ``z`` leaves (``overlap=2``)."""
+        def compute(a, b):
+            a = np.asarray(a, dtype=np.uint64).reshape(-1, _chunks(E_SPEC.bitwidth))
+            b = np.asarray(b, dtype=np.uint64).reshape(-1, _chunks(E_SPEC.bitwidth))
+            if a.shape[0] != NW or b.shape[0] != NW:
+                raise RuntimeError(f"{self.name}: a spectrum came in pieces ({a.shape[0]}, {b.shape[0]} "
+                                   f"of {NW} words)")
+            return pack(*conj_mult(*unpack(a, E_SPEC), *unpack(b, E_SPEC)), E_IN)
+
+        yield from self.elem_phase.pipeline(compute, load=(self.s_x.get(nwords_max=NW),
+                                                           self.s_y.get(nwords_max=NW)),
+                                            store=self.m_z.write(), overlap=2)
 
     def workload(self, kind: str = "test") -> dict:
         xs, ys = [], []
@@ -472,6 +546,8 @@ class CorrTx(FreeRunMod):
 
     cpp_kernel_name: ClassVar[str | None] = "corr_tx"
     endpoint_port_widths: ClassVar[bool] = True
+    #: Its phases are constants (no feature), so nothing is held out of their fit.
+    calib_holdout: ClassVar[dict] = {}
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
 
     def __post_init__(self) -> None:
@@ -482,6 +558,14 @@ class CorrTx(FreeRunMod):
         _ep(FramedStreamIFMaster, self, "m_status", W_ST)
         self.halted = False
         self.burst: list[np.ndarray] = []
+        #: The body's steps beyond a word a cycle.  A command's Resp waits for its first tag (``tag``) and
+        #: for the last command's Status (``after``), each a lead; then the z words as they come (the loop
+        #: reads them a word a cycle -- nothing to fit); the Status a span after the last (``status``), or,
+        #: for BAD_N, after the Resp (``bad``).
+        self.resp_phase = _phase(self, "resp", tag=(self.s_tag.first, self.m_out.first),
+                                 after=(self.m_status.first, self.m_out.first))
+        self.bad_phase = _phase(self, "bad", bad=(self.m_out.first, self.m_status.first))
+        self.status_phase = _phase(self, "status", status=(self.m_out.last, self.m_status.first))
 
     def kernel_task(self) -> KernelTask:
         return KernelTask("corr_tx_task", "corr_tx_task.h", ("s_tag", "s_z", "m_out", "m_status"),
@@ -493,15 +577,28 @@ class CorrTx(FreeRunMod):
         tag = yield from self.s_tag.get_schema(Tag)
         err = StatusCode(int(tag.err))
         if int(tag.frame) == 0:
+            yield self.resp_phase.timeout()
             yield from self.m_out.write(Resp(tx_id=tag.tx_id, n=0 if err == StatusCode.BAD_N else tag.n))
+            if err == StatusCode.BAD_N:
+                yield self.bad_phase.timeout()
         if err != StatusCode.BAD_N:
             # The HLS body forwards each word as it comes; pysim's unit is the burst, so the command's
-            # frames are gathered and written as the one burst the RTL's TLAST closes.
-            self.burst.append((yield from _frame(self.s_z, E_Z.bitwidth)))
+            # frames are gathered and written as the one burst the RTL's TLAST closes -- started when the
+            # first frame's first word came (write_pipelined), so it ends with the last frame, not a
+            # burst's length after it.
+            x = yield from self.s_z.begin_read(pending_ok=True)
+            if int(tag.frame) == 0:
+                self.t0 = x.first
+            yield from self.s_z.end_read(x, charge_beats=True)
+            z = np.asarray(x.data, dtype=np.uint64).reshape(-1, _chunks(E_Z.bitwidth))
+            if z.shape[0] < NW:
+                z = np.concatenate([z, (yield from _frame_rest(self.s_z, E_Z.bitwidth, z.shape[0]))])
+            self.burst.append(z)
             if int(tag.frame) < int(tag.n) - 1 and err == StatusCode.OK:
                 return
-            yield from self.m_out.write(np.concatenate(self.burst))
+            yield from self.m_out.write_pipelined(np.concatenate(self.burst), self.t0)
             self.burst = []
+            yield self.status_phase.timeout()
         yield from self.m_status.write(Status(tx_id=tag.tx_id, status=err))
         if err != StatusCode.OK:
             self.halted = True
@@ -542,6 +639,14 @@ DEPTH = {
 }
 
 
+def _fft_platform():
+    """The packaged platform the FFTs' timing was measured on (xczu48dr at 250 MHz, Vitis 2025.1)."""
+    from waveflow.calib.platform import packaged_platforms_dir
+    from waveflow.streams.timing import PLATFORM
+
+    return packaged_platforms_dir() / PLATFORM
+
+
 @dataclass
 class FftCorr(FreeRunMod):
     """The correlator: ``rx``, two forward ``SsrFft``, ``mult``, the inverse ``SsrFft``, ``tx``; boundary
@@ -563,8 +668,10 @@ class FftCorr(FreeRunMod):
     def __post_init__(self) -> None:
         super().__post_init__()
         n = self.name
+        # The FFTs' task latencies as measured on the platform (SsrFft.platform_dir): the library's own
+        # calibration, looked up, not this example's.
         fft = dict(sim=self.sim, clk=self.clk, L=L, reorder="pingpong", pysim=self.fft_pysim,
-                   commutator=self.fft_commutator)
+                   commutator=self.fft_commutator, platform_dir=_fft_platform())
         self.rx = CorrRx(name=f"{n}_rx", sim=self.sim, clk=self.clk)
         self.fft_x = SsrFft(name=f"{n}_fft_x", **fft)
         self.fft_y = SsrFft(name=f"{n}_fft_y", **fft)          # the same configuration: nothing more to say

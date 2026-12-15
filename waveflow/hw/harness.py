@@ -176,7 +176,13 @@ def _apply_policy(policy, stand_ins, n_cycles: int) -> int:
     return policy.bound(n_cycles)
 
 
-def harness(module, *, workload="test", n_cycles: int = 4000, policy=None) -> HwSystem:
+#: Where a harness puts the module: alone, its ports the top's (``"ports"``), or in a calibration shell,
+#: its ports internal FIFOs as inside a composite (``"internal"``, :mod:`waveflow.hw.shell`).
+CONTEXTS = ("ports", "internal")
+
+
+def harness(module, *, workload="test", n_cycles: int = 4000, policy=None,
+            context: str = "ports") -> HwSystem:
     """The harness of *module* (a module instance, or its class): an ``HwSystem`` whose DUT is a fresh
     copy of it and whose testbench is a driver per stream input, a sink per stream output, a credit
     sink or source per credit stream, and one memory behind its memory-master ports.
@@ -184,14 +190,33 @@ def harness(module, *, workload="test", n_cycles: int = 4000, policy=None) -> Hw
     ``{input port: bursts}``, plus the memory's image under one memory port (a one-off scenario).
     *n_cycles* bounds the RTL run.  *policy* (a
     :class:`~waveflow.simulation.policy.StandInPolicy`) makes the stand-ins hostile (Stage 5); the
-    calibration workload is always polite."""
+    calibration workload is always polite.
+
+    *context* = ``"internal"`` puts the module in its calibration shell
+    (:func:`~waveflow.hw.shell.shell_of`): a ``StreamPass`` and an internal FIFO on each port, the shell
+    synthesized as one kernel -- so a stage that will live inside a composite is timed on the same kind
+    of ports it will have there.  The shell's ports are the module's, so the workload, the golden and the
+    stand-ins are the same; the DUT is the shell."""
     from waveflow.hw.interface import StreamIF, StreamIFMaster, StreamIFSlave
     from waveflow.simulation.simulation import Simulation
     from waveflow.simulation.stream_tb import StreamDriver, StreamSink
     from waveflow.utils.burst_io import write_burst_bundle
 
+    if context not in CONTEXTS:
+        raise ValueError(f"harness: context must be one of {CONTEXTS}, got {context!r}")
     sim = Simulation()
     dut = _fresh_module(module, sim)
+    if context == "internal":
+        from waveflow.hw.hw_module import build_params
+        from waveflow.hw.shell import shell_of
+
+        inner = dut
+        kw = build_params(inner)
+        if "clk" in getattr(type(inner), "__dataclass_fields__", {}):
+            kw["clk"] = inner.clk
+        sim = Simulation()
+        shell = shell_of(type(inner))
+        dut = shell(name=shell.cpp_kernel_name, sim=sim, **kw)
     if isinstance(workload, str):
         stim = dict(dut.workload(workload)) if hasattr(dut, "workload") else {}
     else:
@@ -269,7 +294,7 @@ def harness(module, *, workload="test", n_cycles: int = 4000, policy=None) -> Hw
             return None
         from waveflow.build.phase_calib import CalibWorkload
 
-        return CalibWorkload(harness(module, workload="calib", n_cycles=n_cycles),
+        return CalibWorkload(harness(module, workload="calib", n_cycles=n_cycles, context=context),
                              holdout=dict(holdout))
 
     # The golden, when the module states one for this workload kind (``module.golden(kind)``:
@@ -280,10 +305,12 @@ def harness(module, *, workload="test", n_cycles: int = 4000, policy=None) -> Hw
         golden = lambda: dut.golden(workload)  # noqa: E731
 
     sysm = HwSystem(sim, dut, n_cycles=run_cycles, inputs=inputs,
-                    fresh=lambda: harness(module, workload=workload, n_cycles=n_cycles, policy=policy),
+                    fresh=lambda: harness(module, workload=workload, n_cycles=n_cycles, policy=policy,
+                                          context=context),
                     calibration=calibration, golden=golden)
     sysm.policy = policy
     sysm.stand_ins = stand_ins
+    sysm.context = context
     return sysm
 
 
@@ -334,4 +361,4 @@ def memory_harness(make, script, *, n_cycles: int = 4000, name: str = "mem_unit"
     return sysm
 
 
-__all__ = ["harness", "memory_harness"]
+__all__ = ["CONTEXTS", "harness", "memory_harness"]

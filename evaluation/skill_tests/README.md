@@ -76,6 +76,13 @@ skill_tests/
     answers/
       01_peak_picker.review.md
       ref_01/                     the reference: stages, composite, tests (one strict xfail: a pysim gap)
+  performance/                    the waveflow-performance skill
+    01_gain_timing.md             a two-stage gain block's timing model and a throughput estimate; the one-off trap
+    given_01/                     the working block without timing, and its tests (--files)
+    trigger_prompts.md
+    answers/
+      01_gain_timing.review.md
+      ref_01/                     the reference: phases per stage, calibration per stage, the check, DESIGN.md
   system/                         the waveflow-system skill
     01_two_devices.md             two given devices, a memory and a host: the HwSystem, its DAG, tests
     given_01/                     the two devices (--files); devices.py swaps in a broken one by WF_VARIANT

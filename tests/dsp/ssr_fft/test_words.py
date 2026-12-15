@@ -73,6 +73,6 @@ def test_words_beats_are_the_rtl_beats(tmp_path):
 
 def test_words_refuses_a_build_not_measured():
     with pytest.raises(ValueError, match="measured"):
-        SsrFft(name="f", sim=Simulation(), L=256, reorder="pingpong", pysim="words")
+        SsrFft(name="f", sim=Simulation(), L=64, inverse=True, reorder="pingpong", pysim="words")
     with pytest.raises(ValueError, match="measured"):
         SsrFft(name="f", sim=Simulation(), L=64, reorder="sob", pysim="words")

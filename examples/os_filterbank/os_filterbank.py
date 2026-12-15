@@ -32,7 +32,7 @@ inverse.  :func:`float_check` shows it is a filter: ``16 * y`` against ``np.conv
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from pathlib import Path
 from typing import ClassVar
@@ -50,8 +50,8 @@ from waveflow.hw.hw_module import HwParam
 from waveflow.hw.interface import (FramedStreamIFMaster, FramedStreamIFSlave, StreamIF, StreamIFMaster,
                                    StreamIFSlave)
 from waveflow.hw.mem_stream import KernelTask
+from waveflow.hw.timed_phase import TimedPhase
 from waveflow.streams import StreamArbiter, StreamDemux
-from waveflow.streams.arbiter import copy_burst
 from waveflow.utils import complexutils as cx
 from waveflow.utils import fixputils as fp
 from waveflow.utils.burst_io import StreamBurst
@@ -59,6 +59,10 @@ from waveflow.vitis_l1.cxquant import complex_multiply
 
 HERE = Path(__file__).resolve().parent
 INCLUDE_DIR = "include"
+#: The stages' calibration store: each front's, ``pre``'s and ``post``'s timed phases, each fitted alone in
+#: its calibration shell at RTL (``os_filterbank_build --through front0_calib_phases`` / ``pre_calib_phases``
+#: / ...), records under each stage's identity, one a context (``plans/ssr_fft_platform_ledger.md`` Stage 4).
+CALIB = HERE / "calib"
 
 # ---------------------------------------------------------------------------
 # 0. The numbers
@@ -223,7 +227,10 @@ def coef_bins(ch: int) -> tuple[np.ndarray, np.ndarray]:
 
 #: Jobs per channel, in blocks: channels of different lengths, so they finish out of order.
 JOBS = {"test": {0: [3, 1], 1: [5], 2: [1, 1, 2]},
-        "long": {0: [6, 4, 2], 1: [12], 2: [3, 3, 3, 3]}}
+        "long": {0: [6, 4, 2], 1: [12], 2: [3, 3, 3, 3]},
+        # front's and post's calibration, each alone in its harness: jobs of 1 to 4 blocks, so each stage
+        # takes a header, a block with a credit and one without, back to back and after a wait.
+        "calib": {0: [2, 1, 4, 1, 3], 1: [3, 2], 2: [1, 2, 1]}}
 
 
 def jobs(kind: str = "test") -> dict[int, list[tuple[int, np.ndarray]]]:
@@ -235,7 +242,7 @@ def jobs(kind: str = "test") -> dict[int, list[tuple[int, np.ndarray]]]:
 def signal(ch: int, j: int, nblk: int, kind: str) -> np.ndarray:
     """Job *j* of channel *ch*: ``nblk * B`` stored complex samples of noise at ``|x| <= 0.25``, so
     ``|X| < 16`` and ``X * H_c / H_SCALE`` fits the FFT's input format."""
-    rng = np.random.default_rng(({"test": 7, "long": 8}[kind] * 100) + 10 * ch + j)
+    rng = np.random.default_rng(({"test": 7, "long": 8, "calib": 9}[kind] * 100) + 10 * ch + j)
     scale = 1 << GEO.in_fmt.frac_bits
     lim = int(0.25 * scale / np.sqrt(2))
     n = nblk * B
@@ -307,34 +314,22 @@ def _ep(cls, owner, name: str, bw: int):
     return ep
 
 
-#: What the stages' bodies spend beyond a word a cycle, in cycles: each loop's entry or exit, read off the
-#: bank's traced RTL (Vitis / xsim 2025.1, xczu48dr at 250 MHz; ``python -m examples.os_filterbank.fidelity``),
-#: at its least -- the stage idle, nothing queued (``plans/osfb_pysim_fidelity.md``, causes C and D).
-#: The words themselves move a word a cycle as the bodies move them: a buffered burst is read at a word a
-#: cycle (``end_read(charge_beats=True)``), post's inverse pass copied through as its words arrive.
-STAGE_CYC = {
-    "front_job": 11,    # front: the Job header read -> the block's READ loop (the CLEAR loop, a new firing)
-    "front_tag": 1,     # front: the block's last word read -> the tag written (READ loop exit)
-    "front_frame": 2,   # front: the tag -> the frame's first word (WRITE loop entry)
-    "post_mul": 4,      # post, pass 0: the FFT frame's last word read -> the feedback tag (MUL loop drain)
-    "post_fb": 2,       # post, pass 0: the feedback tag -> its first word (FB loop entry)
-    "post_ans": 5,      # post, pass 1: the FFT frame's first word -> the answer's first (OUT loop: PW words dropped)
-    "post_out": 7,      # post, pass 1: its Resp write begun -> the answer's first word (6 from its beat), when the frame is already waiting (the
-                        # OUT loop's entry and its PW dropped reads; traced, Vitis / xsim 2025.1, every frame of
-                        # `long` with the buffered FFT: plans/ssr_fft_gap_throughput.md Stage 3)
-    "pre_copy": 3,      # pre: the tag and direction written -> the COPY loop's first word to the FFT
-}
+def _phase(mod, name: str, seed: float = 1.0, **spans) -> TimedPhase:
+    """A timed phase of *mod* waited with ``timeout()`` (``docs/guide/timing_model/timed_phases.md``,
+    Pattern 1): *spans* ``{span: (start, end)}``, each an endpoint's ``.first`` or ``.last``; several spans
+    ending at one event are leads, each a lower bound on it.  Registered and returned.  Fitted in the stage's
+    own harness at RTL and filed in :data:`CALIB`; *seed* is what each predicts before that.
 
+    A span ends at an event the body issues and starts at one it waits on: alone in its harness a stage's
+    ports have Vitis's register slices, so an input is accepted up to two words before the body reads it
+    (``docs/guide/timing_model/composites.md``).
 
-def _cycles(mod, key: str):
-    """Wait ``STAGE_CYC[key]`` of *mod*'s cycles (nothing at all for 0)."""
-    if STAGE_CYC[key] > 0:
-        yield mod.env.timeout(STAGE_CYC[key] * mod.clk.period)
-
-
-def _until(mod, t: float):
-    if t > mod.env.now:
-        yield mod.env.timeout(t - mod.env.now)
+    Every stage of the bank written here -- ``front``, ``pre``, ``post`` -- is timed this way, each fitted
+    alone; no number is read off the bank's own traces."""
+    ph = TimedPhase(name, spans=spans, seed={s: {"intercept": float(seed)} for s in spans},
+                    calib_dir=CALIB)
+    mod.add_timing_phase(ph)
+    return ph
 
 
 @dataclass
@@ -345,9 +340,14 @@ class OsFront(FreeRunMod):
     zero at a job's start."""
 
     cpp_kernel_name: ClassVar[str | None] = "os_front"
+    #: ``ch`` is a template argument of the body, so each channel's front is a module of its own: its own
+    #: top (``os_front_ch1``), its own calibration shell and its own record.
+    kernel_name_params: ClassVar[tuple[str, ...]] = ("ch",)
     #: Each port at its own width (128-bit words, 32-bit credits), here and in the system flow.
     endpoint_port_widths: ClassVar[bool] = True
     ch: HwParam[int] = 0
+    #: Its phases are constants (no feature), so nothing is held out of their fit.
+    calib_holdout: ClassVar[dict] = {}
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
 
     def __post_init__(self) -> None:
@@ -355,6 +355,17 @@ class OsFront(FreeRunMod):
         _ep(FramedStreamIFSlave, self, "s_in", W_LOOP)
         _ep(FramedStreamIFSlave, self, "s_crd", W_MSG)
         _ep(FramedStreamIFMaster, self, "m_blk", W_LOOP)
+        #: A job's first block is read after its header's CLEAR loop and a new firing (``job``: the header
+        #: to the block's last word), or after the credit it waited for (``crd``), each a lead: a single
+        #: span here would average in the waits for a late credit or a late block.  A block's tag follows its READ loop, each a lead: the block's last
+        #: word (``blk``), the credit then the READ loop (``crd``), the last frame's write then the READ loop
+        #: (``after``).  Then the frame (``frame``).
+        self.job_phase = _phase(self, "job", seed=BW, hdr=(self.s_in.last, self.s_in.last),
+                                crd=(self.s_crd.last, self.s_in.last))
+        self.blk_phase = _phase(self, "blk", seed=1, blk=(self.s_in.last, self.m_blk.first),
+                                crd=(self.s_crd.last, self.m_blk.first),
+                                after=(self.m_blk.last, self.m_blk.first))
+        self.frame_phase = _phase(self, "frame", seed=2, tag=(self.m_blk.first, self.m_blk.first))
         #: State across firings, as the HLS body's statics: the job, the overlap, blocks in the loop.
         self.left = 0
         self.job: Job | None = None
@@ -369,24 +380,25 @@ class OsFront(FreeRunMod):
 
     def run_iter(self):
         """As the body: a Job header (then its ``CLEAR`` loop); a credit when ``CR`` blocks are out; the
-        block read a word a cycle (``READ``), then the tag and the frame (``WRITE``), with the loops'
-        entries and exits the RTL spends (:data:`STAGE_CYC`)."""
-        if self.left == 0:
+        block read whole (``READ``), then the tag and the frame (``WRITE``) -- timed by its phases."""
+        first = self.left == 0
+        if first:
             self.job = yield from self.s_in.get_schema(Job)
             self.left, self.blk = int(self.job.nblk), 0
             self.hist = np.zeros_like(self.hist)
-            yield from _cycles(self, "front_job")
         if self.inflight == CR:
             yield from self.s_crd.get_schema(Crd)
             self.inflight -= 1
+        if first:
+            yield self.job_phase.timeout()
         x = yield from self.s_in.begin_read()
-        yield from self.s_in.end_read(x, charge_beats=True)
+        yield from self.s_in.end_read(x)
+        yield self.blk_phase.timeout()
         new = np.asarray(x.data, dtype=np.uint64)
         frame = np.concatenate([self.hist, new])
-        yield from _cycles(self, "front_tag")
         yield from self.m_blk.write(Tag(tx_id=self.job.tx_id, ch=int(self.ch), blk=self.blk,
                                         nblk=self.job.nblk, npass=0))
-        yield from _cycles(self, "front_frame")
+        yield self.frame_phase.timeout()
         yield from self.m_blk.write(frame)
         self.hist = frame[-PW:]
         self.inflight += 1
@@ -396,8 +408,14 @@ class OsFront(FreeRunMod):
     def workload(self, kind: str = "test") -> dict:
         js = jobs(kind)[int(self.ch)]
         nblk = sum(len(x) // B for _tx, x in js)
-        return {"s_in": channel_stimulus(js),
-                "s_crd": [StreamBurst(hdr(Crd(ch=int(self.ch)), W_MSG), True) for _ in range(nblk)]}
+        s_in = channel_stimulus(js)
+        crd = [StreamBurst(hdr(Crd(ch=int(self.ch)), W_MSG), True) for _ in range(nblk)]
+        if kind == "calib":
+            # Each lead must bind somewhere: some headers and blocks late, credits late or early in turn.
+            rng = np.random.default_rng(11)
+            s_in = [replace(b, gap_before=int(rng.choice([0, 0, 60]))) for b in s_in]
+            crd = [replace(b, gap_before=int(rng.choice([0, 40, 120]))) for b in crd]
+        return {"s_in": s_in, "s_crd": crd}
 
     def golden(self, kind: str = "test") -> dict:
         out = []
@@ -418,6 +436,10 @@ class OsPre(FreeRunMod):
     sample words to the FFT -- raw words, already the FFT's input word."""
 
     cpp_kernel_name: ClassVar[str | None] = "os_pre"
+    #: Each port at its own width (128-bit words, an 8-bit direction), here and in the system flow.
+    endpoint_port_widths: ClassVar[bool] = True
+    #: Its phases are constants (no feature), so nothing is held out of their fit.
+    calib_holdout: ClassVar[dict] = {}
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
 
     def __post_init__(self) -> None:
@@ -427,6 +449,14 @@ class OsPre(FreeRunMod):
         _ep(StreamIFMaster, self, "m_x", W_LOOP)
         _ep(StreamIFMaster, self, "m_dir", 8)
         _ep(FramedStreamIFMaster, self, "m_tag", W_LOOP)
+        #: A frame's tag is written after its index (``sel``), its tag read (``frm``) and the last frame's
+        #: COPY loop (``after``), each a lead; its first word to the FFT after the direction (``dir``: the
+        #: COPY loop's entry) and after the frame's first word (``frm``).
+        self.head_phase = _phase(self, "head", seed=1, sel=(self.s_sel.last, self.m_tag.first),
+                                 frm=(self.s_frm.last, self.m_tag.first),
+                                 after=(self.m_x.last, self.m_tag.first))
+        self.copy_phase = _phase(self, "copy", seed=3, dir=(self.m_dir.first, self.m_x.first),
+                                 frm=(self.s_frm.first, self.m_x.first))
 
     def kernel_task(self) -> KernelTask:
         return KernelTask("os_pre_task", "os_pre_task.h", ("s_frm", "s_sel", "m_x", "m_dir", "m_tag"),
@@ -438,10 +468,53 @@ class OsPre(FreeRunMod):
         once the whole frame is in (``plans/osfb_pysim_fidelity.md``, cause B)."""
         sel = np.asarray((yield from self.s_sel.get()), dtype=np.uint64).reshape(-1)
         tag = yield from self.s_frm.get_schema(Tag)
+        yield self.head_phase.timeout()
         yield from self.m_tag.write(tag)
         yield from self.m_dir.write(np.asarray([1 if int(sel[0]) == 0 else 0], dtype=np.uint64))
-        yield from _cycles(self, "pre_copy")
-        yield from copy_burst(self.s_frm, self.m_x)
+        x = yield from self.s_frm.begin_read(pending_ok=True)
+        yield self.copy_phase.timeout()
+        # the COPY loop: the words from now, a word a cycle (the frame is no slower: a burst), then its read
+        yield from self.m_x.write_pipelined(x.data, self.env.now)
+        yield from self.s_frm.end_read(x)
+
+    # -- alone in its harness: the bank's frames, both passes, as the arbiter would hand them over --
+    def _frames(self, kind: str):
+        """``(sel, tag word, frame words)`` per frame through ``pre``: each block's forward frame (its
+        channel's arbiter input, ``ch + 1``) then its product (the feedback, input 0)."""
+        from waveflow.simulation.simulation import Simulation
+
+        out = []
+        for ch, js in jobs(kind).items():
+            front = OsFront(name="f", sim=Simulation(), ch=ch).golden(kind)["m_blk"]
+            hr, hi = coef_bins(ch)
+            blocks = [(tx, b, len(x) // B) for tx, x in js for b in range(len(x) // B)]
+            for (tx, b, nblk), t0, words in zip(blocks, front[0::2], front[1::2]):
+                fr, fi = fft_model.pipeline(GEO.direction(False), *unpack(words, E_IN))
+                pr, pi = multiply(fr, fi, hr, hi)
+                t1 = hdr(Tag(tx_id=tx, ch=ch, blk=b, nblk=nblk, npass=1), W_LOOP)
+                out += [(ch + 1, t0, words), (0, t1, pack(pr, pi, E_IN))]
+        return out
+
+    def workload(self, kind: str = "test") -> dict:
+        frm, sel = [], []
+        for k, (sl, tag, words) in enumerate(self._frames(kind)):
+            sel.append(StreamBurst(np.asarray([[sl, 0]], dtype=np.uint64), True))
+            frm += [StreamBurst(np.asarray(tag, dtype=np.uint64), True),
+                    StreamBurst(np.asarray(words, dtype=np.uint64), True)]
+        if kind == "calib":
+            # Each lead must bind somewhere: a frame's index late, its tag, its words, or none.
+            rng = np.random.default_rng(13)
+            late = rng.choice(4, len(sel))
+            sel = [replace(b, gap_before=40 if k == 1 else 0) for b, k in zip(sel, late)]
+            frm = [replace(b, gap_before=40 if k == 2 + i % 2 else 0)      # a tag (2) or its words (3)
+                   for i, (b, k) in enumerate(zip(frm, np.repeat(late, 2)))]
+        return {"s_frm": frm, "s_sel": sel}
+
+    def golden(self, kind: str = "test") -> dict:
+        fr = self._frames(kind)
+        return {"m_tag": [np.asarray(t, dtype=np.uint64) for _, t, _ in fr],
+                "m_dir": [np.asarray([1 if sl == 0 else 0], dtype=np.uint64) for sl, _, _ in fr],
+                "m_x": [np.asarray(w, dtype=np.uint64) for _, _, w in fr]}
 
 
 @dataclass
@@ -455,6 +528,8 @@ class OsPost(FreeRunMod):
     cpp_kernel_name: ClassVar[str | None] = "os_post"
     #: Each port at its own width (128-bit words, 184-bit answers, 32-bit messages).
     endpoint_port_widths: ClassVar[bool] = True
+    #: Its phases are constants (no feature), so nothing is held out of their fit.
+    calib_holdout: ClassVar[dict] = {}
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
 
     def __post_init__(self) -> None:
@@ -466,6 +541,28 @@ class OsPost(FreeRunMod):
         _ep(FramedStreamIFMaster, self, "m_ans", W_ANS)
         _ep(FramedStreamIFMaster, self, "m_st", W_MSG)
         _ep(FramedStreamIFMaster, self, "m_crd", W_MSG)
+        # Its timing, each phase ending at a write the body issues, each lead a thing it waits on.  The
+        # last firing's end is its last write: a feedback frame (pass 0) or a credit (pass 1).
+        prev = dict(fb=(self.m_fb.last, None), crd=(self.m_crd.last, None))
+
+        def leads(end, **more):
+            return {**{k: (a, end) for k, (a, _) in prev.items()}, **more}
+
+        #: Pass 0: the feedback tag after the MUL loop -- the frame's tag read and its NW words, the frame's
+        #: last word, the last firing -- then the product (``fb``).
+        self.mul_phase = _phase(self, "mul", seed=NW, **leads(self.m_fb.first, tag=(self.s_tag.last, self.m_fb.first),
+                                                               y=(self.s_y.last, self.m_fb.first)))
+        self.fb_phase = _phase(self, "fb", seed=2, tag=(self.m_fb.first, self.m_fb.first))
+        #: Pass 1: the Resp after the tag and the last firing; the answer's first word after the Resp and
+        #: after the frame's first word (the OUT loop drops PW words first); the Status after the answer;
+        #: the credit after the answer, or after the Status.
+        self.resp_phase = _phase(self, "resp", seed=2, **leads(self.m_ans.first,
+                                                                tag=(self.s_tag.last, self.m_ans.first)))
+        self.ans_phase = _phase(self, "ans", seed=PW + 2, resp=(self.m_ans.first, self.m_ans.first),
+                                y=(self.s_y.first, self.m_ans.first))
+        self.st_phase = _phase(self, "st", seed=2, ans=(self.m_ans.last, self.m_st.first))
+        self.crd_phase = _phase(self, "crd", seed=2, ans=(self.m_ans.last, self.m_crd.first),
+                                st=(self.m_st.first, self.m_crd.first))
         #: The slots: each channel's ``H_c / H_SCALE``, loaded once.
         self.h_re = np.zeros((C, NW, R), dtype=np.int64)
         self.h_im = np.zeros((C, NW, R), dtype=np.int64)
@@ -495,42 +592,40 @@ class OsPost(FreeRunMod):
             return
         tag = yield from self.s_tag.get_schema(Tag)
         ch = int(tag.ch)
-        # As the body: the FFT's frame read a word a cycle as it arrives (MUL / OUT loops), with the loops'
-        # entries and exits the RTL spends (STAGE_CYC).  A frame that comes in pieces is read whole first.
-        x = yield from self.s_y.begin_read(pending_ok=True)
-        whole = x.nwords == NW
+        # As the body, timed by its phases: the FFT's frame read a word a cycle (MUL / OUT loops).  A frame
+        # that comes in pieces is read whole first.
         if int(tag.npass) == 0:
-            yield from self.s_y.end_read(x, charge_beats=True)
-            y = (np.asarray(x.data, dtype=np.uint64).reshape(-1, _chunks(W_ANS)) if whole
-                 else np.concatenate([np.asarray(x.data, dtype=np.uint64).reshape(-1, _chunks(W_ANS)),
-                                      (yield from self._rest(x.nwords))]))
+            x = yield from self.s_y.begin_read(pending_ok=True)
+            yield from self.s_y.end_read(x)
+            y = np.asarray(x.data, dtype=np.uint64).reshape(-1, _chunks(W_ANS))
+            if x.nwords < NW:
+                y = np.concatenate([y, (yield from self._rest(x.nwords))])
             yr, yi = unpack(y, E_OUT)
             pr, pi = multiply(yr, yi, self.h_re[ch], self.h_im[ch])
-            yield from _cycles(self, "post_mul")
+            yield self.mul_phase.timeout()
             yield from self.m_fb.write(Tag(tx_id=tag.tx_id, ch=ch, blk=tag.blk, nblk=tag.nblk, npass=1))
-            yield from _cycles(self, "post_fb")
+            yield self.fb_phase.timeout()
             yield from self.m_fb.write(pack(pr, pi, E_IN))
             return
-        t_resp = self.env.now
+        yield self.resp_phase.timeout()
         yield from self.m_ans.write(Resp(ch=ch, tx_id=tag.tx_id, blk=tag.blk))
-        # The OUT loop reads the frame a word a cycle and drops its first PW: the answer's first word
-        # leaves post_ans after the frame's first arrives, or post_out after the Resp if the frame was
-        # already waiting (post busy when it came) -- whichever is later.
-        t_out = t_resp + STAGE_CYC["post_out"] * self.clk.period
-        if whole:                    # the OUT loop: the answer's words leave as the frame's arrive
+        x = yield from self.s_y.begin_read(pending_ok=True)
+        if x.nwords == NW:           # the OUT loop: the answer's words leave as the frame's arrive
             y = np.asarray(x.data, dtype=np.uint64).reshape(-1, _chunks(W_ANS))
-            yield from _until(self, max(x.first + STAGE_CYC["post_ans"] * self.clk.period, t_out))
-            w = yield from self.m_ans.begin(y[PW:])
+            yield self.ans_phase.timeout()
+            # the answer from now, a word a cycle (the frame is no slower: a burst), then the frame's read
+            yield from self.m_ans.write_pipelined(y[PW:], self.env.now)
             yield from self.s_y.end_read(x, charge_beats=True)
-            yield from self.m_ans.end(w)
         else:
             yield from self.s_y.end_read(x)
             y = np.concatenate([np.asarray(x.data, dtype=np.uint64).reshape(-1, _chunks(W_ANS)),
                                 (yield from self._rest(x.nwords))])
-            yield from _until(self, t_out)
+            yield self.ans_phase.timeout()
             yield from self.m_ans.write(y[PW:])
         if int(tag.blk) == int(tag.nblk) - 1:
+            yield self.st_phase.timeout()
             yield from self.m_st.write(Status(ch=ch, tx_id=tag.tx_id, status=StatusCode.OK))
+        yield self.crd_phase.timeout()
         yield from self.m_crd.write(Crd(ch=ch))
 
     # -- alone in its harness: the FFT's two passes of every block, as the loop would hand them over --
@@ -552,6 +647,25 @@ class OsPost(FreeRunMod):
                         tags.append(StreamBurst(hdr(Tag(tx_id=tx, ch=ch, blk=b, nblk=nblk, npass=p),
                                                     W_LOOP), True))
                         ys.append(StreamBurst(pack(a, bb, E_OUT), False))
+        if kind == "calib":
+            # A lead from post's previous write is a bound only when that write was the previous
+            # firing's: so the passes must also follow themselves, not only alternate (alternating
+            # alone, a pass's lead would span the other pass's firing).  Blocks in runs of 1 to 3, a
+            # run's forward passes then its inverse ones: each pass's order, and so the golden, is kept.
+            rng, LATE = np.random.default_rng(12), 200
+            pairs, order, i = list(zip(tags[0::2], ys[0::2], tags[1::2], ys[1::2])), [], 0
+            while i < len(pairs):
+                run = pairs[i:i + int(rng.integers(1, 4))]
+                order += [(t0, y0) for t0, y0, _t1, _y1 in run] + [(t1, y1) for _t0, _y0, t1, y1 in run]
+                i += len(run)
+            tags, ys = [t for t, _y in order], [y for _t, y in order]
+            # Each lead must bind somewhere: a frame's tag late, or its words, or neither.  Late means
+            # after post is idle (a forward and an inverse firing take about 60 cycles together): a tag
+            # sooner than that is taken by the port's register slice before the body asks for it, and
+            # its lead would measure the wait in the slice, not the body.
+            late = rng.choice(3, len(tags))
+            tags = [replace(t, gap_before=LATE if k == 1 else 0) for t, k in zip(tags, late)]
+            ys = [replace(y, gap_before=LATE if k == 2 else 0) for y, k in zip(ys, late)]
         return {"s_coef": coef_stimulus(), "s_tag": tags, "s_y": ys}
 
     def golden(self, kind: str = "test") -> dict:

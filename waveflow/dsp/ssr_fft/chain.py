@@ -21,8 +21,10 @@ every input and output beat of seven runs back to back and with random gaps, the
 cycles (``tests/dsp/ssr_fft/test_chain.py``, ``examples/ssr_fft/backpressure.json``).  Timing only: a word
 is its index; what it carries is the model's (``model.py``).
 
-The depths ``p`` are measured per build (:data:`DEPTHS`); a configuration not measured is refused, not
-guessed.
+The depths ``p`` are csynth's choices, so they are measured per build: each is read from the traced hops
+of the FFT's timing record on a calibration platform (:func:`~waveflow.dsp.ssr_fft.calib.chain_depths`,
+``plans/ssr_fft_platform_ledger.md`` Stage 2); a configuration the platform has not measured is refused,
+not guessed.
 """
 from __future__ import annotations
 
@@ -36,16 +38,6 @@ from .model import Geometry
 FIFO_DEPTH = 2
 SLICE_DEPTH = 2
 
-#: Each task's pipeline depth ``p`` (cycles from its input side to its write), per measured build:
-#: ``(L, direction)`` -> ``{task instance: p}``, for ``commutator="buffer"`` and ``reorder="pingpong"`` on the
-#: ``RadixWord`` boundary.  Fitted to traced RTL runs (Vitis HLS / xsim 2025.1, ``xczu48dr`` at 250 MHz).
-DEPTHS: dict[tuple[int, str], dict[str, int]] = {
-    (64, "fixed"): {"in_reg": 1, "tp0": 1, "tp1": 1, "st0": 3, "cm0": 1, "st1": 3, "cm1": 1, "st2": 2,
-                    "rc": 1, "rp": 1},
-    # The runtime build's stages read their direction (ssr_fft_stage_dir_task): st1 is a slot deeper.
-    (64, "runtime"): {"in_reg": 1, "tp0": 1, "tp1": 1, "st0": 3, "cm0": 1, "st1": 4, "cm1": 1, "st2": 2,
-                      "rc": 1, "rp": 1},
-}
 
 
 @dataclass
@@ -184,36 +176,45 @@ class Chain:
         t.pipe = [new] + t.pipe[:-1]
 
 
-def measured(geo: Geometry, *, reorder: str, commutator: str, lanes: bool) -> bool:
-    """Is this build's chain measured (:data:`DEPTHS`)?"""
-    direction = "runtime" if geo.runtime else "fixed"
-    return (reorder == "pingpong" and commutator == "buffer" and not lanes
-            and (geo.L, direction) in DEPTHS)
+def modelled(*, reorder: str, commutator: str, lanes: bool) -> bool:
+    """Does the chain model this build's structure?  The buffered commutators and the ping-pong reorder on
+    the ``RadixWord`` boundary (each task a pass-through or a ping-pong of one group); not the delay-line
+    commutators, the stream-of-blocks reorder or the lanes boundary."""
+    return reorder == "pingpong" and commutator == "buffer" and not lanes
 
 
-def chain_for(geo: Geometry, *, reorder: str = "pingpong", commutator: str = "buffer",
-              lanes: bool = False) -> Chain:
-    """The chain of one ``SsrFft`` build, its depths from :data:`DEPTHS`; a build not measured there is
-    refused (``ValueError``), naming what is."""
-    direction = "runtime" if geo.runtime else "fixed"
-    if not measured(geo, reorder=reorder, commutator=commutator, lanes=lanes):
-        have = ", ".join(f"L = {L} {d}" for L, d in sorted(DEPTHS))
-        raise ValueError(
-            f"SsrFft's word-level chain is measured for commutator='buffer', reorder='pingpong', lanes=False "
-            f"and {have}; not for L = {geo.L} {direction}, commutator={commutator!r}, reorder={reorder!r}, "
-            f"lanes={lanes}.  Measure its depths at RTL (plans/ssr_fft_gap_throughput.md) and add them to "
-            f"waveflow.dsp.ssr_fft.chain.DEPTHS, or use pysim='tasks'.")
-    depth = DEPTHS[(geo.L, direction)]
-    tasks = []
+def task_groups(geo: Geometry, *, reorder: str = "pingpong", commutator: str = "buffer",
+                lanes: bool = False) -> dict[str, int]:
+    """Each task's input group in chain order: ``0`` a pass-through, else the words of one half of its
+    ping-pong (``R * D`` for a buffered commutator, ``L/R`` for the reorder)."""
+    out: dict[str, int] = {}
     for t in hls.task_instances(geo, reorder=reorder, lanes=lanes, commutator=commutator):
         if t.kind == "commutator_buf":
-            group = geo.R * t.d
+            out[t.inst] = geo.R * t.d
         elif t.kind == "reorder_pingpong":
-            group = geo.n_words
+            out[t.inst] = geo.n_words
         else:
-            group = 0
-        tasks.append(TaskModel(t.inst, group, depth[t.inst], head_dir=t.kind == "dir_in"))
+            out[t.inst] = 0
+    return out
+
+
+def chain_for(geo: Geometry, depths: dict[str, int], *, reorder: str = "pingpong",
+              commutator: str = "buffer", lanes: bool = False) -> Chain:
+    """The chain of one ``SsrFft`` build, each task's pipeline depth from *depths* (``{task: p}``, measured:
+    :func:`~waveflow.dsp.ssr_fft.calib.chain_depths`).  A structure the chain does not model, or a task
+    *depths* does not hold, is refused (``ValueError``)."""
+    if not modelled(reorder=reorder, commutator=commutator, lanes=lanes):
+        raise ValueError(
+            f"SsrFft's word-level chain models commutator='buffer', reorder='pingpong', lanes=False; not "
+            f"commutator={commutator!r}, reorder={reorder!r}, lanes={lanes}.  Use pysim='tasks'.")
+    kinds = {t.inst: t.kind for t in hls.task_instances(geo, reorder=reorder, lanes=lanes,
+                                                         commutator=commutator)}
+    groups = task_groups(geo, reorder=reorder, commutator=commutator, lanes=lanes)
+    missing = [t for t in groups if t not in depths]
+    if missing:
+        raise ValueError(f"SsrFft's word-level chain at L = {geo.L}: no measured depth for {missing}")
+    tasks = [TaskModel(t, g, int(depths[t]), head_dir=kinds[t] == "dir_in") for t, g in groups.items()]
     return Chain(tasks, geo.n_words)
 
 
-__all__ = ["DEPTHS", "FIFO_DEPTH", "SLICE_DEPTH", "Chain", "TaskModel", "chain_for", "measured"]
+__all__ = ["FIFO_DEPTH", "SLICE_DEPTH", "Chain", "TaskModel", "chain_for", "modelled", "task_groups"]

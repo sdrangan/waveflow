@@ -43,5 +43,7 @@ Measured in RTL (XSI, RFSoC 4x2 at 250 MHz, every frame bit-exact):
 - [Synthesis](synthesis.md) -- the task bodies, the two reorders, and the traps found at RTL.
 - [Timing](timing.md) -- an interval by construction, a latency by addition, and the pysim against
   the RTL.
+- [Measuring a configuration](calibration.md) -- the platform record (every task's traced hop, csynth's
+  estimate), what the packaged platform holds, and measuring your own.
 
 The worked example, with every measurement, is [Waveflow's FFT, at full rate](../../../examples/ssr_fft/index.md).

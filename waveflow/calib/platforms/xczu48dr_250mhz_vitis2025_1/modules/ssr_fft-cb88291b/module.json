@@ -1,0 +1,13 @@
+{
+  "key": "ssr_fft-cb88291b",
+  "cls_name": "SsrFft",
+  "cls_module": "waveflow.dsp.ssr_fft.hw",
+  "params": {
+    "L": 4096,
+    "in_i": 2,
+    "in_w": 16,
+    "tw_i": 2,
+    "tw_w": 18
+  },
+  "signature": "cb88291b948a225b19423008917516c399a692254449630264c1f36f2e445eef"
+}

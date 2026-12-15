@@ -1,6 +1,6 @@
 """rtl.py -- build a stream block in its own harness and run it under XSI: the blocks' RTL gates.
 
-    python -m waveflow.streams.rtl <root> [--block broadcast|demux|demux_hdr|pair|framer|pool|dispatch]
+    python -m waveflow.streams.rtl <root> [--block broadcast|demux|demux_hdr|pair|framer|pass|pass_raw|pool|dispatch]
                                           [--n 2] [--bitwidth 32] [--frame-bursts 1] [--credits 1]
                                           [--policy priority] [--through compare]
 
@@ -54,9 +54,11 @@ from waveflow.streams.broadcast import StreamBroadcast, StreamBroadcastStep
 from waveflow.streams.demux import StreamDemux, StreamDemuxStep
 from waveflow.streams.dispatch import StreamDispatch, StreamDispatchStep, jobs_of
 from waveflow.streams.framer import StreamFramer, StreamFramerStep
+from waveflow.streams.passthru import StreamPass, StreamPassStep
 
 #: Every block's body, copied into every build (each a header; unused ones cost nothing).
-BODY_STEPS = (StreamBroadcastStep, StreamArbiterStep, StreamDemuxStep, StreamFramerStep, StreamDispatchStep)
+BODY_STEPS = (StreamBroadcastStep, StreamArbiterStep, StreamDemuxStep, StreamFramerStep, StreamDispatchStep,
+              StreamPassStep)
 
 
 @dataclass
@@ -190,7 +192,8 @@ def make(kind: str, n: int = 2, bitwidth: int = 32, frame_bursts: int = 1, polic
          credits: int = 1, clk_hz: float | None = None, platform_dir=None):
     """A gated module and its top's name: ``broadcast``, ``demux`` (by ``s_sel``), ``demux_hdr`` (by
     bits 16-23 of a frame's first word), ``pair`` (:class:`ArbiterDemuxPair`), ``framer`` (its frame
-    length passed as *frame_bursts*) or ``pool`` (:class:`DispatchPool`, *credits* a worker; a
+    length passed as *frame_bursts*), ``pass`` / ``pass_raw`` (:class:`StreamPass`, framed or a plain word
+    stream) or ``pool`` (:class:`DispatchPool`, *credits* a worker; a
     *policy* of ``"priority"`` means the dispatcher's ``"first_free"``).  Also ``arbiter``, the arbiter
     alone, and ``dispatch``, the dispatcher alone (*credits* a worker, *policy* as the pool's): neither
     has a gate (which input wins, or which worker takes a job, is timing's), but each one's csynth is
@@ -215,6 +218,11 @@ def make(kind: str, n: int = 2, bitwidth: int = 32, frame_bursts: int = 1, polic
         mod = StreamFramer(name=StreamFramer.cpp_kernel_name, sim=sim, frame_words=frame_bursts,
                            bitwidth=bitwidth)
         return mod, f"frm{frame_bursts}_w{bitwidth}"
+    if kind in ("pass", "pass_raw"):
+        framed = kind == "pass"
+        mod = StreamPass(name=StreamPass.cpp_kernel_name, sim=sim, bitwidth=bitwidth, framed=framed,
+                         has_tlast=False)
+        return mod, f"{'pass' if framed else 'passr'}_w{bitwidth}"
     if kind == "pair":
         mod = ArbiterDemuxPair(name=ArbiterDemuxPair.cpp_kernel_name, sim=sim, n=n, bitwidth=bitwidth,
                                frame_bursts=frame_bursts, policy=policy, **timed)
@@ -321,8 +329,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("root", type=Path)
     ap.add_argument("--block", default="broadcast",
-                    choices=("broadcast", "demux", "demux_hdr", "pair", "arbiter", "framer", "pool",
-                             "dispatch"))
+                    choices=("broadcast", "demux", "demux_hdr", "pair", "arbiter", "framer", "pass",
+                             "pass_raw", "pool", "dispatch"))
     ap.add_argument("--n", "--n-out", dest="n", type=int, default=2)
     ap.add_argument("--bitwidth", type=int, default=32)
     ap.add_argument("--frame-bursts", type=int, default=1)

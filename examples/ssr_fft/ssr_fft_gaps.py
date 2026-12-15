@@ -29,6 +29,7 @@ import numpy as np
 from waveflow.build.composite_gen import RFSOC4X2_PART, RFSOC4X2_PERIOD_NS
 from waveflow.build.trace_steps import rtl_staleness
 from waveflow.dsp.ssr_fft import rtl
+from waveflow.dsp.ssr_fft.calibrate import csynth_report
 from waveflow.dsp.ssr_fft.hls import COMMUTATORS, config_namespace
 from waveflow.dsp.ssr_fft.model import Geometry
 
@@ -57,33 +58,6 @@ def random_gaps(length: int, n_frames: int = N_RANDOM, seed: int = 0) -> list[in
 
 def work_root(length: int, commutator: str) -> Path:
     return REPO / "work" / "ssr_fft" / f"gaps_L{length}_{commutator}"
-
-
-def _num(xml: str, tag: str) -> float | None:
-    m = re.search(rf"<{tag}>([\d.]+)</{tag}>", xml)
-    return float(m.group(1)) if m else None
-
-
-def _resources(xml: str) -> dict:
-    block = xml[xml.index("<AreaEstimates>"):]
-    block = block[block.index("<Resources>"):block.index("</Resources>")]
-    return {k.lower(): int(_num(block, k) or 0) for k in ("BRAM_18K", "URAM", "DSP", "FF", "LUT")}
-
-
-def csynth_report(root: Path, length: int) -> dict:
-    """The top's estimate and resources, and per task: estimate, loops (II, depth), resources."""
-    rep = root / f"{rtl.TOP}_proj" / "solution1" / "syn" / "report"
-    top = (rep / "csynth.xml").read_text(encoding="utf-8")
-    ns = config_namespace(Geometry(length))
-    tasks = {}
-    for f in sorted(rep.glob(f"{ns}_*_csynth.xml")):
-        xml = f.read_text(encoding="utf-8")
-        loops = re.findall(r"<PipelineII>(\d+)</PipelineII>\s*<PipelineDepth>(\d+)</PipelineDepth>", xml)
-        tasks[f.name[len(ns) + 1:-len("_csynth.xml")]] = {
-            "est_clock_ns": _num(xml, "EstimatedClockPeriod"),
-            "loops": [{"ii": int(a), "depth": int(b)} for a, b in loops],
-            **_resources(xml)}
-    return {"est_clock_ns": _num(top, "EstimatedClockPeriod"), **_resources(top), "tasks": tasks}
 
 
 def build(length: int, commutator: str) -> tuple[Path, float | None]:
@@ -133,7 +107,7 @@ def pysim_run(length: int, commutator: str, gaps: list[int], rtl_done: list[int]
 
 def measure(length: int, commutator: str) -> dict:
     root, synth_s = build(length, commutator)
-    report = csynth_report(root, length)
+    report = csynth_report(root)
     t = time.time()
     const = {}
     for g in const_gaps(length):

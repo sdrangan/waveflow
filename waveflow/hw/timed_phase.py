@@ -190,14 +190,19 @@ class TimedPhase:
     def _stored_params(self) -> dict | None:
         """``{span: params}`` from a record store, when :attr:`calib_dir` is one (it holds a
         ``modules/`` directory, ``plans/unit_harness.md`` D7): the newest timed-phase record filed
-        under the owner's identity -- found from the identity alone, verified against it -- else
+        under the owner's identity -- found from the identity alone, verified against it, and measured
+        in the owner's context if there is one (:func:`~waveflow.calib.phases.phase_context`) -- else
         ``None`` (the per-span files, or the seed)."""
         if self.calib_dir is None or self.owner is None or not (self.calib_dir / "modules").is_dir():
             return None
-        from waveflow.calib.phases import stored_phases
+        from waveflow.calib.phases import phase_context, stored_phases
         from waveflow.calib.record_store import ModuleStore
 
-        rec = stored_phases(ModuleStore(self.calib_dir), self.owner)
+        # The record measured on the ports the module has where it sits (inside a composite: internal
+        # FIFOs; alone: a top's ports), else the newest of either -- a module calibrated only one way.
+        store = ModuleStore(self.calib_dir)
+        rec = (stored_phases(store, self.owner, context=phase_context(self.owner))
+               or stored_phases(store, self.owner))
         return None if rec is None else rec.payload["phases"].get(self.name)
 
     def predict(self, **feats) -> dict[str, float]:
@@ -254,19 +259,21 @@ class TimedPhase:
         if self.owner is None:
             raise RuntimeError(f"phase {self.name!r} is not registered: call the module's "
                                f"add_timing_phase(phase) in __post_init__")
-        if len(self.spans) != 1:
-            raise RuntimeError(f"phase {self.name!r} has {len(self.spans)} spans; timeout() waits one -- "
-                               f"a pipelined phase runs through pipeline()")
-        (span, (start, end)), = self.spans.items()
+        ends = {(id(b.ep), b.edge) for _a, b in self.spans.values()}
+        if len(self.spans) != 1 and len(ends) != 1:
+            raise RuntimeError(f"phase {self.name!r} has {len(self.spans)} spans; timeout() waits one, or "
+                               f"several that end at one event -- a pipelined phase runs through "
+                               f"pipeline()")
         self._check_features(feats)
+        if len(self.spans) > 1:
+            return self._timeout_leads(feats)
+        (span, (start, end)), = self.spans.items()
         ep = start.ep
         log = ep.xfer_log
         used = self._used.get(ep.name, -1)
-        held = getattr(ep, "open_block", None)
-        if start.edge == "first" and held is not None and held[0] > used:
-            # A block the body holds now (acquired, not yet released): the span runs from its
-            # acquire -- the work on a block cannot start before the block is there.
-            index, first, last, _n, stalled = (*held, None, 1, False)
+        held = _held_first(ep, start, used)
+        if held is not None:
+            index, first, last, _n, stalled = held
         elif not log or log[-1][0] <= used:
             raise RuntimeError(
                 f"phase {self.name!r}: span {span!r} starts at {start!r}, but '{ep.name}' has no "
@@ -289,9 +296,49 @@ class TimedPhase:
         _open(self.owner).append((rec, end, per))
         return env.timeout(max(0.0, t_start + dur * per - lead - env.now))
 
+    def _timeout_leads(self, feats: dict):
+        """:meth:`timeout` for a phase of several spans ending at one event -- **leads**, each a lower
+        bound: the end event comes when every lead allows (a command's first answer waits for its
+        command *and* for the previous command to finish).  A lead whose start endpoint has had no
+        transfer since this phase last ran is absent this time (the first command has no previous
+        one); at least one must be there.  Each present lead opens a record, closed by the next
+        transfer on the end endpoint."""
+        pred = self.predict(**feats)
+        env = self.owner.env
+        starts = []
+        for span, (start, end) in self.spans.items():
+            ep = start.ep
+            log = ep.xfer_log
+            used = self._used.get(ep.name, -1)
+            held = _held_first(ep, start, used)
+            if held is not None:
+                index, first, last, _n, stalled = held
+            elif log and log[-1][0] > used:
+                index, first, last, _n, stalled = log[-1]
+            else:
+                continue
+            starts.append((span, start, end, index, first if start.edge == "first" else last, stalled))
+        if not starts:
+            raise RuntimeError(f"phase {self.name!r}: none of its leads {list(self.spans)} has a transfer "
+                               f"at its start since this phase last ran")
+        due = 0.0
+        occ = self._occurrences
+        self._occurrences += 1
+        for span, start, end, index, t_start, stalled in starts:
+            self._used[start.ep.name] = index
+            per = self._period(start.ep)
+            lead = per if end.edge == "first" and _is_writer(end.ep) else 0.0
+            due = max(due, t_start + pred[span] * per - lead)
+            rec = PhaseRecord(self.name, span, occ, (start.ep.name, index, start.edge, t_start),
+                              dict(feats), pred[span], stalled=bool(stalled),
+                              floor=1.0 if lead else 0.0)
+            self.records.append(rec)
+            _open(self.owner).append((rec, end, per))
+        return env.timeout(max(0.0, due - env.now))
+
 
     # -- Pattern 2 -------------------------------------------------------------------------------
-    def pipeline(self, compute, load, store, **feats):
+    def pipeline(self, compute, load, store, overlap: int = 0, **feats):
         """Pattern 2: a pipelined load, compute, store -- the HLS loop that reads a word, computes,
         writes a word.  ``r = yield from phase.pipeline(compute, load=self.s_in.get_array(T, n),
         store=self.m_out.write_array(T, n), nwords=...)`` -- the load and the store are the same reads and
@@ -313,15 +360,29 @@ class TimedPhase:
             S.first + fill         -> then the load ends: L.last >= L.first + (n - 1) beats
             L.last  + latency      -> the tail: the last output needs the last input
             S.last                 -> the store ends: delivered, waiting for room
-        """
+
+        **Several loads** (``load=(ep_a.get(...), ep_b.get(...))``): a word of each in, a word out -- an
+        element stage on inputs that arrive aligned.  ``compute`` takes one argument a load; the phase
+        declares a latency span from each load's ``first`` to the store's ``first`` (each a lower
+        bound: the store starts when every input allows) and the fill.  ``r.load`` is then the tuple
+        of the loads' transfers.
+
+        **overlap** = *k* > 0: a **free-running** stage (the HLS ``while (1)`` element loop, no message
+        between frames), whose next frame is read while this one's store is still leaving -- the
+        latency is a latency, not a cost a frame.  The body returns once its loads are read; the store
+        finishes in the background, up to *k* in flight and in order (*k* = 2: a frame written while
+        the next is read).  ``r.store`` is then ``None``: the store has not happened yet."""
         if self.owner is None:
             raise RuntimeError(f"phase {self.name!r} is not registered: call the module's "
                                f"add_timing_phase(phase) in __post_init__")
         self._check_features(feats)
-        if not hasattr(load, "decode") or not hasattr(store, "check"):
+        loads = tuple(load) if isinstance(load, (tuple, list)) else (load,)
+        if not all(hasattr(ld, "decode") for ld in loads) or not hasattr(store, "check"):
             raise TypeError(f"phase {self.name!r}: pipeline() takes deferred transfers -- "
                             f"load=ep.get_array(T, n) / get_schema(T) / get(), "
                             f"store=ep.write_array(T, n) / write_schema(T)")
+        if len(loads) > 1 or overlap:
+            return (yield from self._pipeline_many(compute, loads, store, int(overlap), feats))
         lat, fill = self._pipeline_spans(load.ep, store.ep)
         env, per = self.owner.env, self._period(store.ep)
         pred = self.predict(**feats)
@@ -351,6 +412,105 @@ class TimedPhase:
             end=(store.ep.name, sx.index, "last", sx.last), actual=(sx.last - sx.first) / per,
             stalled=stalled or (sx.last - sx.first) / per > pred[fill] + 1e-6, short=short))
         return PipelineResult(y, lx, sx)
+
+    def _pipeline_many(self, compute, loads, store, overlap: int, feats: dict):
+        """:meth:`pipeline` with several loads, or overlapped (*overlap* stores in flight)."""
+        lats, fill = self._pipeline_spans_many([ld.ep for ld in loads], store.ep)
+        env, per = self.owner.env, self._period(store.ep)
+        pred = self.predict(**feats)
+        slots = lock = None
+        if overlap:
+            slots, lock = self._overlap(overlap)
+            yield slots.get(1)                       # where intake blocks stays in the body
+        lxs = []
+        for ld in loads:
+            lxs.append((yield from ld.ep.begin_read(pending_ok=True)))
+        y = store.check(compute(*[ld.decode(lx.data) for ld, lx in zip(loads, lxs)]))
+        due = max(lx.first + pred[s] * per for lx, s in zip(lxs, lats))
+        occ = self._occurrences
+        self._occurrences += 1
+        read = env.event()
+        if overlap:
+            self.owner.call_after(0, self._store_many, store, y, loads, lxs, lats, fill, pred, per,
+                                  due, read, occ, feats, lock, slot=slots)
+            for ld, lx in zip(loads, lxs):
+                yield from ld.ep.end_read(lx, charge_beats=True)
+            read.succeed()
+            return PipelineResult(y, tuple(lxs), None)
+        store_proc = env.process(self._store_many(store, y, loads, lxs, lats, fill, pred, per, due,
+                                                  read, occ, feats, None))
+        for ld, lx in zip(loads, lxs):
+            yield from ld.ep.end_read(lx, charge_beats=True)
+        read.succeed()
+        sx = yield store_proc
+        return PipelineResult(y, tuple(lxs) if len(lxs) > 1 else lxs[0], sx)
+
+    def _store_many(self, store, y, loads, lxs, lats, fill, pred, per, due, read, occ, feats, lock):
+        """The store of :meth:`_pipeline_many`: begun a cycle before *due* (its first beat on it), in
+        order behind the stores before it (*lock*), ended once the loads are read (*read*) and the
+        fill and the tail allow; then the occurrence's records."""
+        env = self.owner.env
+        req = lock.request() if lock is not None else None
+        if req is not None:
+            yield req
+        try:
+            yield _until(env, due - per)
+            sx = yield from store.ep.begin(y)
+            yield read
+            yield _until(env, max(sx.first + pred[fill] * per,
+                                  max(lx.last + pred[s] * per for lx, s in zip(lxs, lats))))
+            yield from store.ep.end(sx)
+        finally:
+            if req is not None:
+                lock.release(req)
+        stalled = bool(sx.stalled or any(lx.stalled for lx in lxs))
+        short = any(ld.nwords() is not None and lx.nwords < ld.nwords() for ld, lx in zip(loads, lxs))
+        for ld, lx, s in zip(loads, lxs, lats):
+            self.records.append(PhaseRecord(
+                self.name, s, occ, (ld.ep.name, lx.index, "first", lx.first), dict(feats), pred[s],
+                end=(store.ep.name, sx.index, "first", sx.first), actual=(sx.first - lx.first) / per,
+                stalled=stalled or (sx.first - lx.first) / per > pred[s] + 1e-6, short=short))
+        self.records.append(PhaseRecord(
+            self.name, fill, occ, (store.ep.name, sx.index, "first", sx.first), dict(feats), pred[fill],
+            end=(store.ep.name, sx.index, "last", sx.last), actual=(sx.last - sx.first) / per,
+            stalled=stalled or (sx.last - sx.first) / per > pred[fill] + 1e-6, short=short))
+        return sx
+
+    def _overlap(self, k: int):
+        """The slots (*k* stores in flight) and the order lock of an overlapped :meth:`pipeline`, made
+        on first use."""
+        res = getattr(self, "_overlap_res", None)
+        if res is None:
+            import simpy
+
+            env = self.owner.env
+            res = self._overlap_res = (simpy.Container(env, init=k, capacity=k),
+                                       simpy.Resource(env, capacity=1))
+        elif res[0].capacity != k:
+            raise RuntimeError(f"phase {self.name!r}: overlap={k}, but it ran with "
+                               f"overlap={res[0].capacity} before")
+        return res
+
+    def _pipeline_spans_many(self, load_eps, store_ep) -> tuple[list[str], str]:
+        """The latency span of each load (in *load_eps*' order) and the fill's; refuses a declaration
+        that is not one latency a load, ending at the store's ``first``, and the fill."""
+        lats = []
+        for lep in load_eps:
+            got = [s for s, (a, b) in self.spans.items()
+                   if a.ep is lep and a.edge == "first" and b.ep is store_ep and b.edge == "first"]
+            if len(got) != 1:
+                raise RuntimeError(
+                    f"phase {self.name!r}: pipeline() needs one span ({lep.name}.first, "
+                    f"{store_ep.name}.first); it declares {self.spans!r}")
+            lats.append(got[0])
+        fill = [s for s, (a, b) in self.spans.items()
+                if a.ep is store_ep and a.edge == "first" and b.ep is store_ep and b.edge == "last"]
+        if len(fill) != 1 or len(self.spans) != len(lats) + 1:
+            raise RuntimeError(
+                f"phase {self.name!r}: pipeline() with {len(load_eps)} loads needs a latency a load "
+                f"and one fill ({store_ep.name}.first, {store_ep.name}.last); it declares "
+                f"{self.spans!r}")
+        return lats, fill[0]
 
     # -- Pattern 3 -------------------------------------------------------------------------------
     def produce(self, ep, data, **feats):
@@ -450,6 +610,25 @@ def _is_writer(ep) -> bool:
     from waveflow.hw.interface import QueuedTransferIFMaster
 
     return isinstance(ep, QueuedTransferIFMaster)
+
+
+def _held_first(ep, start, used: int):
+    """A span's start on a transfer the body is **in** -- begun, not yet ended, so not in the endpoint's
+    log -- as a log row ``(index, first, None, 1, False)``, or ``None``.  Only a ``first`` edge has one:
+    a transfer's last beat is not known until it ends.  Two kinds: a stream-of-blocks block the body
+    holds (acquired, not released: the work on a block cannot start before it is there), and a read
+    begun with ``begin_read`` (a pipelined body times its work from the first word while the rest
+    arrive).  Without this, the span would start at the previous transfer's first word -- the last
+    one logged -- which pairs it with the wrong transfer at RTL too."""
+    if start.edge != "first":
+        return None
+    held = getattr(ep, "open_block", None)
+    if held is not None and held[0] > used:
+        return (held[0], held[1], None, 1, False)
+    x = getattr(ep, "_reading", None)
+    if x is not None and x.index > used:
+        return (x.index, x.first, None, 1, False)
+    return None
 
 
 def _until(env, t: float):

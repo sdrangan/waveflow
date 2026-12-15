@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import ClassVar
 
 import numpy as np
@@ -411,8 +412,9 @@ class SsrFft(HlsCopy, FreeRunMod):
     #: beat) while the FFT holds data -- exact under input gaps and under back-pressure, which ``"tasks"`` is
     #: not (each of its children may hold ``MAX_INFLIGHT`` frames; the RTL holds a few words).  Coupled at
     #: the boundary a frame at a time: an input frame is released when the chain has taken its last word,
-    #: an output frame written as one burst once its consumer has room for it.  Only for a build whose depths
-    #: were measured (``chain.DEPTHS``).
+    #: an output frame written as one burst once its consumer has room for it.  Only for a build whose chain
+    #: was measured: its depths come from the configuration's timing record (``calib.chain_depths``) on
+    #: ``platform_dir``, or on the packaged platform when that is ``None``.
     pysim: str = "tasks"
     #: ``"fixed"`` (default): the direction is ``inverse``, fixed at build time.  ``"runtime"``: chosen
     #: per frame on a third boundary port ``s_dir``, one word a frame before or with its first sample
@@ -432,6 +434,11 @@ class SsrFft(HlsCopy, FreeRunMod):
 
     #: The harness's and the system top's fresh copy keep these (``hw_module.build_params``).
     build_fields: ClassVar[tuple[str, ...]] = ("reorder", "lanes", "inverse", "direction", "commutator")
+    #: A calibration platform holding this configuration's measured task latencies
+    #: (:mod:`~waveflow.dsp.ssr_fft.calib`): each task's pysim latency is then the one traced at RTL,
+    #: not :func:`latency_cycles`' analytic one, and a configuration it has not measured is refused.
+    #: ``None``: the analytic latencies.  Changes no hardware (not a build field).
+    platform_dir: "str | Path | None" = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -485,6 +492,12 @@ class SsrFft(HlsCopy, FreeRunMod):
                 self.s_dir = self.tasks[0].s_dir
                 self.boundary = ["s_in", "s_dir", "m_out"]
         self.extra_includes = ("hls_streamofblocks.h",)
+        if self.platform_dir is not None:
+            # The measured latencies (calib.py): refused when the platform has not measured this build.
+            from .calib import task_latency
+
+            for t in self.tasks:
+                t.lat = task_latency(self, self.platform_dir).get(t.task.inst, t.lat)
         if self.pysim == "flat":
             # First word in -> start of the output write, as the per-task chain composes it: each
             # hop's writer starts `lat` after its frame's first word, and the next task sees that
@@ -502,8 +515,15 @@ class SsrFft(HlsCopy, FreeRunMod):
             self._flat_rhythm = (gap_rhythm(self.geo, self.clk.period)
                                  if self.timed and self.commutator == "delay" else None)
         if self.pysim == "words":
-            # Refuses a build whose chain was not measured, naming the ones that were.
-            self._chain = chain_for(self.geo, reorder=self.reorder, commutator=self.commutator,
+            # The chain's depths from the configuration's record (its traced hops): on platform_dir, else
+            # the packaged platform -- the chain has no analytic fallback.  An unmeasured build is refused.
+            from .calib import chain_depths, default_platform
+
+            try:
+                depths = chain_depths(self, self.platform_dir or default_platform())
+            except LookupError as e:
+                raise ValueError(f"SsrFft(pysim='words') needs this build's measured chain: {e}") from None
+            self._chain = chain_for(self.geo, depths, reorder=self.reorder, commutator=self.commutator,
                                     lanes=self.lanes)
             if not self.timed:
                 raise ValueError("SsrFft(pysim='words') is a timing model: it needs timed=True.")
