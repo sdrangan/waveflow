@@ -412,8 +412,9 @@ class SsrFft(HlsCopy, FreeRunMod):
     #: beat) while the FFT holds data -- exact under input gaps and under back-pressure, which ``"tasks"`` is
     #: not (each of its children may hold ``MAX_INFLIGHT`` frames; the RTL holds a few words).  Coupled at
     #: the boundary a frame at a time: an input frame is released when the chain has taken its last word,
-    #: an output frame written as one burst once its consumer has room for it.  Only for a build whose depths
-    #: were measured (``chain.DEPTHS``).
+    #: an output frame written as one burst once its consumer has room for it.  Only for a build whose chain
+    #: was measured: its depths come from the configuration's timing record (``calib.chain_depths``) on
+    #: ``platform_dir``, or on the packaged platform when that is ``None``.
     pysim: str = "tasks"
     #: ``"fixed"`` (default): the direction is ``inverse``, fixed at build time.  ``"runtime"``: chosen
     #: per frame on a third boundary port ``s_dir``, one word a frame before or with its first sample
@@ -514,8 +515,15 @@ class SsrFft(HlsCopy, FreeRunMod):
             self._flat_rhythm = (gap_rhythm(self.geo, self.clk.period)
                                  if self.timed and self.commutator == "delay" else None)
         if self.pysim == "words":
-            # Refuses a build whose chain was not measured, naming the ones that were.
-            self._chain = chain_for(self.geo, reorder=self.reorder, commutator=self.commutator,
+            # The chain's depths from the configuration's record (its traced hops): on platform_dir, else
+            # the packaged platform -- the chain has no analytic fallback.  An unmeasured build is refused.
+            from .calib import chain_depths, default_platform
+
+            try:
+                depths = chain_depths(self, self.platform_dir or default_platform())
+            except LookupError as e:
+                raise ValueError(f"SsrFft(pysim='words') needs this build's measured chain: {e}") from None
+            self._chain = chain_for(self.geo, depths, reorder=self.reorder, commutator=self.commutator,
                                     lanes=self.lanes)
             if not self.timed:
                 raise ValueError("SsrFft(pysim='words') is a timing model: it needs timed=True.")

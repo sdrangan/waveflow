@@ -204,6 +204,23 @@ here because Stage 1 left exactly the FFT's -3 a transform at `L = 1024`.
   their scenario in that root or re-traced the same RTL; the hops agree with csynth's depths and with
   pysim to the cycle, so none is stale -- but the fix is still owed before a fit reads traces unattended.
 
+**Record, part 2 -- the trace freshness and the chain's depths (2026-12-15).**
+- **Trace freshness fixed** (`system_dag.SystemXsiStep`): the trace options join the digest it is fresh by
+  (only when tracing, so every untraced stamp is unchanged), and a traced run is fresh only while its VCD
+  and `hazards.json` exist. `test_turning_the_trace_on_reruns_system_xsi_and_a_lost_waveform_too`.
+- **The chain's depths from the same records, no second fit.** The traced hops already in each record give
+  them: `hop = group + p + 1` (a pass-through's group 0; a ping-pong's its half, `R*D` or `L/R`), the
+  output task's hop a cycle more for the port's slice (`calib.depths_from_hops`, `calib.chain_depths`). The
+  two `L = 64` records give back the hand-fitted `DEPTHS` exactly; `chain.DEPTHS` is deleted.
+  `chain_for(geo, depths)` takes them; `SsrFft(pysim="words")` reads them from `platform_dir`, or the
+  packaged platform when that is `None` (the chain has no analytic fallback), and refuses an unmeasured
+  configuration naming `ssr_fft_calibrate`.
+- **Coverage it bought, measured:** `pysim="words"` now runs at every configuration on the platform
+  (`L` = 16 to 4096 forward, 1024 inverse, 64 runtime). Replayed against `gaps.json` (Vitis HLS / xsim
+  2025.1), **every frame's latency and interval at `L` = 16, 64, 256, 1024, 4096** -- back to back, each
+  constant gap, random gaps -- comes out exact (`test_chain_gives_every_frames_latency_and_interval`), as
+  do the nine `backpressure.json` runs beat for beat.
+
 ### Stage 3. Coverage: the lengths the examples use, and the others the library ships
 
 Measure at least the configurations below (`L = 1024` already traced in Stage 1: published here). For each, the gate is the same nine-run replay as

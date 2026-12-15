@@ -68,6 +68,14 @@ def latency_from_hops(hops: list) -> dict[str, int]:
 OUT = "@out"
 
 
+def default_platform() -> Path:
+    """The packaged platform the FFT's configurations are measured on (xczu48dr at 250 MHz, Vitis 2025.1)."""
+    from waveflow.calib.platform import packaged_platforms_dir
+    from waveflow.streams.timing import PLATFORM
+
+    return packaged_platforms_dir() / PLATFORM
+
+
 def store(platform_dir):
     """The module store of *platform_dir* (its ``modules/`` tier)."""
     from waveflow.calib.record_store import ModuleStore
@@ -79,6 +87,16 @@ def task_latency(fft: Any, platform_dir) -> dict[str, int]:
     """The measured latency of each of *fft*'s tasks on *platform_dir*, keyed by task instance (the output
     task under its own name too).  Raises ``LookupError`` if the platform has no record for this
     configuration."""
+    lat = dict(_record(fft, platform_dir).payload["task_latency"])
+    insts = [t.task.inst for t in fft.tasks]
+    if OUT in lat:
+        lat[insts[-1]] = lat.pop(OUT)
+    # A task the trace has no channel of keeps its analytic latency.
+    return {i: lat[i] for i in insts if i in lat}
+
+
+def _record(fft: Any, platform_dir):
+    """*fft*'s timing record on *platform_dir*; ``LookupError`` naming the command that measures it."""
     ident = identity(fft)
     rec = store(platform_dir).best(ident.key, TARGET, identity=ident)
     if rec is None or rec.payload.get("kind") != KIND:
@@ -87,12 +105,33 @@ def task_latency(fft: Any, platform_dir) -> dict[str, int]:
             f"({ident.key}: {_params(fft)}).  Measure it with python -m examples.ssr_fft.ssr_fft_calibrate "
             f"--length {_params(fft)['L']} ... (Vitis HLS / xsim), or leave platform_dir unset for the "
             f"analytic latencies.")
-    lat = dict(rec.payload["task_latency"])
-    insts = [t.task.inst for t in fft.tasks]
-    if OUT in lat:
-        lat[insts[-1]] = lat.pop(OUT)
-    # A task the trace has no channel of keeps its analytic latency.
-    return {i: lat[i] for i in insts if i in lat}
+    return rec
+
+
+def depths_from_hops(groups: dict[str, int], order: list[str], hops: list) -> dict[str, int]:
+    """Each task's pipeline depth ``p`` in the word-level chain (:mod:`.chain`) from the traced hops: a
+    task's first write comes ``p`` cycles after its input side has a word to give, which is its frame's
+    first word for a pass-through (``group`` 0) and its group's last for a ping-pong, and the next channel
+    sees it a cycle later -- so ``hop = group + p + 1``.  The input task's hop is counted from the boundary
+    beat (the same rule), the output task's to ``m_out``'s first beat, a cycle more for the port's register
+    slice.  *groups*: each task's input group (``0`` pass-through); *order*: the tasks in chain order (the
+    output task last)."""
+    out: dict[str, int] = {}
+    for inst, kind, cyc in hops:
+        name = order[-1] if kind == "out" else str(inst)
+        g = groups[name]
+        out[name] = int(cyc) - g - (2 if kind == "out" else 1)
+    return out
+
+
+def chain_depths(fft: Any, platform_dir) -> dict[str, int]:
+    """The word-level chain's depth of each of *fft*'s tasks, from its timing record on *platform_dir* (the
+    same traced hops its task latencies come from).  ``LookupError`` if the platform has not measured it."""
+    from .chain import task_groups
+
+    hops = _record(fft, platform_dir).payload["hops"]
+    groups = task_groups(fft.geo, reorder=fft.reorder, commutator=fft.commutator, lanes=fft.lanes)
+    return depths_from_hops(groups, list(groups), hops)
 
 
 def write_record(platform_dir, fft: Any, hops: list, *, part: str, period_ns: float, tool: str,
