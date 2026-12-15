@@ -20,7 +20,13 @@ struct unsupported_word_bw { static constexpr bool value = false; };
 
 template<int word_bw>
 static constexpr int get_nwords(int len) {
-    return (len <= 0) ? 0 : ((len * value_bitwidth + word_bw - 1) / word_bw);
+    // The layout rule: pf = W / value_bitwidth whole elements to a word (an element never
+    // straddles two), or ceil(value_bitwidth / W) words to an element wider than a word.
+    // Not ceil(len * value_bitwidth / W): that is the count of a dense packing.
+    return (len <= 0) ? 0
+         : (word_bw >= value_bitwidth)
+               ? (len + word_bw / value_bitwidth - 1) / (word_bw / value_bitwidth)
+               : len * ((value_bitwidth + word_bw - 1) / word_bw);
 }
 
 template<int word_bw>
@@ -386,6 +392,34 @@ template<int word_bw>
 inline void write_framed_stream_lane(const value_type src[lane_capacity<word_bw>()], hls::stream<streamutils::framed_word<word_bw>>& s, bool tlast = false, int n = lane_capacity<word_bw>()) {
     #pragma HLS INLINE
     write_framed_stream_elem_impl<word_bw>::run(s, src, tlast, pf<word_bw>() >= 1 ? n : 1);
+}
+
+// --- boundary lane methods: ONE name for both TLAST-carrying word types, overloaded on the
+// stream -- axi4s_word at a top's port, framed_word on an internal FIFO.  For a body whose port
+// types are template parameters (KernelTask.framed): the generator picks the word type where the
+// body sits, and overload resolution picks the routine, so one body serves both placements.
+template<int word_bw>
+inline void read_boundary_lane(hls::stream<streamutils::axi4s_word<word_bw>>& s, value_type dst[lane_capacity<word_bw>()], int n, streamutils::tlast_status& tl) {
+    #pragma HLS INLINE
+    read_axi4_stream_lane<word_bw>(s, dst, n, tl);
+}
+
+template<int word_bw>
+inline void read_boundary_lane(hls::stream<streamutils::framed_word<word_bw>>& s, value_type dst[lane_capacity<word_bw>()], int n, streamutils::tlast_status& tl) {
+    #pragma HLS INLINE
+    read_framed_stream_lane<word_bw>(s, dst, n, tl);
+}
+
+template<int word_bw>
+inline void write_boundary_lane(const value_type src[lane_capacity<word_bw>()], hls::stream<streamutils::axi4s_word<word_bw>>& s, bool tlast = false, int n = lane_capacity<word_bw>()) {
+    #pragma HLS INLINE
+    write_axi4_stream_lane<word_bw>(src, s, tlast, n);
+}
+
+template<int word_bw>
+inline void write_boundary_lane(const value_type src[lane_capacity<word_bw>()], hls::stream<streamutils::framed_word<word_bw>>& s, bool tlast = false, int n = lane_capacity<word_bw>()) {
+    #pragma HLS INLINE
+    write_framed_stream_lane<word_bw>(src, s, tlast, n);
 }
 
 // --- element random access (Phase 3): read/write ONE packed element by index i ---
