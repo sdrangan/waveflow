@@ -42,20 +42,23 @@ HAND_FIT = {
 }
 
 
-def _fft(L: int, direction: str = "fixed", inverse: bool = False) -> SsrFft:
-    return SsrFft(name="f", sim=Simulation(), L=L, direction=direction, inverse=inverse, reorder="pingpong")
+def _fft(L: int, direction: str = "fixed", inverse: bool = False, reorder: str = "pingpong",
+         lanes: bool = False) -> SsrFft:
+    return SsrFft(name="f", sim=Simulation(), L=L, direction=direction, inverse=inverse, reorder=reorder,
+                  lanes=lanes)
 
 
-def _chain(L: int, direction: str = "fixed"):
-    fft = _fft(L, direction)
-    return chain_for(fft.geo, chain_depths(fft, default_platform()))
+def _chain(L: int, direction: str = "fixed", **build):
+    fft = _fft(L, direction, **build)
+    return chain_for(fft.geo, chain_depths(fft, default_platform()), reorder=fft.reorder, lanes=fft.lanes)
 
 
 def drive(L: int, direction: str, n: int, gaps: list[int], *, seed: int = 0, stall_pct: int = 0,
-          start: int = START, dir_beats=()) -> tuple[list[int], list[int]]:
+          start: int = START, dir_beats=(), **build) -> tuple[list[int], list[int]]:
     """The chain under the testbench's driver (a frame's words a cycle apart, *gaps* idle cycles between
-    frames) and the sink BFM's stall pattern: each input and output beat's cycle."""
-    ch = _chain(L, direction)
+    frames) and the sink BFM's stall pattern: each input and output beat's cycle.  *build*: ``inverse``,
+    ``reorder``, ``lanes`` -- the build the run measured."""
+    ch = _chain(L, direction, **build)
     nw = Geometry(L).n_words
     dirs = [start + x for x in dir_beats]
     ins, outs = [], []
@@ -82,7 +85,9 @@ def replay(rec: dict) -> tuple[list[int], list[int]]:
     nw, n = Geometry(rec["L"]).n_words, len(rec["rtl"]["in_beats"])
     ins, outs = drive(rec["L"], rec.get("direction", "fixed"), n, rec.get("gaps") or [0] * (n // nw - 1),
                       seed=rec["seed"], stall_pct=rec["stall_pct"],
-                      start=rec["rtl"].get("first_in_cycle", START), dir_beats=rec["rtl"].get("dir_beats", []))
+                      start=rec["rtl"].get("first_in_cycle", START), dir_beats=rec["rtl"].get("dir_beats", []),
+                      inverse=rec.get("inverse", False), reorder=rec.get("reorder", "pingpong"),
+                      lanes=rec.get("lanes", False))
     return [x - ins[0] for x in ins], [x - ins[0] for x in outs]
 
 
@@ -135,7 +140,7 @@ def test_a_build_not_modelled_or_not_measured_is_refused():
     geo = Geometry(64)
     depths = HAND_FIT["fixed"]
     assert chain_for(geo, depths).tasks
-    for kw in ({"reorder": "sob"}, {"commutator": "delay"}, {"lanes": True}):
+    for kw in ({"commutator": "delay"},):
         with pytest.raises(ValueError, match="models"):
             chain_for(geo, depths, **kw)
     with pytest.raises(ValueError, match="no measured depth"):

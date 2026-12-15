@@ -5,7 +5,7 @@ grand_parent: DSP Blocks
 nav_order: 6
 audience: python
 api: [SsrFft, SsrFftCalibStep, calibrate, chain_depths, task_latency]
-summary: "SsrFft's timing on a calibration platform: one record per configuration (L, direction, inverse, commutator), keyed by its build parameters, holding the traced hop of every task and csynth's estimate and resources. The task latencies (pysim tasks and flat) and the word chain's depths (pysim words) both come from those hops. The packaged xczu48dr platform's configurations; how to measure another one (a command, a function, a build step); what is refused."
+summary: "SsrFft's timing on a calibration platform: one record per configuration (L, direction, inverse, reorder, lanes, commutator), keyed by its build parameters, holding the traced hop of every task and csynth's estimate and resources. The task latencies (pysim tasks and flat) and the word chain's depths (pysim words) both come from those hops. The packaged xczu48dr platform's configurations; how to measure another one (a command, a function, a build step); what is refused."
 ---
 
 # Measuring a configuration
@@ -26,7 +26,7 @@ Its payload holds:
 | field | what |
 |---|---|
 | `hops` | from a traced run of two frames back to back: each internal channel's first write less the one before it, and the two boundary hops (`s_in`'s first beat to the first channel; the last channel to `m_out`'s first beat) |
-| `task_latency` | each task's pysim latency, from its hop: `hop - 1`, or `hop - 2` for the input task |
+| `task_latency` | each task's pysim latency, from its hop: `hop - 1`, or `hop - 2` for the input task; with `reorder="sob"` the reader's less the writer's block fill (`L/R - 1`), which the pysim writer already charges |
 | `csynth` | the top's estimated clock and resources (`bram_18k`, `uram`, `dsp`, `ff`, `lut`), and per task the same with every loop's II and depth |
 
 Two pysims read the same hops:
@@ -40,18 +40,20 @@ Two pysims read the same hops:
 
 ## What the packaged platform holds
 
-`xczu48dr_250mhz_vitis2025_1` (Vitis HLS / xsim 2025.1, 250 MHz). All seven use the ping-pong reorder,
-the buffered commutators and the `RadixWord` boundary:
+`xczu48dr_250mhz_vitis2025_1` (Vitis HLS / xsim 2025.1, 250 MHz). Nine configurations, all with the
+buffered commutators; the ping-pong reorder and the `RadixWord` boundary unless the row says otherwise:
 
-| `L` | direction | estimated clock (ns) | BRAM_18K | DSP | FF | LUT |
-|---|---|---|---|---|---|---|
-| 16 | forward | 2.810 | 5 | 12 | 3,016 | 5,414 |
-| 64 | forward | 2.855 | 6 | 24 | 5,601 | 9,837 |
-| 256 | forward | 2.901 | 34 | 36 | 10,633 | 14,225 |
-| 1024 | forward | 2.901 | 54 | 48 | 26,203 | 22,519 |
-| 4096 | forward | 2.916 | 154 | 60 | 76,740 | 43,444 |
-| 1024 | inverse | 2.901 | 54 | 48 | 26,197 | 22,519 |
-| 64 | runtime | 2.855 | 6 | 24 | 6,463 | 10,972 |
+| `L` | direction | build | estimated clock (ns) | BRAM_18K | DSP | FF | LUT |
+|---|---|---|---|---|---|---|---|
+| 16 | forward | | 2.810 | 5 | 12 | 3,016 | 5,414 |
+| 64 | forward | | 2.855 | 6 | 24 | 5,601 | 9,837 |
+| 64 | forward | `lanes=True` | 2.855 | 6 | 24 | 5,892 | 10,021 |
+| 64 | forward | `reorder="sob"` | 2.855 | 11 | 24 | 5,567 | 9,730 |
+| 256 | forward | | 2.901 | 34 | 36 | 10,633 | 14,225 |
+| 1024 | forward | | 2.901 | 54 | 48 | 26,203 | 22,519 |
+| 4096 | forward | | 2.916 | 154 | 60 | 76,740 | 43,444 |
+| 1024 | inverse | | 2.901 | 54 | 48 | 26,197 | 22,519 |
+| 64 | runtime | | 2.855 | 6 | 24 | 6,463 | 10,972 |
 
 No URAM in any. With these records pysim is on the RTL's cycle on every frame of every recorded run
 (`tests/dsp/ssr_fft/test_calib.py`, `test_chain.py`).
@@ -64,7 +66,8 @@ There are three ways to measure it, each a csynth (skipped if the RTL is current
 two frames:
 
 ```text
-python -m examples.ssr_fft.ssr_fft_calibrate --length 2048 [--inverse] [--direction runtime] [--platform DIR]
+python -m examples.ssr_fft.ssr_fft_calibrate --length 2048 [--inverse] [--direction runtime]
+    [--reorder sob] [--lanes] [--platform DIR]
 ```
 
 ```python
@@ -84,7 +87,8 @@ Build in a short directory: on Windows, csynth fails silently past the path limi
 
 ## What is not measured
 
-- **`reorder="sob"`, `lanes=True` and `commutator="delay"`.** The calibration builds the ping-pong reorder
-  with buffered commutators on the `RadixWord` boundary only, and the word chain does not model the others'
-  structure.
+- **`commutator="delay"`.** The calibration builds the buffered commutators only, and the word chain does
+  not model the delay lines.
+- **The stream-of-blocks reorder and the lanes boundary** are measured at `L = 64` only; another length is
+  one command (`--reorder sob`, `--lanes`).
 - **Formats other than the 16-bit default** have no record on the packaged platform.

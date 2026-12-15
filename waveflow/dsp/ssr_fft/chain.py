@@ -10,15 +10,23 @@ The free-running tasks of ``src/ssr_fft_tasks.h``, as their bodies behave at RTL
   half is not full, the read side drains a complete half a word a cycle.  An iteration with nothing to read
   is a bubble (``!s_in.empty()`` guards every read).
 * **A blocked write freezes the task whole** for the cycle -- input side included: the loop is a stall-style
-  pipeline and its writes are blocking.  A bubble at the end of the pipeline blocks nothing.
+  pipeline and its writes are blocking.  A bubble at the end of the pipeline blocks nothing -- except in
+  the task that writes the output port: it freezes whenever the port's slice is full, a cycle with nothing
+  to write included (its write to the ``axis`` port blocks on the slice's ready, not on the write's
+  predicate; a FIFO write between tasks is predicated).  Found at ``L = 256, 1024`` (Stage 3 of
+  ``plans/ssr_fft_platform_ledger.md``): only there does the reorder idle with the slice full while the
+  sink stalls (its next half still filling, the input with gaps).
 * **Between tasks, a FIFO of depth 2** whose room frees the cycle after a read (a write the same cycle as a
   read of a full FIFO waits).
 * **At each AXI-Stream port, a register slice of 2 words** (what Vitis puts on an ``axis`` port), with the same
   rule.
+* **The stream-of-blocks reorder** (``reorder="sob"``) is its own element, :class:`SobModel`: a writer and a
+  reader handing two blocks over by locks, the reader's firing ending only once the port's slice drains.
 
 Checked word for word against the RTL: every beat of every port and internal channel of a traced run, and
-every input and output beat of seven runs back to back and with random gaps, the sink stalling 0-75% of
-cycles (``tests/dsp/ssr_fft/test_chain.py``, ``examples/ssr_fft/backpressure.json``).  Timing only: a word
+every input and output beat of 39 runs back to back and with random gaps, the sink stalling 0-75% of cycles
+-- ``L = 64, 256, 1024``, forward and inverse, the runtime direction, the lanes, the stream-of-blocks reorder
+(``tests/dsp/ssr_fft/test_chain.py``, ``examples/ssr_fft/backpressure.json``).  Timing only: a word
 is its index; what it carries is the model's (``model.py``).
 
 The depths ``p`` are csynth's choices, so they are measured per build: each is read from the traced hops
@@ -67,12 +75,67 @@ class TaskModel:
 
 
 @dataclass
+class SobModel:
+    """The stream-of-blocks reorder (``reorder="sob"``): its writer ``rw`` and reader ``rr``, two single-firing
+    tasks with a ``stream_of_blocks`` of two blocks between them, as one element of the chain (it ends it).
+    Traced at RTL (Vitis HLS / xsim 2025.1, ``L = 64``: the lock nets of ``TraceView.block_events``):
+
+    * the writer reads a word a cycle while one waits (its blocking read stalls only itself) and commits
+      its block a cycle after the last read -- not before the reader has released the block before it
+      (the buffer holds one committed block, ``i_full_n``), a cycle after that release;
+    * the reader takes a committed block ``ACQUIRE`` cycles after the commit, and the writer's next block
+      may begin from then (its lock is the block the reader has just left);
+    * the reader reads its block a word a cycle into a pipeline of ``p - ACQUIRE`` slots (``p`` from the
+      record's output hop, as for any task) and writes the output port, so it freezes whenever the port's
+      slice is full;
+    * its firing ends -- the block released -- only once its last word has left the port's register slice
+      (Vitis holds a task's done until its ``axis`` slices drain): a cycle after that last output beat, or
+      on it if the sink stalled the cycle before.
+
+    Every beat of six runs (back to back and with random gaps, the sink stalling 0-75%) and the lock events
+    of two traced ones (``examples/ssr_fft/backpressure.json``, ``plans/ssr_fft_platform_ledger.md`` Stage 3).
+    ``group``: the words of a block (``L/R``)."""
+
+    name: str
+    group: int
+    p: int
+    head_dir: bool = False
+
+    COMMIT = 1
+    ACQUIRE = 2
+
+    def __post_init__(self) -> None:
+        if self.p - self.ACQUIRE < 1:
+            raise ValueError(f"{self.name}: the reader's pipeline is at least one slot, got p = {self.p}")
+        self.pipe = [None] * (self.p - self.ACQUIRE)
+        self._w_cnt = 0                  # words in the block being written
+        self._w_from = 0                 # the writer's next block may begin at this cycle
+        self._w_last = None              # the cycle of its last read (a full block waiting to commit)
+        self._commits: deque = deque()   # commit cycles of blocks the reader has not taken
+        self._released = -10 ** 9        # the cycle the reader released its last block
+        self._r_busy = False             # the reader holds a block
+        self._r_cnt = 0                  # its words read
+        self._r_from = 0                 # ... from this cycle
+        self._r_drain = False            # every word written; waiting for the port's slice to drain
+        self._n_out = 0
+
+    def holds(self) -> bool:
+        return (self._w_cnt > 0 or bool(self._commits) or self._r_busy
+                or any(w is not None for w in self.pipe))
+
+
+@dataclass
 class Chain:
     """The FFT's task chain, stepped a cycle at a time by :meth:`step`.  *frame_words*: words a frame
     (``L/R``), for a ``head_dir`` task's frame heads."""
 
     tasks: list[TaskModel]
     frame_words: int
+    #: ``True``: keep :attr:`pushes` and :attr:`pops` -- for each queue (0 the input port's slice,
+    #: ``1 .. k-1`` the FIFOs between tasks, ``k`` the output port's slice), the cycle each word entered it
+    #: and left it.  What a traced RTL run gives channel by channel (its write and read sides), so a miss
+    #: can be put on the task that made it.
+    trace: bool = False
 
     def __post_init__(self) -> None:
         k = len(self.tasks)
@@ -86,6 +149,10 @@ class Chain:
         #: Did anything move in the last :meth:`step`?  ``False``: the chain is frozen (its output blocked
         #: and every task behind it stalled) or empty, and stays so until its inputs change.
         self.moved = False
+        self.cycle = 0
+        self._ready_before = True               # the output's consumer took a word last cycle
+        self.pushes: list[list[int]] = [[] for _ in range(k + 1)]
+        self.pops: list[list[int]] = [[] for _ in range(k + 1)]
 
     @property
     def n_in(self) -> int:
@@ -121,7 +188,14 @@ class Chain:
             self._pend[0].append(self._n_in)
             self._n_in += 1
             took = True
-        for q, pq in zip(self._q, self._pend):
+        self.cycle += 1
+        self._ready_before = ready
+        if self.trace:
+            for j, r in enumerate(reads):
+                self.pops[j].extend([self.cycle] * r)
+        for j, (q, pq) in enumerate(zip(self._q, self._pend)):
+            if self.trace and pq:
+                self.pushes[j].extend([self.cycle] * len(pq))
             q.extend(pq)
             pq.clear()
         self.moved = self.moved or took or gave or any(reads)
@@ -132,12 +206,62 @@ class Chain:
         """Room in queue *j* this cycle: a read this cycle frees its word only the next."""
         return len(self._q[j]) + len(self._pend[j]) + reads[j] < self._depth[j]
 
+    def _step_sob(self, i: int, reads: list[int]) -> None:
+        t, now, fin = self.tasks[i], self.cycle, self._q[i]
+        # the reader's firing ends once its last word has left the port's slice (Vitis holds a task's done
+        # until its axis register slices drain): a cycle after that last beat, or on it if the sink had
+        # stalled the cycle before
+        if t._r_drain and not self._q[i + 1] and not self._pend[i + 1]:
+            t._released = now + (1 if self._ready_before else 0)
+            t._r_busy = t._r_drain = False
+        # the reader (the output task: frozen whenever the port's slice is full)
+        if self._room(i + 1, reads):
+            last = t.pipe[-1]
+            if last is not None:
+                self._pend[i + 1].append(last)
+                t._n_out += 1
+            new = None
+            if not t._r_busy and t._commits and now >= t._commits[0] + t.ACQUIRE:
+                t._commits.popleft()
+                t._r_busy, t._r_cnt, t._r_from = True, 0, now
+            if t._r_busy and t._r_cnt < t.group:
+                new = t._r_cnt
+                t._r_cnt += 1
+            if new is not None or any(w is not None for w in t.pipe):
+                self.moved = True
+            t.pipe = [new] + t.pipe[:-1]
+            if (t._r_busy and not t._r_drain and t._r_cnt == t.group
+                    and all(w is None for w in t.pipe)):
+                t._r_drain = True                          # its last word left the pipeline this cycle
+        # the writer
+        if t._w_last is not None:
+            if (now >= t._w_last + t.COMMIT and not t._commits and not t._r_busy
+                    and now >= t._released + 1):
+                t._commits.append(now)
+                t._w_last, t._w_cnt = None, 0
+                t._w_from = now + t.ACQUIRE
+                self.moved = True
+        elif now >= t._w_from and fin:
+            fin.popleft()
+            reads[i] += 1
+            t._w_cnt += 1
+            if t._w_cnt == t.group:
+                t._w_last = now
+        # a lock handover counts cycles with nothing at the ports moving: the chain is not frozen
+        if ((t._commits and not t._r_busy and now < t._commits[0] + t.ACQUIRE)
+                or (t._w_last is not None and not t._r_busy and not t._commits
+                    and now < max(t._w_last + t.COMMIT, t._released + 1))
+                or (fin and now < t._w_from)):
+            self.moved = True
+
     def _step_task(self, i: int, reads: list[int], dirs_here: int) -> None:
         t = self.tasks[i]
+        if isinstance(t, SobModel):
+            return self._step_sob(i, reads)
         fin = self._q[i]
         last = t.pipe[-1]
-        if last is not None and not self._room(i + 1, reads):
-            return                                  # frozen: its write cannot go
+        if (last is not None or i == len(self.tasks) - 1) and not self._room(i + 1, reads):
+            return                                  # frozen: its write cannot go (the port's: any cycle)
         new = None
 
         def can_read() -> bool:
@@ -177,10 +301,13 @@ class Chain:
 
 
 def modelled(*, reorder: str, commutator: str, lanes: bool) -> bool:
-    """Does the chain model this build's structure?  The buffered commutators and the ping-pong reorder on
-    the ``RadixWord`` boundary (each task a pass-through or a ping-pong of one group); not the delay-line
-    commutators, the stream-of-blocks reorder or the lanes boundary."""
-    return reorder == "pingpong" and commutator == "buffer" and not lanes
+    """Does the chain model this build's structure?  The buffered commutators and either reorder (the
+    ping-pong, or the stream-of-blocks pair as one :class:`SobModel`), on either boundary (each task a pass-through or a ping-pong of one group; the lanes' adaptors are
+    pass-throughs, and the ``R`` lanes move together: the driver offers them together, the sinks share one
+    stall pattern, and each adaptor moves all of them at once); not the delay-line commutators.  ``lanes`` is accepted on every configuration the chain models, so the
+    argument stays for the callers that pass it."""
+    del lanes
+    return reorder in ("pingpong", "sob") and commutator == "buffer"
 
 
 def task_groups(geo: Geometry, *, reorder: str = "pingpong", commutator: str = "buffer",
@@ -191,8 +318,10 @@ def task_groups(geo: Geometry, *, reorder: str = "pingpong", commutator: str = "
     for t in hls.task_instances(geo, reorder=reorder, lanes=lanes, commutator=commutator):
         if t.kind == "commutator_buf":
             out[t.inst] = geo.R * t.d
-        elif t.kind == "reorder_pingpong":
+        elif t.kind in ("reorder_pingpong", "reorder_read"):
             out[t.inst] = geo.n_words
+        elif t.kind == "reorder_write":
+            continue            # the sob pair is one element of the chain, under its reader's name
         else:
             out[t.inst] = 0
     return out
@@ -205,16 +334,18 @@ def chain_for(geo: Geometry, depths: dict[str, int], *, reorder: str = "pingpong
     *depths* does not hold, is refused (``ValueError``)."""
     if not modelled(reorder=reorder, commutator=commutator, lanes=lanes):
         raise ValueError(
-            f"SsrFft's word-level chain models commutator='buffer', reorder='pingpong', lanes=False; not "
-            f"commutator={commutator!r}, reorder={reorder!r}, lanes={lanes}.  Use pysim='tasks'.")
+            f"SsrFft's word-level chain models commutator='buffer' (either reorder); not "
+            f"commutator={commutator!r}, reorder={reorder!r}.  Use pysim='tasks'.")
     kinds = {t.inst: t.kind for t in hls.task_instances(geo, reorder=reorder, lanes=lanes,
                                                          commutator=commutator)}
     groups = task_groups(geo, reorder=reorder, commutator=commutator, lanes=lanes)
     missing = [t for t in groups if t not in depths]
     if missing:
         raise ValueError(f"SsrFft's word-level chain at L = {geo.L}: no measured depth for {missing}")
-    tasks = [TaskModel(t, g, int(depths[t]), head_dir=kinds[t] == "dir_in") for t, g in groups.items()]
+    tasks = [(SobModel if kinds[t] == "reorder_read" else TaskModel)(t, g, int(depths[t]),
+                                                                     head_dir=kinds[t] == "dir_in")
+             for t, g in groups.items()]
     return Chain(tasks, geo.n_words)
 
 
-__all__ = ["FIFO_DEPTH", "SLICE_DEPTH", "Chain", "TaskModel", "chain_for", "modelled", "task_groups"]
+__all__ = ["FIFO_DEPTH", "SLICE_DEPTH", "Chain", "SobModel", "TaskModel", "chain_for", "modelled", "task_groups"]

@@ -50,17 +50,23 @@ def identity(fft: Any):
     return identify(SsrFft, _params(fft))
 
 
-def latency_from_hops(hops: list) -> dict[str, int]:
+def latency_from_hops(hops: list, fill: int = 0) -> dict[str, int]:
     """Each task's pysim latency from its RTL hop: a task's write starts ``lat`` after its frame's first
     word and the next task sees it a cycle later, so ``lat = hop - 1``; the input task's hop is counted
     from the boundary beat, which pysim's driver already places a cycle early, so ``lat = hop - 2``.  The
-    output task is the one after the last channel (``"out"`` in *hops*)."""
+    output task is the one after the last channel (``"out"`` in *hops*).
+
+    *fill*: the words the output hop spans before its task can start, which pysim already charges
+    elsewhere -- the stream-of-blocks reorder's (``L/R``): no channel separates its writer from its reader,
+    so the hop runs from the last FIFO's first word to the port, across the writer filling its block; the
+    pysim writer collects the block word by word, and the reader's latency counts from the commit, so
+    ``lat = hop - 1 - (fill - 1)`` -- also the reader's re-fire, each block ``L/R + lat`` cycles apart."""
     out: dict[str, int] = {}
     for inst, kind, cyc in hops:
         if kind == "in":
             out[inst] = int(cyc) - 2
         elif kind == "out":
-            out[OUT] = int(cyc) - 1
+            out[OUT] = int(cyc) - 1 - max(int(fill) - 1, 0)
         else:
             out[inst] = int(cyc) - 1
     return out
@@ -150,7 +156,8 @@ def write_record(platform_dir, fft: Any, hops: list, *, part: str, period_ns: fl
     from waveflow.calib.record_store import Provenance, Record, _now
 
     ident = identity(fft)
-    payload = {"kind": KIND, "task_latency": latency_from_hops(hops),
+    fill = fft.geo.n_words if fft.reorder == "sob" else 0
+    payload = {"kind": KIND, "task_latency": latency_from_hops(hops, fill),
                "hops": [[str(i), str(k), int(c)] for i, k, c in hops]}
     if csynth is not None:
         payload["csynth"] = csynth

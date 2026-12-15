@@ -1,8 +1,7 @@
 """calibrate.py -- measure one ``SsrFft`` configuration at RTL and file its timing record on a platform
 (``plans/ssr_fft_platform_ledger.md`` Stage 2; the record is :mod:`.calib`'s).
 
-Per configuration (``L``, the direction, ``inverse``, the commutator form; the ping-pong reorder on the
-``RadixWord`` boundary): everything before csynth (:func:`.rtl.generate`), csynth if the RTL is missing or
+Per configuration (``L``, the direction, ``inverse``, the commutator form, the reorder, the boundary): everything before csynth (:func:`.rtl.generate`), csynth if the RTL is missing or
 stale, then a traced XSI run of two frames back to back.  From the waveform, every task's hop: each internal
 channel's first write less the one before it, and the two boundary hops (:func:`read_task_hops`).  From
 csynth's XML, the top's estimated clock and resources, and per task its estimate, every loop's II and depth
@@ -32,21 +31,21 @@ from waveflow.build.composite_gen import RFSOC4X2_PART, RFSOC4X2_PERIOD_NS
 from . import calib, rtl
 from .hls import DEFAULT_COMMUTATOR, config_namespace
 
-#: The reorder and boundary every calibration builds (the ones the word chain models).
+#: The reorder a calibration builds unless told otherwise (the one the examples use).
 REORDER = "pingpong"
 #: What the record names as the tool.
 TOOL = "Vitis HLS / xsim 2025.1"
 
 
 def fft_of(length: int, commutator: str = DEFAULT_COMMUTATOR, inverse: bool = False,
-           direction: str = "fixed"):
+           direction: str = "fixed", reorder: str = REORDER, lanes: bool = False):
     """The ``SsrFft`` a calibration builds -- what its record is keyed by."""
     from waveflow.simulation.simulation import Simulation
 
     from .hw import SsrFft
 
-    return SsrFft(name="ssr_fft", sim=Simulation(), L=length, reorder=REORDER, commutator=commutator,
-                  inverse=inverse, direction=direction)
+    return SsrFft(name="ssr_fft", sim=Simulation(), L=length, reorder=reorder, commutator=commutator,
+                  inverse=inverse, direction=direction, lanes=lanes)
 
 
 def _num(xml: str, tag: str) -> float | None:
@@ -106,8 +105,11 @@ def read_task_hops(root: Path) -> list[tuple[str, str, int]]:
              if c["kind"] != "sob"}
     order = list(first)
     pre = f"{config_namespace(dut.geo)}_"
-    port = handshake_cycles(vcd, {"in": ("s_in_TVALID", "s_in_TREADY"),
-                                  "out": ("m_out_TVALID", "m_out_TREADY")})
+    from .testbench import port_names
+
+    ins, outs = port_names(bool(dut.lanes))          # lanes: lane 0 (the lanes move together)
+    port = handshake_cycles(vcd, {"in": (f"{ins[0]}_TVALID", f"{ins[0]}_TREADY"),
+                                  "out": (f"{outs[0]}_TVALID", f"{outs[0]}_TREADY")})
     out = [(order[0].removeprefix(pre).removesuffix("_U0"), "in", first[order[0]] - int(port["in"][0]))]
     for prev, cur in zip(order, order[1:]):
         inst = cur.removeprefix(pre).removesuffix("_U0")
@@ -117,14 +119,14 @@ def read_task_hops(root: Path) -> list[tuple[str, str, int]]:
 
 
 def trace(root: Path, length: int, commutator: str = DEFAULT_COMMUTATOR, inverse: bool = False,
-          direction: str = "fixed") -> list[tuple[str, str, int]]:
+          direction: str = "fixed", reorder: str = REORDER, lanes: bool = False) -> list[tuple[str, str, int]]:
     """Build the configuration at *root* (csynth only if its RTL is missing or stale), run two frames back
     to back traced, and read the hops."""
     from waveflow.build.trace_steps import rtl_staleness
 
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    kw = dict(reorder=REORDER, commutator=commutator, inverse=inverse, direction=direction)
+    kw = dict(reorder=reorder, lanes=lanes, commutator=commutator, inverse=inverse, direction=direction)
     rtl.generate(root, length, n_frames=2, burst_gaps=[0], **kw)
     if not (root / f"{rtl.TOP}_proj").is_dir() or rtl_staleness(root, rtl.TOP) is not None:
         rtl.synth(root)
@@ -133,7 +135,8 @@ def trace(root: Path, length: int, commutator: str = DEFAULT_COMMUTATOR, inverse
 
 
 def calibrate(root: Path, length: int, commutator: str = DEFAULT_COMMUTATOR, inverse: bool = False,
-              direction: str = "fixed", platform_dir: Path | None = None, reuse: bool = False):
+              direction: str = "fixed", platform_dir: Path | None = None, reuse: bool = False,
+              reorder: str = REORDER, lanes: bool = False):
     """Measure one configuration in *root* and file its record on *platform_dir* (default: the packaged
     platform).  *reuse*: read the traced run already at *root* instead of running XSI.  Returns the records
     file it appended to."""
@@ -143,8 +146,8 @@ def calibrate(root: Path, length: int, commutator: str = DEFAULT_COMMUTATOR, inv
     if reuse and any((root / rtl.SYSTEM_DIR).glob("*/*_trace.vcd")):
         hops = read_task_hops(root)
     else:
-        hops = trace(root, length, commutator, inverse, direction)
-    fft = fft_of(length, commutator, inverse, direction)
+        hops = trace(root, length, commutator, inverse, direction, reorder, lanes)
+    fft = fft_of(length, commutator, inverse, direction, reorder, lanes)
     return calib.write_record(platform_dir, fft, hops, part=RFSOC4X2_PART, period_ns=RFSOC4X2_PERIOD_NS,
                               tool=TOOL, csynth=csynth_report(root), cost_seconds=round(time.time() - t))
 
@@ -164,6 +167,8 @@ class SsrFftCalibStep(BuildStep):
     commutator: str = DEFAULT_COMMUTATOR
     inverse: bool = False
     direction: str = "fixed"
+    reorder: str = REORDER
+    lanes: bool = False
     platform_dir: Path | None = None
 
     def _default_name(self) -> str:
@@ -177,7 +182,7 @@ class SsrFftCalibStep(BuildStep):
         return Path(self.platform_dir or calib.default_platform())
 
     def _fft(self):
-        return fft_of(self.length, self.commutator, self.inverse, self.direction)
+        return fft_of(self.length, self.commutator, self.inverse, self.direction, self.reorder, self.lanes)
 
     def is_fresh(self, config: BuildConfig, paths: dict[str, Path]) -> bool:
         try:
@@ -189,7 +194,8 @@ class SsrFftCalibStep(BuildStep):
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
         work = Path(self.work)
         root = work if work.is_absolute() else Path(config.root_dir) / work
-        rec = calibrate(root, self.length, self.commutator, self.inverse, self.direction, self._platform())
+        rec = calibrate(root, self.length, self.commutator, self.inverse, self.direction, self._platform(),
+                        reorder=self.reorder, lanes=self.lanes)
         return {f"{self.name}_record": rec}
 
 

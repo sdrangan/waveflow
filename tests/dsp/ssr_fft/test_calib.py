@@ -63,6 +63,9 @@ def test_the_key_is_the_hardware_not_the_pysim():
 def test_latency_from_hops():
     hops = [["in_reg", "in", 2], ["tp0", "commutator_buf", 6], ["st0", "stage", 4], ["out", "out", 7]]
     assert calib.latency_from_hops(hops) == {"in_reg": 0, "tp0": 5, "st0": 3, calib.OUT: 6}
+    # the stream-of-blocks reorder at L = 64 (Vitis HLS / xsim 2025.1): its output hop spans the writer's
+    # 16-word block fill, which pysim charges itself -- the reader's 5, also its re-fire (an interval of 21)
+    assert calib.latency_from_hops([["rc", "commutator_buf", 18], ["out", "out", 21]], fill=16)[calib.OUT] == 5
 
 
 @pytest.mark.parametrize("length,inverse", MEASURED)
