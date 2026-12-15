@@ -38,7 +38,7 @@ cycle anyway. A skip stops at an early TLAST, like any read.
 
 ## Two rules
 
-**The outputs move in lockstep.** A word is written to every output in the same firing, so if one
+**The outputs move in lockstep.** A word is written to every output in the same cycle, so if one
 output's FIFO is full, every output waits. The slowest consumer paces the rest, within the depths of the
 FIFOs between them.
 
@@ -65,7 +65,12 @@ template <int W, typename TI, typename... TO>
 static void stream_broadcast_task(hls::stream<TI>& s_in, hls::stream<TO>&... m_out);
 ```
 
-One firing reads a word and writes it to every output. `W` comes from the block's `bitwidth`; `TI` and
+The body is a free-running element stage: one `while (1)` loop at `PIPELINE II=1` that copies a word to every
+output whenever one is waiting (`loop_optimization.md`, *A free-running element stage*), so it takes a word a
+cycle. Measured at RTL in its own harness (Vitis HLS / xsim 2025.1, 2 x 32 and 3 x 64 bits, the source offering
+every cycle): a word in and out every cycle, 3 cycles in to out. The body it replaced, one word per firing,
+unpipelined, took two cycles a word, as [`StreamPass`](pass.md)'s first body did. `W` comes from the block's
+`bitwidth`; `TI` and
 each `TO` are the ports' **word types**, supplied by the generator where the block sits (`KernelTask.framed`):
 `streamutils::axi4s_word<W>` on a top's port, `streamutils::framed_word<W>` on an internal FIFO. So the
 same body is the top of the block's own harness, the first stage of a composite whose input is the top's

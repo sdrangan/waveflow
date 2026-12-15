@@ -169,7 +169,8 @@ class StreamDispatch(HlsCopy, FreeRunMod):
 
     def firing(self, kind: int) -> dict:
         """A firing's point on the decision model's basis (:mod:`waveflow.streams.timing`)."""
-        return features(int(self.n_out), self.policy == "round_robin", kind)
+        return features(int(self.n_out), self.policy == "round_robin", kind, w=int(self.bitwidth),
+                        fb=int(self.frame_bursts))
 
     def run_iter(self):
         """One action: a returned credit if one waits; else a job to the first free worker in the

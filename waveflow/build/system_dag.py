@@ -383,9 +383,20 @@ class PysimStep(_SystemStep):
         import json
         import shutil
 
+        from waveflow.build.freshness import pin_records_digest
+
+        if getattr(self.sysm, "_wf_ran", False):
+            # A system object runs once (its streams, stand-ins and modules keep the first run's state).
+            # Reached only when something the digest reads changed after it ran, in this process.
+            raise RuntimeError(
+                f"{self.name}: this system object has already run in this process, and something its "
+                f"pysim depends on changed since (sources, scenario or calibration records).  Build the "
+                f"system again -- a new object, a new DAG -- or run in a new process.")
         work = self.work_dir(config)
         traces = work / "pysim_traces"
         shutil.rmtree(traces, ignore_errors=True)        # a stale trace would describe another run
+        pin_records_digest(self.sysm)                    # the records it runs with (the run moves them)
+        self.sysm._wf_ran = True
         host = _host(self.sysm)
         if host is not None:
             host.scenario = Path(inputs[self.a("scenario")]).as_posix()

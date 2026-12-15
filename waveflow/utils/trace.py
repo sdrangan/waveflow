@@ -439,13 +439,20 @@ def load_trace(manifest: dict | str | Path, vcd_path: str | Path,
     # prediction, markov's chain core), ``framed_word`` (an arbiter-demux pair's tasks), and the width
     # on the last of several only (a dispatcher pool's arbiter).  The ``<body>_<template args>`` prefix
     # (the task's ``id``) is codegen's and holds; when neither name above has pins in the trace, bind
-    # the ONE instance whose pins carry that prefix -- two would be ambiguous, and stay unbound.
+    # the ONE instance whose pins carry that prefix -- two would be ambiguous, and stay unbound.  And it
+    # has named a task ``<body>_id_U0`` (a dispatcher pool's dispatcher and arbiter, built on 2026-12-15:
+    # ``plans/ssr_fft_platform_ledger.md`` Stage 10): with no instance of that prefix either, the ONE
+    # instance not already bound whose pins carry ``<body>_``.
     pins = [b[: -len("_ap_start")] for b in by_bare if b.endswith("_U0_ap_start")]
+    claimed = {t.get("inst") for t in manifest.get("tasks", ()) if f"{t.get('inst')}_ap_start" in by_bare}
     for t in manifest.get("tasks", ()):
         inst, tid = t.get("inst"), t.get("id")
         if not inst or not tid or inst in renames or f"{inst}_ap_start" in by_bare:
             continue
         found = [p for p in pins if p.startswith(f"{tid}_")]
+        if not found and t.get("body"):
+            taken = claimed | set(renames.values())
+            found = [p for p in pins if p.startswith(f"{t['body']}_") and p not in taken]
         if len(found) == 1:
             renames[inst] = found[0]
     if renames:

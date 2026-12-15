@@ -25,8 +25,8 @@ CLK = Clock(freq=250e6)
 ROOT = Path(__file__).resolve().parents[2] / "work" / "stream_timing_gate"
 
 
-def _corpus(block: str) -> pd.DataFrame:
-    return pd.read_csv(st.model(block, PLATFORM).calib_dir / "corpus.csv")
+def _corpus(block: str, context: str = "ports") -> pd.DataFrame:
+    return pd.read_csv(st.model(block, PLATFORM, context=context).calib_dir / "corpus.csv")
 
 
 def test_every_point_of_the_sweep_is_calibrated():
@@ -54,12 +54,51 @@ def test_the_arbiter_is_refused_at_a_width_or_frame_not_measured():
             StreamArbiter(name="a", sim=Simulation(), n_in=4, clk=CLK, platform_dir=PLATFORM, **kw)
 
 
-@pytest.mark.parametrize("block", ["arbiter", "dispatch", "demux"])
-def test_pysim_reproduces_the_rtl_at_every_calibrated_point(block):
+def test_the_shell_tables_cover_the_pools_points():
+    """The arbiter and the dispatcher measured in their calibration shells (``--context internal``) at
+    ``DispatchPool``'s 2 and 4 ports, both policies, 32 bits and 1-burst frames: each a lookup row whose
+    pysim span equals the RTL's."""
+    for block, kinds in (("arbiter", [None]), ("dispatch", [st.JOB, st.CREDIT])):
+        fx = sb.INTERNAL_FIXTURES[block]
+        tm = st.model(block, PLATFORM, CLK, context="internal")
+        df = _corpus(block, "internal")
+        assert len(df) == len(fx.points()) * len(kinds) == len(sb.INTERNAL_NS) * 2 * len(kinds)
+        assert np.allclose(df["span_pysim"], df["span_rtl"]), df
+        for n, p, w, fb in fx.points():
+            for kind in kinds:
+                assert tm.confidence_feat(fx.feat(n, p, kind, w, fb)).level.value == "EXACT"
+
+
+def test_inside_a_composite_a_block_takes_its_shell_table():
+    """The pool's dispatcher and arbiter -- inside a synthesized composite, their ports internal FIFOs --
+    take the tables measured in their shells; the same blocks alone, the alone tables; and a pool at a
+    count the shell did not measure (8 workers), the alone tables, as before."""
+    mod = DispatchPool(name="pool", sim=Simulation(), n=4, credits=1, policy="round_robin", clk=CLK,
+                       platform_dir=PLATFORM)
+    sysm = harness(mod, workload="long")
+    pool = sysm.dut()
+    sysm.run()
+    assert pool.dsp.timing_model.component == "stream_dispatch_task.decision_internal"
+    assert pool.arb.timing_model.component == "stream_arbiter_task.decision_internal"
+    assert sorted_frames(sysm.stand_ins["m_out"].words, 1) == mod.expected_frames("long")
+    for m in (StreamDispatch(name="d", sim=Simulation(), n_out=4, clk=CLK, platform_dir=PLATFORM),
+              StreamArbiter(name="a", sim=Simulation(), n_in=4, clk=CLK, platform_dir=PLATFORM)):
+        m.pre_sim()
+        assert not m.timing_model.component.endswith("_internal")
+    big = harness(DispatchPool(name="pool", sim=Simulation(), n=8, credits=1, policy="first_free", clk=CLK,
+                               platform_dir=PLATFORM), workload="long")
+    pool8 = big.dut()
+    big.run()
+    assert pool8.dsp.timing_model.component == "stream_dispatch_task.decision"
+
+
+@pytest.mark.parametrize("block,context", [("arbiter", "ports"), ("dispatch", "ports"), ("demux", "ports"),
+                                           ("arbiter", "internal"), ("dispatch", "internal")])
+def test_pysim_reproduces_the_rtl_at_every_calibrated_point(block, context):
     """The fixture's own scenario, in pysim on the platform's model: the spans it measures are the
-    RTL's, row by row (``corpus.csv``)."""
-    tm = st.model(block, PLATFORM, CLK)
-    for row in _corpus(block).to_dict("records"):
+    RTL's, row by row (``corpus.csv``), alone and in the calibration shell."""
+    tm = st.model(block, PLATFORM, CLK, context=context)
+    for row in _corpus(block, context).to_dict("records"):
         n = int(row["n"])
         if block == "demux":
             pol = "header" if row["hdr"] else "sel"
@@ -161,22 +200,25 @@ def test_a_timed_dispatcher_is_slower_by_its_decision_cycles():
 
 
 @pytest.mark.xsi
-@pytest.mark.parametrize("block,n,policy", [("dispatch", 4, "round_robin"), ("arbiter", 4, "round_robin"),
-                                            ("demux", 4, "header")],
-                         ids=["dispatch4_rr", "arbiter4_rr", "demux4_hdr"])
-def test_rtl_decision_cost_is_the_platforms(block, n, policy):
+@pytest.mark.parametrize("block,n,policy,context", [("dispatch", 4, "round_robin", "ports"),
+                                                    ("arbiter", 4, "round_robin", "ports"),
+                                                    ("demux", 4, "header", "ports"),
+                                                    ("dispatch", 4, "round_robin", "internal")],
+                         ids=["dispatch4_rr", "arbiter4_rr", "demux4_hdr", "dispatch4_rr_shell"])
+def test_rtl_decision_cost_is_the_platforms(block, n, policy, context):
     """The gate: the block re-measured at RTL at the platform's target (xczu48dr, 4 ns) gives the spans
-    its committed table holds, and pysim on that table gives them too.  A Vitis version or body change
-    that moves the decision cost fails here, naming the fixture to re-run."""
+    its committed table holds, and pysim on that table gives them too -- alone, and the dispatcher in its
+    calibration shell.  A Vitis version or body change that moves the decision cost fails here, naming the
+    fixture to re-run."""
     if not (find_vivado_path() and find_vitis_path()):
         pytest.skip("XSI gate prerequisite missing: Vitis HLS + Vivado")
-    fx = sb.FIXTURES[block]
+    fx = (sb.FIXTURES if context == "ports" else sb.INTERNAL_FIXTURES)[block]
     fx._platform_dir = PLATFORM
     rows = fx.rtl_rows(n, policy, ROOT)
-    tm = st.model(block, PLATFORM, CLK)
-    df = _corpus(block)
+    tm = st.model(block, PLATFORM, CLK, context=context)
+    df = _corpus(block, context)
     for label, rs in rows.items():
-        feat = {k: rs[0][k] for k in st.BASIS[block]}
+        feat = {k: rs[0][k] for k in st.basis(block, context)}
         want = df[(df[list(feat)] == pd.Series(feat)).all(axis=1)]["span_rtl"].item()
         assert {r["span"] for r in rs} == {want}, (label, want, sorted({r["span"] for r in rs}))
     py = fx.pysim_rows(n, policy, tm, CLK)

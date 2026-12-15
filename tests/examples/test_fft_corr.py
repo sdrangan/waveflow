@@ -204,3 +204,30 @@ def test_each_stage_is_timed_by_its_own_calibration(cls):
     for name, phase in stage.timing_phases.items():
         for span, params in rec.payload["phases"][name].items():
             assert phase.predict()[span] == pytest.approx(params["intercept"]), (name, span)
+
+
+def test_a_second_build_in_one_process_finds_pysim_fresh(tmp_path):
+    """A DAG's pysim step, asked twice in one process about one system object (two ``-m xsi`` gates of one
+    scenario), is fresh the second time (``plans/ssr_fft_platform_ledger.md`` Stage 10).  The run moves the
+    identities the stages' calibration records are found by (their counters), so a records digest taken
+    after it named other records, the step looked stale, and it ran the used object again: ``wait_any:
+    another reader is already waiting``, or the timed phases' ``begin_read while transfer 5 is still being
+    read``.  The digest a system ran with is now pinned to it; a change after that is refused by name."""
+    from waveflow.build.build import BuildConfig, BuildDag
+    from waveflow.build.freshness import _records_digest
+    from waveflow.build.system_dag import PysimStep, ScenarioStep
+
+    sysm = harness(fc.FftCorr, workload="test")
+
+    def build():
+        dag = BuildDag()
+        dag.add(ScenarioStep(sysm=sysm, work=Path("work")))
+        dag.add(PysimStep(sysm=sysm, work=Path("work")))
+        res = dag.run(BuildConfig(root_dir=tmp_path))
+        return {k: (("fresh" if r.skipped else "ran") if r.success else r.message) for k, r in res.items()}
+
+    assert build() == {"scenario": "ran", "pysim": "ran"}
+    assert build() == {"scenario": "fresh", "pysim": "fresh"}
+    sysm._wf_records_digest = "the records changed since"          # as a calibration in this process would
+    assert "already run in this process" in build()["pysim"]
+    assert _records_digest(sysm) == "the records changed since"

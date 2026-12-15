@@ -381,7 +381,7 @@ That is fine.
   fields do not show the stalls. Only the chain replay drives the RTL's stall pattern.
 - **A DAG's pysim step cannot run twice on one system object.** It fails with "wait_any: another reader is
   already waiting". In `-m xsi` this can hit two tests in one process. Rerun the test alone before calling
-  it a regression (Stage 10 may fix it).
+  it a regression. (Fixed in Stage 10: the second run is fresh, and a change after a run is refused by name.)
 - **Windows only:** a long build path makes csynth fail silently. Use a short root, e.g. `C:\wfsc`.
 
 ### Stage 6. The environment, and the limited XSI check
@@ -566,6 +566,68 @@ measured at 64, 256 and 1024.
   - Measure it at RTL. If it is II=2, rewrite it in the element-stage shape and remeasure.
 - **A DAG's pysim step run twice on one system object** (Known traps). Fix it only if the fix is small;
   otherwise describe it in the report.
+
+**Status (2026-12-15): done, all four.** Vitis HLS / xsim 2025.1 throughout.
+
+- **Row 21: closed.** `os_filterbank` re-traced (`python -m examples.os_filterbank.fidelity --rtl --timeline
+  --attribute`): `test` ends at 1,073 against the RTL's 1,081 (-0.7%), `long` 2,384 against 2,381 (+0.1%).
+  The row's own symptom is gone: the last inverse frame's answer starts within 2 cycles of the RTL's. The
+  attribution still charges cause C +14 along the RTL's critical path, 13 of it on one hop (frame
+  (1,10,2,1)'s answer, 58 cycles after its first word at RTL and 45 in pysim, beside an FFT hop of -19 on
+  the same frame). That is the walk's, not pysim's:
+  - `post` is a FIFO server, and its outputs around that frame run a steady 5-6 cycles early in pysim (fb
+    660 / 654, fb 700 / 694, ans 720 / 714, fb 762 / 757, ans 782 / 777, RTL / pysim), with every gap
+    between them equal within a cycle (22 / 22, 2 / 2, 23 / 24, 2 / 2);
+  - the answer waits on `post`'s previous output on another link (`fb`), which `fidelity.py`'s predecessor
+    set does not include, so the wait is charged to the frame's arrival.
+- **Row 9: closed** with Stage 4's calibration shell.
+  - `waveflow.streams.rtl.build_block_dag(..., context=)` and `stream_blocks.rtl_spans(..., context=)`
+    build a block in its shell.
+  - `python -m waveflow.calib.fixtures.stream_blocks --context internal` measures the arbiter and the
+    dispatcher there, at 2 and 4 ports, both policies, 32 bits and 1-burst frames. It files each as
+    `<component>_internal` (two new components on the packaged platform, converged in two passes, every
+    point exact).
+  - `timing.attach` gives a block inside a synthesized composite (`phase_context`) the shell table wherever
+    it holds the block's points, and the alone table elsewhere. Both shell tables are keyed by width and
+    frame (`timing.BASIS_INTERNAL`; the dispatcher's firings now carry them, which its alone table, keyed
+    by function, ignores). **Decision:** the first cut keyed the dispatcher's shell table by function, as
+    its alone table is. That reached `aoa_detect`'s controller, whose 128-bit dispatchers sit in its
+    synthesized top, and moved its DUT pysim a cycle off its study model
+    (`test_aoa_dut.py::test_the_system_is_the_study_model`). A table measured at 32 bits says nothing of
+    128, and the alone table's spot check found every job gap a cycle longer at 128 bits with 2-burst
+    jobs, so the key was widened and the eight points re-measured (the same spans). `os_filterbank`'s
+    arbiter (128 bits, 2-burst frames) and demuxes (no shell table), and `aoa_detect`'s pools, are
+    unchanged.
+  - In the shell, the dispatcher's job gap / credit firing are 2 / 3 at 2 workers first-free and 4 / 5 at 4
+    round-robin (alone 3 / 4 and 5 / 5); the arbiter is a cycle less at every point.
+  - The pool at one credit, 40 jobs (`dispatch_timing --pool-fidelity`): 522 cycles against the RTL's 524
+    at 2 and 4 workers first-free and 2 round-robin (was 601-602, +15%), 681 against 682 at 4 round-robin
+    (was 721). Same workers, same order.
+  - Tests: two fast tests (`test_the_shell_tables_cover_the_pools_points`,
+    `test_inside_a_composite_a_block_takes_its_shell_table`), the pysim-reproduces test over both contexts,
+    and one XSI gate (`test_rtl_decision_cost_is_the_platforms[dispatch4_rr_shell]`, the dispatcher
+    re-measured in its shell): `WANT_XSI_GATES` 652 -> 653.
+  - **On the way, a trace-binding gap** (framework). Vitis 2025.1 named the pool's two tasks
+    `stream_dispatch_task_id_U0` / `stream_arbiter_task_id_U0`. That is neither the prediction, nor
+    `<body>_U0`, nor the `<body>_<template args>` prefix, so `load_trace` refused the pool's trace.
+    `waveflow/utils/trace.py` now binds the one unclaimed instance whose pins carry `<body>_`, with a test.
+- **`StreamBroadcast`: II=2, fixed.**
+  - Measured in its own harness at RTL (the gates' part at 100 MHz, 2 x 32 and 3 x 64 bits, the source
+    offering every cycle): every word within a burst 2 cycles after the last, on every output.
+  - Rewritten as a `while(1)` `PIPELINE II=1` element stage (`stream_broadcast_task.h`, as `StreamPass`'s).
+    Remeasured: a word in and out every cycle, 3 cycles in to out (32 words in 32 cycles, was 64).
+  - Its two gates and `block_eq`'s four (the one design using it; recordings only, nothing timed) pass at
+    RTL. `broadcast.md` updated.
+- **The pysim-twice trap: fixed.**
+  - Cause: a run moves the identities the stages' calibration records are found by (their counters), so
+    the records digest taken after it named other records; the pysim step looked stale and ran the used
+    object again.
+  - Fix: `freshness.pin_records_digest` keeps the digest a system ran with (`PysimStep.run` pins it), and a
+    second run of one object, which can only happen if something it depends on changed since, is refused
+    by name ("Build the system again").
+  - Test: `test_fft_corr.py::test_a_second_build_in_one_process_finds_pysim_fresh` (fresh the second time;
+    refused after a change). Stage 6's six second-run failures were this.
+- **Fast suite:** 7,354 passed, 12 failed: Stage 7's twelve known environment failures, nothing new.
 
 ### Stage 11. The full XSI gates, last
 

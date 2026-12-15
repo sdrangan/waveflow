@@ -119,6 +119,17 @@ class TestShortInstanceNames:
         assert built in {x["inst"] for x in bt.manifest["tasks"]}
         assert not bt.missing
 
+    def test_binds_an_instance_vitis_named_body_id(self, tmp_path, memcopy_manifest):
+        """Vitis 2025.1 named a dispatcher pool's two tasks ``<body>_id_U0`` (2026-12-15): neither the
+        prediction, nor ``<body>_U0``, nor the ``<body>_<template args>`` prefix -- the one instance not
+        already bound whose pins carry ``<body>_`` binds."""
+        t = next(t for t in memcopy_manifest["tasks"] if t["inst"] != f"{t['body']}_U0")
+        built = f"{t['body']}_id_U0"
+        as_built = json.loads(json.dumps(memcopy_manifest).replace(t["inst"], built))
+        bt = load_trace(memcopy_manifest, _write_vcd(tmp_path / "t.vcd", as_built))
+        assert built in {x["inst"] for x in bt.manifest["tasks"]}
+        assert not bt.missing
+
     def test_two_instances_with_the_prefix_stay_unbound(self, tmp_path, memcopy_manifest):
         t = next(t for t in memcopy_manifest["tasks"] if t["inst"] != f"{t['body']}_U0")
         as_built = json.loads(json.dumps(memcopy_manifest).replace(t["inst"], f"{t['id']}_a_U0"))

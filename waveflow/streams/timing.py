@@ -29,11 +29,17 @@ as before, so nothing that names no platform changes.
   neither: the spot check (``--spot``, 4 ports) found every job gap one cycle longer at 128 bits and
   2-burst jobs, the credit firing unchanged, so a dispatcher at another width or frame is predicted to
   within about a cycle a job, and its model says so (``config_specific=False``).
-* **Measured with every port at the top.**  Each block is calibrated alone, every port a top-level
-  AXI-Stream port.  Inside a composite its ports are FIFOs, and a firing can cost less: in the
-  dispatcher pool at 250 MHz a credit firing adds 2 cycles to a job gap at 2 workers (4 alone) and 4 at
-  4 workers round-robin (5 alone), so the timed pysim of that pool runs 7 to 17% long, where the
-  untimed one ran 28 to 45% short (``plans/stream_dispatch.md``, Stage 7).
+* **Two contexts.**  Each block is calibrated alone, every port a top-level AXI-Stream port
+  (``"ports"``, the component above).  Inside a composite its ports are FIFOs, and a firing can cost
+  less: in the dispatcher pool at 250 MHz a job with a credit between took 5 cycles at 2 workers
+  first-free and 9 at 4 round-robin, against the alone table's 3 + 4 and 5 + 5, so the timed pysim of
+  that pool ran 6 to 15% long (``plans/stream_dispatch.md``, Stage 7).  A table measured in the block's
+  calibration shell (``"internal"``, :mod:`waveflow.hw.shell`: every port an internal FIFO behind a
+  ``StreamPass``) is filed beside it as ``<component>_internal``, and :func:`attach` uses it for a block
+  inside a synthesized composite (:func:`~waveflow.calib.phases.phase_context`) wherever it holds every
+  point the block fires at -- elsewhere the alone table, as before (``plans/ssr_fft_platform_ledger.md``
+  Stage 10; timing-fidelity row 9).  Both shell tables are keyed by width and frame (:data:`BASIS_INTERNAL`):
+  measured at 32 bits and 1-burst frames, they say nothing of another, which takes the alone table.
 
 The cycles are the platform's clock's; :func:`attach` refuses a block on another clock, as ``VitisFft``
 does.
@@ -57,8 +63,28 @@ COMPONENTS = {"arbiter": "stream_arbiter_task.decision", "dispatch": "stream_dis
 #: The demux's ``hdr``: 1 for ``route="header"`` (``stream_demux_hdr_task``), 0 by ``s_sel``.
 BASIS = {"arbiter": ["n", "rr", "w", "fb"], "dispatch": ["n", "rr", "kind"], "demux": ["n", "hdr", "w", "fb"]}
 
+#: The shell tables' bases: each block keyed by its width and frame too -- measured at one, a shell table
+#: does not stand for another (the alone dispatcher's spot check found every job gap a cycle longer at 128
+#: bits with 2-burst jobs).
+BASIS_INTERNAL = {"arbiter": ["n", "rr", "w", "fb"], "dispatch": ["n", "rr", "kind", "w", "fb"]}
+
 #: The dispatcher's two firings.
 JOB, CREDIT = 0, 1
+#: Where a block's table was measured: alone (its ports the top's), or in its calibration shell.
+CONTEXTS = ("ports", "internal")
+
+
+def component(block: str, context: str = "ports") -> str:
+    """The *block*'s component on a platform in *context*: ``<COMPONENTS[block]>`` alone, with
+    ``_internal`` measured in its calibration shell."""
+    if context not in CONTEXTS:
+        raise ValueError(f"context must be one of {CONTEXTS}, got {context!r}")
+    return COMPONENTS[block] + ("" if context == "ports" else "_internal")
+
+
+def basis(block: str, context: str = "ports") -> list[str]:
+    """The *block*'s table's basis in *context*."""
+    return list(BASIS[block] if context == "ports" else BASIS_INTERNAL[block])
 
 
 @dataclass
@@ -77,19 +103,21 @@ class StreamBlockTimingModel(TimingModel):
                                              "table": []})
 
 
-def model(block: str, platform_dir, clk=None) -> StreamBlockTimingModel:
-    """The *block*'s (``"arbiter"`` or ``"dispatch"``) decision model on *platform_dir*."""
+def model(block: str, platform_dir, clk=None, context: str = "ports") -> StreamBlockTimingModel:
+    """The *block*'s (``"arbiter"``, ``"dispatch"`` or ``"demux"``) decision model on *platform_dir*, as
+    measured in *context* (:data:`CONTEXTS`)."""
     from waveflow.calib.platform import PlatformCalib
 
-    cid = COMPONENTS[block]
+    cid = component(block, context)
     return StreamBlockTimingModel(component=cid, calib_dir=PlatformCalib(platform_dir).component_dir(cid),
-                                  features=list(BASIS[block]), clk=clk, config_specific=False)
+                                  features=basis(block, context), clk=clk, config_specific=False)
 
 
 def features(n: int, round_robin: bool, kind: int | None = None, *, w: int | None = None,
              fb: int | None = None) -> dict[str, float]:
     """A firing's point on the basis: ``kind`` only for the dispatcher, ``w`` and ``fb`` (the width and the
-    TLAST bursts a frame) only for the arbiter."""
+    TLAST bursts a frame) for the arbiter, and for the dispatcher's shell table (a table ignores what its
+    basis does not name)."""
     out = {"n": float(n), "rr": float(bool(round_robin))}
     if kind is not None:
         out["kind"] = float(kind)
@@ -119,19 +147,35 @@ def require_points(mod, block: str, points: list[dict]) -> None:
                 f"python -m waveflow.calib.fixtures.stream_blocks --work <short dir>")
 
 
+def measured(tm: StreamBlockTimingModel, points: list[dict]) -> bool:
+    """Does *tm*'s table hold every one of *points*?"""
+    from waveflow.calib.confidence import ConfidenceLevel
+
+    return all(tm.confidence_feat(p).level != ConfidenceLevel.UNCALIBRATED for p in points)
+
+
 def attach(mod, block: str, points: list[dict]) -> StreamBlockTimingModel:
     """Attach the *block*'s model on ``mod.platform_dir`` to *mod* -- from its ``pre_sim``, so a structural
-    copy that never simulates (a codegen rebuild at the class's default clock) needs no clock to agree.
-    Refuses a block whose clock is not the platform's (the model is in its cycles) and an unmeasured
-    point (:func:`require_points`)."""
+    copy that never simulates (a codegen rebuild at the class's default clock) needs no clock to agree,
+    and its parent is known.  Inside a synthesized composite, the table measured in the block's
+    calibration shell where it holds all of *points*; else the alone table.  Refuses a block whose clock
+    is not the platform's (the model is in its cycles) and an unmeasured point (:func:`require_points`)."""
     pdir = Path(mod.platform_dir)
     pj = pdir / "platform.json"
     want = float(json.loads(pj.read_text(encoding="utf-8")).get("clk_freq_hz", 0) or 0) if pj.is_file() else 0.0
     if want and abs(want - float(mod.clk.freq)) > 1e-6 * want:
         raise ValueError(f"{mod.name}: platform {pdir.name} is calibrated at {want / 1e6:g} MHz, but this "
                          f"block's clock is {mod.clk.freq / 1e6:g} MHz")
-    require_points(mod, block, points)
-    tm = model(block, pdir, mod.clk)
+    from waveflow.calib.phases import phase_context
+
+    tm = None
+    if block in BASIS_INTERNAL and phase_context(mod) == "internal":  # the demux has no shell table
+        tm = model(block, pdir, mod.clk, context="internal")
+        if not measured(tm, points):
+            tm = None
+    if tm is None:
+        require_points(mod, block, points)
+        tm = model(block, pdir, mod.clk)
     mod.add_timing_model(tm)
     return tm
 

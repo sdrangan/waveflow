@@ -7,7 +7,7 @@ each consumer reads its copy and skips what is not its own.
 
 Two consequences a design must respect (``docs/guide/streams/broadcast.md``):
 
-* **the outputs move in lockstep** -- a word is written to every output in the same firing, so a full
+* **the outputs move in lockstep** -- a word is written to every output in the same cycle, so a full
   output stalls them all, and the slowest consumer paces the rest (within the FIFO depths);
 * **a consumer must keep consuming its own copy** -- it may not wait on a sibling for something that
   only comes after data still queued in its own FIFO, or the block stalls and the sibling starves.

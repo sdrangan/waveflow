@@ -30,7 +30,8 @@ one it last ran with (:func:`system_digest`):
 
 The static part is computed once per system object, before it runs (a run changes counters a
 signature would see); the RTL stamps and the records are read each time, since a csynth or a
-calibration earlier in the same build changes them.
+calibration earlier in the same build changes them -- until the system has run: then the records digest
+it ran with is kept (:func:`pin_records_digest`), since the run moved the identities they are found by.
 
 What the digest cannot see: a data file only the check or the golden reads, undeclared; a file a
 twin header ``#include``\\ s; Python reached other than by an ``import`` statement (``importlib``, a
@@ -311,9 +312,23 @@ def _inside(mod, root) -> bool:
     return False
 
 
+def pin_records_digest(sysm) -> None:
+    """Keep the records digest *sysm* is about to run with as its own, from now on.  A run moves the
+    identities the records are found by (the modules' counters), so a digest taken after it names other
+    records -- and the pysim step that ran would look stale to a second build in the same process, and run
+    the used object again (``plans/ssr_fft_platform_ledger.md`` Stage 10).  A system object runs once: the
+    records it ran with are the ones its steps' freshness is about."""
+    sysm._wf_records_digest = None
+    sysm._wf_records_digest = _records_digest(sysm)
+
+
 def _records_digest(sysm) -> str:
     """The calibration records the system's modules load -- each module's own, by identity.  A
-    calibrating system (``sysm._wf_calibrating``) leaves them out: it writes them."""
+    calibrating system (``sysm._wf_calibrating``) leaves them out: it writes them.  Once the system has
+    run, the digest it ran with (:func:`pin_records_digest`)."""
+    pinned = getattr(sysm, "_wf_records_digest", None)
+    if pinned is not None:
+        return pinned
     if getattr(sysm, "_wf_calibrating", False):
         return ""
     from waveflow.calib.record_store import ModuleStore
