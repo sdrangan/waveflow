@@ -399,6 +399,37 @@ That is fine.
    already broken; to tell, rerun that test alone on `d8e5f274` (main before #416). Fix the ones #416
    caused, in this stage's commit.
 
+**Status (2026-12-15, lab machine nyu-wirelesslab914, Vitis HLS / xsim 2025.1): done; nothing from #416.**
+A fresh worktree of main at `de142289` (no build left from earlier runs).
+
+- **Fast suite:** 7,295 passed, 13 failed, 142 skipped, 8 xfailed, 1 xpassed (384 quarantined), 9 minutes.
+  Every failure is the environment or was already there, none from #416:
+  - `test_system_top_unchanged::test_every_system_top_is_byte_identical` -- pre-existing: the golden digests
+    were not re-recorded when #415 (Stage 4) added the `os_filterbank` calibration shells and
+    `stream_kernel`'s calibration top -- 30 new cases, and **none of the 386 recorded tops moved**
+    (compared case by case), the SsrFft-holding ones included;
+  - `test_xsi_workspace_copies::test_there_are_workspaces_to_check` -- a fresh worktree has 2 example XSI
+    workspaces, the test wants 3;
+  - `test_dse_cg_run_agent` (3) -- `examples/ltbf_cg_mem_dse/data/drops/` is not in the checkout;
+  - `test_markov_figures` (2) -- `sync_status.json` and a figure are build products a fresh tree lacks;
+  - `tests/mcp/test_init_project.py` (4) -- the interpreter it selects, `/usr/bin/python3.12`, has no `mcp`;
+  - `test_retrieval_eval`, `test_usage_index` (1 each) -- the index has no generated code in a fresh tree.
+  The run rewrote the two `rfsoc4x2_bfm_250mhz` `vitis_fft` `corpus.csv` files again: restored.
+- **Limited XSI check** (34 gates):
+  - **The 16 SsrFft gates** (`tests/dsp/ssr_fft/test_xsi.py`), each csynth'd from scratch with
+    `endpoint_port_widths`: **16 passed**.
+  - **The 18 example gates** (`fft_corr` 11, `os_filterbank` 7) first failed at once, all 18: they run
+    with `synth="check"`, and a fresh tree has no csynth RTL (environment). Rerun with `WAVEFLOW_RESYNTH=1`,
+    which builds the missing tops: **12 passed, 6 failed** -- `fft_corr`'s `test_rtl_timing_is_exact[test,
+    long, stream]` and `test_rtl_streamed_commands_keep_the_frame_rate`, `os_filterbank`'s
+    `test_rtl_timing_is_exact[bank, long]`, every one in its scenario's **second** pysim run on one system
+    object in that process (`wait_any: another reader is already waiting`, and for `fft_corr` the same
+    re-entry seen by the timed phases: `begin_read while transfer 5 is still being read`, `span 'after' was
+    open`). That is the known trap, pre-existing. **Each of the six rerun alone: passed.** So `fft_corr`'s
+    and `os_filterbank`'s regenerated tops, with every SsrFft port at its own width, pass every recording
+    and every pinned cycle (`LAST_STATUS`, the 264-cycle stream interval).
+- No fix was needed; nothing to compare on `d8e5f274`. Logs: `work/logs/stage6_*.log` (not committed).
+
 ### Stage 7. `pysim="words"` as the default (§3, question 2)
 
 - **The change.**
