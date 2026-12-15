@@ -166,8 +166,8 @@ Stage 11's failures:
      passed.
    - Rewritten as a `PIPELINE II=1` element stage: a word every cycle, 3 cycles in to out, 32 words in 32
      cycles (was 64).
-4. **A stream block costs less in its shell than alone (row 9, calibration context), and the shell cost
-   depends on the width.**
+4. **A stream block costs less in its shell than alone (row 9, calibration context); whether the shell
+   cost depends on the width is unmeasured.**
    - In the shell, the dispatcher's job gap / credit firing are 2 / 3 at 2 workers first-free and 4 / 5
      at 4 round-robin; alone they are 3 / 4 and 5 / 5. The arbiter is a cycle less at every point.
    - Applied by function alone, the 32-bit shell table moved `aoa_detect`'s 128-bit DUT pysim a cycle off
