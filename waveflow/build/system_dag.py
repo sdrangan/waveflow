@@ -304,19 +304,30 @@ class _SystemStep(BuildStep):
         # Taken now, before the step runs, and kept for after_run: a run moves what a digest of the
         # modules would read (their counters, so the identity their records are found by).
         self._digest = system_digest(self.sysm, config.root_dir, records=self.uses_records,
-                                     rtl=self.uses_rtl)
+                                     rtl=self.uses_rtl) + self.digest_extra()
         stamp = stamp_file(self.work_dir(config), self.name)
         if not stamp.is_file():
             return False
         if any(n in paths and not Path(paths[n]).exists() for n in self.produces):
             return False
+        if any(not p.exists() for p in self.extra_outputs(config)):
+            return False
         return stamp.read_text(encoding="utf-8") == self._digest
+
+    def digest_extra(self) -> str:
+        """What else the step's result depends on beyond the system digest (its own options); appended
+        to the digest it is fresh by."""
+        return ""
+
+    def extra_outputs(self, config: BuildConfig) -> list[Path]:
+        """Files the step writes that are not artifacts, each needed for it to be fresh."""
+        return []
 
     def after_run(self, config: BuildConfig) -> None:
         """Record the digest this step succeeded with (see :meth:`is_fresh`)."""
         if not self.stamped:
             return
-        from waveflow.build.freshness import stamp_file, system_digest
+        from waveflow.build.freshness import stamp_file
 
         digest = getattr(self, "_digest", None)
         if digest is None:                     # forced: is_fresh was never asked
@@ -840,6 +851,21 @@ class SystemXsiStep(_SystemStep):
 
     def traces(self, config: BuildConfig) -> Path:
         return self.work_dir(config) / "traces"
+
+    def digest_extra(self) -> str:
+        """A traced run writes what an untraced one does not (the waveform, the hazard manifests): the
+        trace options are part of what the run is fresh by, so turning tracing on reruns it.  Nothing for
+        an untraced run, so its stamps stay as they were."""
+        if not (self.trace or self.trace_bus):
+            return ""
+        return f"|trace={int(self.trace)},trace_bus={int(self.trace_bus)}"
+
+    def extra_outputs(self, config: BuildConfig) -> list[Path]:
+        """A traced run is fresh only while its waveform is there to read (a fit reads it unattended)."""
+        if not self.trace:
+            return []
+        w = self.work_dir(config)
+        return [w / f"{self.rtl.spec.top}_trace.vcd", w / "hazards.json"]
 
     def inner_dag(self, scenario: Path, rtl: Path) -> BuildDag:
         """The inner DAG: the scenario and the RTL manifest as sources, then the harness and the run."""
