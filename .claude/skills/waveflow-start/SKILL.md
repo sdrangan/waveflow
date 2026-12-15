@@ -68,6 +68,7 @@ step. If a skill is not installed, read its page instead.
 | a device: memory readers and writers, a host's queues and registers, credit, BRAM, the HLS top | `waveflow-device` | `systems/devices.md` |
 | a composite kernel: stages, internal streams, broadcast, a token per job | `waveflow-pipeline` | `systems/streams.md` |
 | the system: `HwSystem`, the build DAG, RTL simulation, tests that count | `waveflow-system` | `systems/rtl.md`, `systems/verification.md` |
+| how fast and how big: a budget from records, extrapolation, a module's timed phases and calibration, composing | `waveflow-performance` | `systems/calibration.md`, `calib/index.md` |
 
 ## 4. Rules that hold everywhere
 

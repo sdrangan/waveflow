@@ -70,7 +70,10 @@ Answer these, in order, briefly:
    (`waveflow-fixed-point`), its HLS body (`waveflow-kernel-hls`), a
    composite (`waveflow-pipeline`), a kernel shared or on a cycle (`waveflow-shared-kernel`), a device's
    adaptors (`waveflow-device`), the system and its tests
-   (`waveflow-system`). Bottom-up: the golden first, each module alone, then the whole.
+   (`waveflow-system`), and how fast it runs and what it takes of the part, each module timed in its
+   own harness (`waveflow-performance`). Bottom-up: the golden first, each module alone, then the whole.
+   A first budget -- the throughput a share of the part allows -- comes from the platform's records
+   before any code (`waveflow-performance`, *Planning*).
 
 End with two or three open questions that change the map (the rate, what feeds it, who configures it).
 Keep it to about a screen; read only what a number or a name needs.
