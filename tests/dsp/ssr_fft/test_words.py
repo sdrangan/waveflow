@@ -20,12 +20,14 @@ RECORD = Path(__file__).resolve().parents[3] / "examples" / "ssr_fft" / "backpre
 RUNS = json.loads(RECORD.read_text(encoding="utf-8"))["runs"] if RECORD.exists() else {}
 
 
-def run_words(tmp_path, n_frames=24, gaps=(), direction="fixed", dirs=(0, 1, 1, 0)):
-    """The testbench with ``pysim="words"``; the chain's beats (cycles) recorded as it steps."""
+def run_words(tmp_path, n_frames=24, gaps=(), direction="fixed", dirs=(0, 1, 1, 0), lanes=False,
+              reorder="pingpong"):
+    """The testbench with ``pysim="words"``; the chain's beats (cycles) recorded as it steps (with *lanes*,
+    the four lanes' common beats)."""
     tb = SsrFftTB(name="tb", sim=Simulation(), root=Path(tmp_path), length=64, n_frames=n_frames,
-                  burst_gaps=list(gaps), reorder="pingpong", pysim="words", direction=direction,
-                  dirs=list(dirs))
-    write_scenario(Path(tmp_path), tb.n_frames, tb.length, lanes=False, **tb.config)
+                  burst_gaps=list(gaps), reorder=reorder, pysim="words", direction=direction,
+                  dirs=list(dirs), lanes=lanes)
+    write_scenario(Path(tmp_path), tb.n_frames, tb.length, lanes=lanes, **tb.config)
     ch, per, ins, outs = tb.dut._chain, tb.clk.period, [], []
     step = ch.step
 
@@ -48,10 +50,11 @@ def frames_equal(got, want) -> bool:
                                          for g, w in zip(got, want))
 
 
+@pytest.mark.parametrize("build", ({}, {"lanes": True}, {"reorder": "sob"}))
 @pytest.mark.parametrize("gaps", [(), (0, 5, 0, 33, 16, 1, 0)])
-def test_words_is_bit_exact(tmp_path, gaps):
+def test_words_is_bit_exact(tmp_path, gaps, build):
     n = len(gaps) + 1 if gaps else 8
-    tb, _, _ = run_words(tmp_path, n_frames=n, gaps=gaps)
+    tb, _, _ = run_words(tmp_path, n_frames=n, gaps=gaps, **build)
     assert frames_equal(pysim_output(tb), golden(n, 64))
 
 
@@ -61,12 +64,15 @@ def test_words_runtime_direction_is_bit_exact(tmp_path):
     assert frames_equal(pysim_output(tb), golden(8, 64, dirs=(dirs * 2)[:8]))
 
 
-@pytest.mark.skipif("L64_buffer_stall0" not in RUNS, reason="examples/ssr_fft/backpressure.json not present")
-def test_words_beats_are_the_rtl_beats(tmp_path):
+@pytest.mark.parametrize("key", ("L64_buffer_stall0", "L64_buffer_lanes_stall0", "L64_buffer_sob_stall0"))
+def test_words_beats_are_the_rtl_beats(tmp_path, key):
     """Back to back, a polite sink: every input and output beat on the RTL's cycle, counted from the first
-    input beat."""
-    rec = RUNS["L64_buffer_stall0"]["rtl"]
-    _, ins, outs = run_words(tmp_path)
+    input beat (RadixWord ports, the four-lane port group, the stream-of-blocks reorder)."""
+    if key not in RUNS:
+        pytest.skip("examples/ssr_fft/backpressure.json not present")
+    rec = RUNS[key]["rtl"]
+    _, ins, outs = run_words(tmp_path, lanes=RUNS[key].get("lanes", False),
+                             reorder=RUNS[key].get("reorder", "pingpong"))
     assert [x - ins[0] for x in ins] == rec["in_beats"]
     assert [x - ins[0] for x in outs] == rec["out_beats"]
 
@@ -75,4 +81,4 @@ def test_words_refuses_a_build_not_measured():
     with pytest.raises(ValueError, match="measured"):
         SsrFft(name="f", sim=Simulation(), L=64, inverse=True, reorder="pingpong", pysim="words")
     with pytest.raises(ValueError, match="measured"):
-        SsrFft(name="f", sim=Simulation(), L=64, reorder="sob", pysim="words")
+        SsrFft(name="f", sim=Simulation(), L=256, reorder="sob", pysim="words")

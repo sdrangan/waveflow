@@ -3,9 +3,12 @@
     python -m examples.ssr_fft.ssr_fft_backpressure --stall 0 25 50 75
     python -m examples.ssr_fft.ssr_fft_backpressure --stall 25 50 --random-gaps
     python -m examples.ssr_fft.ssr_fft_backpressure --direction runtime --stall 0 50 --random-gaps
+    python -m examples.ssr_fft.ssr_fft_backpressure --length 1024 --inverse --stall 0 25 50 75
+    python -m examples.ssr_fft.ssr_fft_backpressure --reorder sob --stall 0 25 50 75   # or --lanes
 
 ``plans/ssr_fft_gap_throughput.md`` (the ``os_filterbank`` residual).  ``L = 64`` by default, buffered
-commutators, ping-pong reorder, the ``RadixWord`` boundary; frames back to back or ``ssr_fft_gaps``'s random
+commutators, ping-pong reorder, the ``RadixWord`` boundary (``--inverse``, ``--reorder sob``, ``--lanes``: the
+other configurations, ``plans/ssr_fft_platform_ledger.md`` Stage 3); frames back to back or ``ssr_fft_gaps``'s random
 gaps; the sink drops TREADY on a seeded fraction of cycles (``StandInPolicy``'s ``stall_pct``).  Per run, from
 the BFMs' records: the cycle of every input and output beat (and, for ``--direction runtime``, every direction
 word), counted from the first input beat; the words in flight (inputs taken less outputs given) at their peak;
@@ -38,28 +41,50 @@ DIRS = [0, 1, 1, 0]
 COMMUTATOR = "buffer"
 
 
-def work_root(length: int, direction: str) -> Path:
-    return REPO / "work" / "ssr_fft" / (f"gaps_L{length}_{COMMUTATOR}" if direction == "fixed"
-                                        else f"bp_L{length}_{direction}")
+def tag(direction: str = "fixed", inverse: bool = False, reorder: str = "pingpong", lanes: bool = False) -> str:
+    """What a run's key and work root add for a build other than the forward ping-pong ``RadixWord`` one."""
+    return (("_runtime" if direction == "runtime" else "") + ("_inv" if inverse else "")
+            + ("_sob" if reorder == "sob" else "") + ("_lanes" if lanes else ""))
 
 
-def scenario(length: int, direction: str, stall: int, gaps: list[int]) -> dict:
-    return dict(n_frames=N_FRAMES, burst_gaps=gaps, reorder="pingpong", commutator=COMMUTATOR,
-                direction=direction, dirs=DIRS, sink_stall_pct=stall, stall_seed=SEED)
+def work_root(length: int, direction: str, inverse: bool = False, reorder: str = "pingpong",
+              lanes: bool = False) -> Path:
+    t = tag(direction, inverse, reorder, lanes)
+    return REPO / "work" / "ssr_fft" / (f"gaps_L{length}_{COMMUTATOR}" if not t else f"bp_L{length}{t}")
 
 
-def rtl_run(length: int, direction: str, stall: int, gaps: list[int]) -> dict:
+def scenario(length: int, direction: str, stall: int, gaps: list[int], inverse: bool = False,
+             reorder: str = "pingpong", lanes: bool = False) -> dict:
+    return dict(n_frames=N_FRAMES, burst_gaps=gaps, reorder=reorder, lanes=lanes, inverse=inverse,
+                commutator=COMMUTATOR, direction=direction, dirs=DIRS, sink_stall_pct=stall, stall_seed=SEED)
+
+
+def _lane0(b: dict, ports: list[str]) -> np.ndarray:
+    """A port's beats; with lanes, lane 0's after checking every lane moved on the same cycles (the driver
+    offers the lanes together, the sinks share one stall pattern, and the adaptors move all four at once)."""
+    lanes = [np.asarray(b[p]) for p in ports]
+    for p, x in zip(ports[1:], lanes[1:]):
+        if not np.array_equal(x, lanes[0]):
+            raise AssertionError(f"lane {p} moved on other cycles than {ports[0]}")
+    return lanes[0]
+
+
+def rtl_run(length: int, direction: str, stall: int, gaps: list[int], inverse: bool = False,
+            reorder: str = "pingpong", lanes: bool = False) -> dict:
     """Generate, csynth only if the RTL is missing or stale, run under XSI; the beats."""
-    root = work_root(length, direction)
+    from waveflow.dsp.ssr_fft.testbench import port_names
+
+    root = work_root(length, direction, inverse, reorder, lanes)
     root.mkdir(parents=True, exist_ok=True)
-    rtl.generate(root, length, **scenario(length, direction, stall, gaps))
+    rtl.generate(root, length, **scenario(length, direction, stall, gaps, inverse, reorder, lanes))
     if not (root / f"{rtl.TOP}_proj").is_dir() or rtl_staleness(root, rtl.TOP) is not None:
         rtl.synth(root)
     rtl.run_xsi(root)
-    ok = rtl.check_bits(root, length, N_FRAMES,
+    ok = rtl.check_bits(root, length, N_FRAMES, lanes=lanes, inverse=inverse,
                         dirs=(DIRS * N_FRAMES)[:N_FRAMES] if direction == "runtime" else None)
-    b = rtl.capture_beats(root)
-    ins, outs = np.asarray(b["s_in"]), np.asarray(b["m_out"])
+    b = rtl.capture_beats(root, lanes=lanes)
+    pin, pout = port_names(lanes)
+    ins, outs = _lane0(b, pin), _lane0(b, pout)
     t = np.arange(1, max(ins.max(), outs.max()) + 1)
     flight = np.searchsorted(ins, t, side="right") - np.searchsorted(outs, t, side="right")
     nw = length // 4
@@ -75,18 +100,22 @@ def rtl_run(length: int, direction: str, stall: int, gaps: list[int]) -> dict:
     return r
 
 
-def pysim_run(length: int, direction: str, stall: int, gaps: list[int], mode: str) -> dict:
+def pysim_run(length: int, direction: str, stall: int, gaps: list[int], mode: str, inverse: bool = False,
+              reorder: str = "pingpong", lanes: bool = False) -> dict | None:
     """The same scenario in pysim (``SsrFft(pysim=mode)``): each frame's input taken (the driver's write
     returned) and its output received, in cycles from the first input."""
     from waveflow.dsp.ssr_fft.testbench import SsrFftTB, pysim_frame_cycles, write_scenario
     from waveflow.simulation.simulation import Simulation
 
     with tempfile.TemporaryDirectory() as tmp:
-        kw = scenario(length, direction, stall, gaps)
+        kw = scenario(length, direction, stall, gaps, inverse, reorder, lanes)
         kw.pop("n_frames")
-        tb = SsrFftTB(name="tb", sim=Simulation(), root=Path(tmp), length=length, n_frames=N_FRAMES,
-                      pysim=mode, **kw)
-        write_scenario(Path(tmp), tb.n_frames, tb.length, lanes=False, **tb.config)
+        try:
+            tb = SsrFftTB(name="tb", sim=Simulation(), root=Path(tmp), length=length, n_frames=N_FRAMES,
+                          pysim=mode, **kw)
+        except ValueError:
+            return None                             # a mode this build does not offer
+        write_scenario(Path(tmp), tb.n_frames, tb.length, lanes=lanes, **tb.config)
         ep, taken = tb.drivers[0].stream_ep, []
         write = ep.write
 
@@ -106,20 +135,25 @@ def main() -> None:
     ap.add_argument("--length", type=int, default=64)
     ap.add_argument("--direction", default="fixed", choices=("fixed", "runtime"))
     ap.add_argument("--stall", type=int, nargs="+", default=[0, 25, 50, 75])
+    ap.add_argument("--inverse", action="store_true")
+    ap.add_argument("--reorder", default="pingpong", choices=("pingpong", "sob"))
+    ap.add_argument("--lanes", action="store_true")
     ap.add_argument("--random-gaps", action="store_true",
                     help="frames apart by ssr_fft_gaps's random gaps (a third 0, the rest 1 .. 2L/R), not back to back")
     a = ap.parse_args()
     data = json.loads(RECORD.read_text(encoding="utf-8")) if RECORD.exists() else {"runs": {}}
     n = a.length
     gaps = random_gaps(n, N_FRAMES) if a.random_gaps else [0] * (N_FRAMES - 1)
+    build = dict(inverse=a.inverse, reorder=a.reorder, lanes=a.lanes)
     for s in a.stall:
-        r = rtl_run(n, a.direction, s, gaps)
-        key = (f"L{n}_{COMMUTATOR}" + ("_runtime" if a.direction == "runtime" else "") + f"_stall{s}"
+        r = rtl_run(n, a.direction, s, gaps, **build)
+        key = (f"L{n}_{COMMUTATOR}" + tag(a.direction, **build) + f"_stall{s}"
                + ("_rgaps" if a.random_gaps else ""))
         data["runs"][key] = {"L": n, "commutator": COMMUTATOR, "direction": a.direction, "dirs": DIRS,
-                             "stall_pct": s, "seed": SEED, "gaps": gaps,
+                             **build, "stall_pct": s, "seed": SEED, "gaps": gaps,
                              "tools": "Vitis HLS / xsim 2025.1", "date": date.today().isoformat(), "rtl": r,
-                             "pysim": {m: pysim_run(n, a.direction, s, gaps, m) for m in ("tasks", "words")}}
+                             "pysim": {m: pysim_run(n, a.direction, s, gaps, m, **build)
+                                       for m in ("tasks", "words")}}
         data["runs"] = dict(sorted(data["runs"].items()))
         RECORD.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
         print(f"{key}: bits {r['bits_exact']}, RTL max in flight {r['max_in_flight']} words "

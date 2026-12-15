@@ -383,6 +383,9 @@ class SsrFft(HlsCopy, FreeRunMod):
     #: it cannot close a deadlock on a cycle by itself (``waveflow.hw.loop_check``).
     drains_inputs: ClassVar[bool] = True
     cpp_namespace: ClassVar[str | None] = "ssr_fft_impl"
+    #: Each boundary port of its csynth top is its own edge's width (``rtl.generate`` passes them): the
+    #: output grows with ``log2 L``, and a lanes build's ports are one sample, narrower than the bus.
+    endpoint_port_widths: ClassVar[bool] = True
 
     L: HwParam[int] = 64
     in_w: HwParam[int] = 16
@@ -557,24 +560,25 @@ class SsrFft(HlsCopy, FreeRunMod):
         otherwise.  Input frames come from :meth:`_words_reader`, directions from :meth:`_words_dirs`;
         each output frame is computed from its input frame and written as one burst at its first word."""
         env, per, n = self.env, self.clk.period, self.geo.n_words
-        first, last = self.tasks[0], self.tasks[-1]
+        last = self.tasks[-1]
         ch = self._chain
         self._win: list = []                 # begun input frames: [xfer, words taken]
         self._wake = env.event()
         self._dirs: list[bool] = []          # each frame's direction bit, as they arrive
-        self._frames_in: list = []           # each input frame's words, for its output
+        self._frames_in: list = []           # each input frame's samples (re, im), for its output
         self._wlock = simpy.Resource(env, capacity=1)
         env.process(self._words_reader())
         if self.geo.runtime:
             env.process(self._words_dirs())
-        slave = last.m_out.interface.endpoints["slave"]
-        e_in = first._edge_of(dict(first.task.params)["s_in"])
+        # The consumer of each output port: one, or one a lane (the lanes leave together).
+        outs = last._lane_ports() if self.lanes else [last.m_out]
+        slaves = [ep.interface.endpoints["slave"] for ep in outs]
         while True:
             cur = self._win[0] if self._win else None
             due = None if cur is None else cur[0].first + cur[1] * per     # the next input word's arrival
             offered = due is not None and env.now >= due - 1e-6 * per
             j = ch.n_out                         # the next output word
-            ready = j % n != 0 or self._room(slave, n)
+            ready = j % n != 0 or all(self._room(s, n) for s in slaves)
             took, gave = ch.step(offered, ready, len(self._dirs))
             if took:
                 cur[1] += 1
@@ -584,10 +588,14 @@ class SsrFft(HlsCopy, FreeRunMod):
             if gave and j % n == 0:              # a frame's first word leaves: write the whole frame
                 f = j // n
                 geo = self.geo.direction(self._dirs[f]) if self.geo.runtime else self.geo
-                re, im = first._unpack(self._frames_in[f], e_in)
+                re, im = self._frames_in[f]
                 self._frames_in[f] = None
                 re, im, edge = self._transform(geo, re, im)
-                env.process(self._words_store(last.m_out, last._pack(re, im, edge), env.now - per))
+                if self.lanes:
+                    env.process(SsrLanes._store_lanes(outs, last._lane_words(re, im), env.now - per,
+                                                      self._wlock))
+                else:
+                    env.process(self._words_store(last.m_out, last._pack(re, im, edge), env.now - per))
             if ch.moved:
                 yield env.timeout(per)
             else:
@@ -598,7 +606,7 @@ class SsrFft(HlsCopy, FreeRunMod):
                 if due is not None and not offered:
                     waits.append(env.timeout(due - env.now))
                 if ch.busy() and not ready:
-                    waits.append(env.process(self._wait_room(slave, n)))
+                    waits.append(env.all_of([env.process(self._wait_room(s, n)) for s in slaves]))
                 yield env.any_of(waits)
                 yield from self._to_cycle()
             yield from self._last_at_instant()
@@ -638,17 +646,32 @@ class SsrFft(HlsCopy, FreeRunMod):
         yield slave.nrx.get(k)
 
     def _words_reader(self):
-        """Begin each input frame as it comes; release it when the chain has taken its last word."""
-        ep = self.tasks[0].s_in
+        """Begin each input frame as it comes -- on a lanes build, its burst on every lane -- and release it
+        when the chain has taken its last word.  The frame's words are due from its latest lane's first."""
+        from waveflow.vitis_l1.hw import _unpack_complex
+
+        first = self.tasks[0]
+        eps = [getattr(first, f"s_in_{j}") for j in range(self.geo.R)] if self.lanes else [first.s_in]
         while True:
-            x = yield from ep.begin_read(pending_ok=True)
+            xs = []
+            for ep in eps:
+                xs.append((yield from ep.begin_read(pending_ok=True)))
+            if self.lanes:
+                n = self.geo.n_words
+                re = np.zeros((n, self.geo.R), dtype=np.int64)
+                im = np.zeros((n, self.geo.R), dtype=np.int64)
+                for j, x in enumerate(xs):
+                    re[:, j], im[:, j] = _unpack_complex(np.asarray(x.data), self.geo.in_w)
+            else:
+                re, im = first._unpack(np.asarray(xs[0].data), first._edge_of(dict(first.task.params)["s_in"]))
             done = self.env.event()
-            self._frames_in.append(np.asarray(x.data))
-            self._win.append([x, 0, done])
+            self._frames_in.append((re, im))
+            self._win.append([max(xs, key=lambda x: x.first), 0, done])
             if not self._wake.triggered:
                 self._wake.succeed()
             yield done
-            yield from ep.end_read(x)
+            for ep, x in zip(eps, xs):
+                yield from ep.end_read(x)
 
     def _words_dirs(self):
         """Each frame's direction word, as it arrives (a runtime build)."""

@@ -157,11 +157,12 @@ fft = SsrFft(name="fft", sim=sim, L=1024, reorder="pingpong",
 
 Then pysim is on the RTL's cycle on every frame, back to back and at any gap (`tests/dsp/ssr_fft/test_calib.py`;
 Vitis HLS / xsim 2025.1). The packaged `xczu48dr` platform has `L` = 16, 64, 256, 1024, 4096 forward,
-1024 inverse and 64 runtime (ping-pong reorder, buffered commutators); a configuration it has not measured
-is refused, naming the command that measures it:
+1024 inverse and 64 runtime (ping-pong reorder, buffered commutators), and at `L = 64` the lanes boundary
+and the stream-of-blocks reorder; a configuration it has not measured is refused, naming the command that
+measures it:
 
 ```text
-python -m examples.ssr_fft.ssr_fft_calibrate --length 2048 [--inverse] [--direction runtime]
+python -m examples.ssr_fft.ssr_fft_calibrate --length 2048 [--inverse] [--direction runtime] [--reorder sob] [--lanes]
 ```
 
 Without `platform_dir` the FFT keeps the analytic latencies of the table above. What a record holds, and
@@ -203,15 +204,19 @@ machine), and most of what is left is the bit-exact arithmetic itself.
 
 `SsrFft(pysim="words")` steps the FFT's task chain one cycle at a time while the FFT holds data
 (`waveflow/dsp/ssr_fft/chain.py`). Each task is an input side and a rigid pipeline of `p` slots. The input
-side is either a pass-through or a ping-pong of two groups. A blocked write freezes the whole task. Between
-tasks are FIFOs of 2 words, and at each port a register slice of 2. At the boundary it is coupled to pysim a
-frame at a time.
+side is either a pass-through or a ping-pong of two groups. A blocked write freezes the whole task; the
+task that writes the output port freezes whenever the port's slice is full, even on a cycle it writes
+nothing. Between tasks are FIFOs of 2 words, and at each port a register slice of 2. The stream-of-blocks
+reorder is an element of its own: a writer and a reader handing two blocks over by locks, the reader's
+firing ending only once the port's slice has drained. At the boundary the chain is coupled to pysim a frame
+at a time.
 
 It is the one pysim that is **exact under back-pressure**: a consumer that stalls the FFT, the limit
 above. Against the RTL (Vitis HLS / xsim 2025.1) it reproduces:
 
-- every input and output beat of nine `L = 64` runs, with the sink stalling 0 to 75% of cycles, frames
-  back to back or at random gaps, the direction fixed or runtime (`tests/dsp/ssr_fft/test_chain.py`,
+- every input and output beat of 39 runs, with the sink stalling 0 to 75% of cycles, frames back to back
+  or at random gaps: `L` = 64, 256, 1024, forward and inverse, the direction fixed or runtime, the lanes
+  boundary and the stream-of-blocks reorder (`tests/dsp/ssr_fft/test_chain.py`,
   `examples/ssr_fft/backpressure.json`);
 - every frame's latency and interval in `gaps.json`, at `L` = 16 to 4096, back to back, at each constant
   gap and at random gaps.
@@ -219,14 +224,13 @@ above. Against the RTL (Vitis HLS / xsim 2025.1) it reproduces:
 The depths `p` are csynth's, so they come from the same platform record as the task latencies: `hop =
 group + p + 1` for each task (a pass-through's group is 0), from the traced hops. With no `platform_dir`
 the word pysim uses the packaged platform, since it has no analytic fallback. A configuration that
-platform has not measured is refused. It models the buffered commutators and the ping-pong reorder on the
-`RadixWord` boundary, not `reorder="sob"`, `lanes=True` or `commutator="delay"`.
+platform has not measured is refused. It models the buffered commutators, either reorder and either
+boundary; not `commutator="delay"`.
 
 ## What is open
 
-- **The SOB reorder in the pysim** is timed with a fixed reader start-up matched to XSI (5 cycles),
-  which reproduces the RTL's `L/R + 5`; it is a constant fitted at one length (`L = 64`). The word pysim
-  does not model it.
+- **The SOB reorder in `pysim="tasks"`** is timed with a fixed reader start-up of 5 cycles, which
+  reproduces the RTL's `L/R + 5`; measured at one length (`L = 64`, where its record gives the same 5).
 - **Widths other than 16 bits** are unmeasured against the pysim.
 - **A back-pressured output** in `pysim="tasks"` or `"flat"` (above): the FFT holding a frame is not
   modelled there. Use `pysim="words"`.

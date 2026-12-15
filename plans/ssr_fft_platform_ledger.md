@@ -233,6 +233,45 @@ Measure at least the configurations below (`L = 1024` already traced in Stage 1:
 | `L = 64`, `sob` | |
 | `L = 64`, `lanes` | |
 
+**Status (2026-12-15): done.** All Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz. Each configuration got the
+backpressure set: the sink stalling 0, 25, 50 and 75% back to back, then 25 and 50% with random gaps. That
+is 6 runs each, 30 new (`examples/ssr_fft/backpressure.json`, `ssr_fft_backpressure.py --inverse / --reorder
+sob / --lanes`), every one bit-exact. **The chain replays every input and output beat of all 39 runs**
+(`test_chain_reproduces_every_rtl_beat`). Two model findings, both structural rules from the traces and
+neither a refit:
+
+- **The output port freezes its writer on an idle cycle too** (fidelity row 29). At `L = 256` and `1024`,
+  the stall-25 random-gap run missed by one cycle once, forward and inverse. The reorder stopped reading
+  while it had nothing to write: its write to the `axis` port blocks on the slice's ready, where a FIFO
+  write between tasks is predicated. The rule is applied to the output task only; applied to every task it
+  breaks 9 runs.
+- **The stream-of-blocks reorder** (row 30) is a new element of the chain, `SobModel`, built from the lock
+  nets (`TraceView.block_events`) of the calibration trace and of two traced reruns:
+  - the writer commits a cycle after its last read, and not before the reader has released the previous
+    block;
+  - the reader takes a block 2 cycles after its commit, and the writer may begin the next block from then;
+  - the reader is a pipeline of `p - 2` slots, frozen by a full port slice;
+  - **its firing ends only once the port's slice has drained** (Vitis holds a task's done until its `axis`
+    slices empty): a cycle after the last output beat, or on it if the sink stalled the cycle before.
+
+  The record's reader latency had charged the writer's block fill (20 against 5). It is now subtracted when
+  the record is filed (`latency_from_hops(hops, fill)`), and pysim with the record runs the RTL's `L/R + 5`.
+- **Lanes** needed nothing new in the chain: the four lanes move together. `SsrFft` now sets
+  `endpoint_port_widths`, so a lanes build's 32-bit input ports lower in the system top. Its csynth top
+  always had each port at its own width; the RadixWord builds' nets are unchanged. `pysim="words"` runs
+  the lanes boundary, bit-exact and on the RTL's beats (`test_words.py`).
+
+New records: `L = 64` lanes (`ssr_fft-9584e9ba`) and `L = 64` sob (`ssr_fft-f5563b13`), nine
+configurations on the packaged platform. `L = 256` and `1024` (forward and inverse) were already filed in
+Stage 2. They have their backpressure runs now.
+
+Read with care: the backpressure runs' `pysim` fields. The pysim stand-in sink does not drop TREADY
+cycle by cycle. It holds its next burst off by the average stall (`stream_tb.TimedSink.rx_proc`), and
+this testbench's sink queue holds the whole run. So at 25-50% stalls pysim's output ends where it would
+with no stall, in both `"tasks"` and `"words"`. The chain's replay drives the RTL's own stall pattern, so
+the gate is unaffected. Back-pressure exactness in `"words"` holds where the FFT's consumer is a modelled
+block, as in `os_filterbank`.
+
 ### Stage 4. `os_filterbank`: calibrate its own stages, and close the `test` gate
 
 - **The demux.** Add a 1-word-frame point to `stream_demux_task.decision` (the platform's table, not the
