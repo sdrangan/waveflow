@@ -42,7 +42,7 @@ from waveflow.utils import complexutils as cx
 
 from . import hls
 from . import model as m
-from .chain import chain_for
+from .chain import Chain, chain_for, modelled
 from .types import EdgeType, edge_types
 
 #: In-flight frames a child may hold: read, transformed, not yet written.  Two is enough for the
@@ -362,6 +362,10 @@ _KIND_CLASS = {"commutator": SsrStream, "commutator_buf": SsrStream, "stage": Ss
 
 DIRECTIONS = ("fixed", "runtime")
 PYSIMS = ("tasks", "flat", "words")
+#: ``SsrFft.pysim``'s default, resolved when the FFT is built: ``"words"`` where the word chain models the
+#: build and the platform holds its measured depths, ``"tasks"`` otherwise
+#: (``plans/ssr_fft_platform_ledger.md`` Stage 7).
+AUTO = "auto"
 
 
 @dataclass
@@ -403,7 +407,11 @@ class SsrFft(HlsCopy, FreeRunMod):
     inverse: bool = False
     clk: Clock = field(default_factory=lambda: Clock(freq=250e6))
     timed: bool = True
-    #: The pysim's granularity.  ``"tasks"`` (default): one process per ``hls::task``, every
+    #: The pysim's granularity.  ``"auto"`` (default): ``"words"`` where the build is modelled by the word
+    #: chain (the buffered commutators, either reorder, either boundary), ``timed``, and measured on the platform
+    #: (``platform_dir``, else the packaged one); ``"tasks"`` otherwise.  Resolved when the FFT is built:
+    #: ``pysim`` then names the one that runs.  An explicit value keeps its meaning.
+    #: ``"tasks"``: one process per ``hls::task``, every
     #: internal edge a timed stream -- the hardware's structure, each child's timing visible.
     #: ``"flat"``: one process for the whole FFT -- read a frame at the boundary, run every block's
     #: model function in order, write it at the boundary -- the children built but passive.  Its
@@ -418,7 +426,7 @@ class SsrFft(HlsCopy, FreeRunMod):
     #: an output frame written as one burst once its consumer has room for it.  Only for a build whose chain
     #: was measured: its depths come from the configuration's timing record (``calib.chain_depths``) on
     #: ``platform_dir``, or on the packaged platform when that is ``None``.
-    pysim: str = "tasks"
+    pysim: str = AUTO
     #: ``"fixed"`` (default): the direction is ``inverse``, fixed at build time.  ``"runtime"``: chosen
     #: per frame on a third boundary port ``s_dir``, one word a frame before or with its first sample
     #: word (bit 0 set = inverse).  Each frame is the fixed build's of that direction bit for bit --
@@ -445,8 +453,8 @@ class SsrFft(HlsCopy, FreeRunMod):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if self.pysim not in PYSIMS:
-            raise ValueError(f"SsrFft.pysim must be one of {PYSIMS}, got {self.pysim!r}")
+        if self.pysim not in (AUTO, *PYSIMS):
+            raise ValueError(f"SsrFft.pysim must be one of {(AUTO, *PYSIMS)}, got {self.pysim!r}")
         if self.direction not in DIRECTIONS:
             raise ValueError(f"SsrFft.direction must be one of {DIRECTIONS}, got {self.direction!r}")
         if self.commutator not in hls.COMMUTATORS:
@@ -466,6 +474,10 @@ class SsrFft(HlsCopy, FreeRunMod):
         self.R = self.geo.R
         self.out_fmt = self.geo.out_fmt
         self.inv_out_fmt = self.geo.inv_out_fmt
+        # (No attribute is added for a build that does not run the chain: every attribute is structure to the
+        # module key, so a "tasks" build keys as it always has.)
+        if self.pysim == AUTO:
+            self.pysim = self._default_pysim()
         self.tasks: list[SsrTask] = []
         tis = hls.task_instances(self.geo, reorder=self.reorder, lanes=self.lanes,
                                  commutator=self.commutator)
@@ -518,18 +530,34 @@ class SsrFft(HlsCopy, FreeRunMod):
             self._flat_rhythm = (gap_rhythm(self.geo, self.clk.period)
                                  if self.timed and self.commutator == "delay" else None)
         if self.pysim == "words":
-            # The chain's depths from the configuration's record (its traced hops): on platform_dir, else
-            # the packaged platform -- the chain has no analytic fallback.  An unmeasured build is refused.
-            from .calib import chain_depths, default_platform
-
-            try:
-                depths = chain_depths(self, self.platform_dir or default_platform())
-            except LookupError as e:
-                raise ValueError(f"SsrFft(pysim='words') needs this build's measured chain: {e}") from None
-            self._chain = chain_for(self.geo, depths, reorder=self.reorder, commutator=self.commutator,
-                                    lanes=self.lanes)
+            if getattr(self, "_chain", None) is None:
+                self._chain = self._words_chain()
             if not self.timed:
                 raise ValueError("SsrFft(pysim='words') is a timing model: it needs timed=True.")
+
+    def _words_chain(self) -> Chain:
+        """The word chain of this build, each task's depth from the configuration's record (its traced hops)
+        on ``platform_dir``, else the packaged platform -- the chain has no analytic fallback.  An unmeasured
+        build, or one the chain does not model, is refused (``ValueError``)."""
+        from .calib import chain_depths, default_platform
+
+        try:
+            depths = chain_depths(self, self.platform_dir or default_platform())
+        except LookupError as e:
+            raise ValueError(f"SsrFft(pysim='words') needs this build's measured chain: {e}") from None
+        return chain_for(self.geo, depths, reorder=self.reorder, commutator=self.commutator, lanes=self.lanes)
+
+    def _default_pysim(self) -> str:
+        """``pysim="auto"``: ``"words"`` where the word chain models this build and the platform holds its
+        measured depths (the chain is then built here), ``"tasks"`` otherwise -- an untimed FFT, a structure the
+        chain does not model (``commutator="delay"``), or a configuration not measured."""
+        if not self.timed or not modelled(reorder=self.reorder, commutator=self.commutator, lanes=self.lanes):
+            return "tasks"
+        try:
+            self._chain = self._words_chain()
+        except ValueError:
+            return "tasks"
+        return "words"
 
     def kernel_block(self) -> KernelTask:
         """The FFT as ONE function in a top that holds it (``composite_gen.hls_block``):

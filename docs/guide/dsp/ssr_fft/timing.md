@@ -203,7 +203,10 @@ machine), and most of what is left is the bit-exact arithmetic itself.
 ## The word pysim: the task chain a cycle at a time
 
 `SsrFft(pysim="words")` steps the FFT's task chain one cycle at a time while the FFT holds data
-(`waveflow/dsp/ssr_fft/chain.py`). Each task is an input side and a rigid pipeline of `p` slots. The input
+(`waveflow/dsp/ssr_fft/chain.py`). **It is the default** wherever it can run: `pysim` left at `"auto"` is
+`"words"` for a timed build with the buffered commutators whose configuration the platform has measured,
+and `"tasks"` otherwise (`commutator="delay"`, an unmeasured configuration, `timed=False`); after the FFT is
+built, `fft.pysim` names the one that runs. Ask for `"tasks"` or `"flat"` by name to get them. Each task is an input side and a rigid pipeline of `p` slots. The input
 side is either a pass-through or a ping-pong of two groups. A blocked write freezes the whole task; the
 task that writes the output port freezes whenever the port's slice is full, even on a cycle it writes
 nothing. Between tasks are FIFOs of 2 words, and at each port a register slice of 2. The stream-of-blocks
@@ -224,8 +227,9 @@ above. Against the RTL (Vitis HLS / xsim 2025.1) it reproduces:
 The depths `p` are csynth's, so they come from the same platform record as the task latencies: `hop =
 group + p + 1` for each task (a pass-through's group is 0), from the traced hops. With no `platform_dir`
 the word pysim uses the packaged platform, since it has no analytic fallback. A configuration that
-platform has not measured is refused. It models the buffered commutators, either reorder and either
-boundary; not `commutator="delay"`.
+platform has not measured is refused when `"words"` is asked for by name, and falls back to `"tasks"` under
+the default. It models the buffered commutators, either reorder and either boundary; not
+`commutator="delay"`.
 
 ## What is open
 

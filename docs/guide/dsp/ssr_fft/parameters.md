@@ -165,15 +165,17 @@ It takes the `RadixWord` boundary only, and leaves `inverse` at `False`.
 | `inverse` | `bool` | `False` | the inverse transform: conjugated twiddle ROMs, `1/L` as `log2 L` fewer integer bits on the output |
 | `direction` | `str` | `"fixed"` | `"fixed"`: the direction is `inverse`; `"runtime"`: chosen per frame on `s_dir` (bit 0 = inverse), each frame bit-exact with the fixed build of its direction -- see [above](#the-direction-chosen-per-frame) |
 | `timed` | `bool` | `True` | `False` gives exact bits in zero simulated time |
-| `pysim` | `str` | `"tasks"` | the pysim's granularity: `"tasks"`, one process per task; or `"flat"`, one process for the whole FFT with the same frames at the same cycles (ping-pong reorder only) -- see [Timing](timing.md#the-flat-pysim-one-process-for-the-fft) |
+| `pysim` | `str` | `"auto"` | the pysim's granularity: `"words"`, the task chain a word a cycle, exact under back-pressure ([Timing](timing.md#the-word-pysim-the-task-chain-a-cycle-at-a-time)); `"tasks"`, one process per task; or `"flat"`, one process for the whole FFT with the same frames at the same cycles as `"tasks"` (ping-pong reorder only, [Timing](timing.md#the-flat-pysim-one-process-for-the-fft)). `"auto"` is `"words"` for a timed build the chain models (the buffered commutators) whose configuration the platform has measured ([Measuring a configuration](calibration.md)), and `"tasks"` otherwise; once the FFT is built, `pysim` names the one that runs |
+| `platform_dir` | path | `None` | the calibration platform holding the configuration's measured timing; `None`: the packaged `xczu48dr` platform for `"words"`, the analytic task latencies for `"tasks"` and `"flat"` |
 
 `L` and the widths are `HwParam`s: they reach the C++ as the generated configuration (formats,
 ROMs), so two values are two artifacts. There is no `R` parameter: 4 is the only radix the model and
 the task bodies cover.
 
-**No timing parameters.** Unlike `VitisFft`, nothing is calibrated per length: every task runs at one
-word a cycle, so the interval is `L/R` by construction, and each task's latency follows from its
-structure. See [Timing](timing.md).
+**No timing parameters.** Unlike `VitisFft`, nothing about the interval is calibrated: every task runs at
+one word a cycle, so the interval is `L/R` by construction, and each task's latency follows from its
+structure. The few cycles csynth chooses per stage are measured once per configuration and filed on the
+platform, not passed in ([Measuring a configuration](calibration.md)). See [Timing](timing.md).
 
 ## What it derives
 

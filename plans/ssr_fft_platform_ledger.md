@@ -442,6 +442,30 @@ A fresh worktree of main at `de142289` (no build left from earlier runs).
   report every number that moved.
 - **Docs.** Update the guide pages that call `"words"` opt-in.
 
+**Status (2026-12-15): done.**
+- **The change.** `SsrFft.pysim` defaults to `"auto"`, resolved when the FFT is built: `"words"` for a timed
+  build the chain models (`chain.modelled()`) whose configuration the platform (`platform_dir`, else the
+  packaged one) has a record for, `"tasks"` otherwise (`commutator="delay"`, an unmeasured configuration,
+  `timed=False`). After the build `fft.pysim` names the one that runs. An explicit `"tasks"`, `"flat"` or
+  `"words"` keeps its meaning; a `platform_dir` without the record still refuses the default, as it refuses
+  `"tasks"`.
+- **One trap, fixed on the way.** `calib.identity` elaborates a fresh `SsrFft` to key it, and a fresh one
+  left at `"auto"` looked its own record up again: infinite recursion. The copy is now told `"tasks"`. And
+  every instance attribute is structure to the module key (`elaborate._canon`), so a build that does not run
+  the chain must carry no `_chain` attribute: with one (`None`) every packaged key moved. Keys are unchanged.
+- **What moved: nothing pinned.** The examples name their FFT pysim (`fft_corr` `"flat"`, its own default;
+  `os_filterbank` `"words"`), and `SsrFftTB` keeps `"tasks"` (its tests pin each pysim by name, `test_hw.py`
+  the per-task one). The fast suite: 7,308 passed, the same 12 failures as Stage 6 less one
+  (`test_usage_index`, which now finds generated code). 12 new tests in `test_words.py`; the "unmeasured sob"
+  refusal moved from `L = 256` to `L = 16` (Stage 8 measures 256). `fft_corr`'s and `os_filterbank`'s pysim
+  gates pass unchanged.
+- **For information: `fft_corr` with its FFTs on `"words"`** (`python -m examples.fft_corr.fidelity
+  --fft-pysim words`, RTL = Stage 6's recordings, Vitis HLS / xsim 2025.1): every status of the five
+  scenarios within **-2 to +1 cycles** (`long` 0 / +1, was -6 / -5 on `"flat"`; `test` 0 / 0 / +1 / +1, was
+  -2 each), against `"flat"`'s -2 to -6. Not made the example's default: `stream`'s intervals come out
+  264, 264, 265, 264, 263, 264, 264, where the RTL and `test_pysim_streams_commands_at_the_rtl_interval` have
+  264 exactly. A one-cycle wobble of the chain's frame-at-a-time coupling inside the correlator, not chased.
+
 ### Stage 8. Coverage: sob and lanes beyond `L = 64`
 
 - **What to measure.**

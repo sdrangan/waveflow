@@ -34,7 +34,9 @@ Two pysims read the same hops:
 - **`platform_dir=`** gives `pysim="tasks"` and `"flat"` the measured task latencies
   (`calib.task_latency`). Without it they keep the analytic ones.
 - **`pysim="words"`** takes each task's depth in the word chain from the hops (`calib.chain_depths`:
-  `hop = group + p + 1`). It reads `platform_dir`, or the packaged platform when that is `None`.
+  `hop = group + p + 1`). It reads `platform_dir`, or the packaged platform when that is `None`. It is the
+  default (`pysim="auto"`) wherever the chain models the build and this record exists; elsewhere the
+  default is `"tasks"`.
 
 `calib.csynth(fft, platform_dir)` returns the csynth fields.
 
@@ -61,7 +63,8 @@ No URAM in any. With these records pysim is on the RTL's cycle on every frame of
 ## Measuring your own
 
 A configuration the platform has not measured is refused when the FFT is built (`LookupError` for
-`platform_dir`, `ValueError` for `pysim="words"`), and the message names the command that measures it.
+`platform_dir`, `ValueError` for `pysim="words"` asked for by name), and the message names the command that
+measures it. Left at its default, `pysim` falls back to `"tasks"` for it.
 There are three ways to measure it, each a csynth (skipped if the RTL is current) and a traced XSI run of
 two frames:
 
