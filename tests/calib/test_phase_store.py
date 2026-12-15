@@ -118,3 +118,22 @@ def test_a_record_of_other_spans_is_not_this_modules_calibration(tmp_path):
     rec2, _ = phase_record(core, fits, workload="w")
     store.append(rec2, identity=ident)
     assert stored_phases(store, core) is not None
+
+
+class _SpacedPoly(PolyKernel):
+    """The same words as PolyKernel's calibration, its second command arriving 100 cycles later."""
+
+    def workload(self, kind: str = "test") -> dict:
+        from dataclasses import replace
+
+        w = super().workload(kind)
+        w["s_in"] = [replace(b, gap_before=100) if i == 1 else b for i, b in enumerate(w["s_in"])]
+        return w
+
+
+def test_the_digest_follows_the_spacing_not_only_the_words():
+    """A calibration whose inputs arrive at other times measures other spans: changing only a gap must
+    not find the old record."""
+    a = scenario_digest(harness(PolyKernel).calibration_workload().system)
+    b = scenario_digest(harness(_SpacedPoly).calibration_workload().system)
+    assert a != b

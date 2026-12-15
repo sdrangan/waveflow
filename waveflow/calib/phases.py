@@ -354,7 +354,11 @@ def stored_phases(store, module, *, workload: str | None = None):
 def scenario_digest(sysm) -> str:
     """A digest of the scenario *sysm* writes -- every byte its testbench plays -- written to a
     scratch directory and hashed, so it is known without simulating.  Written by a fresh copy: writing
-    a scenario anchors the participants to where it was written, and the scratch is deleted."""
+    a scenario anchors the participants to where it was written, and the scratch is deleted.
+
+    The spacing is part of the scenario too: each stand-in's gaps and stall pattern
+    (:data:`_PACING`) are driver settings, not files, and a calibration whose inputs arrive at other
+    times measures other spans -- so they are hashed beside the bytes."""
     import hashlib
     import tempfile
 
@@ -366,7 +370,17 @@ def scenario_digest(sysm) -> str:
             if f.is_file():
                 h.update(f.relative_to(tmp).as_posix().encode())
                 h.update(f.read_bytes())
+    for name, si in sorted((getattr(sysm, "stand_ins", None) or {}).items()):
+        pacing = {a: getattr(si, a) for a in _PACING if getattr(si, a, None) not in (None, 0, [], "")}
+        if pacing:
+            h.update(f"{name}:{sorted((k, list(v) if isinstance(v, (list, tuple)) else v) for k, v in pacing.items())}".encode())
     return h.hexdigest()[:16]
+
+
+#: A stand-in's settings that change when its words arrive (``StreamDriver``): hashed by
+#: :func:`scenario_digest` when set.  Left at their defaults they add nothing, so a scenario played
+#: back to back keeps the digest it had before they were hashed.
+_PACING = ("burst_gap_cycles", "burst_gaps", "start_gap_cycles", "stall_pct", "stall_seed")
 
 
 __all__ = ["PHASE_RECORD_KIND", "fit_phase", "module_identity", "phase_corpus", "phase_record",
