@@ -1,6 +1,8 @@
 # Plan: SsrFft's timing in the platform ledger; examples calibrate only their own stages
 
-**Status: ACCEPTED 2026-12-15, Stage 1 in progress (branch `ssr-fft-platform-ledger`).** Follows `plans/ssr_fft_gap_throughput.md` (merged, PR #414). Measure with
+**Status (2026-12-15): Stages 1-5 MERGED (PR #415, Stage 3 in PR #416). Stages 6-11 are handed to the lab
+machine: see [§4](#4-hand-off-to-the-lab-machine-stages-6-11), which is where the lab agent takes over.**
+Follows `plans/ssr_fft_gap_throughput.md` (merged, PR #414). Measure with
 Vitis HLS / xsim **2025.1** on `xczu48dr` at 250 MHz, and name the version next to every number. One branch,
 one PR, a commit per stage.
 
@@ -314,11 +316,159 @@ way:
 - The timing-fidelity rows.
 - Only numbers already measured.
 
-## 3. Open questions for the user
+**Status: done in PR #415.**
 
-1. **`fft_corr`'s pysim bounds.** Use the same 3% / 1% as `os_filterbank`?
-2. **`pysim="words"` as the default.** Should it become `SsrFft`'s default where a record exists? It is
-   exact, and on `os_filterbank` it processes fewer SimPy events than `"tasks"` (5,613 against 8,529,
-   counted). Or should it stay opt-in until Stage 3's coverage is in?
-3. **The packaged platform.** Do the published records ship there, or does a user's run write a local
-   overlay only?
+## 3. Questions for the user, answered
+
+1. **`fft_corr`'s pysim bounds.** 1% on every scenario's last status (the user, 2026-12-15; Stage 1).
+   `PYSIM_TOL = 0.01` in `tests/examples/test_fft_corr.py`.
+2. **`pysim="words"` as the default.** Yes, where the build is modelled and has a record, now that Stage
+   3's coverage is in (the user, 2026-12-15). Built in Stage 7.
+3. **The packaged platform.** The published records ship in the packaged platform
+   (`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/`), as Stages 2 and 3 did.
+
+## 4. Hand-off to the lab machine (Stages 6-11)
+
+> **LAB AGENT: START HERE.** Everything above is done and merged. Read it for context, especially
+> Stage 3's Status. Your work is Stages 6-11 below, in order. The laptop session that wrote this plan
+> stopped at the end of §3.
+
+The user is away for about 8 hours. Make as much progress as you can without them. The aim is to finish
+this feature. Expect Stages 6-8 to finish, Stage 9 to be partial, and Stage 11 to run past the 8 hours.
+That is fine.
+
+**Read first:**
+- `CLAUDE.md`, `AGENTS.md`, and this machine's `CLAUDE.local.md` (the venv, the toolchain, how XSI runs
+  here);
+- `docs/guide/dsp/ssr_fft/calibration.md` and `timing.md`.
+
+### Rules for the lab stages
+
+- **Branch and PR.**
+  - Work on branch `ssr-fft-finish`, cut from main (which must contain `83065a63`, the #416 merge).
+  - Make one commit per stage. Push, and open **one PR, which you do not merge**.
+  - Run `git push` and each `gh pr ...` as one standalone command.
+  - Commit messages end with your model's Co-Authored-By line, and the PR body ends with the Claude Code
+    line.
+- **Toolchain.** Run one Vitis / Vivado / XSI job at a time, and run the tests serially.
+- **Never refit.** Never lower the 250 MHz clock, loosen a gate, change an expected cycle count, or tune a
+  constant to make something pass.
+  - A miss is a modelling finding: find its cause in the RTL trace (VCD), as Stage 3 did, and record it in
+    the timing-fidelity ledger (`docs/evaluation/timing_fidelity/index.md`).
+  - If you cannot explain it, report it and move on.
+- **Numbers.** Name the tool version next to every number (Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz).
+  Docs carry only measured numbers.
+- **Generated and ignored files.**
+  - Never hand-edit a generated file, and never pack words by hand.
+  - `*.json` is gitignored, so add records and JSON results with `git add -f`.
+- **Skipped gates.** A skipped XSI gate fails the session (`WANT_XSI_GATES` in `tests/conftest.py`). Edit
+  that list only when a gate is genuinely added or retired, with a comment saying why.
+- **Keep docs current.** As you go, keep each stage's Status line in this plan, the timing-fidelity
+  ledger and the guide pages up to date.
+- **Oversized stages.** If a stage turns out much bigger than described, stop at a clean commit, write
+  what is left into its Status, and go on to the next stage.
+
+**Known traps (from past runs):**
+
+- **A stale build can fake a pass or a fail.**
+  - `*_build --through csynth` can leave the staleness stamp stale. `WAVEFLOW_RESYNTH=1` forces a
+    resynth.
+  - The calibration cache keys on workload and context, not on RTL. After changing a module's RTL, remove
+    its old records or it will not refit.
+  - Shrinking a step's sources can leave a consumer's RTL stale.
+- **XSI discards the RTL's `$display` text.** Gate on the VCD.
+- **The pysim stand-in sink's stalls are burst-level** (Stage 3's Status). So `backpressure.json`'s pysim
+  fields do not show the stalls. Only the chain replay drives the RTL's stall pattern.
+- **A DAG's pysim step cannot run twice on one system object.** It fails with "wait_any: another reader is
+  already waiting". In `-m xsi` this can hit two tests in one process. Rerun the test alone before calling
+  it a regression (Stage 10 may fix it).
+- **Windows only:** a long build path makes csynth fail silently. Use a short root, e.g. `C:\wfsc`.
+
+### Stage 6. The environment, and the limited XSI check
+
+1. **Fast suite:** `pytest -m "not vitis and not xsi and not gem5 and not sionna"`. About 24 failures are
+   known environment failures on the laptop, so expect some here. Note them; don't fix them.
+2. **Limited check:**
+   `pytest -m xsi tests/dsp/ssr_fft tests/examples/test_fft_corr.py tests/examples/test_os_filterbank.py`
+   - **Why it is needed.** #416 set `SsrFft.endpoint_port_widths = True` (`waveflow/dsp/ssr_fft/hw.py`).
+     A system top holding an SsrFft now declares each port at its own width instead of one assumed width.
+     For the RadixWord builds that is 128 bits, not 216.
+   - The SsrFft nets are unchanged, but those tops and their XSI testbenches regenerate, and nothing has
+     checked them at XSI yet.
+3. **Triage each failure.** Decide whether it comes from #416, a stale build or the environment, or was
+   already broken; to tell, rerun that test alone on `d8e5f274` (main before #416). Fix the ones #416
+   caused, in this stage's commit.
+
+### Stage 7. `pysim="words"` as the default (§3, question 2)
+
+- **The change.**
+  - Today `SsrFft.pysim` defaults to `"tasks"` (`hw.py`). The words chain has measured depths only for the
+    builds `chain.modelled()` accepts, and refuses the rest.
+  - Make the default pick `"words"` where the build is modelled and a record exists for it, and `"tasks"`
+    otherwise. An `"auto"` value or resolving the default at elaboration are both fine.
+  - An explicit `"tasks"` or `"words"` keeps its meaning.
+- **Test.** Run the fast suite, plus the `fft_corr` and `os_filterbank` tests and their pysim gates, and
+  report every number that moved.
+- **Docs.** Update the guide pages that call `"words"` opt-in.
+
+### Stage 8. Coverage: sob and lanes beyond `L = 64`
+
+- **What to measure.**
+  - Today sob and lanes are measured only at `L = 64`: records `ssr_fft-f5563b13` (sob) and
+    `ssr_fft-9584e9ba` (lanes).
+  - Measure `L = 256` and `L = 1024` for each, fixed direction, forward, with Stage 3's scripts:
+    - `examples/ssr_fft/ssr_fft_calibrate.py --length N --reorder sob` (or `--lanes`) for the record;
+    - `examples/ssr_fft/ssr_fft_backpressure.py --length N --reorder sob ...` (or `--lanes ...`) for the
+      backpressure runs: stall 0/25/50/75 back to back, plus `--random-gaps` at 25 and 50.
+- **The gate** is the beat replay in `tests/dsp/ssr_fft/test_chain.py`: every run, every beat.
+  - Check that `chain.modelled()` accepts these lengths: `SobModel` was traced only at `L = 64`.
+- **Commit** the new records with `git add -f`, and the runs in `examples/ssr_fft/backpressure.json`.
+- **Docs.** Update `calibration.md`'s table and its "not measured" list.
+
+### Stage 9. `commutator="delay"`
+
+- **Today.** The calibration builds only the buffered commutators. The word chain does not model the delay
+  lines, so a delay build is refused (`calibration.md`, "not measured").
+- **Do what Stage 3 did for sob:**
+  - add a `--commutator` option to both scripts, threaded the way `--reorder` was;
+  - calibrate one delay build at `L = 64`, and trace its backpressure runs;
+  - add the delay commutator to the chain as a model read from the traces, as `SobModel` was;
+  - extend `modelled()`.
+- **Then** `L = 256`, if time allows.
+- **Size.** This is the largest stage. Commit whatever is complete and write the rest into its Status.
+
+### Stage 10. Older items from the same arc
+
+- **Timing-fidelity row 21** (`os_filterbank` `post`, 14 cycles at `test`'s end).
+  - Stage 4 closed the `test` gate (-0.60 / -0.93 / -0.45%), so this may be resolved.
+  - Check it against the RTL, then close it or update it.
+- **Row 9** (a pool inside a composite runs 2-4 cycles a firing faster than alone; `plans/stream_dispatch.md`,
+  open question 5).
+  - Stage 4's calibration shell (`harness(..., context="internal")`, `waveflow/hw/shell.py`) is the tool
+    for this, but it has not been applied to the pool.
+  - Apply it and measure.
+- **`StreamBroadcast`.**
+  - Stage 4 found that an HLS body taking one word per firing, unpipelined, runs II=2 into an `axis` port.
+    The fix is the `while(1)` PIPELINE II=1 element-stage loop.
+  - `StreamBroadcast`'s body has the unpipelined shape and has never been measured.
+  - Measure it at RTL. If it is II=2, rewrite it in the element-stage shape and remeasure.
+- **A DAG's pysim step run twice on one system object** (Known traps). Fix it only if the fix is small;
+  otherwise describe it in the report.
+
+### Stage 11. The full XSI gates, last
+
+- Run `pytest -m xsi` on the branch head, with the output written to a log. It takes about 5 hours.
+- Triage every failure as in Stage 6. Commit the fixes, and push.
+
+### The report
+
+Write it as `plans/ssr_fft_finish.md` on the branch, and repeat it in your final message:
+- HEAD, the machine, the tool version.
+- **Per stage:** done / partial / not started, its commit, and its numbers with the tool version beside
+  them.
+- **XSI, for Stage 6 and Stage 11:**
+  - passed, failed and skipped counts;
+  - per failure: the test, the error, its cause (#416 / pre-existing / environment / stale), and what you
+    did about it.
+- Every modelling finding, with its trace evidence.
+- What is left, in the order you would do it.
