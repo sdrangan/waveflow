@@ -11,14 +11,16 @@ the platform has not measured is refused, naming the command that measures it.
 
 The record (``target="timing"``, ``source="xsi"``), its payload::
 
-    {"kind": "ssr_fft_task_latency", "task_latency": {inst: cycles}, "hops": [[inst, kind, cycles]]}
+    {"kind": "ssr_fft_task_latency", "task_latency": {inst: cycles}, "hops": [[inst, kind, cycles]],
+     "csynth": {"est_clock_ns": ..., "bram_18k": ..., ..., "tasks": {task: {...}}}}
 
-``hops`` is the traced run as read (``examples/ssr_fft/ssr_fft_gaps.py``'s ``read_task_hops``): each
+``hops`` is the traced run as read (:func:`~waveflow.dsp.ssr_fft.calibrate.read_task_hops`): each
 channel's first write less the one before it, and the two boundary hops (``s_in``'s first beat to the
 first channel, the last channel to ``m_out``'s first beat).  ``task_latency`` is what pysim charges,
 :func:`latency_from_hops`.
 
-Measure a configuration with ``python -m examples.ssr_fft.ssr_fft_calibrate --length L [...]``.
+Measure a configuration with ``python -m examples.ssr_fft.ssr_fft_calibrate --length L [...]``, or the
+build step :class:`~waveflow.dsp.ssr_fft.calibrate.SsrFftCalibStep` (:mod:`.calibrate`).
 """
 from __future__ import annotations
 
@@ -134,14 +136,24 @@ def chain_depths(fft: Any, platform_dir) -> dict[str, int]:
     return depths_from_hops(groups, list(groups), hops)
 
 
+def csynth(fft: Any, platform_dir) -> dict | None:
+    """The csynth estimate and resources filed with *fft*'s record on *platform_dir* (the top's
+    ``est_clock_ns``, ``bram_18k``, ``uram``, ``dsp``, ``ff``, ``lut``, and per task the same with its loops'
+    II and depth); ``None`` for a record filed without them.  ``LookupError`` if there is no record."""
+    return _record(fft, platform_dir).payload.get("csynth")
+
+
 def write_record(platform_dir, fft: Any, hops: list, *, part: str, period_ns: float, tool: str,
-                 cost_seconds: float = 0.0):
-    """File *hops* (a traced run of *fft*'s configuration) as its timing record on *platform_dir*."""
+                 csynth: dict | None = None, cost_seconds: float = 0.0):
+    """File *hops* (a traced run of *fft*'s configuration) as its timing record on *platform_dir*, with
+    *csynth* (:func:`~waveflow.dsp.ssr_fft.calibrate.csynth_report`) when given."""
     from waveflow.calib.record_store import Provenance, Record, _now
 
     ident = identity(fft)
     payload = {"kind": KIND, "task_latency": latency_from_hops(hops),
                "hops": [[str(i), str(k), int(c)] for i, k, c in hops]}
+    if csynth is not None:
+        payload["csynth"] = csynth
     rec = Record(key=ident.key, target=TARGET, source=SOURCE, payload=payload,
                  provenance=Provenance(signature=ident.signature, part=part, period_ns=period_ns, tool=tool),
                  cost_seconds=cost_seconds, measured_at=_now())

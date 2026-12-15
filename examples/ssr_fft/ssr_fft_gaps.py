@@ -29,6 +29,7 @@ import numpy as np
 from waveflow.build.composite_gen import RFSOC4X2_PART, RFSOC4X2_PERIOD_NS
 from waveflow.build.trace_steps import rtl_staleness
 from waveflow.dsp.ssr_fft import rtl
+from waveflow.dsp.ssr_fft.calibrate import csynth_report
 from waveflow.dsp.ssr_fft.hls import COMMUTATORS, config_namespace
 from waveflow.dsp.ssr_fft.model import Geometry
 
@@ -57,33 +58,6 @@ def random_gaps(length: int, n_frames: int = N_RANDOM, seed: int = 0) -> list[in
 
 def work_root(length: int, commutator: str) -> Path:
     return REPO / "work" / "ssr_fft" / f"gaps_L{length}_{commutator}"
-
-
-def _num(xml: str, tag: str) -> float | None:
-    m = re.search(rf"<{tag}>([\d.]+)</{tag}>", xml)
-    return float(m.group(1)) if m else None
-
-
-def _resources(xml: str) -> dict:
-    block = xml[xml.index("<AreaEstimates>"):]
-    block = block[block.index("<Resources>"):block.index("</Resources>")]
-    return {k.lower(): int(_num(block, k) or 0) for k in ("BRAM_18K", "URAM", "DSP", "FF", "LUT")}
-
-
-def csynth_report(root: Path, length: int) -> dict:
-    """The top's estimate and resources, and per task: estimate, loops (II, depth), resources."""
-    rep = root / f"{rtl.TOP}_proj" / "solution1" / "syn" / "report"
-    top = (rep / "csynth.xml").read_text(encoding="utf-8")
-    ns = config_namespace(Geometry(length))
-    tasks = {}
-    for f in sorted(rep.glob(f"{ns}_*_csynth.xml")):
-        xml = f.read_text(encoding="utf-8")
-        loops = re.findall(r"<PipelineII>(\d+)</PipelineII>\s*<PipelineDepth>(\d+)</PipelineDepth>", xml)
-        tasks[f.name[len(ns) + 1:-len("_csynth.xml")]] = {
-            "est_clock_ns": _num(xml, "EstimatedClockPeriod"),
-            "loops": [{"ii": int(a), "depth": int(b)} for a, b in loops],
-            **_resources(xml)}
-    return {"est_clock_ns": _num(top, "EstimatedClockPeriod"), **_resources(top), "tasks": tasks}
 
 
 def build(length: int, commutator: str) -> tuple[Path, float | None]:
@@ -133,7 +107,7 @@ def pysim_run(length: int, commutator: str, gaps: list[int], rtl_done: list[int]
 
 def measure(length: int, commutator: str) -> dict:
     root, synth_s = build(length, commutator)
-    report = csynth_report(root, length)
+    report = csynth_report(root)
     t = time.time()
     const = {}
     for g in const_gaps(length):
@@ -163,66 +137,6 @@ def measure(length: int, commutator: str) -> dict:
         "const": const, "random": rnd, "csynth": report,
         "csynth_s": synth_s, "xsi_s": round(time.time() - t),
     }
-
-
-def trace_task_hops(length: int, commutator: str, inverse: bool = False,
-                    direction: str = "fixed") -> list[tuple[str, str, int]]:
-    """Every task's latency at RTL, from a traced run (two frames back to back): each channel's first write
-    less the one before it, in dataflow order -- ``[(inst, kind, cycles)]``, the task that writes the
-    channel.  What :func:`~waveflow.dsp.ssr_fft.hw.latency_cycles` models, plus the cycle of pysim's own
-    hop.  The forward fixed build is :func:`build`'s; an inverse or runtime one has its own root
-    (``work/ssr_fft/hops_L<L>_<commutator>_<inv|rt>``), csynth'd only if stale."""
-    kw = dict(reorder=REORDER, commutator=commutator, inverse=inverse, direction=direction)
-    root = hops_root(length, commutator, inverse, direction)
-    if not inverse and direction == "fixed":
-        build(length, commutator)
-    else:
-        root.mkdir(parents=True, exist_ok=True)
-        rtl.generate(root, length, n_frames=2, **kw)
-        if not (root / f"{rtl.TOP}_proj").is_dir() or rtl_staleness(root, rtl.TOP) is not None:
-            rtl.synth(root)
-    rtl.generate(root, length, n_frames=2, burst_gaps=[0], **kw)
-    rtl.run_xsi(root, trace=True)
-    return read_task_hops(root, length)
-
-
-def hops_root(length: int, commutator: str, inverse: bool = False, direction: str = "fixed") -> Path:
-    if not inverse and direction == "fixed":
-        return work_root(length, commutator)
-    return REPO / "work" / "ssr_fft" / f"hops_L{length}_{commutator}_{'rt' if direction != 'fixed' else 'inv'}"
-
-
-def read_task_hops(root: Path, length: int) -> list[tuple[str, str, int]]:
-    """:func:`trace_task_hops`' reading of the traced run already in *root*."""
-    from vcdvcd import VCDVCD  # type: ignore[import-untyped]
-
-    from waveflow.build.composite_gen import composite_top_spec
-    from waveflow.utils.trace import load_trace
-
-    scen = json.loads((root / rtl.SCENARIO_JSON).read_text(encoding="utf-8"))
-    dut = rtl.SsrFftSystem(**scen).tb.dut
-    kind = {t.task.inst: t.task.kind for t in dut.tasks}
-    widths = {n: int(ep.bitwidth) for n, ep in dut.boundary}
-    man = composite_top_spec(dut, width=next(iter(widths.values())), port_widths=widths).trace_manifest()
-    (vcd,) = sorted((root / rtl.SYSTEM_DIR / rtl.SYSTEM_TOP).glob("*_trace.vcd"))
-    net = man["channels"][0]["write"]["full_n"]
-    names = [s for s in VCDVCD(str(vcd), only_sigs=True).signals if s.endswith("." + net)]
-    bt = load_trace(man, vcd, scope=names[0].rsplit(".", 1)[0])
-    first = {c["producer"]: int(bt.fifo_beats(c["id"], "write")[0]) for c in man["channels"]
-             if c["kind"] != "sob"}
-    from waveflow.utils.vcd import handshake_cycles
-
-    order = list(first)
-    pre = f"{config_namespace(dut.geo)}_"
-    port = handshake_cycles(vcd, {"in": ("s_in_TVALID", "s_in_TREADY"), "out": ("m_out_TVALID", "m_out_TREADY")})
-    # The boundary: s_in's first beat -> the first channel's write (its producer, the input task), and the
-    # last channel's write -> m_out's first beat (the output task, which writes no channel).
-    out = [(order[0].removeprefix(pre).removesuffix("_U0"), "in", first[order[0]] - int(port["in"][0]))]
-    for prev, cur in zip(order, order[1:]):
-        inst = cur.removeprefix(pre).removesuffix("_U0")
-        out.append((inst, kind.get(inst, "?"), first[cur] - first[prev]))
-    out.append(("out", "out", int(port["out"][0]) - first[order[-1]]))
-    return out
 
 
 def trace_hops(length: int, commutator: str) -> dict[str, tuple[int, int]]:

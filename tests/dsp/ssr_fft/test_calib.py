@@ -63,3 +63,27 @@ def test_the_key_is_the_hardware_not_the_pysim():
 def test_latency_from_hops():
     hops = [["in_reg", "in", 2], ["tp0", "commutator_buf", 6], ["st0", "stage", 4], ["out", "out", 7]]
     assert calib.latency_from_hops(hops) == {"in_reg": 0, "tp0": 5, "st0": 3, calib.OUT: 6}
+
+
+@pytest.mark.parametrize("length,inverse", MEASURED)
+def test_each_record_carries_its_csynth_estimate_and_resources(length, inverse):
+    """The record holds the build's csynth too (Vitis HLS 2025.1): the top's estimate inside the 4 ns clock,
+    its resources, and a report per task -- every one of the FFT's tasks."""
+    fft = fft_of(length, "buffer", inverse, "fixed")
+    cs = calib.csynth(fft, default_platform())
+    assert cs is not None and 0 < cs["est_clock_ns"] < 4.0
+    assert cs["dsp"] == 12 * (fft.geo.S - 1)              # 12 DSP a stage with a twiddle: all but the last
+    assert {k: v for k, v in cs.items() if k != "tasks"}.keys() >= {"bram_18k", "uram", "dsp", "ff", "lut"}
+    assert len(cs["tasks"]) == len(fft.tasks)
+
+
+def test_the_calibration_step_is_fresh_while_the_platform_holds_the_record(tmp_path):
+    """``SsrFftCalibStep``: a configuration is measured once -- fresh on a platform with its record, due
+    on one without (no vendor tool runs: freshness only)."""
+    from waveflow.build.build import BuildConfig
+    from waveflow.dsp.ssr_fft.calibrate import SsrFftCalibStep
+
+    cfg = BuildConfig(root_dir=tmp_path)
+    assert SsrFftCalibStep(length=1024, work=Path("w")).is_fresh(cfg, {}) is True
+    assert SsrFftCalibStep(length=64, inverse=True, work=Path("w")).is_fresh(cfg, {}) is False
+    assert SsrFftCalibStep(length=1024, work=Path("w"), platform_dir=tmp_path).is_fresh(cfg, {}) is False
