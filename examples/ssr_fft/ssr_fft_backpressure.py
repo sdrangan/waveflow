@@ -5,6 +5,7 @@
     python -m examples.ssr_fft.ssr_fft_backpressure --direction runtime --stall 0 50 --random-gaps
     python -m examples.ssr_fft.ssr_fft_backpressure --length 1024 --inverse --stall 0 25 50 75
     python -m examples.ssr_fft.ssr_fft_backpressure --reorder sob --stall 0 25 50 75   # or --lanes
+    python -m examples.ssr_fft.ssr_fft_backpressure --commutator delay --stall 0 25 50 75
 
 ``plans/ssr_fft_gap_throughput.md`` (the ``os_filterbank`` residual).  ``L = 64`` by default, buffered
 commutators, ping-pong reorder, the ``RadixWord`` boundary (``--inverse``, ``--reorder sob``, ``--lanes``: the
@@ -39,6 +40,7 @@ N_FRAMES = 24
 SEED = 7
 DIRS = [0, 1, 1, 0]
 COMMUTATOR = "buffer"
+COMMUTATORS = ("buffer", "delay")
 
 
 def tag(direction: str = "fixed", inverse: bool = False, reorder: str = "pingpong", lanes: bool = False) -> str:
@@ -48,15 +50,17 @@ def tag(direction: str = "fixed", inverse: bool = False, reorder: str = "pingpon
 
 
 def work_root(length: int, direction: str, inverse: bool = False, reorder: str = "pingpong",
-              lanes: bool = False) -> Path:
+              lanes: bool = False, commutator: str = COMMUTATOR) -> Path:
+    """The build's root: the forward ping-pong ``RadixWord`` build shares ``ssr_fft_gaps``' (either commutator)."""
     t = tag(direction, inverse, reorder, lanes)
-    return REPO / "work" / "ssr_fft" / (f"gaps_L{length}_{COMMUTATOR}" if not t else f"bp_L{length}{t}")
+    cm = "" if commutator == COMMUTATOR else f"_{commutator}"
+    return REPO / "work" / "ssr_fft" / (f"gaps_L{length}_{commutator}" if not t else f"bp_L{length}{cm}{t}")
 
 
 def scenario(length: int, direction: str, stall: int, gaps: list[int], inverse: bool = False,
-             reorder: str = "pingpong", lanes: bool = False) -> dict:
+             reorder: str = "pingpong", lanes: bool = False, commutator: str = COMMUTATOR) -> dict:
     return dict(n_frames=N_FRAMES, burst_gaps=gaps, reorder=reorder, lanes=lanes, inverse=inverse,
-                commutator=COMMUTATOR, direction=direction, dirs=DIRS, sink_stall_pct=stall, stall_seed=SEED)
+                commutator=commutator, direction=direction, dirs=DIRS, sink_stall_pct=stall, stall_seed=SEED)
 
 
 def _lane0(b: dict, ports: list[str]) -> np.ndarray:
@@ -70,13 +74,13 @@ def _lane0(b: dict, ports: list[str]) -> np.ndarray:
 
 
 def rtl_run(length: int, direction: str, stall: int, gaps: list[int], inverse: bool = False,
-            reorder: str = "pingpong", lanes: bool = False) -> dict:
+            reorder: str = "pingpong", lanes: bool = False, commutator: str = COMMUTATOR) -> dict:
     """Generate, csynth only if the RTL is missing or stale, run under XSI; the beats."""
     from waveflow.dsp.ssr_fft.testbench import port_names
 
-    root = work_root(length, direction, inverse, reorder, lanes)
+    root = work_root(length, direction, inverse, reorder, lanes, commutator)
     root.mkdir(parents=True, exist_ok=True)
-    rtl.generate(root, length, **scenario(length, direction, stall, gaps, inverse, reorder, lanes))
+    rtl.generate(root, length, **scenario(length, direction, stall, gaps, inverse, reorder, lanes, commutator))
     if not (root / f"{rtl.TOP}_proj").is_dir() or rtl_staleness(root, rtl.TOP) is not None:
         rtl.synth(root)
     rtl.run_xsi(root)
@@ -101,14 +105,14 @@ def rtl_run(length: int, direction: str, stall: int, gaps: list[int], inverse: b
 
 
 def pysim_run(length: int, direction: str, stall: int, gaps: list[int], mode: str, inverse: bool = False,
-              reorder: str = "pingpong", lanes: bool = False) -> dict | None:
+              reorder: str = "pingpong", lanes: bool = False, commutator: str = COMMUTATOR) -> dict | None:
     """The same scenario in pysim (``SsrFft(pysim=mode)``): each frame's input taken (the driver's write
     returned) and its output received, in cycles from the first input."""
     from waveflow.dsp.ssr_fft.testbench import SsrFftTB, pysim_frame_cycles, write_scenario
     from waveflow.simulation.simulation import Simulation
 
     with tempfile.TemporaryDirectory() as tmp:
-        kw = scenario(length, direction, stall, gaps, inverse, reorder, lanes)
+        kw = scenario(length, direction, stall, gaps, inverse, reorder, lanes, commutator)
         kw.pop("n_frames")
         try:
             tb = SsrFftTB(name="tb", sim=Simulation(), root=Path(tmp), length=length, n_frames=N_FRAMES,
@@ -138,6 +142,7 @@ def main() -> None:
     ap.add_argument("--inverse", action="store_true")
     ap.add_argument("--reorder", default="pingpong", choices=("pingpong", "sob"))
     ap.add_argument("--lanes", action="store_true")
+    ap.add_argument("--commutator", default=COMMUTATOR, choices=COMMUTATORS)
     ap.add_argument("--random-gaps", action="store_true",
                     help="frames apart by ssr_fft_gaps's random gaps (a third 0, the rest 1 .. 2L/R), not back to back")
     a = ap.parse_args()
@@ -146,13 +151,13 @@ def main() -> None:
     gaps = random_gaps(n, N_FRAMES) if a.random_gaps else [0] * (N_FRAMES - 1)
     build = dict(inverse=a.inverse, reorder=a.reorder, lanes=a.lanes)
     for s in a.stall:
-        r = rtl_run(n, a.direction, s, gaps, **build)
-        key = (f"L{n}_{COMMUTATOR}" + tag(a.direction, **build) + f"_stall{s}"
+        r = rtl_run(n, a.direction, s, gaps, **build, commutator=a.commutator)
+        key = (f"L{n}_{a.commutator}" + tag(a.direction, **build) + f"_stall{s}"
                + ("_rgaps" if a.random_gaps else ""))
-        data["runs"][key] = {"L": n, "commutator": COMMUTATOR, "direction": a.direction, "dirs": DIRS,
+        data["runs"][key] = {"L": n, "commutator": a.commutator, "direction": a.direction, "dirs": DIRS,
                              **build, "stall_pct": s, "seed": SEED, "gaps": gaps,
                              "tools": "Vitis HLS / xsim 2025.1", "date": date.today().isoformat(), "rtl": r,
-                             "pysim": {m: pysim_run(n, a.direction, s, gaps, m, **build)
+                             "pysim": {m: pysim_run(n, a.direction, s, gaps, m, **build, commutator=a.commutator)
                                        for m in ("tasks", "words")}}
         data["runs"] = dict(sorted(data["runs"].items()))
         RECORD.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")

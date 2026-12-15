@@ -42,7 +42,7 @@ Two pysims read the same hops:
 
 ## What the packaged platform holds
 
-`xczu48dr_250mhz_vitis2025_1` (Vitis HLS / xsim 2025.1, 250 MHz). Thirteen configurations, all with the
+`xczu48dr_250mhz_vitis2025_1` (Vitis HLS / xsim 2025.1, 250 MHz). Fifteen configurations, all with the
 buffered commutators; the ping-pong reorder and the `RadixWord` boundary unless the row says otherwise:
 
 | `L` | direction | build | estimated clock (ns) | BRAM_18K | DSP | FF | LUT |
@@ -51,9 +51,11 @@ buffered commutators; the ping-pong reorder and the `RadixWord` boundary unless 
 | 64 | forward | | 2.855 | 6 | 24 | 5,601 | 9,837 |
 | 64 | forward | `lanes=True` | 2.855 | 6 | 24 | 5,892 | 10,021 |
 | 64 | forward | `reorder="sob"` | 2.855 | 11 | 24 | 5,567 | 9,730 |
+| 64 | forward | `commutator="delay"` | 2.855 | 6 | 24 | 8,306 | 10,396 |
 | 256 | forward | | 2.901 | 34 | 36 | 10,633 | 14,225 |
 | 256 | forward | `lanes=True` | 2.901 | 34 | 36 | 10,940 | 14,409 |
 | 256 | forward | `reorder="sob"` | 2.901 | 40 | 36 | 10,503 | 14,074 |
+| 256 | forward | `commutator="delay"` | 2.901 | 14 | 36 | 13,335 | 15,005 |
 | 1024 | forward | | 2.901 | 54 | 48 | 26,203 | 22,519 |
 | 1024 | forward | `lanes=True` | 2.901 | 54 | 48 | 26,526 | 22,703 |
 | 1024 | forward | `reorder="sob"` | 2.901 | 60 | 48 | 25,689 | 22,216 |
@@ -94,8 +96,9 @@ Build in a short directory: on Windows, csynth fails silently past the path limi
 
 ## What is not measured
 
-- **`commutator="delay"`.** The calibration builds the buffered commutators only, and the word chain does
-  not model the delay lines.
+- **`commutator="delay"`** is measured at `L = 64` and `256` (forward, ping-pong reorder): the delay lines
+  trade block RAM for registers (14 BRAM_18K against 34 at `L = 256`, 2,702 more FF). Another
+  configuration is one command (`--commutator delay`).
 - **The stream-of-blocks reorder and the lanes boundary** are measured at `L = 64, 256, 1024` (forward);
   another length, or the inverse, is one command (`--reorder sob`, `--lanes`, `--inverse`).
 - **Formats other than the 16-bit default** have no record on the packaged platform.

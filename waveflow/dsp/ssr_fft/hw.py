@@ -550,7 +550,7 @@ class SsrFft(HlsCopy, FreeRunMod):
     def _default_pysim(self) -> str:
         """``pysim="auto"``: ``"words"`` where the word chain models this build and the platform holds its
         measured depths (the chain is then built here), ``"tasks"`` otherwise -- an untimed FFT, a structure the
-        chain does not model (``commutator="delay"``), or a configuration not measured."""
+        chain does not model (none of the block's today), or a configuration not measured."""
         if not self.timed or not modelled(reorder=self.reorder, commutator=self.commutator, lanes=self.lanes):
             return "tasks"
         try:

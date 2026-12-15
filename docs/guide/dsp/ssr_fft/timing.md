@@ -204,23 +204,27 @@ machine), and most of what is left is the bit-exact arithmetic itself.
 
 `SsrFft(pysim="words")` steps the FFT's task chain one cycle at a time while the FFT holds data
 (`waveflow/dsp/ssr_fft/chain.py`). **It is the default** wherever it can run: `pysim` left at `"auto"` is
-`"words"` for a timed build with the buffered commutators whose configuration the platform has measured,
-and `"tasks"` otherwise (`commutator="delay"`, an unmeasured configuration, `timed=False`); after the FFT is
+`"words"` for a timed build whose configuration the platform has measured, and `"tasks"` otherwise (an
+unmeasured configuration, `timed=False`); after the FFT is
 built, `fft.pysim` names the one that runs. Ask for `"tasks"` or `"flat"` by name to get them. Each task is an input side and a rigid pipeline of `p` slots. The input
 side is either a pass-through or a ping-pong of two groups. A blocked write freezes the whole task; the
 task that writes the output port freezes whenever the port's slice is full, even on a cycle it writes
 nothing. Between tasks are FIFOs of 2 words, and at each port a register slice of 2. The stream-of-blocks
 reorder is an element of its own: a writer and a reader handing two blocks over by locks, the reader's
-firing ending only once the port's slice has drained. At the boundary the chain is coupled to pysim a frame
-at a time.
+firing ending only once the port's slice has drained. So is a delay-line commutator: its loop ticks in
+groups of `R·D`, deciding at each group's start from its input alone -- data if a word waits, a group of
+bubbles if not and the last group was data, idle otherwise -- and a word leaves on the tick that completes
+it, `(R - 1)·D` ticks after its frame's first came in; a word arriving during a bubble group waits for the
+group's end, which is the delay-line build's gap rule (above). At the boundary the chain is coupled to pysim
+a frame at a time.
 
 It is the one pysim that is **exact under back-pressure**: a consumer that stalls the FFT, the limit
 above. Against the RTL (Vitis HLS / xsim 2025.1) it reproduces:
 
-- every input and output beat of 63 runs, with the sink stalling 0 to 75% of cycles, frames back to back
-  or at random gaps: `L` = 64, 256, 1024, forward and inverse, the direction fixed or runtime, and the lanes
-  boundary and the stream-of-blocks reorder each at `L` = 64, 256 and 1024 (`tests/dsp/ssr_fft/test_chain.py`,
-  `examples/ssr_fft/backpressure.json`);
+- every input and output beat of 75 runs, with the sink stalling 0 to 75% of cycles, frames back to back
+  or at random gaps: `L` = 64, 256, 1024, forward and inverse, the direction fixed or runtime, the lanes
+  boundary and the stream-of-blocks reorder each at `L` = 64, 256 and 1024, and the delay-line commutators
+  at `L` = 64 and 256 (`tests/dsp/ssr_fft/test_chain.py`, `examples/ssr_fft/backpressure.json`);
 - every frame's latency and interval in `gaps.json`, at `L` = 16 to 4096, back to back, at each constant
   gap and at random gaps.
 
@@ -228,8 +232,7 @@ The depths `p` are csynth's, so they come from the same platform record as the t
 group + p + 1` for each task (a pass-through's group is 0), from the traced hops. With no `platform_dir`
 the word pysim uses the packaged platform, since it has no analytic fallback. A configuration that
 platform has not measured is refused when `"words"` is asked for by name, and falls back to `"tasks"` under
-the default. It models the buffered commutators, either reorder and either boundary; not
-`commutator="delay"`.
+the default. It models either commutator, either reorder and either boundary.
 
 ## What is open
 

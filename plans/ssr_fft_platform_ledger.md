@@ -516,6 +516,39 @@ measured at 64, 256 and 1024.
 - **Then** `L = 256`, if time allows.
 - **Size.** This is the largest stage. Commit whatever is complete and write the rest into its Status.
 
+**Status (2026-12-15): done, `L = 64` and `256`.** Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz throughout.
+
+- **Scripts.** `ssr_fft_calibrate.py` already took `--commutator`; `ssr_fft_backpressure.py` now does too,
+  threaded as `--reorder` was (its runs keyed `L{n}_delay...`, its work roots `bp_L{n}_delay...`).
+- **Records** (forward, fixed direction, ping-pong reorder): `L = 64` `ssr_fft-12ab6c3f` (2.855 ns, 6
+  BRAM_18K, 24 DSP, 8,306 FF, 10,396 LUT) and `L = 256` `ssr_fft-f6fa33e5` (2.901 ns, 14 BRAM_18K, 36 DSP,
+  13,335 FF, 15,005 LUT). The delay lines trade block RAM for registers: at `L = 256`, 14 BRAM_18K against
+  the buffered build's 34, and 2,702 more FF. Hops `cm0 15, cm1 6` at `L = 64` and `cm0 51, cm1 15, cm2 6`
+  at 256, so `p = hop - (R-1)D - 1 = 2` for every delay commutator.
+- **12 backpressure runs** (each length: stall 0 / 25 / 50 / 75 back to back, then 25 and 50 with random
+  gaps), all bit-exact. RTL peak words in flight 90-105 at `L = 64`, 287-301 at 256.
+- **The model, `chain.DelayModel`.** It was not fitted to the traces. It is `cycle_ref.CommutatorTask` (the
+  C++ body statement for statement) reduced to timing: ticks in groups of `R*D`, the mode (data, a bubble
+  group, idle) decided at each group's start from the input FIFO alone, a data group pausing when no word
+  waits, and a word valid on tick `n` iff tick `m - k*D` was a data tick (`m = n - (R-1)*D`,
+  `k = (m mod R*D) // D`). That is followed by the rigid pipeline and the freeze rule of any task. Its group
+  for the depths is `(R-1)*D`, the ticks from a word in to its first word out.
+  - `test_the_delay_commutators_tick_is_cycle_refs` checks it against `cycle_ref` tick for tick
+    (`D` = 1, 4, 16; random gaps inside and between groups).
+  - `test_chain_reproduces_every_rtl_beat` replays **every input and output beat of all 12 delay runs** on
+    the first try; no constant was tuned. Through the whole `SsrFft` (`pysim="words"` in the testbench), the
+    stall-0 runs give every frame's input and output time exactly. The stalled runs' `pysim` fields differ
+    by the known burst-level stand-in sink (Stage 3's Status); the six `L = 64` runs' `pysim` entries were
+    recomputed after the model landed, because the runs were recorded while `"words"` still refused delay.
+- **`modelled()`** now accepts every structure the block builds (either commutator, either reorder, either
+  boundary), so `pysim="auto"` is `"words"` on a measured delay build. `fft_corr` pins `"flat"` (Stage 7)
+  and is unaffected. `test_hw.py` names its pysims and passes.
+- **Docs:** `calibration.md` (15 configurations, the "not measured" item), `timing.md` (the word pysim's
+  delay element, 75 runs, the default), `parameters.md`'s pysim row, `chain.py` and `hw.py` docstrings.
+- **Left:** `L = 1024` and the inverse or runtime delay builds, each one command; `gaps.json`'s
+  frame-latency gate is still buffered-only (`test_chain.py` filters it). The delay build's gap rule is
+  carried by the replay's random-gap runs.
+
 ### Stage 10. Older items from the same arc
 
 - **Timing-fidelity row 21** (`os_filterbank` `post`, 14 cycles at `test`'s end).

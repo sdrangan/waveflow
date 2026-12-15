@@ -88,7 +88,8 @@ def test_words_refuses_a_build_not_measured():
 @pytest.mark.parametrize("build", ({"L": 64}, {"L": 64, "reorder": "pingpong"}, {"L": 1024, "reorder": "pingpong"},
                                    {"L": 1024, "reorder": "pingpong", "inverse": True},
                                    {"L": 64, "reorder": "pingpong", "lanes": True},
-                                   {"L": 64, "reorder": "pingpong", "direction": "runtime"}))
+                                   {"L": 64, "reorder": "pingpong", "direction": "runtime"},
+                                   {"L": 64, "reorder": "pingpong", "commutator": "delay"}))
 def test_the_default_is_words_where_modelled_and_measured(build):
     """``pysim`` left at its default: the word chain, for a build the chain models and the packaged platform
     has measured -- resolved when the FFT is built, ``pysim`` then naming it."""
@@ -100,7 +101,8 @@ def test_the_default_is_words_where_modelled_and_measured(build):
 
 @pytest.mark.parametrize("build", ({"L": 64, "reorder": "pingpong", "inverse": True},    # not measured
                                    {"L": 16, "reorder": "sob"},                            # not measured
-                                   {"L": 64, "reorder": "pingpong", "commutator": "delay"},  # not modelled
+                                   {"L": 64, "reorder": "pingpong", "commutator": "delay",
+                                    "inverse": True},                                      # not measured
                                    {"L": 64, "reorder": "pingpong", "timed": False}))      # untimed
 def test_the_default_is_tasks_elsewhere(build):
     fft = SsrFft(name="f", sim=Simulation(), **build)

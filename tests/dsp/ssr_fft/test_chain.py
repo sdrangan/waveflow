@@ -1,9 +1,10 @@
 """The word-level chain (``waveflow.dsp.ssr_fft.chain``) against the RTL, beat for beat, its depths read
 from the platform's records (``plans/ssr_fft_platform_ledger.md`` Stage 2).
 
-``examples/ssr_fft/backpressure.json`` records ``SsrFft`` (``L = 64``, buffered commutators, ping-pong reorder)
-at RTL -- Vitis HLS / xsim 2025.1, ``xczu48dr`` at 250 MHz -- 24 frames back to back or with random gaps, the
-sink dropping TREADY on 0-75% of cycles: the cycle of every input and output beat.  Replayed through
+``examples/ssr_fft/backpressure.json`` records ``SsrFft`` at RTL -- Vitis HLS / xsim 2025.1, ``xczu48dr`` at
+250 MHz; ``L = 64, 256, 1024``, either commutator, either reorder, either boundary, forward, inverse and the
+runtime direction -- 24 frames back to back or with random gaps, the sink dropping TREADY on 0-75% of cycles:
+the cycle of every input and output beat.  Replayed through
 :class:`~waveflow.dsp.ssr_fft.chain.Chain` -- the testbench driver's offers, the sink BFM's own stall pattern
 (``policy.stalled``) -- every beat must come out on the same cycle.  ``examples/ssr_fft/gaps.json`` records
 every frame's latency and interval at ``L`` = 16 to 4096, back to back, at constant gaps and at random
@@ -17,7 +18,8 @@ from pathlib import Path
 import pytest
 
 from waveflow.dsp.ssr_fft.calib import chain_depths, default_platform, depths_from_hops
-from waveflow.dsp.ssr_fft.chain import chain_for, task_groups
+from waveflow.dsp.ssr_fft import hls
+from waveflow.dsp.ssr_fft.chain import DelayModel, chain_for, modelled, task_groups
 from waveflow.dsp.ssr_fft.hw import SsrFft
 from waveflow.dsp.ssr_fft.model import Geometry
 from waveflow.simulation.policy import stalled
@@ -43,14 +45,15 @@ HAND_FIT = {
 
 
 def _fft(L: int, direction: str = "fixed", inverse: bool = False, reorder: str = "pingpong",
-         lanes: bool = False) -> SsrFft:
+         lanes: bool = False, commutator: str = "buffer") -> SsrFft:
     return SsrFft(name="f", sim=Simulation(), L=L, direction=direction, inverse=inverse, reorder=reorder,
-                  lanes=lanes)
+                  lanes=lanes, commutator=commutator)
 
 
 def _chain(L: int, direction: str = "fixed", **build):
     fft = _fft(L, direction, **build)
-    return chain_for(fft.geo, chain_depths(fft, default_platform()), reorder=fft.reorder, lanes=fft.lanes)
+    return chain_for(fft.geo, chain_depths(fft, default_platform()), reorder=fft.reorder, lanes=fft.lanes,
+                     commutator=fft.commutator)
 
 
 def drive(L: int, direction: str, n: int, gaps: list[int], *, seed: int = 0, stall_pct: int = 0,
@@ -87,7 +90,7 @@ def replay(rec: dict) -> tuple[list[int], list[int]]:
                       seed=rec["seed"], stall_pct=rec["stall_pct"],
                       start=rec["rtl"].get("first_in_cycle", START), dir_beats=rec["rtl"].get("dir_beats", []),
                       inverse=rec.get("inverse", False), reorder=rec.get("reorder", "pingpong"),
-                      lanes=rec.get("lanes", False))
+                      lanes=rec.get("lanes", False), commutator=rec.get("commutator", "buffer"))
     return [x - ins[0] for x in ins], [x - ins[0] for x in outs]
 
 
@@ -140,12 +143,58 @@ def test_a_build_not_modelled_or_not_measured_is_refused():
     geo = Geometry(64)
     depths = HAND_FIT["fixed"]
     assert chain_for(geo, depths).tasks
-    for kw in ({"commutator": "delay"},):
-        with pytest.raises(ValueError, match="models"):
-            chain_for(geo, depths, **kw)
+    # every structure the block builds is modelled; a name it does not have is refused, naming what is
+    assert all(modelled(reorder=r, commutator=c, lanes=ln) for r in hls.REORDERS for c in hls.COMMUTATORS
+               for ln in (False, True))
+    with pytest.raises(ValueError, match="models commutator='buffer' or 'delay'"):
+        chain_for(geo, depths, commutator="systolic")
     with pytest.raises(ValueError, match="no measured depth"):
         chain_for(geo, {k: v for k, v in depths.items() if k != "st1"})
     assert list(task_groups(geo)) == list(depths)
     # pysim="words" on a configuration the platform has not measured: refused, naming the command
     with pytest.raises(ValueError, match="ssr_fft_calibrate"):
         SsrFft(name="f", sim=Simulation(), L=64, inverse=True, reorder="pingpong", pysim="words")
+
+
+@pytest.mark.parametrize("d", [1, 4, 16])
+def test_the_delay_commutators_tick_is_cycle_refs(d):
+    """:class:`DelayModel`'s input side against ``cycle_ref.CommutatorTask`` (the C++ body statement for
+    statement), words arriving with random gaps inside and between groups: the same words leave, in order,
+    on the same tick -- the bubble groups, the stalls and the hold of a word that comes in during a bubble
+    group included."""
+    from collections import deque
+
+    import numpy as np
+
+    from waveflow.dsp.ssr_fft.cycle_ref import CommutatorTask
+
+    for seed in range(8):
+        rng = np.random.default_rng(seed)
+        n = 4 * d * 6
+        gaps = {i: int(rng.integers(0, 3 * d)) for i in range(n) if rng.random() < 0.2}
+        ref, model = CommutatorTask(d), DelayModel("cm", (4 - 1) * d, 1, d=d)
+        fin_ref, fin_model = deque(), deque()
+        out_ref: list = []
+        got_ref, got_model = [], []
+        nxt, wait = 0, gaps.get(0, 0)
+        for c in range(20 * n + 40 * d):
+            if nxt < n:
+                if wait:
+                    wait -= 1
+                else:
+                    word = (4 * nxt, 4 * nxt + 1, 4 * nxt + 2, 4 * nxt + 3)
+                    fin_ref.append(word)
+                    fin_model.append(word)
+                    nxt += 1
+                    wait = gaps.get(nxt, 0)
+            k = len(out_ref)
+            ref.step(fin_ref, out_ref)
+            got_ref += [c] * (len(out_ref) - k)
+            _, took, out = model.tick(bool(fin_model))
+            if took:
+                fin_model.popleft()
+            if out is not None:
+                got_model.append((c, out))
+        assert len(got_ref) == n, (d, seed)
+        assert got_model == [(c, i) for i, c in enumerate(got_ref)], (d, seed)
+        assert not model.holds()
