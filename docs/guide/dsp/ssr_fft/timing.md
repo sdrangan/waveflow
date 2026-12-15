@@ -217,9 +217,9 @@ at a time.
 It is the one pysim that is **exact under back-pressure**: a consumer that stalls the FFT, the limit
 above. Against the RTL (Vitis HLS / xsim 2025.1) it reproduces:
 
-- every input and output beat of 39 runs, with the sink stalling 0 to 75% of cycles, frames back to back
-  or at random gaps: `L` = 64, 256, 1024, forward and inverse, the direction fixed or runtime, the lanes
-  boundary and the stream-of-blocks reorder (`tests/dsp/ssr_fft/test_chain.py`,
+- every input and output beat of 63 runs, with the sink stalling 0 to 75% of cycles, frames back to back
+  or at random gaps: `L` = 64, 256, 1024, forward and inverse, the direction fixed or runtime, and the lanes
+  boundary and the stream-of-blocks reorder each at `L` = 64, 256 and 1024 (`tests/dsp/ssr_fft/test_chain.py`,
   `examples/ssr_fft/backpressure.json`);
 - every frame's latency and interval in `gaps.json`, at `L` = 16 to 4096, back to back, at each constant
   gap and at random gaps.
@@ -234,7 +234,7 @@ the default. It models the buffered commutators, either reorder and either bound
 ## What is open
 
 - **The SOB reorder in `pysim="tasks"`** is timed with a fixed reader start-up of 5 cycles, which
-  reproduces the RTL's `L/R + 5`; measured at one length (`L = 64`, where its record gives the same 5).
+  reproduces the RTL's `L/R + 5`; its records give the same 5 at `L = 64`, 256 and 1024.
 - **Widths other than 16 bits** are unmeasured against the pysim.
 - **A back-pressured output** in `pysim="tasks"` or `"flat"` (above): the FFT holding a frame is not
   modelled there. Use `pysim="words"`.

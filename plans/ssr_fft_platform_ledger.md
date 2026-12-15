@@ -480,6 +480,30 @@ A fresh worktree of main at `de142289` (no build left from earlier runs).
 - **Commit** the new records with `git add -f`, and the runs in `examples/ssr_fft/backpressure.json`.
 - **Docs.** Update `calibration.md`'s table and its "not measured" list.
 
+**Status (2026-12-15): done.** Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz throughout. Four records filed on
+the packaged platform (13 configurations now), each from a csynth and a traced XSI run of two frames:
+
+| configuration | record | estimated clock (ns) | BRAM_18K | DSP | FF | LUT | output task's latency |
+|---|---|---|---|---|---|---|---|
+| `L = 256`, `reorder="sob"` | `ssr_fft-942a9d6f` | 2.901 | 40 | 36 | 10,503 | 14,074 | `rr` 5 |
+| `L = 1024`, `reorder="sob"` | `ssr_fft-719b2e7b` | 2.901 | 60 | 48 | 25,689 | 22,216 | `rr` 5 |
+| `L = 256`, `lanes=True` | `ssr_fft-2ca05ff7` | 2.901 | 34 | 36 | 10,940 | 14,409 | `lanes_out` 2 |
+| `L = 1024`, `lanes=True` | `ssr_fft-0c19fb32` | 2.901 | 54 | 48 | 26,526 | 22,703 | `lanes_out` 2 |
+
+Every other task's latency is the ping-pong build's of that length (the transposer and the stages are the
+same RTL). The SOB reader's latency is 5 at all three lengths, so `pysim="tasks"`' fixed start-up of 5 holds
+measured at 64, 256 and 1024.
+
+- **24 backpressure runs** (4 configurations x stall 0 / 25 / 50 / 75 back to back, then 25 and 50 with
+  random gaps), every one bit-exact, filed in `examples/ssr_fft/backpressure.json` (63 runs now). RTL peak
+  words in flight: 336-397 at `L = 256` (5.2-6.2 frames), 1,228-1,458 at `L = 1024` (4.8-5.7 frames).
+- **The gate:** `test_chain_reproduces_every_rtl_beat` replays **every input and output beat of all 63 runs**
+  -- the 24 new included -- through the chain whose depths are the new records'. `chain.modelled()` takes
+  no length, and `SobModel`, built from the `L = 64` lock traces, needed nothing at 256 or 1024. No miss, so
+  no new fidelity row.
+- **Docs:** `calibration.md`'s table (13 rows) and its "not measured" list; `timing.md`'s run count and its
+  open item on the SOB start-up; `chain.py`'s docstrings.
+
 ### Stage 9. `commutator="delay"`
 
 - **Today.** The calibration builds only the buffered commutators. The word chain does not model the delay

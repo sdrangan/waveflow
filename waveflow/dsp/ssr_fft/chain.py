@@ -24,8 +24,9 @@ The free-running tasks of ``src/ssr_fft_tasks.h``, as their bodies behave at RTL
   reader handing two blocks over by locks, the reader's firing ending only once the port's slice drains.
 
 Checked word for word against the RTL: every beat of every port and internal channel of a traced run, and
-every input and output beat of 39 runs back to back and with random gaps, the sink stalling 0-75% of cycles
--- ``L = 64, 256, 1024``, forward and inverse, the runtime direction, the lanes, the stream-of-blocks reorder
+every input and output beat of 63 runs back to back and with random gaps, the sink stalling 0-75% of cycles
+-- ``L = 64, 256, 1024``, forward and inverse, the runtime direction, the lanes and the stream-of-blocks reorder
+at each length
 (``tests/dsp/ssr_fft/test_chain.py``, ``examples/ssr_fft/backpressure.json``).  Timing only: a word
 is its index; what it carries is the model's (``model.py``).
 
@@ -92,7 +93,8 @@ class SobModel:
       (Vitis holds a task's done until its ``axis`` slices drain): a cycle after that last output beat, or
       on it if the sink stalled the cycle before.
 
-    Every beat of six runs (back to back and with random gaps, the sink stalling 0-75%) and the lock events
+    Every beat of eighteen runs (``L = 64, 256, 1024``, back to back and with random gaps, the sink stalling
+    0-75%; built at ``L = 64``, then replayed unchanged at the other two) and the lock events
     of two traced ones (``examples/ssr_fft/backpressure.json``, ``plans/ssr_fft_platform_ledger.md`` Stage 3).
     ``group``: the words of a block (``L/R``)."""
 

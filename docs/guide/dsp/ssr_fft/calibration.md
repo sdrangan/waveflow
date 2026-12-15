@@ -42,7 +42,7 @@ Two pysims read the same hops:
 
 ## What the packaged platform holds
 
-`xczu48dr_250mhz_vitis2025_1` (Vitis HLS / xsim 2025.1, 250 MHz). Nine configurations, all with the
+`xczu48dr_250mhz_vitis2025_1` (Vitis HLS / xsim 2025.1, 250 MHz). Thirteen configurations, all with the
 buffered commutators; the ping-pong reorder and the `RadixWord` boundary unless the row says otherwise:
 
 | `L` | direction | build | estimated clock (ns) | BRAM_18K | DSP | FF | LUT |
@@ -52,7 +52,11 @@ buffered commutators; the ping-pong reorder and the `RadixWord` boundary unless 
 | 64 | forward | `lanes=True` | 2.855 | 6 | 24 | 5,892 | 10,021 |
 | 64 | forward | `reorder="sob"` | 2.855 | 11 | 24 | 5,567 | 9,730 |
 | 256 | forward | | 2.901 | 34 | 36 | 10,633 | 14,225 |
+| 256 | forward | `lanes=True` | 2.901 | 34 | 36 | 10,940 | 14,409 |
+| 256 | forward | `reorder="sob"` | 2.901 | 40 | 36 | 10,503 | 14,074 |
 | 1024 | forward | | 2.901 | 54 | 48 | 26,203 | 22,519 |
+| 1024 | forward | `lanes=True` | 2.901 | 54 | 48 | 26,526 | 22,703 |
+| 1024 | forward | `reorder="sob"` | 2.901 | 60 | 48 | 25,689 | 22,216 |
 | 4096 | forward | | 2.916 | 154 | 60 | 76,740 | 43,444 |
 | 1024 | inverse | | 2.901 | 54 | 48 | 26,197 | 22,519 |
 | 64 | runtime | | 2.855 | 6 | 24 | 6,463 | 10,972 |
@@ -92,6 +96,6 @@ Build in a short directory: on Windows, csynth fails silently past the path limi
 
 - **`commutator="delay"`.** The calibration builds the buffered commutators only, and the word chain does
   not model the delay lines.
-- **The stream-of-blocks reorder and the lanes boundary** are measured at `L = 64` only; another length is
-  one command (`--reorder sob`, `--lanes`).
+- **The stream-of-blocks reorder and the lanes boundary** are measured at `L = 64, 256, 1024` (forward);
+  another length, or the inverse, is one command (`--reorder sob`, `--lanes`, `--inverse`).
 - **Formats other than the 16-bit default** have no record on the packaged platform.
