@@ -285,6 +285,9 @@ class StreamBlockCodegenStep(BuildStep):
     #: names its platform's (:mod:`waveflow.calib.fixtures.stream_blocks`).
     part: str | None = None
     period_ns: float | None = None
+    #: ``"internal"``: generate the module's calibration shell (:func:`~waveflow.hw.shell.shell_of`), the
+    #: kernel a harness with that context synthesizes.
+    context: str = "ports"
     description = "Generate the stream helpers, the blocks' bodies and the free-running top."
     params: ClassVar[dict] = {}
     produces: ClassVar[dict] = {"include": Path(INCLUDE_DIR), "gen": Path(GEN_DIR)}
@@ -295,6 +298,8 @@ class StreamBlockCodegenStep(BuildStep):
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
         root = Path(config.root_dir)
         mod, _top = make(self.kind, self.n_out, self.bitwidth, self.frame_bursts, self.policy, self.credits)
+        if self.context != "ports":
+            mod = harness(mod, context=self.context).dut()
         generate_for(root, mod, part=self.part or DEFAULT_PART, period_ns=self.period_ns or DEFAULT_PERIOD_NS)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR}
 
@@ -302,19 +307,24 @@ class StreamBlockCodegenStep(BuildStep):
 def build_block_dag(work_dir, kind: str, n: int = 2, bitwidth: int = 32, frame_bursts: int = 1,
                     policy: str = "priority", workload: str | dict = "test",
                     credits: int = 1, trace: bool = False, part: str | None = None,
-                    period_ns: float | None = None, n_cycles: int = 4000) -> tuple[BuildDag, str]:
+                    period_ns: float | None = None, n_cycles: int = 4000,
+                    context: str = "ports") -> tuple[BuildDag, str]:
     """``codegen``, then the system steps of the module's harness; returns the DAG and the top's name.
     *workload* is a kind the module names or the stimulus itself (:func:`~waveflow.hw.harness.harness`).
     *trace* traces the XSI run: the waveform of the top's own nets, its internal links among them
     (``SystemXsiStep.trace``; :mod:`waveflow.streams.dispatch_timing` reads a pool's).  *part* /
-    *period_ns* are the csynth target, the gates' by default; *n_cycles* bounds the RTL run."""
+    *period_ns* are the csynth target, the gates' by default; *n_cycles* bounds the RTL run.  *context*
+    ``"internal"`` builds the module in its calibration shell (``harness(..., context="internal")``): its
+    ports internal FIFOs, as inside a composite; the top's name then ends ``_sh``."""
     mod, top = make(kind, n, bitwidth, frame_bursts, policy, credits)
+    if context != "ports":
+        top = f"{top}_sh"
     dag = BuildDag()
     dag.add(StreamBlockCodegenStep(name="codegen", kind=kind, n_out=n, bitwidth=bitwidth,
                                    frame_bursts=frame_bursts, policy=policy, credits=credits,
-                                   part=part, period_ns=period_ns))
-    add_system_steps(dag, harness(mod, workload=workload, n_cycles=n_cycles), work_dir=work_dir, top=top,
-                     trace=trace)
+                                   part=part, period_ns=period_ns, context=context))
+    add_system_steps(dag, harness(mod, workload=workload, n_cycles=n_cycles, context=context),
+                     work_dir=work_dir, top=top, trace=trace)
     return dag, top
 
 

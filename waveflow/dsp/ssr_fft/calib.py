@@ -42,12 +42,13 @@ def _params(fft: Any) -> dict:
 def identity(fft: Any):
     """The FFT's :class:`~waveflow.calib.module_key.ModuleIdentity`: its class and build parameters (``L``,
     the formats, ``reorder``, ``lanes``, ``inverse``, ``direction``, ``commutator``) -- the RTL it builds.
-    Not its ``pysim``, which changes no hardware."""
+    Not its ``pysim``, which changes no hardware: the copy it elaborates is told ``"tasks"``, since the
+    default (``"auto"``) would look this record up again."""
     from waveflow.calib.module_key import identify
 
     from .hw import SsrFft
 
-    return identify(SsrFft, _params(fft))
+    return identify(SsrFft, {**_params(fft), "pysim": "tasks"})
 
 
 def latency_from_hops(hops: list, fill: int = 0) -> dict[str, int]:

@@ -1,0 +1,99 @@
+{
+  "basis": [
+    "n",
+    "rr",
+    "w",
+    "fb"
+  ],
+  "targets": [
+    "residual"
+  ],
+  "table": [
+    {
+      "point": [
+        2.0,
+        0.0,
+        32.0,
+        1.0
+      ],
+      "values": {
+        "residual": 1.0
+      }
+    },
+    {
+      "point": [
+        2.0,
+        1.0,
+        32.0,
+        1.0
+      ],
+      "values": {
+        "residual": 2.0
+      }
+    },
+    {
+      "point": [
+        4.0,
+        0.0,
+        32.0,
+        1.0
+      ],
+      "values": {
+        "residual": 1.0
+      }
+    },
+    {
+      "point": [
+        4.0,
+        1.0,
+        32.0,
+        1.0
+      ],
+      "values": {
+        "residual": 2.0
+      }
+    }
+  ],
+  "_fit_summary": {
+    "features": [
+      "n",
+      "rr",
+      "w",
+      "fb"
+    ],
+    "ranges": {
+      "n": [
+        2.0,
+        4.0
+      ],
+      "rr": [
+        0.0,
+        1.0
+      ],
+      "w": [
+        32.0,
+        32.0
+      ],
+      "fb": [
+        1.0,
+        1.0
+      ],
+      "span_rtl": [
+        2.0,
+        3.0
+      ],
+      "span_pysim": [
+        2.0,
+        3.0
+      ],
+      "current_dly": [
+        1.0,
+        2.0
+      ]
+    },
+    "n_points": 4,
+    "max_abs_residual": 0.0,
+    "max_rel_residual": 0.0,
+    "n_free_params": 4
+  }
+}

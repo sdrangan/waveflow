@@ -367,7 +367,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 649 + 3 -> 652 on 2026-12-15 (plans/ssr_fft_platform_ledger.md Stage 4): os_filterbank's pre alone at RTL,
 #: recordings equal to pysim's (tests/examples/test_os_filterbank.py), and StreamPass framed and plain, the
 #: block a calibration shell puts on each port (tests/streams/test_pass.py).
-WANT_XSI_GATES = 652
+#: 652 + 1 -> 653 on 2026-12-15 (plans/ssr_fft_platform_ledger.md Stage 10): the dispatcher re-measured in its
+#: calibration shell at 4 workers round-robin against the committed shell table (timing-fidelity row 9;
+#: tests/streams/test_stream_timing.py).
+WANT_XSI_GATES = 653
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

@@ -213,6 +213,24 @@ A job firing then waits its job gap before the copy, and a credit firing its own
 pysim reproduces every row (`tests/streams/test_stream_timing.py`; at RTL, `-m xsi`). A point the
 platform has not measured (3 workers, say) is refused when the block is built, and a clock other than the
 platform's when the simulation starts. The same `platform_dir` on `DispatchPool` times both of its blocks.
+
+**Inside a composite** a block's ports are internal FIFOs, not a top's AXI-Stream ports, and a firing costs
+less. So the platform holds a second table per block, measured in its calibration shell (every port an
+internal FIFO behind a `StreamPass`, `waveflow.hw.shell`; `python -m waveflow.calib.fixtures.stream_blocks
+--context internal`), and a block inside a synthesized composite -- `DispatchPool`'s two -- takes it wherever
+it holds the block's points; elsewhere the table above. Measured at 2 and 4 ports, 32 bits and 1-burst
+frames, and keyed by width and frame (both blocks: a shell table says nothing of another width, which takes
+the alone table) (xczu48dr at 4 ns, Vitis HLS / xsim 2025.1):
+
+| ports | dispatcher: job gap, first-free / round-robin | a credit firing | arbiter, priority / round-robin |
+|---|---|---|---|
+| 2 | 2 / 2 | 3 / 3 | 2 / 3 |
+| 4 | 2 / 4 | 3 / 5 | 2 / 3 |
+
+A cycle less than alone almost everywhere. With them the pool at one credit, 40 jobs, ends where the RTL
+does: 522 cycles against 524 at 2 and 4 workers first-free and 2 round-robin, 681 against 682 at 4
+round-robin, every job on the RTL's worker and in its order (`python -m waveflow.streams.dispatch_timing
+--pool-fidelity`); with the alone tables it ran 6 to 15% long (601 and 721).
 The model adds one `timeout` a firing: pysim's cost stays a few events a burst, whatever the burst's length.
 Committing on a burst's first word adds a wake at that word: the 4-worker pool at one credit, 40 jobs,
 untimed, runs in 312 SimPy events at 8 words a job and 313 at 512, against 271 and 237 when the blocks
@@ -220,12 +238,9 @@ waited for whole bursts; 3.3 and 5.2 ms of wall time against 2.5 and 4.3.
 
 **Where it is not yet exact.**
 
-- **Inside a composite.** The table is each block alone, every port a top-level AXI-Stream port. In the
-  pool at 250 MHz, `s_free` an internal FIFO, a credit firing adds 2 cycles to a job gap at 2 workers
-  first-free and 4 at 4 round-robin, against the table's 4 and 5. So the timed pool runs 6 to 15% long
-  (40 jobs at one credit: 601 cycles against the RTL's 524 at 2 workers, 721 against 682 at 4
-  round-robin), where the untimed one runs 31 to 47% short (362). A design that needs it exact calibrates
-  the cost in context, by tracing its composite.
+- **Inside a composite, at a point the shell has not measured** (8 or 16 ports, another width or frame):
+  the alone table, a cycle or so long a firing. Measure the point in the shell (`--context internal
+  --n ...`).
 - **Another width or frame.** At 128 bits with 2-burst frames every job gap is a cycle longer than the
   table's, and the credit firing the same (4 workers).
 

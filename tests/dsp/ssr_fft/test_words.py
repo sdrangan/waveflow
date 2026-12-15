@@ -81,4 +81,57 @@ def test_words_refuses_a_build_not_measured():
     with pytest.raises(ValueError, match="measured"):
         SsrFft(name="f", sim=Simulation(), L=64, inverse=True, reorder="pingpong", pysim="words")
     with pytest.raises(ValueError, match="measured"):
-        SsrFft(name="f", sim=Simulation(), L=256, reorder="sob", pysim="words")
+        SsrFft(name="f", sim=Simulation(), L=16, reorder="sob", pysim="words")
+
+
+# -- the default (plans/ssr_fft_platform_ledger.md Stage 7) ------------------------------------------------
+@pytest.mark.parametrize("build", ({"L": 64}, {"L": 64, "reorder": "pingpong"}, {"L": 1024, "reorder": "pingpong"},
+                                   {"L": 1024, "reorder": "pingpong", "inverse": True},
+                                   {"L": 64, "reorder": "pingpong", "lanes": True},
+                                   {"L": 64, "reorder": "pingpong", "direction": "runtime"},
+                                   {"L": 64, "reorder": "pingpong", "commutator": "delay"}))
+def test_the_default_is_words_where_modelled_and_measured(build):
+    """``pysim`` left at its default: the word chain, for a build the chain models and the packaged platform
+    has measured -- resolved when the FFT is built, ``pysim`` then naming it."""
+    fft = SsrFft(name="f", sim=Simulation(), **build)
+    assert fft.pysim == "words"
+    assert fft._chain is not None
+    assert all(t.passive for t in fft.tasks)
+
+
+@pytest.mark.parametrize("build", ({"L": 64, "reorder": "pingpong", "inverse": True},    # not measured
+                                   {"L": 16, "reorder": "sob"},                            # not measured
+                                   {"L": 64, "reorder": "pingpong", "commutator": "delay",
+                                    "inverse": True},                                      # not measured
+                                   {"L": 64, "reorder": "pingpong", "timed": False}))      # untimed
+def test_the_default_is_tasks_elsewhere(build):
+    fft = SsrFft(name="f", sim=Simulation(), **build)
+    assert fft.pysim == "tasks"
+    assert getattr(fft, "_chain", None) is None
+    assert not any(t.passive for t in fft.tasks)
+
+
+def test_an_explicit_pysim_keeps_its_meaning(tmp_path):
+    """``"tasks"`` on a measured build is still the per-task pysim; ``"words"`` on an unmeasured one is still
+    refused; and a ``platform_dir`` without this configuration's record still refuses the default, as it
+    refuses ``"tasks"`` (its task latencies are looked up there)."""
+    fft = SsrFft(name="f", sim=Simulation(), L=64, reorder="pingpong", pysim="tasks")
+    assert fft.pysim == "tasks" and getattr(fft, "_chain", None) is None
+    with pytest.raises(ValueError, match="measured"):
+        SsrFft(name="f", sim=Simulation(), L=64, reorder="pingpong", inverse=True, pysim="words")
+    with pytest.raises(LookupError, match="ssr_fft_calibrate"):
+        SsrFft(name="f", sim=Simulation(), L=64, reorder="pingpong", platform_dir=tmp_path)
+    with pytest.raises(ValueError, match="pysim"):
+        SsrFft(name="f", sim=Simulation(), L=64, pysim="cycles")
+
+
+def test_the_default_runs_the_word_chain(tmp_path):
+    """The testbench with ``pysim="auto"``: the same beats as ``"words"`` (the RTL's, polite sink)."""
+    if "L64_buffer_stall0" not in RUNS:
+        pytest.skip("examples/ssr_fft/backpressure.json not present")
+    tb = SsrFftTB(name="tb", sim=Simulation(), root=Path(tmp_path), length=64, n_frames=8, reorder="pingpong",
+                  pysim="auto")
+    write_scenario(Path(tmp_path), tb.n_frames, tb.length, **tb.config)
+    assert tb.dut.pysim == "words"
+    tb.sim.run_sim()
+    assert frames_equal(pysim_output(tb), golden(8, 64))

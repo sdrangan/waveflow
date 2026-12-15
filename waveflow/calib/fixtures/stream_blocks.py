@@ -34,6 +34,15 @@ unchanged at RTL and in pysim.
     python -m waveflow.calib.fixtures.stream_blocks --work <short dir> [--blocks arbiter dispatch]
                                                     [--n 2 4 8 16] [--remeasure] [--jobs 3]
     python -m waveflow.calib.fixtures.stream_blocks --work <short dir> --spot
+    python -m waveflow.calib.fixtures.stream_blocks --work <short dir> --context internal
+
+``--context internal`` measures the arbiter and the dispatcher in their calibration shells
+(:mod:`waveflow.hw.shell`: every port an internal FIFO behind a ``StreamPass``, a word a cycle, so the gaps
+at the shell's ports are the block's) at :data:`INTERNAL_NS` ports, 32 bits and 1-burst frames, and files
+each as ``<component>_internal``, keyed by width and frame (``timing.BASIS_INTERNAL``): what the block
+costs inside a composite at that width and frame (``timing.attach`` uses it there).  In ``DispatchPool`` at 250 MHz the dispatcher's job gap with one credit between is 5 cycles at 2
+workers first-free and 9 at 4 round-robin, and the shell gives the same (2 + 3 and 4 + 5) where the alone
+table gives 3 + 4 and 5 + 5 (``plans/ssr_fft_platform_ledger.md`` Stage 10, timing-fidelity row 9).
 """
 from __future__ import annotations
 
@@ -50,6 +59,8 @@ from waveflow.streams import timing as st
 
 #: The worker / input counts the shipped calibration covers.
 NS = (2, 4, 8, 16)
+#: The counts measured in the calibration shell (``--context internal``): ``DispatchPool``'s at 2 and 4.
+INTERNAL_NS = (2, 4)
 POLICIES = {"arbiter": ("priority", "round_robin"), "dispatch": ("first_free", "round_robin"),
             "demux": ("sel", "header")}
 #: Points past the default width and frame (32 bits, 1-burst frames) that a design needs, as
@@ -188,8 +199,10 @@ def widen(bursts, bitwidth: int):
 
 
 def rtl_spans(block: str, n: int, policy: str, root: Path, platform_dir, *, bitwidth: int = 32,
-              frame_bursts: int = 1, credit_word: int = 0) -> list[tuple[int, int, int]]:
-    """Build *block* alone at the platform's target, run it under XSI, and return its output bursts."""
+              frame_bursts: int = 1, credit_word: int = 0, context: str = "ports") -> list[tuple[int, int, int]]:
+    """Build *block* alone at the platform's target, run it under XSI, and return its output bursts.
+    *context* ``"internal"``: in its calibration shell, every port an internal FIFO behind a
+    ``StreamPass`` (a word a cycle, so the gaps at the shell's ports are the block's)."""
     from waveflow.build.build import BuildConfig
     from waveflow.streams import rtl
     from waveflow.streams.arbiter import frames_of
@@ -203,7 +216,7 @@ def rtl_spans(block: str, n: int, policy: str, root: Path, platform_dir, *, bitw
                     "s_free": widen(credit_bursts(credit_word), bitwidth)}
         dag, top = rtl.build_block_dag(root / "xw", "dispatch", n, bitwidth, frame_bursts, policy,
                                        workload=workload, credits=JOBS, part=part, period_ns=1e9 / hz,
-                                       n_cycles=N_CYCLES)
+                                       n_cycles=N_CYCLES, context=context)
         outs = [f"m_out_{k}" for k in range(n)]
     elif block == "demux":
         header = policy == "header"
@@ -211,12 +224,12 @@ def rtl_spans(block: str, n: int, policy: str, root: Path, platform_dir, *, bitw
         workload = {"s_in": widen(frames, bitwidth), **({} if header else {"s_sel": widen(sel, bitwidth)})}
         dag, top = rtl.build_block_dag(root / "xw", "demux_hdr" if header else "demux", n, bitwidth,
                                        frame_bursts, workload=workload, part=part, period_ns=1e9 / hz,
-                                       n_cycles=N_CYCLES)
+                                       n_cycles=N_CYCLES, context=context)
         outs = [f"m_out_{k}" for k in range(n)]
     else:
         workload = {f"s_in_{k}": widen(frames_of(k, frame_bursts, "long"), bitwidth) for k in range(n)}
         dag, top = rtl.build_block_dag(root / "xw", "arbiter", n, bitwidth, frame_bursts, policy,
-                                       workload=workload, part=part, period_ns=1e9 / hz, n_cycles=N_CYCLES)
+                                       workload=workload, part=part, period_ns=1e9 / hz, n_cycles=N_CYCLES, context=context)
         outs = ["m_out"]
     res = dag.run(BuildConfig(root_dir=root, params={"synth": "build"}), through="system_xsi")
     bad = {k: r.message for k, r in res.items() if not r.success}
@@ -336,22 +349,29 @@ class _StreamBlockFixture:
     only to the two fixtures below."""
 
     block: str = ""
+    #: Where the block is measured: alone (``"ports"``) or in its calibration shell (``"internal"``).
+    context: str = "ports"
 
-    def __init__(self, ns=NS) -> None:
-        self.ns = tuple(ns)
+    def __init__(self, ns=None) -> None:
+        self.ns = tuple(ns or (NS if self.context == "ports" else INTERNAL_NS))
 
     def points(self) -> list[tuple[int, str, int, int]]:
         """Every point calibrated, ``(n, policy, bitwidth, frame_bursts)``: each count under each policy at
         32 bits and 1-burst frames, and the block's :data:`EXTRA` points (only those whose count is swept,
-        when ``--n`` narrows the sweep)."""
-        extra = EXTRA[self.block] if self.ns == tuple(NS) else [x for x in EXTRA[self.block] if x[0] in self.ns]
+        when ``--n`` narrows the sweep; none in the calibration shell)."""
+        if self.context != "ports":
+            extra = []
+        elif self.ns == tuple(NS):
+            extra = EXTRA[self.block]
+        else:
+            extra = [x for x in EXTRA[self.block] if x[0] in self.ns]
         return [(n, p, 32, 1) for n in self.ns for p in POLICIES[self.block]] + list(extra)
 
     def feat(self, n: int, policy: str, code=None, w: int = 32, fb: int = 1) -> dict[str, float]:
         """A point's features: the arbiter's carry its width and frame (``timing.BASIS``)."""
         if self.block == "demux":
             return st.demux_features(n, policy == "header", w, fb)
-        wf = {"w": w, "fb": fb} if "w" in st.BASIS[self.block] else {}
+        wf = {"w": w, "fb": fb} if "w" in st.basis(self.block, self.context) else {}
         return st.features(n, policy == "round_robin", code, **wf)
 
     def sweep(self) -> list[SweepPoint]:
@@ -361,8 +381,10 @@ class _StreamBlockFixture:
     # -- one point, both sides --------------------------------------------------------------------
     def rtl_rows(self, n: int, policy: str, work_dir, w: int = 32, fb: int = 1) -> dict[str, list[dict]]:
         """Measure ``(n, policy, w, fb)`` at RTL: ``{run label: firing rows}`` (spans in cycles)."""
-        spans = rtl_spans(self.block, n, policy, Path(work_dir) / f"{self.block}_{_label(n, policy, w=w, fb=fb)}",
-                          self._platform_dir, bitwidth=w, frame_bursts=fb)
+        sh = "" if self.context == "ports" else "_sh"
+        spans = rtl_spans(self.block, n, policy,
+                          Path(work_dir) / f"{self.block}{sh}_{_label(n, policy, w=w, fb=fb)}",
+                          self._platform_dir, bitwidth=w, frame_bursts=fb, context=self.context)
         return self._rows(n, policy, spans, rtl=True, w=w, fb=fb)
 
     def pysim_rows(self, n: int, policy: str, tm, clk, w: int = 32, fb: int = 1) -> dict[str, list[dict]]:
@@ -371,7 +393,7 @@ class _StreamBlockFixture:
 
     def _rows(self, n, policy, spans, *, rtl: bool, tm=None, clk=None, w: int = 32,
               fb: int = 1) -> dict[str, list[dict]]:
-        cid = st.COMPONENTS[self.block]
+        cid = st.component(self.block, self.context)
         out = {}
         if self.block == "dispatch":
             jc = job_and_credit([(s, e) for s, e, _ in spans])
@@ -401,7 +423,7 @@ class _StreamBlockFixture:
         self._platform_dir = Path(platform_dir)
         _part, hz = _target(platform_dir)
         clk = Clock(freq=hz)
-        tm = st.model(self.block, platform_dir, clk)
+        tm = st.model(self.block, platform_dir, clk, context=self.context)
         points = self.points()
         kinds = ("job", "credit") if self.block == "dispatch" else (None,)
         todo = [(n, p, w, fb) for n, p, w, fb in points
@@ -474,6 +496,24 @@ class DispatchFixture(_StreamBlockFixture, ComponentFixture):
     run_pysim = _no_run_pysim
 
 
+class ArbiterInternalFixture(_StreamBlockFixture, ComponentFixture):
+    """The arbiter in its calibration shell (``--context internal``)."""
+    component = st.component("arbiter", "internal")
+    basis = st.basis("arbiter", "internal")
+    block = "arbiter"
+    context = "internal"
+    run_pysim = _no_run_pysim
+
+
+class DispatchInternalFixture(_StreamBlockFixture, ComponentFixture):
+    """The dispatcher in its calibration shell (``--context internal``)."""
+    component = st.component("dispatch", "internal")
+    basis = st.basis("dispatch", "internal")
+    block = "dispatch"
+    context = "internal"
+    run_pysim = _no_run_pysim
+
+
 class DemuxFixture(_StreamBlockFixture, ComponentFixture):
     """``StreamDemux`` alone, both its bodies (``route``: by ``s_sel``, by a header field): a span is the
     idle cycles between consecutive frames across its outputs, every output read as it comes."""
@@ -489,6 +529,11 @@ FIXTURES = ({"arbiter": register(ArbiterFixture()), "dispatch": register(Dispatc
              "demux": register(DemuxFixture())}
             if __name__ != "__main__" else {"arbiter": ArbiterFixture(), "dispatch": DispatchFixture(),
                                             "demux": DemuxFixture()})
+#: The same blocks measured in their calibration shells (``--context internal``), by block.
+INTERNAL_FIXTURES = ({"arbiter": register(ArbiterInternalFixture()),
+                      "dispatch": register(DispatchInternalFixture())}
+                     if __name__ != "__main__" else {"arbiter": ArbiterInternalFixture(),
+                                                     "dispatch": DispatchInternalFixture()})
 
 
 def main(argv=None) -> None:
@@ -498,13 +543,20 @@ def main(argv=None) -> None:
     ap.add_argument("--platform-dir", type=Path, default=(packaged_platforms_dir() or Path(".")) / st.PLATFORM)
     ap.add_argument("--work", type=Path, default=None, help="a SHORT build directory")
     ap.add_argument("--blocks", nargs="+", choices=tuple(POLICIES), default=list(POLICIES))
-    ap.add_argument("--n", type=int, nargs="+", default=list(NS))
+    ap.add_argument("--n", type=int, nargs="+", default=None, help=f"the counts (default {NS}; {INTERNAL_NS} "
+                                                                       f"in the calibration shell)")
+    ap.add_argument("--context", choices=st.CONTEXTS, default="ports",
+                    help="internal: each block in its calibration shell (the arbiter and the dispatcher)")
     ap.add_argument("--remeasure", action="store_true")
     ap.add_argument("--jobs", type=int, default=3, help="RTL runs at once")
     ap.add_argument("--spot", action="store_true", help="the width / burst / stray-credit spot checks")
     a = ap.parse_args(argv)
+    classes = ({"arbiter": ArbiterFixture, "dispatch": DispatchFixture, "demux": DemuxFixture}
+               if a.context == "ports" else {"arbiter": ArbiterInternalFixture, "dispatch": DispatchInternalFixture})
     for b in a.blocks:
-        fx = {"arbiter": ArbiterFixture, "dispatch": DispatchFixture, "demux": DemuxFixture}[b](ns=a.n)
+        if b not in classes:
+            raise SystemExit(f"--context {a.context}: no calibration of {b} there")
+        fx = classes[b](ns=a.n)
         if a.spot:
             print(json.dumps({b: fx.spot(a.platform_dir, a.work)}, indent=1))
         else:

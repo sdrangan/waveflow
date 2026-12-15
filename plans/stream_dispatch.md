@@ -275,7 +275,10 @@ investigation is `plans/osfb_pysim_fidelity.md`. Stage 5, the curated example, w
    the arbiter-demux pair) by its `<body>_<template args>` prefix, the one instance with it. The prediction
    in `composite_gen._vitis_type_name` is unchanged; it is right for markov's chain core.
 5. **DECIDED 2026-11-22 (the user): no general fix now.** A design that needs the decision cost exact inside
-   a composite calibrates it in context, by tracing that composite. **The decision cost inside a composite** (Stage 7). The table is each block alone, every port a
+   a composite calibrates it in context, by tracing that composite. **Closed 2026-12-15**
+   (`plans/ssr_fft_platform_ledger.md` Stage 10, timing-fidelity row 9): both blocks measured in Stage 4's
+   calibration shell at 2 and 4 ports and filed as `<component>_internal`, which a block inside a synthesized
+   composite takes where it holds its points; the pool at one credit then ends within 2 cycles of the RTL. **The decision cost inside a composite** (Stage 7). The table is each block alone, every port a
    top-level AXI-Stream port; inside the pool the dispatcher's credit firing costs 2 to 4 cycles less, so
    the timed pool runs 7-17% long. Options: calibrate in context -- the pool, traced, gives a job gap with
    one credit between (`G + K`), not `G` and `K` apart, so the credit firing's in-pool cost would be taken

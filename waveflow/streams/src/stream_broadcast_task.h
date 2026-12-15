@@ -2,9 +2,12 @@
 #define WAVEFLOW_STREAMS_STREAM_BROADCAST_TASK_H
 // stream_broadcast_task.h -- StreamBroadcast's hls::task body (waveflow/streams/broadcast.py), framework.
 //
-// ONE FIRING = ONE WORD: read a word, write it to every output, TLAST included.  Nothing here knows a
-// message or a packet: the framing travels with the words, so each output carries exactly the input's
-// bursts.
+// A FREE-RUNNING ELEMENT STAGE: one while(1) loop at II=1 that copies a word, TLAST included, to every
+// output whenever one is waiting (docs/guide/vectorization/hls/loop_optimization.md, *A free-running
+// element stage*).  Nothing here knows a message or a packet: the framing travels with the words, so each
+// output carries exactly the input's bursts.  A word a cycle: the body it replaced, a word per firing and
+// unpipelined, took two cycles a word (measured at RTL, Vitis HLS / xsim 2025.1, at its own top's ports;
+// plans/ssr_fft_platform_ledger.md Stage 10), as StreamPass's did (waveflow/streams/src/stream_pass_task.h).
 //
 // Template parameters, in the order the composite generator supplies them (KernelTask: template_args,
 // then one word type per `framed` port, in signature order):
@@ -40,8 +43,14 @@ static inline void put_all(const ap_uint<W>& data, bool last, hls::stream<T0>& s
 
 template <int W, typename TI, typename... TO>
 static void stream_broadcast_task(hls::stream<TI>& s_in, hls::stream<TO>&... m_out) {
-    const TI x = s_in.read();
-    stream_broadcast_body::put_all<W>(ap_uint<W>(x.data), bool(x.last), m_out...);
+    while (1) {
+#pragma HLS PIPELINE II=1
+        if (!s_in.empty()) {
+            bool last;
+            const ap_uint<W> x = streamutils::read_boundary_word<TI, W>(s_in, last);
+            stream_broadcast_body::put_all<W>(x, last, m_out...);
+        }
+    }
 }
 
 #endif  // WAVEFLOW_STREAMS_STREAM_BROADCAST_TASK_H

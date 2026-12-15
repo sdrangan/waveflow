@@ -1,7 +1,8 @@
 # Plan: SsrFft's timing in the platform ledger; examples calibrate only their own stages
 
-**Status (2026-12-15): Stages 1-5 MERGED (PR #415, Stage 3 in PR #416). Stages 6-11 are handed to the lab
-machine: see [§4](#4-hand-off-to-the-lab-machine-stages-6-11), which is where the lab agent takes over.**
+**Status (2026-12-15): Stages 1-5 MERGED (PR #415, Stage 3 in PR #416). Stages 6-11 done on the lab
+machine, on branch `ssr-fft-finish` (PR #417, not merged): see [§4](#4-hand-off-to-the-lab-machine-stages-6-11)
+and the report, `plans/ssr_fft_finish.md`.**
 Follows `plans/ssr_fft_gap_throughput.md` (merged, PR #414). Measure with
 Vitis HLS / xsim **2025.1** on `xczu48dr` at 250 MHz, and name the version next to every number. One branch,
 one PR, a commit per stage.
@@ -381,7 +382,7 @@ That is fine.
   fields do not show the stalls. Only the chain replay drives the RTL's stall pattern.
 - **A DAG's pysim step cannot run twice on one system object.** It fails with "wait_any: another reader is
   already waiting". In `-m xsi` this can hit two tests in one process. Rerun the test alone before calling
-  it a regression (Stage 10 may fix it).
+  it a regression. (Fixed in Stage 10: the second run is fresh, and a change after a run is refused by name.)
 - **Windows only:** a long build path makes csynth fail silently. Use a short root, e.g. `C:\wfsc`.
 
 ### Stage 6. The environment, and the limited XSI check
@@ -399,6 +400,37 @@ That is fine.
    already broken; to tell, rerun that test alone on `d8e5f274` (main before #416). Fix the ones #416
    caused, in this stage's commit.
 
+**Status (2026-12-15, lab machine nyu-wirelesslab914, Vitis HLS / xsim 2025.1): done; nothing from #416.**
+A fresh worktree of main at `de142289` (no build left from earlier runs).
+
+- **Fast suite:** 7,295 passed, 13 failed, 142 skipped, 8 xfailed, 1 xpassed (384 quarantined), 9 minutes.
+  Every failure is the environment or was already there, none from #416:
+  - `test_system_top_unchanged::test_every_system_top_is_byte_identical` -- pre-existing: the golden digests
+    were not re-recorded when #415 (Stage 4) added the `os_filterbank` calibration shells and
+    `stream_kernel`'s calibration top -- 30 new cases, and **none of the 386 recorded tops moved**
+    (compared case by case), the SsrFft-holding ones included;
+  - `test_xsi_workspace_copies::test_there_are_workspaces_to_check` -- a fresh worktree has 2 example XSI
+    workspaces, the test wants 3;
+  - `test_dse_cg_run_agent` (3) -- `examples/ltbf_cg_mem_dse/data/drops/` is not in the checkout;
+  - `test_markov_figures` (2) -- `sync_status.json` and a figure are build products a fresh tree lacks;
+  - `tests/mcp/test_init_project.py` (4) -- the interpreter it selects, `/usr/bin/python3.12`, has no `mcp`;
+  - `test_retrieval_eval`, `test_usage_index` (1 each) -- the index has no generated code in a fresh tree.
+  The run rewrote the two `rfsoc4x2_bfm_250mhz` `vitis_fft` `corpus.csv` files again: restored.
+- **Limited XSI check** (34 gates):
+  - **The 16 SsrFft gates** (`tests/dsp/ssr_fft/test_xsi.py`), each csynth'd from scratch with
+    `endpoint_port_widths`: **16 passed**.
+  - **The 18 example gates** (`fft_corr` 11, `os_filterbank` 7) first failed at once, all 18: they run
+    with `synth="check"`, and a fresh tree has no csynth RTL (environment). Rerun with `WAVEFLOW_RESYNTH=1`,
+    which builds the missing tops: **12 passed, 6 failed** -- `fft_corr`'s `test_rtl_timing_is_exact[test,
+    long, stream]` and `test_rtl_streamed_commands_keep_the_frame_rate`, `os_filterbank`'s
+    `test_rtl_timing_is_exact[bank, long]`, every one in its scenario's **second** pysim run on one system
+    object in that process (`wait_any: another reader is already waiting`, and for `fft_corr` the same
+    re-entry seen by the timed phases: `begin_read while transfer 5 is still being read`, `span 'after' was
+    open`). That is the known trap, pre-existing. **Each of the six rerun alone: passed.** So `fft_corr`'s
+    and `os_filterbank`'s regenerated tops, with every SsrFft port at its own width, pass every recording
+    and every pinned cycle (`LAST_STATUS`, the 264-cycle stream interval).
+- No fix was needed; nothing to compare on `d8e5f274`. Logs: `work/logs/stage6_*.log` (not committed).
+
 ### Stage 7. `pysim="words"` as the default (§3, question 2)
 
 - **The change.**
@@ -410,6 +442,30 @@ That is fine.
 - **Test.** Run the fast suite, plus the `fft_corr` and `os_filterbank` tests and their pysim gates, and
   report every number that moved.
 - **Docs.** Update the guide pages that call `"words"` opt-in.
+
+**Status (2026-12-15): done.**
+- **The change.** `SsrFft.pysim` defaults to `"auto"`, resolved when the FFT is built: `"words"` for a timed
+  build the chain models (`chain.modelled()`) whose configuration the platform (`platform_dir`, else the
+  packaged one) has a record for, `"tasks"` otherwise (`commutator="delay"`, an unmeasured configuration,
+  `timed=False`). After the build `fft.pysim` names the one that runs. An explicit `"tasks"`, `"flat"` or
+  `"words"` keeps its meaning; a `platform_dir` without the record still refuses the default, as it refuses
+  `"tasks"`.
+- **One trap, fixed on the way.** `calib.identity` elaborates a fresh `SsrFft` to key it, and a fresh one
+  left at `"auto"` looked its own record up again: infinite recursion. The copy is now told `"tasks"`. And
+  every instance attribute is structure to the module key (`elaborate._canon`), so a build that does not run
+  the chain must carry no `_chain` attribute: with one (`None`) every packaged key moved. Keys are unchanged.
+- **What moved: nothing pinned.** The examples name their FFT pysim (`fft_corr` `"flat"`, its own default;
+  `os_filterbank` `"words"`), and `SsrFftTB` keeps `"tasks"` (its tests pin each pysim by name, `test_hw.py`
+  the per-task one). The fast suite: 7,308 passed, the same 12 failures as Stage 6 less one
+  (`test_usage_index`, which now finds generated code). 12 new tests in `test_words.py`; the "unmeasured sob"
+  refusal moved from `L = 256` to `L = 16` (Stage 8 measures 256). `fft_corr`'s and `os_filterbank`'s pysim
+  gates pass unchanged.
+- **For information: `fft_corr` with its FFTs on `"words"`** (`python -m examples.fft_corr.fidelity
+  --fft-pysim words`, RTL = Stage 6's recordings, Vitis HLS / xsim 2025.1): every status of the five
+  scenarios within **-2 to +1 cycles** (`long` 0 / +1, was -6 / -5 on `"flat"`; `test` 0 / 0 / +1 / +1, was
+  -2 each), against `"flat"`'s -2 to -6. Not made the example's default: `stream`'s intervals come out
+  264, 264, 265, 264, 263, 264, 264, where the RTL and `test_pysim_streams_commands_at_the_rtl_interval` have
+  264 exactly. A one-cycle wobble of the chain's frame-at-a-time coupling inside the correlator, not chased.
 
 ### Stage 8. Coverage: sob and lanes beyond `L = 64`
 
@@ -425,6 +481,30 @@ That is fine.
 - **Commit** the new records with `git add -f`, and the runs in `examples/ssr_fft/backpressure.json`.
 - **Docs.** Update `calibration.md`'s table and its "not measured" list.
 
+**Status (2026-12-15): done.** Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz throughout. Four records filed on
+the packaged platform (13 configurations now), each from a csynth and a traced XSI run of two frames:
+
+| configuration | record | estimated clock (ns) | BRAM_18K | DSP | FF | LUT | output task's latency |
+|---|---|---|---|---|---|---|---|
+| `L = 256`, `reorder="sob"` | `ssr_fft-942a9d6f` | 2.901 | 40 | 36 | 10,503 | 14,074 | `rr` 5 |
+| `L = 1024`, `reorder="sob"` | `ssr_fft-719b2e7b` | 2.901 | 60 | 48 | 25,689 | 22,216 | `rr` 5 |
+| `L = 256`, `lanes=True` | `ssr_fft-2ca05ff7` | 2.901 | 34 | 36 | 10,940 | 14,409 | `lanes_out` 2 |
+| `L = 1024`, `lanes=True` | `ssr_fft-0c19fb32` | 2.901 | 54 | 48 | 26,526 | 22,703 | `lanes_out` 2 |
+
+Every other task's latency is the ping-pong build's of that length (the transposer and the stages are the
+same RTL). The SOB reader's latency is 5 at all three lengths, so `pysim="tasks"`' fixed start-up of 5 holds
+measured at 64, 256 and 1024.
+
+- **24 backpressure runs** (4 configurations x stall 0 / 25 / 50 / 75 back to back, then 25 and 50 with
+  random gaps), every one bit-exact, filed in `examples/ssr_fft/backpressure.json` (63 runs now). RTL peak
+  words in flight: 336-397 at `L = 256` (5.2-6.2 frames), 1,228-1,458 at `L = 1024` (4.8-5.7 frames).
+- **The gate:** `test_chain_reproduces_every_rtl_beat` replays **every input and output beat of all 63 runs**
+  -- the 24 new included -- through the chain whose depths are the new records'. `chain.modelled()` takes
+  no length, and `SobModel`, built from the `L = 64` lock traces, needed nothing at 256 or 1024. No miss, so
+  no new fidelity row.
+- **Docs:** `calibration.md`'s table (13 rows) and its "not measured" list; `timing.md`'s run count and its
+  open item on the SOB start-up; `chain.py`'s docstrings.
+
 ### Stage 9. `commutator="delay"`
 
 - **Today.** The calibration builds only the buffered commutators. The word chain does not model the delay
@@ -436,6 +516,39 @@ That is fine.
   - extend `modelled()`.
 - **Then** `L = 256`, if time allows.
 - **Size.** This is the largest stage. Commit whatever is complete and write the rest into its Status.
+
+**Status (2026-12-15): done, `L = 64` and `256`.** Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz throughout.
+
+- **Scripts.** `ssr_fft_calibrate.py` already took `--commutator`; `ssr_fft_backpressure.py` now does too,
+  threaded as `--reorder` was (its runs keyed `L{n}_delay...`, its work roots `bp_L{n}_delay...`).
+- **Records** (forward, fixed direction, ping-pong reorder): `L = 64` `ssr_fft-12ab6c3f` (2.855 ns, 6
+  BRAM_18K, 24 DSP, 8,306 FF, 10,396 LUT) and `L = 256` `ssr_fft-f6fa33e5` (2.901 ns, 14 BRAM_18K, 36 DSP,
+  13,335 FF, 15,005 LUT). The delay lines trade block RAM for registers: at `L = 256`, 14 BRAM_18K against
+  the buffered build's 34, and 2,702 more FF. Hops `cm0 15, cm1 6` at `L = 64` and `cm0 51, cm1 15, cm2 6`
+  at 256, so `p = hop - (R-1)D - 1 = 2` for every delay commutator.
+- **12 backpressure runs** (each length: stall 0 / 25 / 50 / 75 back to back, then 25 and 50 with random
+  gaps), all bit-exact. RTL peak words in flight 90-105 at `L = 64`, 287-301 at 256.
+- **The model, `chain.DelayModel`.** It was not fitted to the traces. It is `cycle_ref.CommutatorTask` (the
+  C++ body statement for statement) reduced to timing: ticks in groups of `R*D`, the mode (data, a bubble
+  group, idle) decided at each group's start from the input FIFO alone, a data group pausing when no word
+  waits, and a word valid on tick `n` iff tick `m - k*D` was a data tick (`m = n - (R-1)*D`,
+  `k = (m mod R*D) // D`). That is followed by the rigid pipeline and the freeze rule of any task. Its group
+  for the depths is `(R-1)*D`, the ticks from a word in to its first word out.
+  - `test_the_delay_commutators_tick_is_cycle_refs` checks it against `cycle_ref` tick for tick
+    (`D` = 1, 4, 16; random gaps inside and between groups).
+  - `test_chain_reproduces_every_rtl_beat` replays **every input and output beat of all 12 delay runs** on
+    the first try; no constant was tuned. Through the whole `SsrFft` (`pysim="words"` in the testbench), the
+    stall-0 runs give every frame's input and output time exactly. The stalled runs' `pysim` fields differ
+    by the known burst-level stand-in sink (Stage 3's Status); the six `L = 64` runs' `pysim` entries were
+    recomputed after the model landed, because the runs were recorded while `"words"` still refused delay.
+- **`modelled()`** now accepts every structure the block builds (either commutator, either reorder, either
+  boundary), so `pysim="auto"` is `"words"` on a measured delay build. `fft_corr` pins `"flat"` (Stage 7)
+  and is unaffected. `test_hw.py` names its pysims and passes.
+- **Docs:** `calibration.md` (15 configurations, the "not measured" item), `timing.md` (the word pysim's
+  delay element, 75 runs, the default), `parameters.md`'s pysim row, `chain.py` and `hw.py` docstrings.
+- **Left:** `L = 1024` and the inverse or runtime delay builds, each one command; `gaps.json`'s
+  frame-latency gate is still buffered-only (`test_chain.py` filters it). The delay build's gap rule is
+  carried by the replay's random-gap runs.
 
 ### Stage 10. Older items from the same arc
 
@@ -455,10 +568,120 @@ That is fine.
 - **A DAG's pysim step run twice on one system object** (Known traps). Fix it only if the fix is small;
   otherwise describe it in the report.
 
+**Status (2026-12-15): done, all four.** Vitis HLS / xsim 2025.1 throughout.
+
+- **Row 21: closed.** `os_filterbank` re-traced (`python -m examples.os_filterbank.fidelity --rtl --timeline
+  --attribute`): `test` ends at 1,073 against the RTL's 1,081 (-0.7%), `long` 2,384 against 2,381 (+0.1%).
+  The row's own symptom is gone: the last inverse frame's answer starts within 2 cycles of the RTL's. The
+  attribution still charges cause C +14 along the RTL's critical path, 13 of it on one hop (frame
+  (1,10,2,1)'s answer, 58 cycles after its first word at RTL and 45 in pysim, beside an FFT hop of -19 on
+  the same frame). That is the walk's, not pysim's:
+  - `post` is a FIFO server, and its outputs around that frame run a steady 5-6 cycles early in pysim (fb
+    660 / 654, fb 700 / 694, ans 720 / 714, fb 762 / 757, ans 782 / 777, RTL / pysim), with every gap
+    between them equal within a cycle (22 / 22, 2 / 2, 23 / 24, 2 / 2);
+  - the answer waits on `post`'s previous output on another link (`fb`), which `fidelity.py`'s predecessor
+    set does not include, so the wait is charged to the frame's arrival.
+- **Row 9: closed** with Stage 4's calibration shell.
+  - `waveflow.streams.rtl.build_block_dag(..., context=)` and `stream_blocks.rtl_spans(..., context=)`
+    build a block in its shell.
+  - `python -m waveflow.calib.fixtures.stream_blocks --context internal` measures the arbiter and the
+    dispatcher there, at 2 and 4 ports, both policies, 32 bits and 1-burst frames. It files each as
+    `<component>_internal` (two new components on the packaged platform, converged in two passes, every
+    point exact).
+  - `timing.attach` gives a block inside a synthesized composite (`phase_context`) the shell table wherever
+    it holds the block's points, and the alone table elsewhere. Both shell tables are keyed by width and
+    frame (`timing.BASIS_INTERNAL`; the dispatcher's firings now carry them, which its alone table, keyed
+    by function, ignores). **Decision:** the first cut keyed the dispatcher's shell table by function, as
+    its alone table is. That reached `aoa_detect`'s controller, whose 128-bit dispatchers sit in its
+    synthesized top, and moved its DUT pysim a cycle off its study model
+    (`test_aoa_dut.py::test_the_system_is_the_study_model`, which compares two pysims). Nothing measured
+    the shell at 128 bits, and alone the width mattered at 2-burst frames (a cycle on every job gap) though
+    not at 1-burst ones (the fixture's `--spot`). Rather than stretch the table to an unmeasured width,
+    the key was widened and the eight points re-measured (the same spans). Which `aoa` pysim is nearer
+    the RTL stays open until the shell is measured at 128 bits. `os_filterbank`'s
+    arbiter (128 bits, 2-burst frames) and demuxes (no shell table), and `aoa_detect`'s pools, are
+    unchanged.
+  - In the shell, the dispatcher's job gap / credit firing are 2 / 3 at 2 workers first-free and 4 / 5 at 4
+    round-robin (alone 3 / 4 and 5 / 5); the arbiter is a cycle less at every point.
+  - The pool at one credit, 40 jobs (`dispatch_timing --pool-fidelity`): 522 cycles against the RTL's 524
+    at 2 and 4 workers first-free and 2 round-robin (was 601-602, +15%), 681 against 682 at 4 round-robin
+    (was 721). Same workers, same order.
+  - Tests: two fast tests (`test_the_shell_tables_cover_the_pools_points`,
+    `test_inside_a_composite_a_block_takes_its_shell_table`), the pysim-reproduces test over both contexts,
+    and one XSI gate (`test_rtl_decision_cost_is_the_platforms[dispatch4_rr_shell]`, the dispatcher
+    re-measured in its shell): `WANT_XSI_GATES` 652 -> 653.
+  - **On the way, a trace-binding gap** (framework). Vitis 2025.1 named the pool's two tasks
+    `stream_dispatch_task_id_U0` / `stream_arbiter_task_id_U0`. That is neither the prediction, nor
+    `<body>_U0`, nor the `<body>_<template args>` prefix, so `load_trace` refused the pool's trace.
+    `waveflow/utils/trace.py` now binds the one unclaimed instance whose pins carry `<body>_`, with a test.
+- **`StreamBroadcast`: II=2, fixed.**
+  - Measured in its own harness at RTL (the gates' part at 100 MHz, 2 x 32 and 3 x 64 bits, the source
+    offering every cycle): every word within a burst 2 cycles after the last, on every output.
+  - Rewritten as a `while(1)` `PIPELINE II=1` element stage (`stream_broadcast_task.h`, as `StreamPass`'s).
+    Remeasured: a word in and out every cycle, 3 cycles in to out (32 words in 32 cycles, was 64).
+  - Its two gates and `block_eq`'s four (the one design using it; recordings only, nothing timed) pass at
+    RTL. `broadcast.md` updated; timing-fidelity row 31 (a design flaw, closed).
+- **The pysim-twice trap: fixed.**
+  - Cause: a run moves the identities the stages' calibration records are found by (their counters), so
+    the records digest taken after it named other records; the pysim step looked stale and ran the used
+    object again.
+  - Fix: `freshness.pin_records_digest` keeps the digest a system ran with (`PysimStep.run` pins it), and a
+    second run of one object, which can only happen if something it depends on changed since, is refused
+    by name ("Build the system again").
+  - Test: `test_fft_corr.py::test_a_second_build_in_one_process_finds_pysim_fresh` (fresh the second time;
+    refused after a change). Stage 6's six second-run failures were this.
+- **Fast suite:** 7,354 passed, 12 failed: Stage 7's twelve known environment failures, nothing new.
+
 ### Stage 11. The full XSI gates, last
 
 - Run `pytest -m xsi` on the branch head, with the output written to a log. It takes about 5 hours.
 - Triage every failure as in Stage 6. Commit the fixes, and push.
+
+**Status (2026-12-15): done; nothing from this branch or #416, no fix needed.**
+
+- **The run:** `pytest -m xsi` on `98b048fe` (Stage 10's head) with `WAVEFLOW_RESYNTH=1`; Vitis HLS / Vivado
+  / xsim 2025.1; 4 h 36 min.
+  - 636 gates selected, which with the quarantined ones meets `WANT_XSI_GATES` = 653.
+  - **506 passed, 13 failed, 82 errors, 29 skipped, 6 xfailed.** The session gate failed on the 29
+    skips.
+- **Triage**, each rerun on the branch after building what was missing, and the doubtful ones on the base
+  `de142289` (an export):
+  - **82 errors and 2 failures: environment.**
+    - Nine examples generate `include/` and `gen/` in a hand-run step: `state_toy`, `fir_block`,
+      `rf_blk_delay`, `rf_repeat_play` (`rf_circ_play`'s gates), `rf_samp_buf_rx` / `_tx`, `rf_shot_rx` /
+      `_tx` and their `_abs` builds.
+    - Their gates' system DAG only names `include/` as a source (`Source file not found: .../include`),
+      and a fresh tree has never had the step. `state_toy` fails identically on the base.
+    - Built by each example's own build (through `csynth`, `csynth_abs` and `pysim`): **every one passed**.
+  - **29 skips: environment.** A fresh tree has no csynth RTL (`interleaver`'s `mem_r_stream` /
+    `mem_w_stream`, `mem_copy`, `rf_relayout`, `rf_shot_*`, `vitis_fft`) or no pysim result. Built:
+    **26 passed**; `vitis_fft`'s three then errored (below).
+    - `mem_copy_build --through csynth` resynthesized but writes no stamp. So the snapshot gates read the
+      RTL as another checkout's, by the stale stamp an earlier system csynth had left (the known trap).
+    - `mem_copy_system_build --through csynth`, which stamps, cleared it, and both passed.
+  - **10 failures: environment.** `ltbf_cg_mem_dse` (9) and `test_dse_cg_live` (1).
+    - Their drop data is git-ignored (`examples/ltbf_cg_mem_dse/data/`): it is in the main checkout, not
+      in a worktree.
+    - With it copied in (ignored, not committed; the tarball was not touched), they need Sionna RT
+      (`mitsuba`), which this venv lacks. It was not installed, because the venv is shared.
+  - **1 failure: pre-existing.** `test_markov_routes::test_a_fresh_run_reproduces_the_documented_area`.
+    - A fresh Vivado 2025.1 run gives the global route's opt / synth LUTs as **6,229 / 6,284** against
+      the documented 6,233 / 6,286 (FF and BRAM equal).
+    - The base gives the same, and markov uses nothing this branch changed.
+    - Not re-recorded: which number stands is the user's call.
+  - **3 errors: pre-existing,** seen once `vitis_fft` was built. In `test_vitis_fft_xsi.py`:
+    `LoweringError: stream link 'in_if_0' (32 bits, a 42-bit net on a 42-bit bus): u_vitis_fft.s_in_0 is
+    42 bits, wider than the net`.
+    - `system_top._check_net_width` (`323dd224`, 2026-11-28, before #416) rounds the 42-bit port up to
+      48 bits and compares it with a 42-bit net.
+    - Identical on the base. Not fixed: it belongs to `plans/stream_width_and_views`.
+- **After triage, on the branch: 616 passed, 6 xfailed, 14 not passing** (10 environment, for Sionna RT;
+  4 pre-existing: markov 1, `vitis_fft` 3).
+- **On the way:** `rf_relayout`'s build regenerates four committed generated files
+  (`include/rf_*_elem_array_utils.h`, `include/streamutils_hls.h`, `rf_relayout.tcl`). Main's framework
+  has moved past them (`read_msg` and the `last` flag, `-Isrc`). They were restored, not committed
+  (pre-existing).
+- Logs: `work/logs/stage11_*.log` (not committed).
 
 ### The report
 

@@ -147,7 +147,9 @@ class SsrFftTB(FreeRunMod):
     burst_gap_cycles: int = 0
     burst_gaps: list = field(default_factory=list)
     capture_accepts: bool = False
-    #: ``SsrFft.pysim``: ``"tasks"`` (one process per task) or ``"flat"`` (one for the FFT).
+    #: ``SsrFft.pysim``: ``"tasks"`` (one process per task), ``"flat"`` (one for the FFT), ``"words"`` (the
+    #: word chain) or ``"auto"`` (``SsrFft``'s default: ``"words"`` where modelled and measured).  The testbench
+    #: keeps ``"tasks"`` as its default: its tests pin each pysim by name, and ``test_hw.py`` the per-task one.
     pysim: str = "tasks"
     #: ``SsrFft.direction``.  With ``"runtime"``, *dirs* is each frame's direction (repeated to
     #: ``n_frames``; 0 forward, 1 inverse), driven on ``s_dir``.
