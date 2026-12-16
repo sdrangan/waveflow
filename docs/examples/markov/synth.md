@@ -130,13 +130,13 @@ pysim object. After `system_synth` (xc7z020, 10 ns) the measured total sits besi
 | row | LUT | FF | BRAM18 |
 |---|---:|---:|---:|
 | `chain` (`MarkovChain`) | 2,036 | 3,116 | 0 |
-| `u` (`MmCreditStreamIF`: two writers and a FIFO) | 1,355 | 1,658 | 2 |
+| `u` (`MmCreditStreamIF`: two writers and a FIFO) | 1,354 | 1,658 | 2 |
 | `gen` (`MarkovGen`) | 1,193 | 1,298 | 0 |
 | `xbar` (the crossbar) | 849 | 680 | 0 |
-| `chain_mm`, `gen_mm` (the adaptors) | 719 | 395 | 0 |
-| `mem` (`MemoryMod`: the BRAM window and its memory) | 132 | 39 | 2 |
-| system integration | 2 | 2 | 0 |
-| **total** | **6,286** | **7,188** | **4** |
+| `chain_mm`, `gen_mm` (the adaptors) | 714 | 395 | 0 |
+| `mem` (`MemoryMod`: the BRAM window and its memory) | 135 | 39 | 2 |
+| system integration | 3 | 2 | 0 |
+| **total** | **6,284** | **7,188** | **4** |
 
 The kernels are the cost, and each is about half what its csynth report estimated. The memory is one
 RAMB36 -- since `bram_t2p` was recoded with one `always` block per port: the first synthesis found it
@@ -168,8 +168,8 @@ python -m examples.markov.markov_build --through sync_routes_figure   # minutes 
 
 ![markov synthesized globally and per device](images/routes.svg)
 
-*Fig. 3 -- markov synthesized both ways, on xc7z020 at 10 ns (a stand-in: the board's xczu48dr
-needs a Vivado license this machine lacks). Left: LUT after `opt_design`, the per-device parts
+*Fig. 3 -- markov synthesized both ways, on xc7z020 at 10 ns (a small stand-in for the board's
+xczu48dr; Vivado 2025.1). Left: LUT after `opt_design`, the per-device parts
 stacked, the link term below zero. Right: the Vivado seconds each rebuild costs, from the runs' own
 timers, start-up excluded.*
 
@@ -178,16 +178,16 @@ timers, start-up excluded.*
 | | LUT | FF | BRAM18 |
 |---|---:|---:|---:|
 | generator device, alone | 2,299 | 2,560 | 2 |
-| chain device, alone | 3,034 | 3,936 | 0 |
-| memory, alone | 103 | 39 | 2 |
+| chain device, alone | 3,036 | 3,936 | 0 |
+| memory, alone | 104 | 39 | 2 |
 | crossbar and glue, alone | 1,292 | 808 | 0 |
 | link term | −472 | −242 | 0 |
-| **per device, linked** | **6,256** | **7,101** | **4** |
-| **global** | **6,233** | **7,092** | **4** |
+| **per device, linked** | **6,259** | **7,101** | **4** |
+| **global** | **6,229** | **7,092** | **4** |
 
 The parts plus the measured link term are the linked total exactly. The link term is mostly the
 crossbar's: 1,292 LUT alone against 849 in the global synthesis (the resources table above). Against global
-synthesis, per device costs **23 LUT (+0.37%)** and 9 FF: what Vivado can no longer optimize across
+synthesis, per device costs **30 LUT (+0.48%)** and 9 FF: what Vivado can no longer optimize across
 a device's boundary. The memory's tie-off is inside its own module, so it prunes alone, and the
 BRAM is the same.
 
@@ -195,9 +195,9 @@ BRAM is the same.
 
 | rebuild | global | per device |
 |---|---:|---:|
-| cold | 132 s | 226 s |
-| one device changed | 132 s | 56-84 s |
-| nothing changed | none | 24 s (the link) |
+| cold | 91 s | 161 s |
+| one device changed | 91 s | 38-60 s |
+| nothing changed | none | 15 s (the link) |
 
 Cold, per device pays one run per part, each with its own fixed overhead. After a change to one
 device it re-synthesizes that device and re-links; global synthesizes everything again. So global
