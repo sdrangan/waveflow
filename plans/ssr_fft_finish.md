@@ -187,8 +187,11 @@ Stage 11's failures:
 
 ## What is left, in order
 
-1. **`vitis_fft`'s three XSI gates** (Stage 11): `_check_net_width` should compare a port and its net at
-   the same rounding. Then rerun `test_vitis_fft_xsi.py`.
+1. ~~**`vitis_fft`'s three XSI gates** (Stage 11)~~ -- **done** on `cleanup-after-ssr-fft`. The check was
+   right; `VitisFft` lacked `endpoint_port_widths = True`. Its csynth top always had per-port widths, but
+   the system top took every port as the bus width (42 bits at `L = 16`), so a 32-bit input link was
+   refused. With the flag, the three gates pass (Vitis HLS / xsim 2025.1). A fast test now lowers the
+   system top at `L = 16` and 64.
 2. **The shell tables at the widths the examples use.** Measure the arbiter and the dispatcher in their
    shell at 128 bits and 2-burst frames (`stream_blocks --context internal`, extended to those points).
    Then `aoa_detect`'s pools and `os_filterbank`'s arbiter take them, and finding 4's one-cycle question
@@ -201,11 +204,12 @@ Stage 11's failures:
    frame-latency gate to the delay build.
 5. **`fidelity.py`'s attribution walk:** add a task's previous output on another link to the predecessor
    set (finding 2), so a FIFO server's cross-link wait is not charged to arrival.
-6. **Stale records to decide or re-record** (pre-existing):
-   - `test_system_top_unchanged`'s golden digests, for #415's 30 new tops (since Stage 4);
-   - markov's `routes.json` (a fresh 2025.1 run on this machine is 4 / 2 LUTs below the documented area;
-     which number stands is the user's call);
-   - `rf_relayout`'s committed generated files (regenerate and commit them).
+6. ~~**Stale records to decide or re-record**~~ -- **done** on `cleanup-after-ssr-fft`:
+   - `test_system_top_unchanged`'s digests: the 30 new tops recorded, none of the 386 moved;
+   - markov's `routes.json`: re-recorded on this machine with the user's approval (Vivado 2025.1: global
+     6,229 LUT, per device 6,259, +0.48%), and its three pages follow;
+   - `rf_relayout`'s committed generated files: regenerated and committed, with `bundle_tb.h`.
+   - Also: `test_vitis_fft.py` no longer rewrites two packaged `rfsoc4x2_bfm_250mhz` corpora on each run.
 7. **A fresh tree should run `-m xsi` with no hand steps.**
    - Nine examples' system DAGs should build their own `include/` and `gen/`, not name them as a source.
    - `mem_copy`'s `CSynthStep` should write the RTL stamp, as the system flow's does.
