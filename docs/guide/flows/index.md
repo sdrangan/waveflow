@@ -1,6 +1,6 @@
 ---
 title: Modules
-parent: Guide
+parent: Reference
 nav_order: 5.5
 has_children: true
 audience: python

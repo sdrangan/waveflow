@@ -1,6 +1,6 @@
 ---
 title: "SALSA: the motivating system"
-parent: Overview
+parent: Research
 grand_parent: Waveflow
 nav_order: 6
 nav_exclude: true

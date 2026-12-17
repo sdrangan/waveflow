@@ -1,6 +1,6 @@
 ---
 title: Agentic DSE
-parent: Guide
+parent: Reference
 nav_order: 12.8
 has_children: true
 audience: python

@@ -1,6 +1,6 @@
 ---
 title: Resource Analysis Tools
-parent: Guide
+parent: Reference
 nav_order: 11.5
 has_children: true
 audience: python

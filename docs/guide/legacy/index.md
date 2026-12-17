@@ -1,6 +1,6 @@
 ---
 title: Legacy flows
-parent: Guide
+parent: Reference
 nav_order: 14.5
 has_children: true
 audience: python

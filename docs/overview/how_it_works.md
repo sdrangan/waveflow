@@ -1,6 +1,6 @@
 ---
 title: How it works
-parent: Overview
+parent: Research
 grand_parent: Waveflow
 nav_order: 2
 summary: "How Waveflow evaluates hardware designs fast: pysim, a discrete-event simulation of the whole design, bit-exact and timed by models calibrated once per block against its own RTL. Why that pays (synthesis adds up per block, RTL simulation multiplies per design: about 10 s against 0.7 hours a design), why its numbers can be trusted (golden, pysim and RTL compared word for word; per-block calibration composed with nothing fitted, giving the RTL's counts and block-error rates on whole designs; one Python source for the simulation, the generated HLS and the testbench), and what is built: pysim, csynth, RTL simulation under Vivado's simulator and a validated block design; on the board, the first accelerators run on an RFSoC4x2."

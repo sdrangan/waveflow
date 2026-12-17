@@ -1,8 +1,8 @@
 ---
 title: Try it
-parent: Overview
+parent: Get started
 grand_parent: Waveflow
-nav_order: 0
+nav_order: 1
 summary: "A first conversation with an AI assistant that uses Waveflow: ask how you would build something in hardware, in your own words, and get in about a minute the design, what it depends on, the questions that decide it and the next steps; then ask to see it drawn. A worked example on an OFDM channel estimator for 5G NR DMRS pilots with Gaussian kernel regression, with the interactive block diagram. Only this first step is ready; designing, building and exploring with an agent are being worked on."
 ---
 

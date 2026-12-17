@@ -1,6 +1,6 @@
 ---
 title: Memory Modeling
-parent: Guide
+parent: Reference
 nav_order: 10
 has_children: true
 summary: "Storage in Waveflow is six categories ordered by the SCOPE OF SHARING — not by size and not by lifetime. Local temporaries and per-module persistent state (HwState) are inside one module; a BramMod is shared between modules but inside the top; AXI-MM (MemoryMod, MemMgr) is outside it; and two categories are storage the tool creates for you — a channel's FIFO depth, and the ping-pong buffer Vitis builds whether or not you asked. Includes what each backend models and what csynth counts."

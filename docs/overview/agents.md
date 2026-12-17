@@ -1,8 +1,8 @@
 ---
 title: Build with an agent
-parent: Overview
+parent: Get started
 grand_parent: Waveflow
-nav_order: 4
+nav_order: 2
 summary: "How to design wireless or DSP hardware with Waveflow and an AI coding agent (Claude Code, VS Code chat): install Waveflow, run `waveflow init` in your own project folder to give the agent the Waveflow MCP server, skills and an AGENTS.md, then describe what you want in plain words. The agent picks an architecture, writes the specification (message formats, a bit-exact golden, test scenarios) and stops for your review, then builds the pysim model and the HLS and checks them against each other and against the RTL. What you get back, what it costs, and an example run."
 ---
 

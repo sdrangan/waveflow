@@ -1,6 +1,6 @@
 ---
 title: DSP Blocks
-parent: Guide
+parent: Reference
 nav_order: 10.8
 has_children: true
 audience: python
