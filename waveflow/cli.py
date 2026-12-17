@@ -171,6 +171,8 @@ def _render(cmd: str, data: dict[str, Any]) -> str:
             out.append(data["diff"]["summary"])
         if data.get("written"):
             out.append(f"wrote {data['written']}")
+    elif cmd == "timeline":
+        out.append(f"wrote {data['written']}: {data['lanes']} lanes from {', '.join(data['sources'])}")
     elif cmd == "init":
         out.append(f"Set up {data['directory']} for AI coding agents")
         out += [f"  {state:<10} {path}" for path, state in data["files"].items()]
@@ -331,6 +333,17 @@ def build_parser() -> argparse.ArgumentParser:
                          help="do not price the blocks (no resources in the hover cards)")
     diagram.add_argument("--text", action="store_true", help="print a text outline")
 
+    timeline = sub.add_parser(
+        "timeline",
+        help="activity traces (pysim, RTL) as one interactive HTML page "
+             "(docs/guide/timing/activity_trace.md)",
+    )
+    timeline.add_argument("files", nargs="+", help="activity files (.json), written by "
+                                                   "ActivityTrace.save or the activity build step")
+    timeline.add_argument("-o", "--out", help="the page (default: the first file's name with .html)")
+    timeline.add_argument("--title", default="", help="the page's title")
+    timeline.add_argument("--text", action="store_true")
+
     init = sub.add_parser(
         "init",
         help="set a project up for AI coding agents: skills, AGENTS.md / CLAUDE.md, MCP server",
@@ -381,6 +394,10 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
 
         return diagram_command(args.target, out=args.out, as_json=args.as_json, against=args.against,
                                platform=args.platform, price=not args.no_price)
+    if args.group == "timeline":
+        from waveflow.viz.timeline import timeline_command
+
+        return timeline_command(args.files, out=args.out, title=args.title)
     if args.group == "init":
         from waveflow.mcp.init_project import init_project
 

@@ -39,6 +39,7 @@ class Simulation:
     def __init__(self) -> None:
         self.env: simpy.Environment = simpy.Environment()
         self._sim_objs: list = []
+        self._activity_on = False
 
     @contextmanager
     def as_current(self) -> Iterator["Simulation"]:
@@ -67,6 +68,20 @@ class Simulation:
         to invoke this directly.
         """
         self._sim_objs.append(obj)
+        if getattr(self, "_activity_on", False):      # a stand-in context may skip __init__
+            _record(obj)
+
+    def record_activity(self) -> None:
+        """Record what every endpoint and leaf kernel does in this run, for
+        :meth:`~waveflow.utils.activity.ActivityTrace.from_sim` (``plans/activity_trace.md``).
+
+        Call it before the run.  It turns on each endpoint's transfer log and each leaf kernel's
+        firing ends -- on the objects built so far and on any built later -- and nothing else: the
+        model is not annotated, and recording does not move a single event of the run.  The lanes
+        are the ones RTL has too, so a pysim trace and an RTL trace compare lane for lane."""
+        self._activity_on = True
+        for obj in self._sim_objs:
+            _record(obj)
 
     def run_sim(self, until=None) -> None:
         """Execute the full simulation lifecycle.
@@ -110,3 +125,11 @@ class Simulation:
 
         for obj in self._sim_objs:
             obj.post_sim()
+
+
+def _record(obj) -> None:
+    """Turn activity recording on for one object (see :meth:`Simulation.record_activity`)."""
+    if "xfer_log" in dir(type(obj)) and getattr(obj, "xfer_log", None) is None:
+        obj.xfer_log = []
+    if "_firing_ends" in dir(type(obj)) and getattr(obj, "_firing_ends", None) is None:
+        obj._firing_ends = []

@@ -294,14 +294,31 @@ class FreeRunMod(HwModule):
         generated top -- and its structure (and so its identity) is unchanged."""
         self._sim_passive = True
 
+    #: Per firing, when it completed (``run_iter`` returned: the pysim twin of a task's ``ap_done``)
+    #: and how long each input's transfer log was then -- so the transfers a firing made are known
+    #: exactly.  Kept only while the simulation records activity (``Simulation.record_activity``);
+    #: ``None``: nothing is kept.  ``waveflow.utils.activity`` turns it into the kernel's firing lane.
+    _firing_ends: ClassVar[list | None] = None
+
+    def _note_firing_end(self) -> None:
+        from waveflow.hw.interface import QueuedTransferIFSlave
+
+        self._firing_ends.append((self.now, {
+            key: len(ep.xfer_log) for key, ep in self.endpoints.items()
+            if isinstance(ep, QueuedTransferIFSlave) and ep.xfer_log is not None}))
+
     def _run_iter_forever(self) -> ProcessGen[None]:
         if self.timing_model is None:
             while True:                                 # plain path: no recording overhead
                 yield from self.run_iter()
+                if self._firing_ends is not None:
+                    self._note_firing_end()
         while True:
             t0 = self.now
             self._pending_firing = None                 # timed_delay sets this if the body predicts
             yield from self.run_iter()
+            if self._firing_ends is not None:
+                self._note_firing_end()
             if self._pending_firing is not None:
                 # `end` (absolute sim time of firing completion) mirrors the RTL table's ap_done
                 # column, so the pysim firing cadence -- the period -- is diff(ends), the same way

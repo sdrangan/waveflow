@@ -22,7 +22,7 @@ Waveflow is recent and specialised, so assume you do not know its API. Do not gu
 - **Search and browse.** `waveflow_search` for Waveflow's own words (`DataList`, `TLAST`, `VitisRegMap`, `cosim`); `waveflow_browse` when you know what you want to do but not what Waveflow calls it -- it returns each page's summary so you can match on meaning.
 - **Read.** `waveflow_get_doc` for a whole page, `waveflow_list_examples` and `waveflow_get_example` for the reference designs, `waveflow_find_usage` to see a name used in real code. Search returns pointers; read whole files before writing anything that depends on them.
 - **Schemas.** `waveflow_get_components` for the vocabulary, `waveflow_validate_schema` to check one you drafted.
-- **Diagrams.** Asked to see an architecture, write it as a sketch (`waveflow_diagram_kinds` gives the format and the names) and draw it with `waveflow_diagram`; it also draws a built module or system.
+- **Diagrams.** Asked to see an architecture, write it as a sketch (`waveflow_diagram_kinds` gives the format and the names) and draw it with `waveflow_diagram`; it also draws a built module or system. Asked to see what a run did over time, record activity files and draw them with `waveflow_timeline`.
 
 Two rules that hold everywhere: anything a tool tags as **generated** is code-generation output that must never be hand-edited, and headers, footers and sample bursts are always serialized through their schema or the Waveflow array utilities, never packed into words by hand. If the machinery cannot express something, do not work around it: report the gap and propose the extension to Waveflow that would close it (what it is, where it would live, its model, HLS body and tests). Waveflow is early and meant to grow.
 """

@@ -87,6 +87,7 @@ EXPECTED_TOOLS = {
     "waveflow_validate_schema",
     "waveflow_diagram",
     "waveflow_diagram_kinds",
+    "waveflow_timeline",
 }
 
 #: Removed by D1 and D2.  Asserted absent so a revert is caught here too.

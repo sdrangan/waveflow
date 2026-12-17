@@ -79,3 +79,16 @@ def waveflow_diagram_kinds() -> dict[str, Any]:
     edges = [{"name": k.name, "description": k.description, **({"hub": True} if k.hub else {})}
              for k in edge_kinds() if not k.fallback]
     return {"format": SKETCH_FORMAT, "node_kinds": nodes, "edge_kinds": edges}
+
+
+def waveflow_timeline(files: list[str], out: str | None = None, title: str | None = None) -> dict[str, Any]:
+    """Draw the activity files *files* (pysim and / or RTL, ``ActivityTrace.save`` or the ``activity``
+    build step) on one interactive HTML page at *out*."""
+    from waveflow.viz.timeline import timeline_command
+
+    if isinstance(files, str):
+        files = [files]
+    result = timeline_command(list(files), out=out, title=title or "")
+    result["next"] = ("Open the page in a browser, or in a claude.ai chat publish it as an artifact. "
+                      "Each pysim lane sits above its RTL twin; hover a span to compare them.")
+    return result

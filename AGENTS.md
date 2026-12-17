@@ -39,8 +39,9 @@ simulation and code generation need neither.
 - **Skills**: `.claude/skills/` and `.agents/skills/` hold the `waveflow-*` skills: `waveflow-start`
   (looking Waveflow up, beginning a design), then one per piece: the architecture, data schemas,
   kernels, fixed-point arithmetic (`waveflow-fixed-point`), HLS kernel bodies, devices, pipelines,
-  shared kernels, systems, timing and resources (`waveflow-performance`), and diagrams of a design,
-  proposed or built (`waveflow-diagram`). Load the matching one before that step. They are copies: the source is
+  shared kernels, systems, timing and resources (`waveflow-performance`), diagrams of a design,
+  proposed or built (`waveflow-diagram`), and what a run did over time, from pysim or RTL
+  (`waveflow-timeline`). Load the matching one before that step. They are copies: the source is
   `waveflow/skills/`.
 
 ## Rules

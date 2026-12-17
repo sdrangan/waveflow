@@ -36,7 +36,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from waveflow.mcp.components import get_components
-from waveflow.mcp.diagram_tools import waveflow_diagram, waveflow_diagram_kinds
+from waveflow.mcp.diagram_tools import waveflow_diagram, waveflow_diagram_kinds, waveflow_timeline
 from waveflow import events
 from waveflow.mcp.frames import waveflow_get_process, waveflow_list_frames
 from waveflow.mcp.knowledge import (
@@ -675,6 +675,40 @@ REGISTRY.add(
         "additionalProperties": False,
     },
     fn=waveflow_diagram,
+    profiles={"workspace", "headless"},
+)
+
+REGISTRY.add(
+    name="waveflow_timeline",
+    description=(
+        "Draw what a run did over time as a self-contained interactive HTML page: the lanes of one "
+        "or more activity files (a pysim run recorded with sim.record_activity and saved with "
+        "ActivityTrace.save, the RTL lanes read off a waveform, or the activity build step's "
+        "activity_pysim.json / activity_rtl.json) on one cycle axis, each pysim lane above its RTL "
+        "twin. Zoom, pan, filter, measure cycles; hover a message, firing or timed phase for its "
+        "cycles and its twin's. Returns the page's path and the lanes drawn. Use it when the user "
+        "asks to see when stages were busy, where a pipeline stalls, or how pysim and RTL differ in "
+        "time; in a claude.ai chat, publish the page as an artifact."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "files": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Activity files (.json), pysim first, then RTL.",
+            },
+            "out": {
+                "type": ["string", "null"],
+                "description": "Where to write the page (.html). Defaults to the first file's name "
+                               "with .html.",
+            },
+            "title": {"type": ["string", "null"], "description": "The page's title."},
+        },
+        "required": ["files"],
+        "additionalProperties": False,
+    },
+    fn=waveflow_timeline,
     profiles={"workspace", "headless"},
 )
 
