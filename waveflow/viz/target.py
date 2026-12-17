@@ -2,7 +2,8 @@
 
 A target is ``module.path:name`` or ``path/to/file.py:name``.  *name* is a callable returning an
 ``HwModule``, an ``HwSystem`` or a ``Simulation`` (called with no arguments: most tops need their own
-arguments, so the user names a small factory), or such an object itself.
+arguments, so the user names a small factory), or such an object itself.  A target may also be a file:
+a sketch (``.yaml`` / ``.yml`` / ``.json``, :mod:`waveflow.viz.sketch`) or a graph saved as JSON.
 """
 
 from __future__ import annotations
@@ -65,29 +66,65 @@ def _call(fn: Any) -> Any:
     return fn()
 
 
-def diagram_command(target: str, *, out: str | None = None, as_json: bool = False) -> dict:
-    """The ``waveflow diagram`` command: the diagram of *target*.
+SKETCH_SUFFIXES = (".yaml", ".yml", ".json")
+
+
+def load_graph(target: str | None = None, *, sketch: str | dict | None = None) -> Any:
+    """The :class:`~waveflow.viz.graph.Graph` of *target* (a module target, a sketch file or a saved
+    graph) or of *sketch* (a sketch's text or mapping)."""
+    from waveflow.viz.extract import to_graph
+    from waveflow.viz.graph import Graph
+    from waveflow.viz.sketch import from_sketch, is_sketch, load_sketch
+
+    if sketch is not None:
+        data = load_sketch(sketch)
+    elif target is not None and target.lower().endswith(SKETCH_SUFFIXES) and ":" not in Path(target).name:
+        data = load_sketch(Path(target))
+    else:
+        if target is None:
+            raise ValueError("give a target or a sketch")
+        return to_graph(load_target(target))
+    return from_sketch(data) if is_sketch(data) else Graph.from_dict(data)
+
+
+def _default_name(target: str | None, graph: Any) -> str:
+    if target and target.lower().endswith(SKETCH_SUFFIXES):
+        return Path(target).stem
+    if graph.source == "sketch":
+        import re
+
+        return re.sub(r"[^A-Za-z0-9]+", "_", graph.title).strip("_").lower() or "sketch"
+    return graph.root.name
+
+
+def diagram_command(target: str | None = None, *, out: str | None = None, as_json: bool = False,
+                    sketch: str | dict | None = None) -> dict:
+    """The ``waveflow diagram`` command: the diagram of *target* (or of *sketch*, its text).
 
     * *out* ending ``.json``: the graph as JSON there;
     * *out* otherwise: the HTML page there;
     * no *out*: with *as_json* the graph is returned (printed), else the page is written to
       ``<root name>_diagram.html`` in the working directory.
 
-    Returns where it went (or the graph), its text outline and the classes no kind was registered for.
+    Returns where it went (or the graph), its text outline, its warnings and the classes no kind was
+    registered for.  A sketch that cannot be drawn returns every problem under ``problems``.
     """
-    from waveflow.viz.extract import to_graph
     from waveflow.viz.graph import outline
     from waveflow.viz.render import write_html
+    from waveflow.viz.sketch import SketchError
 
     try:
-        graph = to_graph(load_target(target))
+        graph = load_graph(target, sketch=sketch)
+    except SketchError as e:
+        return {"error": "the sketch cannot be drawn", "problems": e.problems}
     except Exception as e:  # noqa: BLE001  (the user's factory: report whatever it raises)
         return {"error": f"{type(e).__name__}: {e}"}
-    result: dict[str, Any] = {"outline": outline(graph), "unregistered": graph.unregistered}
+    result: dict[str, Any] = {"outline": outline(graph), "warnings": graph.warnings,
+                              "unregistered": graph.unregistered}
     if out is None and as_json:
         result["graph"] = graph.to_dict()
         return result
-    path = Path(out) if out else Path(f"{graph.root.name}_diagram.html")
+    path = Path(out) if out else Path(f"{_default_name(target, graph)}_diagram.html")
     if path.suffix.lower() == ".json":
         path.write_text(graph.to_json(), encoding="utf-8")
         result["written"] = str(path.resolve())

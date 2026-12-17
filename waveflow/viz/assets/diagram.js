@@ -446,6 +446,10 @@
              ";border-color:var(--e-" + k + ", var(--edge))'></span>" + esc(k.replace(/_/g, " ")) + "</div>";
       });
     }
+    if ((G.warnings || []).length) {
+      h += "<h3>Warnings</h3>";
+      G.warnings.forEach(function (w) { h += "<div class='warn'>" + esc(w) + "</div>"; });
+    }
     if ((G.unregistered || []).length) {
       h += "<div class='note' title='" + esc(G.unregistered.join(", ")) + "'>" + G.unregistered.length +
            " class(es) drawn as generic boxes (no kind registered)</div>";

@@ -174,6 +174,8 @@ class Graph:
     source: str = "module"
     groups: list[Group] = field(default_factory=list)
     unregistered: list[str] = field(default_factory=list)
+    #: What the producer found questionable but drew anyway (a sketch's kernel on a non-stream link).
+    warnings: list[str] = field(default_factory=list)
     version: int = GRAPH_VERSION
 
     # -- lookup -------------------------------------------------------------------------------------
@@ -204,6 +206,8 @@ class Graph:
                              "root": self.root.to_dict()}
         if self.groups:
             d["groups"] = [g.to_dict() for g in self.groups]
+        if self.warnings:
+            d["warnings"] = list(self.warnings)
         if self.unregistered:
             d["unregistered"] = list(self.unregistered)
         return d
@@ -219,7 +223,8 @@ class Graph:
         return cls(root=Node.from_dict(d["root"]), title=d.get("title", ""),
                    source=d.get("source", "module"),
                    groups=[Group.from_dict(g) for g in d.get("groups", [])],
-                   unregistered=list(d.get("unregistered", [])), version=v)
+                   unregistered=list(d.get("unregistered", [])),
+                   warnings=list(d.get("warnings", [])), version=v)
 
     @classmethod
     def from_json(cls, text: str) -> Graph:
@@ -336,4 +341,5 @@ def outline(graph: Graph, max_depth: int | None = None) -> str:
     rec(graph.root, 0)
     if graph.unregistered:
         lines.append("unregistered: " + ", ".join(graph.unregistered))
+    lines += [f"warning: {w}" for w in graph.warnings]
     return "\n".join(lines)

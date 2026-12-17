@@ -36,6 +36,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from waveflow.mcp.components import get_components
+from waveflow.mcp.diagram_tools import waveflow_diagram, waveflow_diagram_kinds
 from waveflow import events
 from waveflow.mcp.frames import waveflow_get_process, waveflow_list_frames
 from waveflow.mcp.knowledge import (
@@ -604,5 +605,67 @@ REGISTRY.add(
         "additionalProperties": False,
     },
     fn=waveflow_new_accel_project,
+    profiles={"workspace", "headless"},
+)
+
+
+REGISTRY.add(
+    name="waveflow_diagram",
+    description=(
+        "Draw a block diagram as a self-contained HTML page (drill into composites, hover for "
+        "details). Give a sketch -- an architecture written as YAML before any code, in the format "
+        "waveflow_diagram_kinds describes -- or a target: a built design's factory "
+        "('module.path:name' or 'file.py:name' returning an HwModule, HwSystem or Simulation), a "
+        "sketch file or a saved graph. Returns the page's path, a text outline, warnings (such as a "
+        "kernel linked to memory with no adaptor) and classes drawn as generic boxes. A sketch "
+        "that cannot be drawn is an error listing every problem, each unknown name with the closest "
+        "known ones. Use it when the user asks to see an architecture; in a claude.ai chat, publish "
+        "the page as an artifact."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "sketch": {
+                "type": ["string", "null"],
+                "description": "The sketch's YAML (or JSON) text, or the path of a sketch file.",
+            },
+            "target": {
+                "type": ["string", "null"],
+                "description": (
+                    "Instead of a sketch: 'module.path:name', 'file.py:name', a sketch file or "
+                    "a graph saved as .json."
+                ),
+            },
+            "out": {
+                "type": ["string", "null"],
+                "description": (
+                    "Where to write the page (.html), or the graph (.json). Defaults to "
+                    "<name>_diagram.html in the working directory."
+                ),
+            },
+        },
+        "required": [],
+        "additionalProperties": False,
+    },
+    fn=waveflow_diagram,
+    profiles={"workspace", "headless"},
+)
+
+REGISTRY.add(
+    name="waveflow_diagram_kinds",
+    description=(
+        "What a block-diagram sketch may name: the sketch format, the node kinds (kernel, "
+        "mem_adaptor, host_view, rf_adaptor, memory, host, rf_channel, ...) with the library classes "
+        "each covers (SsrFft, MemRStream, Rfdc, ...), and the edge kinds a link may be (stream, "
+        "axi_mm, crossbar, rf_samples, irq, credit, ...). Call it before writing a sketch for "
+        "waveflow_diagram."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": False,
+    },
+    fn=waveflow_diagram_kinds,
     profiles={"workspace", "headless"},
 )

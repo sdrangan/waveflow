@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -48,6 +49,15 @@ CALLS: list[tuple[str, dict]] = [
         {"path": "docs/guide/custom_hooks/writing.md", "heading": None},
     ),
     ("waveflow_get_components", {}),
+    ("waveflow_diagram_kinds", {}),
+    (
+        "waveflow_diagram",
+        {
+            "sketch": "dut:\n  blocks:\n    k: kernel\n    rd: MemRStream\nlinks:\n  - rd -> k : Samples\n",
+            "target": None,
+            "out": str(Path(tempfile.gettempdir()) / "wf_smoke_diagram.html"),
+        },
+    ),
 ]
 
 EXPECTED_TOOLS = {
@@ -61,6 +71,8 @@ EXPECTED_TOOLS = {
     "waveflow_get_process",
     "waveflow_get_components",
     "waveflow_validate_schema",
+    "waveflow_diagram",
+    "waveflow_diagram_kinds",
 }
 
 #: Removed by D1 and D2.  Asserted absent so a revert is caught here too.

@@ -53,6 +53,8 @@ __all__ = ["build_parser", "main"]
 
 
 def _render(cmd: str, data: dict[str, Any]) -> str:
+    if "error" in data and data.get("problems"):
+        return "\n".join([f"error: {data['error']}"] + [f"  - {p}" for p in data["problems"]])
     if "error" in data:
         extra = {k: v for k, v in data.items() if k != "error"}
         tail = f"\n  {json.dumps(extra)}" if extra else ""
@@ -164,6 +166,7 @@ def _render(cmd: str, data: dict[str, Any]) -> str:
             out.append(data["note"])
     elif cmd == "diagram":
         out.append(data["outline"])
+        out += [f"warning: {w}" for w in data.get("warnings", []) if f"warning: {w}" not in data["outline"]]
         if data.get("written"):
             out.append(f"wrote {data['written']}")
     elif cmd == "init":
@@ -308,10 +311,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     diagram = sub.add_parser(
         "diagram",
-        help="the block diagram of a module, system or simulation (plans/block_diagram.md)",
+        help="the block diagram of a module, system or simulation, or of a sketch "
+             "(docs/guide/ai_tooling/diagrams.md)",
     )
     diagram.add_argument("target", help="module.path:name or file.py:name -- a callable returning an "
-                                        "HwModule, HwSystem or Simulation (or one of them)")
+                                        "HwModule, HwSystem or Simulation (or one of them) -- or a "
+                                        "sketch file (.yaml / .yml / .json) or a saved graph (.json)")
     diagram.add_argument("-o", "--out", help="where to write: an .html page (default "
                                              "<name>_diagram.html), or the graph as .json")
     diagram.add_argument("--json", action="store_true", dest="as_json",

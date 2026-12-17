@@ -28,6 +28,8 @@ dependencies = [
     # `import waveflow.utils.vcd` fails outright without them.
     "matplotlib>=3.7",
     "vcdvcd>=2.0",
+    # The block-diagram sketches an agent writes (waveflow.viz.sketch, plans/block_diagram.md).
+    "pyyaml>=6.0",
 ]
 
 # Optional developer dependencies

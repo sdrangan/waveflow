@@ -1,6 +1,6 @@
 # Plan: block diagrams -- one graph format, drawn from a sketch or from the built design
 
-Written 2026-12-17. Status: phases 1 and 2 done (2026-12-17); phase 3 (the sketch) next.
+Written 2026-12-17. Status: phases 1, 2 and 3 done (2026-12-17); phase 4 (proposed against built) next.
 
 ## Goal
 
@@ -399,4 +399,35 @@ phase 2), and `tests/viz/` (46 tests). Settled while building it:
 - **Wheel check.** The assets are copied into the wheel's build tree. The wheel build in this
   container stops later, at a pre-existing setuptools error (`install_layout`), the same one that
   fails `tests/mcp/test_kb_bundle.py`.
+
+## Phase 3 as built (2026-12-17)
+
+`waveflow/viz/sketch.py` (`load_sketch`, `from_sketch`, `SketchError`), `waveflow/mcp/diagram_tools.py`
+(`waveflow_diagram`, `waveflow_diagram_kinds`, both profiles), a "When they ask to see it" section in
+the `waveflow-architecture` skill, the guide page `docs/guide/ai_tooling/diagrams.md` (with a row in the
+AI Tooling tools table and a line in the server's instructions), `pyyaml>=6.0` as a dependency, and
+`tests/viz/test_sketch.py`. `waveflow diagram` takes a sketch file (`.yaml`, `.yml`, `.json`) or a graph
+saved as `.json`; the page is named after the file.
+
+- **The guide's sketch is the test's sketch.** The tests read the first YAML block of the guide page,
+  so the example a reader copies is known to draw with no warning. Every kind named in the guide's
+  table and every edge kind named in its link paragraph is resolved by a test.
+- **`QueueOut` and `RegBank` are not library classes**: they are descriptors of `build_mm_device`. A
+  sketch names them `{kind: host_view, note: ...}`. The registered host-view classes (`MemSlaveRStream`
+  and the rest) are what a built design draws.
+- **YAML reads `- a -> b : X` as a one-key mapping**, `{"a -> b": "X"}`. The loader accepts that
+  form, so the natural spelling works unquoted.
+- **A crossbar is a hub node** (`kind: crossbar`, `attrs.hub`), as in extraction. A link to it with no
+  label takes its kind.
+- **Composites get boundary maps.** A port a link leaves a device by is named by its own name (the
+  block at the other end), or `<block>_<name>` where two clash (`rd_xbar`, `q_xbar`). The result is
+  `air` on the DUT's edge, not `dev1/rfdc/air`.
+- **Errors, then warnings.** Every problem is collected before `SketchError` is raised. A link to a
+  block that already failed says nothing more. Warnings (a kernel on a link that is not a stream; a
+  parameter the class's dataclass fields lack, with close names) go to `Graph.warnings`. The CLI
+  prints them, and the page shows them in the side panel.
+- **Library parameters are checked only where the class imports and is a dataclass.** An optional
+  subsystem that is not installed skips the check rather than failing the sketch.
+- **`test_kb_bundle`** compares the bundle with git-tracked files, so it fails while a new guide page
+  is uncommitted, and passes once it is committed.
 
