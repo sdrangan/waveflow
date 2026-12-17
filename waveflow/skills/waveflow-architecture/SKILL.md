@@ -47,6 +47,14 @@ Answer these, in order, briefly:
    (shared factors, something computed once per block and applied per sample, a convolution done by
    FFT). One rate check (cycles available a job against cycles needed) and, if something is stored, one
    memory check -- each number with its source.
+   **What is precomputed, and who supplies it.** Split what changes with every sample or block from what
+   depends only on configuration -- filter taps, a reference or preamble spectrum, interpolation
+   weights and their normalization, a matrix inverse that depends only on a pilot layout. The second is
+   computed once, offline or by the host or processor, and loaded: a register bank or a queue in from the
+   host, a table in memory, or a ROM when it is fixed at build. A division, inverse or exponential that
+   depends only on configuration then never reaches the hardware. Say which values are loaded, by whom,
+   how often, and what would force computing them in hardware (configuration that changes faster than
+   the host can reload it, or data-dependent weights).
 2. **The kernels.** Each stage a leaf kernel, or several stages fused into one when they are simple and
    at the same rate. Stages that must run concurrently at different rates, or that both need one input,
    make a **composite** (`waveflow-pipeline`). One expensive kernel used by several channels, jobs or
@@ -58,7 +66,7 @@ Answer these, in order, briefly:
    Waveflow is early and meant to grow -- rather than bending the map around the gap.
 3. **What each kernel talks to**, and so its adaptors: samples from the ADC (`Rfdc`) or from a buffer in
    memory (a memory reader); results to memory (a memory writer, "done" when it echoes) or to a host
-   (a queue out, an interrupt); configuration from a host (a register bank, or a queue in for commands);
+   (a queue out, an interrupt); configuration and precomputed tables from a host (a register bank, a queue in, a table in memory);
    another kernel (a stream). The table in `systems/kernels.md` gives the stream for each.
 4. **The devices.** Group each kernel with its adaptors; kernels with no adaptor between them can share
    a device. Say which device is reached by a host, which reads memory, which touches the converters.
@@ -154,6 +162,8 @@ missing an adaptor.
 - [ ] Library kernels only where they are hard to build; simple stages fused and written.
 - [ ] A missing block or option the best map needs is named as an extension, not designed around.
 - [ ] One rate check, each number with its source.
+- [ ] What is precomputed and loaded (by the host, offline, or at build) is named, and what would move it
+      into hardware.
 - [ ] An open question: the problem named in a line, every assumed number marked, the regimes where the
       map changes, the questions that pick one, and a pointer to exploration.
 - [ ] The frame, the closest example, the build order and the skill for each piece are named.

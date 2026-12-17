@@ -79,19 +79,55 @@ the most likely reading and say so ("I'll take this as an FMCW range-Doppler pro
 
 Gate: the skill's tests pass, and the preamble example's numbers each name their source.
 
-### Stage A2: the test set
+### Stage A2: the test set, and its page under Evaluation
 
-1. Six prompts, from well-posed to vague, in student words: the PRACH detector; the preamble detector
-   above; *"an OFDM receiver for my project"*; *"a radar on an FPGA"*; *"beamforming for 16 antennas"*;
-   *"make my MATLAB channel estimator run in hardware"*.
-2. A rubric: names the problem; states assumptions; gives the formula and the regimes; asks the right
-   two or three questions; about a screen; no resources unless asked; points to exploration; time to the
-   answer.
-3. Each prompt in a fresh session (Claude Code via `waveflow blind-test`, and by hand in a claude.ai chat
-   as in `plans/try_in_claude.md` Stage 7), with the install command in the prompt. Results in
-   `docs/evaluation/first_answer.md`, beside `docs/evaluation/agent_skills/`.
+**What counts as a fair prompt.** One whose answer is not written in the skill. The skill's worked
+examples (the radar, the preamble detector) are out: on 2026-12-17 an agent given the preamble prompt
+found the skill's answer and repeated it, numbers included. Related reference examples in the repo are
+fine and intended: building from them is what the agent should do, and answers should improve as the
+repo gains examples.
 
-Gate: five of six prompts meet the rubric on both surfaces.
+**Fresh prompts each round.** A prompt is used once, then published with its answer and retired. Prompts
+are cheap (students write them endlessly), so each round has new ones, and a retired prompt whose good
+answer becomes a worked example is the improvement the rounds should show. The page reports each round
+with its prompts and the number of curated examples at the time.
+
+**Runs on the installed package, not a clone.** The wheel carries only the guide and the curated examples
+(`waveflow/_kb`); `docs/evaluation/` and `evaluation/` are not in it or in the knowledge index, so an agent
+working from the installed package cannot read the published rounds. The `waveflow-try` cloud environment
+(created 2026-12-17: a setup script that runs `pip install git+https://github.com/sdrangan/waveflow`)
+does this; its setup result can be cached, so re-save the script when a round needs the latest main.
+
+1. **Round 1 (2026-12-17), prompts**: the PRACH detector; the preamble detector (matches the skill's
+   worked example: recorded, not scored); *"an OFDM channel estimator using kernel interpolation from
+   pilots"*; *"an OFDM channel estimator for 5G NR DMRS pilots that interpolates with Gaussian kernel
+   regression"* (run before and after the skill's precompute rule, below). Later rounds: *"a radar on an
+   FPGA"*, *"beamforming for 16 antennas"*, *"a chirp in a satellite downlink at an unknown frequency
+   offset"*, *"make my MATLAB channel estimator run in hardware"*, and what students actually ask.
+2. **The rubric**: names the problem in one line (and the reading chosen, if the question allows several);
+   marks assumptions; gives the formula, the regimes and a rate check; says what is precomputed and
+   supplied by the host and what would move it into hardware; asks the two or three decisive questions;
+   about a screen; no resources unless asked; points to exploration; time to the answer; whether it used
+   Waveflow's tools (`waveflow kb`, the skills) or only read files.
+3. **The page**: *First answers*, under Evaluation > Agent skills, beside the existing skill pages (it
+   moves with Evaluation into Research in Part B). The question (can an agent with Waveflow give a useful
+   first answer to a vague question in about a minute), the method above, the rubric, and the rounds,
+   with an honest status line: *first results, not yet ideal; we expect them to improve as the repo
+   gains examples*. One reviewer, said so.
+4. Each prompt in a fresh session on the installed package (Claude Code on `waveflow-try`, and by hand in
+   a claude.ai chat as in `plans/try_in_claude.md` Stage 7, with the install command in the prompt).
+
+**The Gaussian kernel case, and what it tests.** The estimate is a normalized weighted sum of nearby
+pilots, Ĥ(k) = Σ w(k−p) H̃(p) / Σ w(k−p), w(d) = exp(−d²/2σ²). The denominator is a division per output,
+unless the pilot positions are known in advance (one table per DMRS configuration, and per σ if σ is a
+setting): then the normalized weights are precomputed, by the host or offline, and the hardware is a
+fixed-coefficient multiply-accumulate with no division. The interior weights repeat with the pilot
+period; the band edges and gaps need their own. Pilots that move at run time, or an adaptive σ, bring
+the division back. A good answer finds this unprompted; the skill now asks every answer what is
+precomputed and who supplies it (Stage A1, added 2026-12-17), without a worked Gaussian example, so the
+test stays fair.
+
+Gate: in a round of fresh prompts, five of six meet the rubric on both surfaces.
 
 ## Part B: the docs, by who is reading
 
