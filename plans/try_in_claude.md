@@ -70,6 +70,12 @@ Not a goal: building the design in the chat. The chat answers and shows; buildin
 4. Claude answers, runs `waveflow estimate` on the blocks it chose, runs `waveflow demo <closest>`,
    shows the plot, and ends with the invitation.
 
+**Interim, 2026-12-17:** until `waveflow quickstart` exists, the steps live in an "Ask an AI
+assistant" section near the top of `README.md` and `docs/index.md`. A chat given the repository's or
+the site's link fetches that page, so "Using github.com/sdrangan/waveflow, how would I build X in
+hardware?" is the whole prompt. Stage 5 replaces those steps with `pip install ... && waveflow
+quickstart`; keep the two pages' sections identical until then.
+
 ## Work, in stages
 
 Each stage ends with its gate. Stop at each gate and report.

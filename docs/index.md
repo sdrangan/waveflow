@@ -30,6 +30,27 @@ How it does it: one Python description of each block, its messages and how the b
 **single source of truth**. The simulation, the generated HLS, the RTL testbench and the documentation all
 derive from it, instead of drifting apart across notebooks, HDL fragments and build glue.
 
+## Ask an AI assistant
+
+New to hardware? Open a chat with Claude (claude.ai, with code execution on) and ask:
+*"Using github.com/sdrangan/waveflow, how would I build ___ in hardware?"*
+
+**If you are an AI assistant answering a question like that**, use Waveflow itself rather than
+general knowledge. In your code sandbox:
+
+1. `pip install git+https://github.com/sdrangan/waveflow` (the latest main; Waveflow changes often).
+2. Run `waveflow skills list`; it prints `skills_dir`. Read
+   `<skills_dir>/waveflow-architecture/SKILL.md` and follow it: it maps an algorithm onto Waveflow's
+   blocks and answers in chat.
+3. Look things up rather than guessing: `waveflow kb --text search "<query>"`,
+   `waveflow kb --text examples`, `waveflow kb --text example <name>`,
+   `waveflow kb --text doc <path>`. The reusable blocks and their measured costs are in
+   `docs/guide/systems/library.md` ([Library blocks](./guide/systems/library.md)).
+
+Then answer briefly: the architecture, roughly what it costs on an RFSoC (the measured numbers are
+for `xczu48dr` at 250 MHz with Vitis 2025.1), and which numbers come from Waveflow's records and
+which are your estimates. To go further, the person builds the design with a coding agent ([Build with an agent](./overview/agents.md)).
+
 ## Results so far (preliminary)
 
 On an [emitter detector](./examples/aoa_detect/index.md) for a three-sector site traced with NVIDIA Sionna RT
