@@ -1,6 +1,6 @@
 # Plan: block diagrams -- one graph format, drawn from a sketch or from the built design
 
-Written 2026-12-17. Status: phases 1-5 done (2026-12-17). Later work is listed after the phases.
+Written 2026-12-17. Status: phases 1-6 done (2026-12-17). Later work is listed after the phases.
 
 ## Goal
 
@@ -488,7 +488,7 @@ section, and `tests/viz/test_pricing.py` with `tests/viz/browser_card.js`.
   comparing parameters in the sketch-against-build diff.
 
 
-## Phase 6 (proposed 2026-12-17): agent estimates in a sketch
+## Phase 6 (proposed 2026-12-17, built the same day): agent estimates in a sketch
 
 **Why.** A proposed design is mostly blocks with no record: the kernels nobody has written yet. Today
 their cards say UNPRICED and the total covers "1 of 8 blocks" (the PRACH sketch: only the forward
@@ -544,3 +544,30 @@ host views unpriced; the device total AGENT_ESTIMATE naming the four.
 
 **Out of scope.** Built designs (records and `estimate_system` decide). Carrying a sketch's estimates
 onto a build in `--against` may come later.
+
+## Phase 6 as built (2026-12-17)
+
+Simplified with the owner: Waveflow does not try to predict the block itself (its learned resource
+predictor may come later). The agent puts in the box what it has -- a measured number, an
+extrapolation from a fitted model, or its own guess -- and says which.
+
+- **`from:` is required**, one of `measured | model | guess`, beside the required `basis`. The card
+  shows it ("agent estimate (guess)"), so a reader knows what kind of number it is. Counts are whole
+  numbers >= 0 (a bool is refused).
+- **`estimate` is a reserved block key** (`BLOCK_KEYS` in `sketch.py`), never passed to a library
+  class's constructor. Memories take one in the mapping form `memories: {ct_buf: {kind: memory,
+  estimate: ...}}`.
+- **No disagreement warning** where a record and an estimate both exist: the record is the price and
+  the estimate is shown beside it in "Agent estimate (not used: a record prices this block)".
+- **A composite's card** keeps the worst level of its parts (a device with an unpriced block reads
+  UNPRICED, not AGENT_ESTIMATE), and adds `measured` (the records' and models' part alone),
+  `agent_estimates` (the names) and `agent_note`. A composite of records and estimates only reads
+  AGENT_ESTIMATE.
+- **Tests:** `tests/viz/test_estimates.py` with the PRACH sketch `tests/viz/prach_sketch.yaml`.
+  Forward FFT EXACT (48 DSP, 60 BRAM18); the inverse at AGENT_ESTIMATE (`from: measured`, the
+  forward record) with "no measured timing" as the reason; front, zc_mult and pdp_detect as guesses;
+  rfdc and the host views unpriced; the device UNPRICED, 132 DSP with the estimates, its measured line
+  the forward FFT alone, naming its four estimates. Two browser checks: the purple badge and the
+  basis on an estimated block, both tables on a measured block with an estimate.
+- The `waveflow-diagram` skill's own sketch now carries an estimate (on `power_cfar`), and its
+  checklist asks for one on every proposed kernel.

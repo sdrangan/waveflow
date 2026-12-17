@@ -75,7 +75,8 @@ links:
 
 **Sections.** `title`, `dut`, `testbench`, `environment`, `software`, `links`; the section a block is in
 gives its role. Under `dut`: `devices` (each with `blocks` and optionally `links` and `note`), `blocks`
-outside any device, `memories` (a list of names), `crossbar` (a name or a list), and `name` (default
+outside any device, `memories` (a list of names, or a mapping of names to blocks, such as
+`{ct_buf: {kind: memory, estimate: ...}}`), `crossbar` (a name or a list), and `name` (default
 `dut`).
 
 **Blocks.** A block is one word or a mapping:
@@ -86,7 +87,21 @@ outside any device, `memories` (a list of names), `crossbar` (a name or a list),
 | `kernel`, `{kind: kernel, note: ...}` | any node kind: `kernel`, `mem_adaptor`, `host_view`, `rf_adaptor`, `memory`, `host`, `driver`, `sink`, `rf_source`, `rf_channel`, `processor`... |
 | `{kind: kernel, children: {...}, links: [...]}` | a composite: more blocks inside, opened on a double click |
 
-`note`, `label` and `role` may go on any block. The MCP tool `waveflow_diagram_kinds` (or
+`note`, `label` and `role` may go on any block. `estimate` may go on any block that is not a composite
+(memories included) -- the resources the agent or designer expects, used where no record prices the
+block (see [Agent estimates](#agent-estimates)):
+
+```yaml
+zc_mult:
+  kind: kernel
+  estimate: {dsp: 12, lut: 6000, ff: 8000, bram: 4, from: guess,
+             basis: "4 lanes x 1 complex multiply (3 DSP each); ZC ROM 839 x 32 bit"}
+```
+
+Its counts (`lut`, `ff`, `dsp`, `bram` in 18 Kb blocks, `uram`) are whole numbers, at least one given.
+`from` says where they came from -- `measured` (a number read off a csynth or a record, perhaps of a
+neighbouring configuration), `model` (a fitted model's prediction or an extrapolation), `guess` (a count
+by hand) -- and `basis` says how, in a line. Both are required. The MCP tool `waveflow_diagram_kinds` (or
 `waveflow.viz.node_kinds()`) lists every kind and the library classes each covers.
 
 **Links.** `a -> b : label`, or `{from: a, to: b, kind: ..., label: ...}`. A block is named by its name
@@ -106,6 +121,10 @@ is a **warning**, printed and shown in the page's side panel:
   the converters are reached through an adaptor (`waveflow-device`);
 - a parameter the library class does not have (`SsrFft has no parameter 'Lx'; did you mean L?`).
 
+An estimate's mistakes are errors, reported with the rest: an unknown key, a count that is not a whole
+number at least 0, no counts, a `from` that is not `measured`, `model` or `guess`, no `basis`, or an
+estimate on a composite (its total is the sum of its blocks).
+
 ## Resources in the hover card
 
 Blocks are priced on a calibration platform, `xczu48dr_250mhz_vitis2025_1` unless `--platform` names
@@ -118,15 +137,27 @@ another one. Hover over a block to see the result. `--no-price` turns this off.
   Nothing is interpolated.
 - **A built module** is priced the same way, each module with its own resource model and confidence.
   A module with no measurement reads **UNCALIBRATED** and has no number, never a zero.
+- **A block with an `estimate`** and no record is priced from it, marked **AGENT ESTIMATE** (purple).
+  The card shows the agent's `from` and `basis`, and why no record priced the block. Where a record
+  does price the block, the record is the price and the estimate is shown in a second table beside it.
 - **A composite** (a device, the DUT) shows the sum of what inside it is priced, its weakest
   confidence, how many blocks were priced, and the names of those that were not. A total missing
-  parts says so.
+  parts says so. Where some of the sum is agent estimates, the card names them and adds a
+  **measured** line: the records' part alone.
 - **An `HwSystem`** also gets `estimate_system`'s estimate: the total on the DUT, and each row on the
   block or link that owns it (an adaptor's leaves, a routed channel's writers, the crossbar).
 
 Every number names its platform, part, clock and tool version. Before a build, most blocks of a new
 design are unpriced: their numbers come from the records a build files (see
 [System resources](../resource/systems.md) and the `waveflow-performance` skill).
+
+### Agent estimates
+
+The confidence levels, best first: **EXACT**, **INTERPOLATED**, **EXTRAPOLATED** (Waveflow's records
+and fitted models), **AGENT ESTIMATE** (numbers written in the sketch, not checked by Waveflow),
+**UNCALIBRATED**, **UNPRICED**. A composite reads its weakest part, so a device with one unpriced block
+reads UNPRICED even when the rest are estimated; its total still includes the estimates, and names them.
+An agent estimate is never shown or quoted as a measurement.
 
 ## The sketch against the build
 

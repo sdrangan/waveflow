@@ -1,0 +1,50 @@
+# The PRACH receiver sketch of plans/block_diagram.md, Phase 6: agent estimates beside a record.
+title: PRACH detector
+dut:
+  devices:
+    prach:
+      blocks:
+        rfdc: Rfdc
+        front:
+          kind: kernel
+          note: decimate and frequency-shift to the PRACH band
+          estimate: {dsp: 16, lut: 4000, ff: 6000, bram: 2, from: guess,
+                     basis: "a 4-lane half-band decimator, ~4 DSP a lane; a mixer NCO in LUTs"}
+        fwd_fft: {lib: SsrFft, L: 1024}
+        zc_mult:
+          kind: kernel
+          note: multiply by the conjugate Zadoff-Chu spectrum
+          estimate: {dsp: 12, lut: 6000, ff: 8000, bram: 4, from: guess,
+                     basis: "4 lanes x 1 complex multiply (3 DSP each); ZC ROM 839 x 32 bit"}
+        inv_fft:
+          lib: SsrFft
+          L: 1024
+          inverse: true
+          estimate: {lut: 22216, ff: 25689, dsp: 48, bram: 60, from: measured,
+                     basis: "the forward L=1024 record; the inverse assumed the same"}
+        pdp_detect:
+          kind: kernel
+          note: power delay profile, peak search against a threshold
+          estimate: {dsp: 8, lut: 8000, ff: 9000, bram: 2, from: guess,
+                     basis: "|x|^2 over 4 lanes (2 DSP each); running max and compare in LUTs"}
+        q: {kind: host_view, note: QueueOut of detections}
+        regs: {kind: host_view, note: RegBank with the threshold}
+  crossbar: xbar
+testbench:
+  host: {kind: host}
+environment:
+  ue: {kind: rf_source, note: a UE sending a preamble}
+  channel: {kind: rf_channel}
+links:
+  - ue -> channel : rf_samples
+  - channel -> rfdc : rf_samples
+  - rfdc -> front : Samples
+  - front -> fwd_fft : Samples
+  - fwd_fft -> zc_mult : Spectrum
+  - zc_mult -> inv_fft : Spectrum
+  - inv_fft -> pdp_detect : Samples
+  - pdp_detect -> q : Detections
+  - regs -> pdp_detect : Threshold
+  - q -> xbar
+  - regs -> xbar
+  - host -> xbar

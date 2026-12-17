@@ -260,7 +260,7 @@
     Object.keys(obj || {}).forEach(function (k) {
       var v = obj[k];
       if (k === "boundary" || k === "hub" || k === "composite" || k === "resources" ||
-          k === "system_estimate" || k === "diff_counts") return;
+          k === "system_estimate" || k === "diff_counts" || k === "estimate") return;
       if (v && typeof v === "object" && !Array.isArray(v)) { out += rows(v, (prefix || "") + k + "."); return; }
       out += "<tr><td>" + esc((prefix || "") + k) + "</td><td><code>" + esc(Array.isArray(v) ? JSON.stringify(v) : v) + "</code></td></tr>";
     });
@@ -272,7 +272,7 @@
     if (!r) return "";
     var conf = r.confidence || "";
     var h = "<div class='res'><div class='res-h'>" + esc(title) +
-            (conf ? " <span class='conf conf-" + esc(conf) + "'>" + esc(conf) + "</span>" : "") + "</div><table>";
+            (conf ? " <span class='conf conf-" + esc(conf) + "'>" + esc(conf.replace(/_/g, " ")) + "</span>" : "") + "</div><table>";
     var nums = RES_ORDER.filter(function (k) { return r[k] !== undefined; });
     if (nums.length) {
       h += "<tr>" + nums.map(function (k) { return "<td class='rk'>" + esc(k === "bram" ? "bram18" : k === "est_clock_ns" ? "clock ns" : k) + "</td>"; }).join("") + "</tr>";
@@ -286,6 +286,14 @@
     if (r.platform) h += "<tr><td>platform</td><td class='plat'>" + esc(r.platform) + "</td></tr>";
     return h + "</table></div>";
   }
+  // An agent's estimate a record outranks: shown beside the record, to compare, never added in.
+  function agentTable(a) {
+    var r = a.resources || {}, est = a.estimate;
+    if (!est || r.confidence === "AGENT_ESTIMATE") return "";
+    var t = {confidence: "AGENT_ESTIMATE"};
+    Object.keys(est).forEach(function (k) { t[k] = est[k]; });
+    return resTable("Agent estimate (not used: a record prices this block)", t);
+  }
   function nodeCard(c) {
     var k = (KINDS.node || {})[c.kind] || (KINDS.edge || {})[c.kind] || {};
     var sub = c.kind.replace(/_/g, " ") + " \u00b7 " + (ROLES[c.role] || c.role);
@@ -297,6 +305,7 @@
             "'>Open \u25b8</button>" : "") +
            "<table><tr><td>id</td><td><code>" + esc(c.id) + "</code></td></tr>" + extra + rows(c.attrs) + "</table>" +
            resTable("Resources", (c.attrs || {}).resources) +
+           agentTable(c.attrs || {}) +
            resTable("System estimate", (c.attrs || {}).system_estimate);
   }
   function edgeCard(e, ve) {

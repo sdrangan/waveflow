@@ -15,7 +15,9 @@ A sketch is YAML (or JSON) with the sections title, dut, testbench, environment,
         crossbar?: name or [names], links?: [...]}
   testbench / environment / software: {name: block}   (the section gives the role)
 A block is a library class or a kind name ("SsrFft", "kernel"), or a mapping
-  {lib: <library class> | kind: <node kind>, note?, role?, children?: {...}, links?: [...], <param>: value}
+  {lib: <library class> | kind: <node kind>, note?, role?, children?: {...}, links?: [...], <param>: value,
+   estimate?: {lut?, ff?, dsp?, bram?, uram?: whole numbers, from: measured | model | guess, basis: "how"}}
+An estimate (on a leaf) prices a block no record prices, shown as AGENT_ESTIMATE, the agent's numbers.
 A link is "a -> b : label" or {from, to, kind?, label?}.  Name a block by its name, or by enough of its
 path to be unique (dev1/rfdc); "a.port" names a port.  A label that is an edge kind (axi_mm, rf_samples,
 irq, credit, ...) sets the link's kind; any other label is the message type a stream carries.  A link to
