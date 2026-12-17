@@ -19,6 +19,8 @@ many designs can be evaluated on long, realistic traces, by a person or by an ag
   when timing depends on the data.
 - **[How it works](./how_it_works.md)**: the calibrated simulator, why it pays, why its numbers can be
   trusted, and what is built.
+- **[Explore designs](./explore.md)**: design-space exploration, what Waveflow is for, on an example:
+  the simulator against the RTL, the search made cheaper, and agents using it.
 - **[Results and status](./status.md)**: what has been measured (preliminary), what has not, and what is
   next.
 - **[Build with an agent](./agents.md)**: how to set up an AI coding agent with Waveflow and what to expect.
