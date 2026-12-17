@@ -163,9 +163,9 @@ same comparison as `against`.
 
 ## For agents
 
-The `waveflow-architecture` skill ends its map with this: when the person asks to see the architecture,
-write the sketch, run `waveflow diagram` (or the MCP tool `waveflow_diagram`, which takes the sketch's
-text), fix what it reports, and hand over the page. In a claude.ai chat, publish the page as an artifact;
+The `waveflow-diagram` skill holds this for agents, and the `waveflow-architecture` skill points to it.
+When the person asks to see a design, write the sketch, run `waveflow diagram` (or the MCP tool
+`waveflow_diagram`, which takes the sketch's text), fix what it reports, and hand over the page. In a claude.ai chat, publish the page as an artifact;
 it is one self-contained file.
 
 | MCP tool | Does |

@@ -162,3 +162,16 @@ def test_the_mcp_tools(tmp_path) -> None:
         waveflow_diagram(sketch="dut: {blocks: {f: SsrFt}}", out=str(tmp_path / "x.html"))
     with pytest.raises(ValueError, match="exactly one"):
         waveflow_diagram()
+
+
+def test_the_diagram_skills_sketch_draws_with_no_warning() -> None:
+    """The sketch the waveflow-diagram skill shows agents as their template."""
+    skill = REPO / "waveflow" / "skills" / "waveflow-diagram" / "SKILL.md"
+    m = re.search(r"```yaml\n(.*?)```", skill.read_text(encoding="utf-8"), re.DOTALL)
+    assert m, "the skill has no yaml sketch"
+    g = from_sketch(m.group(1))
+    assert g.warnings == [] and g.title == "Radar range-Doppler"
+    text = skill.read_text(encoding="utf-8")
+    kinds_line = text.split("or a kind (", 1)[1].split(")", 1)[0]
+    for name in re.findall(r"`(\w+)`", kinds_line):
+        resolve_name(name)

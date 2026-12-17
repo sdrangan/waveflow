@@ -93,12 +93,9 @@ Keep it to about a screen; read only what a number or a name needs.
 
 ## When they ask to see it
 
-Draw the map before any code: write it as a sketch -- a short YAML with sections `dut` (devices with
-their `blocks`, `memories`, `crossbar`), `testbench`, `environment`, `links` (`a -> b : Message`) -- and
-run `waveflow diagram sketch.yaml` (MCP: `waveflow_diagram`; `waveflow_diagram_kinds` lists the names).
-A block is a library class (`SsrFft`, `MemRStream`, `Rfdc`) or a kind (`kernel`, `host_view`, `memory`,
-`rf_channel`). Fix every error it names; a warning that a kernel touches memory means a missing adaptor.
-In a claude.ai chat, publish the page as an artifact. Format and example: `ai_tooling/diagrams.md`.
+Draw the map before any code: load `waveflow-diagram`, write the map as a sketch, and run
+`waveflow diagram`. Its warnings check this skill's rules too: a kernel on anything but a stream is
+missing an adaptor.
 
 ## Before you answer, check
 
