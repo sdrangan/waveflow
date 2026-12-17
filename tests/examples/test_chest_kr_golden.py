@@ -97,9 +97,11 @@ def test_a_long_delay_spread_at_high_snr_wants_the_narrow_kernel() -> None:
     assert r[1.0] < r[3.0] < r[6.0] and r[6.0] > -15
 
 
-def test_the_equalizer_with_the_true_channel_is_at_the_snr() -> None:
+def test_the_equalizer_with_the_true_channel_gains_the_four_antennas() -> None:
+    """With the true channel the SNDR is the SNR plus the array gain, 10 log10 4 = 6 dB, less a little for
+    the fading across resource elements."""
     s = wl.make_scenario(env="street_canyon", snr_db=20, n_slots=2)
-    assert g.evm_db(s, s.h) < -20 + 1
+    assert 20 + 6 - 1 < g.sndr_db(s, s.h) < 20 + 6 + 0.1
 
 
 def test_the_sndr_loss_of_linear_interpolation_is_the_theorys() -> None:
