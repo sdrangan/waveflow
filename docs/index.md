@@ -30,6 +30,16 @@ How it does it: one Python description of each block, its messages and how the b
 **single source of truth**. The simulation, the generated HLS, the RTL testbench and the documentation all
 derive from it, instead of drifting apart across notebooks, HDL fragments and build glue.
 
+## Three ways in
+
+- **[Try it](./overview/try.md)**, a minute in a chat: ask how you would build something in hardware, in
+  your own words, and get the design, what it depends on and the questions that decide it; then see it
+  drawn. This first step is ready.
+- **[Build with an agent](./overview/agents.md)**: your own design, specified, simulated and checked
+  against the RTL by an AI coding agent. Being made easier, one step at a time.
+- **[Research](./overview/status.md)**: what Waveflow is for -- evaluating and exploring many designs
+  quickly and against the hardware -- and what has been measured ([Evaluation](./evaluation/)).
+
 ## Ask an AI assistant
 
 New to hardware? Open a chat with Claude (claude.ai, with code execution on) and ask:

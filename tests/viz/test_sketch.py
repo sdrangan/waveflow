@@ -175,3 +175,22 @@ def test_the_diagram_skills_sketch_draws_with_no_warning() -> None:
     kinds_line = text.split("or a kind (", 1)[1].split(")", 1)[0]
     for name in re.findall(r"`(\w+)`", kinds_line):
         resolve_name(name)
+
+
+TRY_DIR = Path(__file__).resolve().parents[2] / "docs" / "overview" / "try"
+
+
+def test_the_try_it_pages_diagram_is_current_and_draws_with_no_warning() -> None:
+    """docs/overview/try.md shows chest_diagram.html, drawn from chest_sketch.yaml beside it.  The page is
+    committed so github.io can serve it; redraw it after changing the sketch or the renderer with
+    ``waveflow diagram docs/overview/try/chest_sketch.yaml --no-price -o docs/overview/try/chest_diagram.html``."""
+    from waveflow.viz.render import render_html
+
+    g = from_sketch(TRY_DIR / "chest_sketch.yaml")
+    assert g.warnings == []
+    kinds = {n.name: n.kind for n in g.nodes()}
+    assert kinds["fft"] == "library_kernel" and kinds["kr_interp"] == "kernel"
+    assert kinds["taps"] == "host_view" and kinds["rfdc"] == "rf_adaptor"
+    committed = (TRY_DIR / "chest_diagram.html").read_text(encoding="utf-8")
+    assert render_html(g) == committed, (
+        "docs/overview/try/chest_diagram.html is stale: redraw it (see this test's docstring)")

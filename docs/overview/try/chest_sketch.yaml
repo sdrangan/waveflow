@@ -1,0 +1,42 @@
+# The first answer on docs/overview/try.md, drawn: an OFDM channel estimator for 5G NR DMRS pilots
+# that interpolates with Gaussian kernel regression (first-answer tests, round 1, skill v3).
+# Regenerate the page with:
+#   waveflow diagram docs/overview/try/chest_sketch.yaml --no-price -o docs/overview/try/chest_diagram.html
+title: DMRS channel estimator (Gaussian kernel regression)
+dut:
+  devices:
+    chest:
+      blocks:
+        rfdc: Rfdc
+        cp_strip: {kind: kernel, note: remove the cyclic prefix; frame 4096 samples a symbol}
+        fft: {lib: SsrFft, L: 4096}
+        dmrs_ls: {kind: kernel, note: "pick the DMRS REs, multiply by conj(X); pass the data REs"}
+        kr_interp:
+          kind: kernel
+          note: "Gaussian kernel regression as a polyphase FIR: taps precomputed by the host, no exp, no division"
+        eq: {kind: kernel, note: equalizer (the block_eq example's pattern)}
+        taps: {kind: host_view, note: "QueueIn: normalized weight tables per DMRS configuration and sigma"}
+        regs: {kind: host_view, note: "RegBank: the config id and sigma set"}
+        q: {kind: host_view, note: QueueOut of equalized symbols}
+  crossbar: xbar
+testbench:
+  host: {kind: host, note: computes the weights (exp and normalization) and loads them}
+environment:
+  ue: {kind: rf_source, note: a UE sending PUSCH with DMRS}
+  channel: {kind: rf_channel}
+links:
+  - ue -> channel : rf_samples
+  - channel -> rfdc : rf_samples
+  - rfdc -> cp_strip : Samples
+  - cp_strip -> fft : Samples
+  - fft -> dmrs_ls : Subcarriers
+  - dmrs_ls -> kr_interp : PilotLS
+  - dmrs_ls -> eq : DataREs
+  - kr_interp -> eq : ChannelEst
+  - taps -> kr_interp : Weights
+  - regs -> kr_interp : Config
+  - eq -> q : Symbols
+  - taps -> xbar
+  - regs -> xbar
+  - q -> xbar
+  - host -> xbar
