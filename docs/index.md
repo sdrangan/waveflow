@@ -37,7 +37,7 @@ derive from it, instead of drifting apart across notebooks, HDL fragments and bu
   drawn. This first step is ready.
 - **[Build with an agent](./overview/agents.md)**: your own design, specified, simulated and checked
   against the RTL by an AI coding agent. Being made easier, one step at a time.
-- **[Research](./overview/status.md)**: what Waveflow is for -- evaluating and exploring many designs
+- **[Research](./overview/status.md)**: what Waveflow is for -- [exploring many designs](./overview/explore.md)
   quickly and against the hardware -- and what has been measured ([Evaluation](./evaluation/)).
 
 ## Ask an AI assistant
