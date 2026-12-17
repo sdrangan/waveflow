@@ -12,8 +12,10 @@
   --e-mm_view: #9a9890;
   font-family: Helvetica, Arial, "DejaVu Sans", sans-serif; color-scheme: light dark;
 }
+/* Dark: the system's choice, unless the viewer sets data-theme on the root (an artifact viewer
+   does); data-theme="light" keeps the light values above. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
     --edge: #a3a29b; --focus: #ff7a5c;
     --dut: #6ba6f0; --dut-t: #182a40;
@@ -26,8 +28,22 @@
     --e-mm_view: #7d7c76;
   }
 }
+:root[data-theme=dark] {
+  --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
+  --edge: #a3a29b; --focus: #ff7a5c;
+  --dut: #6ba6f0; --dut-t: #182a40;
+  --testbench: #e0a34a; --testbench-t: #3a2a12;
+  --environment: #4cc28d; --environment-t: #13321f;
+  --software: #a592f0; --software-t: #2a2346;
+  --other: #a3a29b; --other-t: #2a2a28;
+  --e-stream: #c4c3bc; --e-crossbar: #6ba6f0; --e-axi_mm: #6ba6f0; --e-rf_samples: #4cc28d;
+  --e-irq: #ff8a6e; --e-credit: #a592f0; --e-routed_credit: #a592f0; --e-bram: #e0a34a;
+  --e-mm_view: #7d7c76;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--surface); color: var(--ink); }
+html, body { margin: 0; height: 100%; height: 100dvh; background: var(--surface); color: var(--ink); }
 body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 220px; }
 .wf-bar { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 8px 12px;
   border-bottom: 1px solid var(--line); background: var(--panel); font-size: 14px; }
@@ -42,7 +58,7 @@ body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 2
 .wf-tools button { cursor: pointer; }
 .wf-tools button:hover { border-color: var(--ink2); }
 .wf-stage { position: relative; overflow: hidden; grid-row: 2; grid-column: 1; }
-.wf-stage svg { width: 100%; height: 100%; display: block; cursor: grab; }
+.wf-stage svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .wf-stage svg.dragging { cursor: grabbing; }
 .wf-hint { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--ink2); }
 .wf-error { position: absolute; left: 12px; top: 12px; right: 12px; padding: 8px 12px; color: #fff;
@@ -91,3 +107,25 @@ body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 2
 .wf-edge.k-rf_samples path.wire { stroke-dasharray: 10 3 2 3; }
 .wf-group rect { fill: none; stroke: var(--dut); stroke-width: 1.5; stroke-dasharray: 7 5; }
 .wf-group text { font-size: 12px; font-weight: 600; fill: var(--dut); }
+.wf-card .wf-open { font: inherit; font-size: 13px; margin: 2px 0 8px; padding: 6px 14px; cursor: pointer;
+  color: #fff; background: var(--dut); border: 0; border-radius: 4px; min-height: 36px; }
+
+/* phones and narrow panes: the legend under the diagram, the card docked at the bottom */
+@media (max-width: 700px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  .wf-bar { grid-column: 1; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+  .wf-crumbs { flex-basis: 100%; font-size: 15px; }
+  .wf-tools { flex: 1; }
+  .wf-tools input { flex: 1; min-width: 0; font-size: 16px; }
+  .wf-tools button { min-height: 36px; min-width: 44px; }
+  .wf-legend { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid var(--line);
+    max-height: 24vh; padding: 6px 10px; display: flex; flex-wrap: wrap; align-content: flex-start;
+    column-gap: 14px; font-size: 12.5px; }
+  .wf-legend h3 { flex-basis: 100%; margin: 4px 0 0; }
+  .wf-legend label, .wf-legend .row { margin: 2px 0; min-height: 28px; }
+  .wf-legend .note { flex-basis: 100%; }
+  .wf-hint { font-size: 11.5px; right: 8px; }
+  .wf-card { left: 6px !important; right: 6px; top: auto !important; bottom: 6px; max-width: none;
+    max-height: 45vh; overflow: auto; pointer-events: auto; }
+}
+

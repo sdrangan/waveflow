@@ -233,11 +233,8 @@
         var west = p.x < b.width / 2;
         text(pg, west ? p.x + 12 : p.x - 4, p.y + 7, name, "", west ? "start" : "end");
       });
+      // A second click (or tap) within 400 ms opens a composite: see hover()'s click handler.
       hover(g, function () { return nodeCard(c); });
-      g.addEventListener("dblclick", function (ev) {
-        ev.stopPropagation();
-        if (hasKids(c) && c !== m.node) open(c.id);
-      });
     });
 
     // boundary terminals
@@ -274,6 +271,8 @@
                 (VIEWS[c.id] || []).length + " links</td></tr>" : "";
     return "<h4>" + esc(c.name) + "</h4><div class='sub'>" + esc(sub) + "</div>" +
            (k.description ? "<div class='desc'>" + esc(k.description) + "</div>" : "") +
+           (hasKids(c) && c.id !== current ? "<button type='button' class='wf-open' data-open='" + esc(c.id) +
+            "'>Open \u25b8</button>" : "") +
            "<table><tr><td>id</td><td><code>" + esc(c.id) + "</code></td></tr>" + extra + rows(c.attrs) + "</table>";
   }
   function edgeCard(e, ve) {
@@ -286,8 +285,10 @@
            "<table><tr><td>from</td><td><code>" + esc(e.src) + "</code></td></tr>" +
            "<tr><td>to</td><td><code>" + esc(e.dst) + "</code></td></tr>" + rows(e.attrs) + parts + "</table>";
   }
+  function narrow() { return window.matchMedia("(max-width: 700px)").matches; }
   function placeCard(ev) {
     var card = $("wf-card"), pad = 14;
+    if (narrow()) { card.style.left = ""; card.style.top = ""; return; }
     var x = ev.clientX + pad, y = ev.clientY + pad;
     var r = card.getBoundingClientRect();
     if (x + r.width > window.innerWidth) x = ev.clientX - r.width - pad;
@@ -311,7 +312,15 @@
     });
     g.addEventListener("click", function (ev) {
       ev.stopPropagation();
+      if (dragMoved) return;
       var card = $("wf-card");
+      var now = Date.now(), id = g.dataset.node;
+      if (id && lastTap.id === id && now - lastTap.t < 400 && hasKids(nodes[id]) && id !== current) {
+        lastTap = {id: null, t: 0};
+        open(id);
+        return;
+      }
+      lastTap = {id: id, t: now};
       if (pinned === g) { unpin(); return; }
       unpin();
       card.innerHTML = html();
@@ -342,32 +351,61 @@
     view.y = Math.max(10, (r.height - laidOut.h * view.k) / 2 - 10);
     applyView();
   }
+  var dragMoved = false, lastTap = {id: null, t: 0};
   (function panZoom() {
-    var svg = $("wf-svg-root"), drag = null;
-    svg.addEventListener("wheel", function (ev) {
-      ev.preventDefault();
-      var r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
-      var f = Math.exp(-ev.deltaY * 0.0015), k = Math.min(Math.max(view.k * f, 0.1), 6);
+    var svg = $("wf-svg-root"), pts = {}, start = null;
+    function zoomAt(mx, my, k) {
+      k = Math.min(Math.max(k, 0.1), 6);
       view.x = mx - (mx - view.x) * (k / view.k);
       view.y = my - (my - view.y) * (k / view.k);
       view.k = k;
       applyView();
+    }
+    svg.addEventListener("wheel", function (ev) {
+      ev.preventDefault();
+      var r = svg.getBoundingClientRect();
+      zoomAt(ev.clientX - r.left, ev.clientY - r.top, view.k * Math.exp(-ev.deltaY * 0.0015));
     }, {passive: false});
-    svg.addEventListener("mousedown", function (ev) {
-      if (ev.button !== 0) return;
-      drag = {x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y, moved: false};
+    function snapshot() {
+      var ids = Object.keys(pts), r = svg.getBoundingClientRect();
+      if (!ids.length) { start = null; return; }
+      var a = pts[ids[0]], b = pts[ids[1]] || a;
+      start = {mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top,
+               d: Math.hypot(a.x - b.x, a.y - b.y), vx: view.x, vy: view.y, k: view.k, n: ids.length};
+    }
+    svg.addEventListener("pointerdown", function (ev) {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      pts[ev.pointerId] = {x: ev.clientX, y: ev.clientY};
+      dragMoved = false;
+      snapshot();
       svg.classList.add("dragging");
     });
-    window.addEventListener("mousemove", function (ev) {
-      if (!drag) return;
-      var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-      view.x = drag.vx + dx;
-      view.y = drag.vy + dy;
+    window.addEventListener("pointermove", function (ev) {
+      if (!pts[ev.pointerId] || !start) return;
+      pts[ev.pointerId] = {x: ev.clientX, y: ev.clientY};
+      var ids = Object.keys(pts), r = svg.getBoundingClientRect();
+      var a = pts[ids[0]], b = pts[ids[1]] || a;
+      var mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      if (Math.abs(mx - start.mx) + Math.abs(my - start.my) > 4 || ids.length > 1) dragMoved = true;
+      if (!dragMoved) return;
+      var k = start.k;
+      if (ids.length > 1 && start.d > 0) k = Math.min(Math.max(start.k * Math.hypot(a.x - b.x, a.y - b.y) / start.d, 0.1), 6);
+      // keep the point under the fingers (or the mouse) fixed while panning and zooming
+      view.k = k;
+      view.x = mx - (start.mx - start.vx) * (k / start.k);
+      view.y = my - (start.my - start.vy) * (k / start.k);
       applyView();
     });
-    window.addEventListener("mouseup", function () { drag = null; svg.classList.remove("dragging"); });
-    svg.addEventListener("click", function () { if (pinned) unpin(); });
+    function lift(ev) {
+      if (!pts[ev.pointerId]) return;
+      delete pts[ev.pointerId];
+      snapshot();
+      if (!start) svg.classList.remove("dragging");
+      setTimeout(function () { if (!start) dragMoved = false; }, 0);
+    }
+    window.addEventListener("pointerup", lift);
+    window.addEventListener("pointercancel", lift);
+    svg.addEventListener("click", function () { if (pinned && !dragMoved) unpin(); });
   })();
 
   // -- chrome: breadcrumb, legend, search ----------------------------------------------------------
@@ -439,8 +477,22 @@
       });
     });
   })();
+  $("wf-card").addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest("[data-open]") : null;
+    if (b) { ev.stopPropagation(); open(b.dataset.open); }
+  });
+  if (window.matchMedia("(pointer: coarse)").matches) {
+    $("wf-hint").textContent = "Tap a block for details. Double-tap, or tap Open, to go inside. Pinch to zoom.";
+  }
   $("wf-fit").addEventListener("click", fit);
   $("wf-svg").addEventListener("click", function () {
+    var btn = this;
+    if (window.self !== window.top && navigator.clipboard) {   // downloads are refused in a sandboxed frame
+      navigator.clipboard.writeText(svgText()).then(function () {
+        btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "SVG"; }, 1500);
+      }, function () { btn.textContent = "Can't copy"; setTimeout(function () { btn.textContent = "SVG"; }, 1500); });
+      return;
+    }
     var blob = new Blob([svgText()], {type: "image/svg+xml"});
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
