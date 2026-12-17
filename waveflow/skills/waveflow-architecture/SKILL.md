@@ -11,6 +11,12 @@ Every other `waveflow-*` skill covers one piece. This one is the map they fit on
 with which skill. Then stop: build only when the person asks. Even when the request says "build", this
 answer comes first.
 
+**The first answer is short and fast; depth comes in the next turn.** About a screen a person can read
+on a phone (some 30-40 lines): the map, one rate check, the regimes in one small table, the questions,
+and the next steps. Save the rest -- sizing every table, a second rate check, latency, the system around
+it -- for when they ask or pick a next step. A quick answer that invites the next question beats a
+complete one.
+
 ## The picture
 
 ```text
@@ -84,8 +90,15 @@ Answer these, in order, briefly:
    before any code (`waveflow-performance`, *Planning*).
 
 End with how the map depends on what was not given (below), then the two or three questions whose
-answers pick among the options (the rate, what feeds it, who configures it), most decisive first.
-Keep it to about a screen; read only what a number or a name needs.
+answers pick among the options (the rate, what feeds it, who configures it), most decisive first, then
+the next steps (below). Keep it to about a screen; read only what a number or a name needs.
+
+**Next steps, as a choice.** Close with one line offering two or three concrete next steps, not a bare
+"should I build it?": *draw it* (`waveflow-diagram`), *work it out at your numbers* (the regimes, a rate
+check, a budget), *what it would cost* (`waveflow-performance`), *start building* (the golden first).
+When they say to go ahead and design or build, that is the next turn's work: follow the process for the
+closest frame (`waveflow frames --text`, `waveflow process <frame> --text`) and the skills in the build
+order above, starting with the messages and a bit-exact golden.
 
 ## When the question is open
 
@@ -101,12 +114,13 @@ channels or hypotheses, the part. Answer anyway, then ask -- a list of questions
 3. **Give the general map** -- the one that holds over most of the range -- as in the steps above.
 4. **Show how it depends on the parameters**: the work as a formula in them, then the regimes where the
    map changes (a small table: when, what changes, why), with the rate check worked at the assumed values.
-   This is the answer's most useful part. Leave resources out unless asked, except one rough figure where
-   a regime plainly does not fit the part -- that is what rules it out -- given as a share of the part and
-   labelled as your estimate.
+   This is the answer's most useful part; keep the table to four or five rows. Leave resources out unless
+   asked -- no DSP counts or shares of the part -- except one rough figure where a regime plainly does not
+   fit the part, since that is what rules it out, labelled as your estimate.
 5. **Ask the two or three questions that pick a regime**, most decisive first.
-6. **Point to exploration**: which option is cheapest at their numbers, and whether it keeps up under
-   load, is what Waveflow's simulation and measured records answer (`waveflow-performance`).
+6. **Offer the next steps** (above), one of them exploration: which option is cheapest at their numbers,
+   and whether it keeps up under load, is what Waveflow's simulation and measured records answer
+   (`waveflow-performance`).
 
 ## The shape of an answer
 
@@ -146,7 +160,8 @@ several Doppler offsets"*:
 > | the assumed values, done directly | ruled out | ~1,000 complex multipliers, roughly 3,000-4,000 of the part's 4,272 DSP (my estimate) |
 >
 > **Ask.** The sample rate; the preamble length; the Doppler range and step.
-> **Next.** Which of these is cheapest at your numbers, and whether it keeps up at peak load, is what
+> **Next.** Tell me your numbers and I'll say which regime you are in -- or I can draw this, or start
+> on the golden model. Which option is cheapest, and whether it keeps up at peak load, is what
 > Waveflow's simulation and measured records answer.
 
 ## When they ask to see it
@@ -167,4 +182,6 @@ missing an adaptor.
 - [ ] An open question: the problem named in a line, every assumed number marked, the regimes where the
       map changes, the questions that pick one, and a pointer to exploration.
 - [ ] The frame, the closest example, the build order and the skill for each piece are named.
-- [ ] A chat answer of about a screen: no files, no code.
+- [ ] A chat answer of about a screen: no files, no code; no resource figures unless asked or ruling an
+      option out.
+- [ ] It ends with the deciding questions and a choice of next steps, not a bare offer to build.
