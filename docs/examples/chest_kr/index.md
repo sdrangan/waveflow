@@ -14,7 +14,7 @@ summary: "The Try-it page's question -- an OFDM channel estimator for 5G NR upli
 > a short RTL run would say what it costs and whether it keeps up. It is the [Get started](../../gettingstarted/)
 > example because the steps are quick to follow; what Waveflow is for is in the [Overview](../../overview/).
 
-[Try it](../../gettingstarted/try.md) asks an assistant how to build a channel estimator for 5G NR uplink DMRS
+[The first answer](../../gettingstarted/initdesign.md) asks an assistant how to build a channel estimator for 5G NR uplink DMRS
 pilots, and gets back a first answer: least squares on the pilots, Gaussian kernel regression between
 them, a host that precomputes the weights, and the questions that decide the rest. This example takes that
 answer the next five steps, in the order a researcher would with an agent, each ending with what was
@@ -163,4 +163,4 @@ python -m pytest tests/examples/test_chest_kr_xsi.py -m xsi
 - [The brief](https://github.com/sdrangan/waveflow/blob/main/examples/chest_kr/brief.md): every decision,
   and the questions left to the user.
 - [A channel sounder in a ray-traced street](../rt_sounder/index.md): the ray-traced RF environment.
-- [Build with an agent](../../gettingstarted/agents.md): the path a design takes with an agent.
+- [Get started](../../gettingstarted/): this design as a conversation, prompt by prompt.

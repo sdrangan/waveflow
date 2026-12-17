@@ -70,7 +70,7 @@ A fast, **calibrated** simulation of the whole design: bit-exact, timed by model
 own RTL, and checked against the RTL of whole designs. It runs every design on long traces in seconds, and the
 vendor tools are needed once per block rather than once per design.
 [How it works](./how_it_works.md) explains it; [Results and status](./status.md) says what has been measured;
-[Build with an agent](../gettingstarted/agents.md) is how to use it.
+[Get started](../gettingstarted/) is how to use it.
 
 ## Who it is for
 

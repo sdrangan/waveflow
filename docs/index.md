@@ -36,8 +36,8 @@ derive from it, instead of drifting apart across notebooks, HDL fragments and bu
   short RTL run) is enough for fixed-rate designs; when timing depends on the data, Waveflow's calibrated
   simulation of the whole design is what answers, and the first results on an emitter detector.
 - **[Get started](./gettingstarted/)**: how a Waveflow model is built, from a chat, on a simple case where Waveflow is
-  not needed but the steps are easy to follow: [try it](./gettingstarted/try.md), then
-  [build with an agent](./gettingstarted/agents.md).
+  not needed but the steps are easy to follow: a channel estimator taken from
+  [the first answer](./gettingstarted/initdesign.md) to [calibrated RTL](./gettingstarted/calibrate.md).
 
 ## Ask an AI assistant
 
@@ -69,7 +69,7 @@ out what the design depends on (the rates, the sizes, the part), answer anyway: 
 assumptions, then show how the design changes with them and ask for the numbers that decide it
 (the skill's *When the question is open*). Leave resources and cost
 until the person asks; then take them from Waveflow's records (`xczu48dr` at 250 MHz, Vitis 2025.1)
-and say which numbers are your own estimates. To go further, the person builds the design with a coding agent ([Build with an agent](./gettingstarted/agents.md)).
+and say which numbers are your own estimates. To go further, the person builds the design with a coding agent ([Get started](./gettingstarted/)).
 
 ## Results so far (preliminary)
 
@@ -88,7 +88,7 @@ a 15-minute version for a wireless audience is [the talk](https://sdrangan.githu
 ## Start here
 
 - **[Overview](./overview/)** — what Waveflow is for, against the baseline; why, how it works, [exploring designs](./overview/explore.md), the results so far, and how it compares with other tools
-- **[Get started](./gettingstarted/)** — [try it](./gettingstarted/try.md), [build with an agent](./gettingstarted/agents.md): how a Waveflow model is built, on a simple case
+- **[Get started](./gettingstarted/)** — [the first answer](./gettingstarted/initdesign.md), [moving to a coding agent](./gettingstarted/brief.md#moving-to-a-coding-agent): how a Waveflow model is built, on a simple case
 - **[Project status](./overview/status.md)** — what works today, what's next, and the current milestone
 - **[Installation](./guide/installation/)** — install Waveflow from source
 - **[Reference](./guide/)** — written for agents and Waveflow developers. Systems first: [Waveflow Architecture](./guide/systems/index.md) says what is built, and the [Flow Overview](./guide/systems/flow.md) builds one system a page per step (the DUT, pysim, RTL simulation, verification, calibration, exploration), module by module, with the references beneath it
