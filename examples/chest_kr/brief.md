@@ -5,7 +5,7 @@ Step C1 of `plans/docs_and_first_answer.md` Part C, for the worked case C0. The 
 user still decides. Status: **accepted** (2026-12-17) with the defaults below. C3 changed two things, with the user: the
 metric is the SNDR loss, not channel NMSE, and the estimator carried forward is a **profile-aware Wiener
 filter**, the first answer's Gaussian kernel regression kept as a baseline (the curves,
-`figures/sndr_loss.png`, show why). The golden (C3) and the timed model (C4) are built against it.
+`figures/sndr_loss.png`, show why). The golden (C3) and the timed model (C4, `chest.py`, `timeline.py`) are built against it.
 
 ## The question
 
@@ -86,9 +86,16 @@ resource elements. The loss is the SNDR with the true channel minus the SNDR wit
 |---|---|---|
 | SNDR loss against SNR | under 0.25 dB, as commercial estimators; linear interpolation, the Gaussian baseline and the genie LMMSE (all 1,638 pilots, the true profile) reported beside it | C3, fixed point: met in the street canyon from 0 to 20 dB (0.13-0.18; 0.28 at -5 dB); Munich 0.21-0.30 from 0 to 20 dB. Above 20 dB the loss grows (0.46 / 0.61 dB at 30 dB): estimation noise caps the SNDR, a pilot's LS estimate carrying the full noise of one resource element. The genie: 0.03-0.09 dB |
 | Fixed-point loss | under 0.01 dB of SNDR at 30 dB SNR | C3: met (0.001 dB) |
-| Throughput | keeps up with 4 antennas, every slot, continuously | C4 |
-| Latency | the slot's channel estimate out less than one symbol (35.7 us) after the DMRS symbol's last sample | C4. It sets the size: 3,276 x 4 x 65 complex MACs in 8,919 cycles is about 96 complex MACs a cycle (about 380 DSPs, 9 % of the part); within a slot, about 7 (about 30 DSPs) |
-| Resources | a share of the xczu48dr, from the library's records and C4's estimates | C4 |
+| Throughput | keeps up with 4 antennas, every slot, continuously | C4, pysim (timing a plan): met at P = 8 complex MACs a cycle (a subcarrier every 33 cycles, 108,075 cycles a slot of 124,996). At P = 6 the FIR falls further behind every slot; at P = 4 it holds back the FFTs within four slots |
+| Latency | the slot's channel estimate out within one slot (0.5 ms, 125,000 cycles) of the DMRS symbol's last sample (decided 2026-12-17) | C4, pysim (timing a plan): met at P = 8, 108,124 cycles (0.43 ms), every slot; 55,708 at P = 16 |
+| Resources | a share of the xczu48dr, from the library's records and C4's estimates | C4, assumed (no csynth yet): P = 8 complex MACs, about 24-32 DSPs (3-4 a complex MAC); the table, 130 x 65 complex taps of 36 bits, 304 kbit (9 BRAM_36K). **The equalizer's buffer** (below) dominates |
+
+**What C4 found: the latency is paid in memory.** The equalizer cannot start a slot until its estimate is
+out, so it holds every data symbol that arrives first. At P = 8 that is the whole slot and the next
+slot's first symbol: 14 symbols x 3,276 subcarriers x 4 antennas x 32 bits = 5.9 Mbit, about 20 of the
+xczu48dr's 80 UltraRAMs (from the datasheet). At P = 16, 8 symbols (3.4 Mbit); at one symbol of latency
+(about 96 MACs, 380 DSPs), 3 symbols (1.3 Mbit). Question 6.
+
 
 ## Out of scope
 
@@ -104,6 +111,8 @@ resource elements. The loss is the SNDR with the true channel minus the SNDR wit
 2. 4 antennas and one layer: or more?
 3. ~~Fixed sigma per configuration, or adaptive per user?~~ Answered by C3: neither; a profile-aware
    Wiener table per user, computed by the host.
-4. The latency target: one symbol after the DMRS, or a slot? With T = 65 it is the difference between
-   about 380 DSPs and about 30.
+4. ~~The latency target: one symbol after the DMRS, or a slot?~~ A slot (decided 2026-12-17): with
+   T = 65 about 30 DSPs, not about 380.
 5. T = 65, or shorter? 33 taps halve the MACs and cost Munich about 0.1 dB.
+6. DSPs or memory? A slot of latency costs a slot of data buffered (5.9 Mbit at P = 8); doubling P to 16
+   (about 50-64 DSPs) halves the latency and buffers 8 symbols. Or the data waits in DDR.

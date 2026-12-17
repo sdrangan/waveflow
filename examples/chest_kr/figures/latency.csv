@@ -1,0 +1,5 @@
+P,cycles_per_subcarrier,latency_max,latency_max_ms,meets_slot,input_delayed_cycles,data_symbols_held
+4,65,430877.000,1.724,False,47024,28
+6,44,211636.000,0.847,False,0,22
+8,33,108124.000,0.432,True,0,14
+16,17,55708.000,0.223,True,0,8

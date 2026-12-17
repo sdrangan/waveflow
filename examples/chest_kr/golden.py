@@ -56,6 +56,7 @@ Y_FMT = Format(16, 3, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT)        #: the FF
 XQ_FMT = Format(2, 2)                                                   #: +-1 per component
 W_FMT = Format(18, 1, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT)        #: a host-loaded weight
 H_FMT = Format(16, 3, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT)        #: the estimate out
+HP_FMT = cx.cmult_format(Y_FMT, cx.conj_format(XQ_FMT))                 #: LS on a pilot, <19, 6>
 
 #: The menu of kernel widths, in subcarriers (chosen from the curves, ``curves.py``): the host picks one a
 #: slot for each user -- wide for a short delay spread or a low SNR, narrow for a long spread at a high SNR.
@@ -171,6 +172,28 @@ def wiener_taps(p: np.ndarray, tau: np.ndarray, noise_var: float, t: int = T_WIE
     b = r[rows[:, None] - pw[None, :] + wl.N_SC - 1]                     # [rows, t]
     w = np.linalg.solve(a.T, b.T).T                                      # b A^-1
     return idx, w[inverse.ravel()]
+
+
+def row_of(t: int = T_WIENER) -> tuple[np.ndarray, np.ndarray]:
+    """``(rows, inverse)``: the distinct positions of a subcarrier relative to its window (the table's
+    rows, in order) and, for each subcarrier, its row -- how the hardware finds a subcarrier's row."""
+    rel = np.arange(wl.N_SC) - wl.PILOTS[window(t)[:, 0]]
+    rows, inverse = np.unique(rel, return_inverse=True)
+    return rows, inverse.ravel()
+
+
+def compress(w: np.ndarray, t: int = T_WIENER) -> np.ndarray:
+    """A filter ``w[n_sc, t]`` as the table the host loads: its distinct rows ``[n_rows, t]``."""
+    rows, inverse = row_of(t)
+    first = np.array([np.flatnonzero(inverse == r)[0] for r in range(rows.size)])
+    out = w[first]
+    assert np.allclose(out[inverse], w), "the filter is not one row per position"
+    return out
+
+
+def expand(table: np.ndarray, t: int = T_WIENER) -> np.ndarray:
+    """The table back to one row per subcarrier: what ``fir`` reads for each ``k``."""
+    return table[row_of(t)[1]]
 
 
 def table_rows(t: int = T_WIENER) -> int:
@@ -290,18 +313,31 @@ def quantize_weights(sigma: float = SIGMA) -> tuple[np.ndarray, np.ndarray]:
     return idx, quantize_taps(tw)
 
 
+def ls_fixed(yq_p: np.ndarray, xq_p: np.ndarray) -> np.ndarray:
+    """``rx``'s arithmetic: ``Hp = Y conj(Xq)``, complex :data:`HP_FMT` at full precision (adds and
+    subtracts: ``Xq`` is ``+-1 +-j``).  *xq_p* broadcastable to *yq_p*."""
+    hp, f = cx.cmult(yq_p, Y_FMT, cx.conj(xq_p, XQ_FMT)[0], cx.conj_format(XQ_FMT))
+    assert f == HP_FMT, f
+    return hp
+
+
+def fir_fixed(hp: np.ndarray, idx: np.ndarray, wq: np.ndarray) -> np.ndarray:
+    """``fir``'s arithmetic: ``H_hat[..., k] = sum_t wq[k, t] hp[..., idx[k, t]]``, each product at full
+    precision, the sum grown by ``ceil(log2 T)``, then ONE quantization to complex :data:`H_FMT`."""
+    prod, f = cx.cmult(hp[..., idx], HP_FMT, wq, W_FMT)                  # <38, 8>
+    re, acc = fp.fixed_sum(cx.re_of(prod), f, axis=-1)                     # <38 + c, 8 + c>
+    im, _ = fp.fixed_sum(cx.im_of(prod), f, axis=-1)
+    return cx.make_complex(fp.quantize(re, acc, H_FMT), fp.quantize(im, acc, H_FMT), H_FMT)
+
+
 def estimate_fixed(yq_p: np.ndarray, xq_p: np.ndarray, idx: np.ndarray, wq: np.ndarray) -> tuple[np.ndarray, Format]:
-    """``H_hat`` as stored integers of complex :data:`H_FMT`, bit for bit what the hardware computes.
+    """``H_hat`` as stored integers of complex :data:`H_FMT`, bit for bit what the hardware computes:
+    :func:`ls_fixed` then :func:`fir_fixed`.
 
     *yq_p* ``[..., n_pilots]`` (complex :data:`Y_FMT`), *xq_p* broadcastable to it (complex
     :data:`XQ_FMT`), *idx* ``[n_sc, T]`` and *wq* ``[n_sc, T]`` (complex :data:`W_FMT`, from
     :func:`quantize_taps`)."""
-    hp, hp_fmt = cx.cmult(yq_p, Y_FMT, cx.conj(xq_p, XQ_FMT)[0], cx.conj_format(XQ_FMT))   # <19, 6>
-    prod, f = cx.cmult(hp[..., idx], hp_fmt, wq, W_FMT)                    # <38, 8>
-    re, acc = fp.fixed_sum(cx.re_of(prod), f, axis=-1)                     # <38 + c, 8 + c>
-    im, _ = fp.fixed_sum(cx.im_of(prod), f, axis=-1)
-    out = cx.make_complex(fp.quantize(re, acc, H_FMT), fp.quantize(im, acc, H_FMT), H_FMT)
-    return out, H_FMT
+    return fir_fixed(ls_fixed(yq_p, xq_p), idx, wq), H_FMT
 
 
 def to_complex(v: np.ndarray, f: Format) -> np.ndarray:
