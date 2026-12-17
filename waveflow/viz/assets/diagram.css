@@ -83,6 +83,7 @@ body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 2
 .wf-card .conf-EXACT { color: #1f8a43; }
 .wf-card .conf-INTERPOLATED, .wf-card .conf-EXTRAPOLATED { color: #c77c02; }
 .wf-card .conf-UNCALIBRATED, .wf-card .conf-UNPRICED { color: #c62828; }
+.wf-card .conf-AGENT_ESTIMATE { color: #7b3fb8; }
 
 /* a build compared with its sketch (waveflow diagram --against) */
 :root { --diff-add: #1f8a43; --diff-del: #c62828; --diff-mod: #c77c02; }

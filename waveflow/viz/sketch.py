@@ -40,8 +40,10 @@ draws it with the same renderer as a built design.  The sketch follows the shape
   ``dut`` unless the section says ``name:``.
 * **A block** is a string (a library class or a kind name) or a mapping with ``lib:`` (a class the
   kind registry marks as library, its parameters checked against the class's fields) or ``kind:`` (any
-  registered node kind), and optionally ``note``, ``role``, ``children`` (a composite: more blocks)
-  and ``links`` (links inside it).  Any other key is a parameter.
+  registered node kind), and optionally ``note``, ``role``, ``children`` (a composite: more blocks),
+  ``links`` (links inside it) and ``estimate`` (an agent's resource estimate on a leaf: whole counts
+  of ``lut`` / ``ff`` / ``dsp`` / ``bram`` / ``uram``, ``from: measured | model | guess`` and a
+  ``basis``; :mod:`waveflow.viz.pricing`).  Any other key is a parameter.
 * **A link** is ``"a -> b : label"`` or ``{from: a, to: b, kind: ..., label: ...}``.  A block is named
   by its name, or by enough of its path to be unique (``dev1/rfdc``); ``a.port`` names a port, else
   each end gets a port named after the block at the other end.  A label that is an edge kind
@@ -68,7 +70,10 @@ from waveflow.viz.kinds import edge_kind, edge_kinds, node_kind, resolve_name
 SECTIONS = ("title", "dut", "testbench", "environment", "software", "links")
 ROLE_SECTIONS = ("testbench", "environment", "software")
 DUT_KEYS = ("name", "devices", "blocks", "memories", "crossbar", "links", "note")
-BLOCK_KEYS = ("lib", "kind", "note", "role", "children", "links", "label")
+BLOCK_KEYS = ("lib", "kind", "note", "role", "children", "links", "label", "estimate")
+#: An agent's resource estimate on a block (``estimate:``): counts, where they came from, and how.
+ESTIMATE_COUNTERS = ("lut", "ff", "dsp", "bram", "uram")
+ESTIMATE_FROM = ("measured", "model", "guess")
 #: Node kinds that are kernels: the skill's rule "a kernel works on streams only" applies to them.
 KERNEL_KINDS = ("kernel", "library_kernel", "stream_block", "host_kernel")
 #: Edge kinds a kernel may carry.
@@ -206,9 +211,52 @@ class _Sketch:
             self.add_block(node, cname, cspec, node.role)
         if children:
             node.attrs["composite"] = True
+        if spec.get("estimate") is not None:
+            est = self._estimate(name, spec["estimate"])
+            if children:
+                self.problems.append(f"block {name!r}: an estimate goes on the blocks inside a composite, "
+                                     f"not on the composite (its total is their sum)")
+            elif est is not None:
+                node.attrs["estimate"] = est
         for link in spec.get("links") or []:
             self.pending_links.append((node, link))
         return node
+
+    def _estimate(self, name: str, est: Any) -> dict | None:
+        """An agent's estimate, checked: whole counts >= 0, ``from`` and ``basis``.  Every problem is
+        added to the sketch's; ``None`` when there is one."""
+        import difflib
+
+        where = f"block {name!r}: estimate"
+        if not isinstance(est, dict):
+            self.problems.append(f"{where} is a mapping: {{lut: ..., dsp: ..., from: guess, basis: ...}}")
+            return None
+        ok = True
+        keys = (*ESTIMATE_COUNTERS, "from", "basis")
+        for k in est:
+            if k not in keys:
+                close = difflib.get_close_matches(str(k), keys, n=2, cutoff=0.5)
+                hint = f"; did you mean {', '.join(close)}?" if close else f"; the keys are {', '.join(keys)}"
+                self.problems.append(f"{where}: unknown key {k!r}{hint}")
+                ok = False
+        counts = {k: est[k] for k in ESTIMATE_COUNTERS if k in est}
+        for k, v in counts.items():
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                self.problems.append(f"{where}: {k} must be a whole number >= 0, not {v!r}")
+                ok = False
+        if not counts:
+            self.problems.append(f"{where} has no numbers: give at least one of {', '.join(ESTIMATE_COUNTERS)}")
+            ok = False
+        if est.get("from") not in ESTIMATE_FROM:
+            self.problems.append(f"{where}: from must be one of {', '.join(ESTIMATE_FROM)} (what kind of "
+                                 f"number it is), not {est.get('from')!r}")
+            ok = False
+        if not str(est.get("basis") or "").strip():
+            self.problems.append(f"{where} needs a basis: how the numbers were reached")
+            ok = False
+        if not ok:
+            return None
+        return {**{k: int(v) for k, v in counts.items()}, "from": est["from"], "basis": str(est["basis"]).strip()}
 
     def _check_params(self, name: str, path: str, spec: dict) -> None:
         params = [k for k in spec if k not in BLOCK_KEYS]

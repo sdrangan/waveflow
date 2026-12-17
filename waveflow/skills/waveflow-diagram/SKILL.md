@@ -37,7 +37,11 @@ dut:
       blocks:
         rd: MemRStream
         dop_fft: {lib: SsrFft, L: 256}
-        power_cfar: {kind: kernel, note: "|x|^2 and CFAR fused"}
+        power_cfar:
+          kind: kernel
+          note: "|x|^2 and CFAR fused"
+          estimate: {dsp: 8, lut: 7000, ff: 9000, bram: 6, from: guess,
+                     basis: "|x|^2 on 4 lanes (2 DSP each); a 32-cell CFAR window in BRAM"}
         q: {kind: host_view, note: QueueOut of detections}
   memories: [ct_buf]
   crossbar: xbar
@@ -69,6 +73,12 @@ links:
   `credit`, `sob`) sets the link's kind; any other label is the message type the stream carries. A
   link to the crossbar needs no label. Where two blocks share a name, give enough of the path
   (`dev2/rd`).
+- **An estimate** goes on every kernel you propose that no record prices: `estimate: {lut, ff, dsp,
+  bram, uram (any of them, whole numbers), from, basis}`. `from` is honest: `measured` (read off a
+  record or csynth, perhaps of a neighbouring configuration), `model` (a fitted model or an
+  extrapolation) or `guess` (your own count); `basis` says how, in a line. Memories take one too, in
+  the mapping form `memories: {ct_buf: {kind: memory, estimate: ...}}`. Never put one on a composite:
+  estimate its blocks.
 - **Use the names Waveflow has.** `QueueOut` and `RegBank` are not classes: write
   `{kind: host_view, note: ...}`. When unsure, call `waveflow_diagram_kinds` rather than guessing.
 
@@ -117,10 +127,14 @@ otherwise). Read each card's confidence before quoting a number:
 
 - **EXACT**: measured at this configuration. Quote it with its platform and tool version, which
   are on the card.
+- **AGENT ESTIMATE**: the numbers written in the sketch, priced because no record did. Quote them as
+  what they are, with their `from` ("my guess", "extrapolated from the L=512 record"), never as
+  measured. Where a record does price the block, it wins and the estimate sits beside it.
 - **UNCALIBRATED** or **UNPRICED**: no number, and the card says why (often the command that measures
   it). Most blocks of a design not built yet read this way.
 - **A composite's total** counts only what is priced. The card says "2 of 8 blocks" and names the
-  rest, so never quote it as the design's cost. For a budget, follow `waveflow-performance`.
+  rest, so never quote it as the design's cost. Where estimates are in it, the card names them and
+  gives a **measured** line, the records' part alone: quote the two apart. For a budget, follow `waveflow-performance`.
 
 ## Handing it over
 
@@ -136,5 +150,7 @@ otherwise). Read each card's confidence before quoting a number:
 - [ ] The command ran with no error, and each warning is fixed or explained to the user.
 - [ ] No kernel touches memory, a bus or the converters except through an adaptor.
 - [ ] Generic boxes (unregistered classes) are named, not passed over.
-- [ ] Every number you quote says EXACT and names its platform; an unpriced total is not given as a cost.
+- [ ] Every kernel you proposed carries an estimate with an honest `from` and a basis.
+- [ ] Every number you quote says its confidence (EXACT with its platform, or AGENT ESTIMATE with its
+      `from`); an estimate is never called measured, and an unpriced total is not given as a cost.
 - [ ] The user has the page: a path, or an artifact in a chat.

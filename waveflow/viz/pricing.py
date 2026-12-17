@@ -11,6 +11,10 @@ hover card.
   interpolated here.
 * **A built module** is priced the same way from the object itself: ``compose`` over its tree, each
   module's own model with its confidence.  An ``SsrFft`` inside it takes its timing record's numbers.
+* **An agent's estimate** (a sketch block's ``estimate:``, its numbers with ``from: measured | model |
+  guess`` and a ``basis``) prices a block no record prices, at ``AGENT_ESTIMATE``: shown as the agent's,
+  with the reason no record priced it.  Where a record does, the record stays the price and the
+  estimate is shown beside it.  Waveflow does not judge the estimate; it only labels it.
 * **A composite** (a device, the DUT, a pipeline) gets the sum of what inside it is priced, the
   weakest confidence, and the blocks left unpriced, so a total never reads cheaper than it is without
   saying so.
@@ -31,8 +35,11 @@ from typing import Any
 from waveflow.viz.graph import Graph, Node
 
 DEFAULT_PLATFORM = "xczu48dr_250mhz_vitis2025_1"
-#: Confidence levels, best first; a composite takes the worst of its parts.  ``UNPRICED``: no number.
-LEVELS = ("EXACT", "INTERPOLATED", "EXTRAPOLATED", "UNCALIBRATED", "UNPRICED")
+#: Confidence levels, best first; a composite takes the worst of its parts.  ``AGENT_ESTIMATE``: the
+#: numbers an agent wrote in the sketch (``estimate:``), not checked by Waveflow.  ``UNPRICED``: no number.
+LEVELS = ("EXACT", "INTERPOLATED", "EXTRAPOLATED", "AGENT_ESTIMATE", "UNCALIBRATED", "UNPRICED")
+#: The levels Waveflow's own records and models give: what a composite's "measured" line sums.
+MODEL_LEVELS = ("EXACT", "INTERPOLATED", "EXTRAPOLATED")
 COUNTERS = ("lut", "ff", "dsp", "bram", "uram", "srl")
 SSR_FFT = "waveflow.dsp.ssr_fft.hw.SsrFft"
 
@@ -203,6 +210,9 @@ def price_graph(graph: Graph, platform: Any = DEFAULT_PLATFORM) -> Graph:
         for n in graph.nodes():
             if n is not graph.root and not n.children and n.role in ("dut", "other"):
                 p = _sketch_price(n, plat)
+                est = n.attrs.get("estimate")
+                if est and (p is None or p.counters is None):
+                    p = _estimate_price(est, p)
                 if p is not None:
                     own[n.id] = p
     else:
@@ -217,36 +227,53 @@ def price_graph(graph: Graph, platform: Any = DEFAULT_PLATFORM) -> Graph:
     def hardware(n: Node) -> bool:
         return n.role in ("dut", "other") and not (n.attrs.get("hub") and n.id not in own)
 
-    def total(n: Node) -> tuple[dict, list[str], list[str], int]:
-        """(counters, levels, unpriced leaves, leaves) of *n*'s hardware subtree.  A crossbar hub
-        and the testbench are left to estimate_system and to the testbench."""
-        counters = {k: 0 for k in COUNTERS}
-        levels: list[str] = []
-        unpriced: list[str] = []
-        leaves = 0
+    def total(n: Node) -> dict:
+        """*n*'s hardware subtree: ``counters`` (all priced), ``measured`` (records and models only),
+        ``levels``, ``unpriced`` and ``agent`` (blocks priced by an agent's estimate), ``leaves``.  A
+        crossbar hub and the testbench are left to estimate_system and to the testbench."""
+        t: dict[str, Any] = {"counters": {k: 0 for k in COUNTERS}, "measured": {k: 0 for k in COUNTERS},
+                             "levels": [], "unpriced": [], "agent": [], "leaves": 0}
+
+        def add(p: _Price) -> None:
+            t["levels"].append(p.level)
+            for k, v in (p.counters or {}).items():
+                if k in COUNTERS:
+                    t["counters"][k] += int(v)
+                    if p.level in MODEL_LEVELS:
+                        t["measured"][k] += int(v)
+
         p = own.get(n.id)
         if p is not None and p.whole and p.counters is not None:
-            return {k: int(p.counters.get(k, 0)) for k in COUNTERS}, [p.level], [], 1
+            add(p)
+            t["leaves"] = 1
+            return t
         if p is not None:
-            levels.append(p.level)
-            for k, v in (p.counters or {}).items():
-                if k in counters:
-                    counters[k] += int(v)
-        kids = [c for c in n.children if hardware(c)]
-        for c in kids:
-            cc, cl, cu, cn = total(c)
-            for k in counters:
-                counters[k] += cc[k]
-            levels += cl
-            unpriced += cu
-            leaves += cn
+            add(p)
+            if p.level == "AGENT_ESTIMATE":
+                t["agent"].append(n.name)
+        for c in n.children:
+            if not hardware(c):
+                continue
+            ct = total(c)
+            for k in COUNTERS:
+                t["counters"][k] += ct["counters"][k]
+                t["measured"][k] += ct["measured"][k]
+            for key in ("levels", "unpriced", "agent"):
+                t[key] += ct[key]
+            t["leaves"] += ct["leaves"]
         if not n.children:
-            leaves = 1
+            t["leaves"] = 1
             if p is None or p.counters is None:
-                unpriced.append(n.name)
+                t["unpriced"].append(n.name)
                 if p is None:
-                    levels.append("UNPRICED")
-        return counters, levels, unpriced, leaves
+                    t["levels"].append("UNPRICED")
+        return t
+
+    def names(xs: list[str]) -> str:
+        return ", ".join(xs[:8]) + (" ..." if len(xs) > 8 else "")
+
+    def counts(c: dict) -> str:
+        return ", ".join(f"{k} {v}" for k, v in c.items() if v) or "nothing"
 
     covered = {c.id for n in graph.nodes() if n.id in own and own[n.id].whole and own[n.id].counters
                for c in n.walk() if c is not n}
@@ -256,18 +283,24 @@ def price_graph(graph: Graph, platform: Any = DEFAULT_PLATFORM) -> Graph:
         if n.id in own and own[n.id].whole:
             n.attrs["resources"] = own[n.id].attrs(label)
         elif n.children and (hardware(n) or n is graph.root):
-            counters, levels, unpriced, leaves = total(n)
-            if not leaves or not levels:
+            tot = total(n)
+            if not tot["leaves"] or not tot["levels"]:
                 continue
-            d: dict[str, Any] = {k: v for k, v in counters.items() if v}
-            d["confidence"] = _worst(levels)
+            unpriced, agent = tot["unpriced"], tot["agent"]
+            d: dict[str, Any] = {k: v for k, v in tot["counters"].items() if v}
+            d["confidence"] = _worst(tot["levels"])
             d["source"] = "sum of the blocks inside"
-            d["priced"] = f"{leaves - len(unpriced)} of {leaves} blocks"
+            d["priced"] = f"{tot['leaves'] - len(unpriced)} of {tot['leaves']} blocks"
+            if agent:
+                d["measured"] = counts(tot["measured"])
+                d["agent_estimates"] = names(agent)
+                d["agent_note"] = (f"{len(agent)} of the priced blocks are agent estimates, not "
+                                   f"measurements; measured is the records' part alone")
             if unpriced:
-                d["unpriced"] = ", ".join(unpriced[:8]) + (" ..." if len(unpriced) > 8 else "")
+                d["unpriced"] = names(unpriced)
                 d["note"] = "the unpriced blocks are missing from this total, not zero"
             if n.id in own and own[n.id].counters:
-                d["own"] = ", ".join(f"{k} {v}" for k, v in (own[n.id].counters or {}).items() if v)
+                d["own"] = counts(own[n.id].counters or {})
             d["platform"] = label
             n.attrs["resources"] = d
         elif n.id in own:
@@ -275,6 +308,16 @@ def price_graph(graph: Graph, platform: Any = DEFAULT_PLATFORM) -> Graph:
 
     _system_estimate(graph, plat, label)
     return graph
+
+
+def _estimate_price(est: dict, why: _Price | None) -> _Price:
+    """A block priced by the agent's estimate.  *why*: what the platform said, kept on the card."""
+    counters = {k: int(v) for k, v in est.items() if k in COUNTERS}
+    extra = {"agent_from": est["from"], "basis": est["basis"]}
+    note = f"no record priced it: {why.note}" if why is not None and why.note else ""
+    return _Price(counters, "AGENT_ESTIMATE",
+                  f"agent estimate ({est['from']}), written in the sketch -- not checked by Waveflow",
+                  note=note, extra=extra)
 
 
 def _ancestors(graph: Graph, node: Node) -> list[Node]:
