@@ -5,7 +5,7 @@ grand_parent: DSP Blocks
 nav_order: 5
 audience: python
 api: [SsrFft, latency_cycles, get_pipelined, write_pipelined, call_after]
-summary: "Why SsrFft needs no calibrated timing table: its interval is L/R back to back and L/R + g after a gap of g cycles, at every length (measured at RTL, L = 16 to 4096, constant and random gaps); its latency is the sum of its tasks' -- a group (R D) per commutator, a frame for the reorder buffer, a few cycles of pipeline per task -- one value for every frame whatever arrived before it. The delay-line commutators it replaced, kept as commutator=\"delay\", and their gap rule. How the composite pysim reproduces it with one process per task, timed cut-through from each frame's first word, and how close it lands: a constant offset of 0 to 5 cycles on every frame, the interval exact.""
+summary: "Why SsrFft needs no calibrated timing table: its interval is L/R back to back and L/R + g after a gap of g cycles, at every length (measured at RTL, L = 16 to 4096, constant and random gaps); its latency is the sum of its tasks' -- a group (R D) per commutator, a frame for the reorder buffer, a few cycles of pipeline per task -- one value for every frame whatever arrived before it. The delay-line commutators it replaced, kept as commutator=\"delay\", and their gap rule. How the composite pysim reproduces it with one process per task, timed cut-through from each frame's first word, and how close it lands: a constant offset of 0 to 5 cycles on every frame, the interval exact."
 ---
 
 # Timing
