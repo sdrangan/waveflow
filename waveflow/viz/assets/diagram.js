@@ -66,6 +66,7 @@
   function kindLabel(n) {
     var s = n.kind.replace(/_/g, " ");
     if (n.attrs && n.attrs["class"] && n.attrs["class"] !== n.name) s += " \u00b7 " + n.attrs["class"];
+    if (n.attrs && n.attrs.sketch_name) s += " \u00b7 sketch: " + n.attrs.sketch_name;
     return s;
   }
   function maxLen(list) { return list.reduce(function (m, p) { return Math.max(m, p.name.length); }, 0); }
@@ -194,7 +195,7 @@
     m.vedges.forEach(function (ve, i) {
       var r = (res.edges || [])[i], e = edges[ve.edge];
       if (!r || !r.sections || !r.sections.length) return;
-      var g = el("g", {"class": "wf-edge k-" + e.kind, "data-edge": e.id}, vp);
+      var g = el("g", {"class": "wf-edge k-" + e.kind + diffClass(e), "data-edge": e.id}, vp);
       var color = "var(--e-" + e.kind + ", var(--edge))";
       r.sections.forEach(function (s) {
         var pts = [s.startPoint].concat(s.bendPoints || [], [s.endPoint]);
@@ -216,7 +217,7 @@
       var b = boxes["n:" + c.name];
       var shape = (((KINDS.node || {})[c.kind] || {}).style || {}).shape || "box";
       var isHub = !!(c.attrs && c.attrs.hub);
-      var cls = "wf-node role-" + c.role + (hasKids(c) && c !== m.node ? " composite" : "") + (isHub ? " hub" : "");
+      var cls = "wf-node role-" + c.role + (hasKids(c) && c !== m.node ? " composite" : "") + (isHub ? " hub" : "") + diffClass(c);
       var g = el("g", {"class": cls, "data-node": c.id, transform: "translate(" + b.x + "," + b.y + ")"}, vp);
       var rx = {terminal: 12, antenna: 12, cloud: 22, host: 4, cpu: 4, memory: 2, adaptor: 0, small: 6}[shape];
       el("rect", {"class": "body", width: b.width, height: b.height, rx: rx === undefined ? 6 : rx,
@@ -425,6 +426,9 @@
       }
     });
   }
+  function diffClass(x) { return x.attrs && x.attrs.diff ? " diff-" + x.attrs.diff : ""; }
+  var DIFF_LABELS = {same: "same", renamed: "renamed", changed: "changed", added: "only in the build",
+                     removed: "only in the sketch"};
   function legend(m) {
     var box = $("wf-legend"), present = {};
     Object.keys(nodes).forEach(function (id) { if (id !== G.root.id) present[nodes[id].role] = true; });
@@ -444,6 +448,16 @@
         var dash = {irq: "dotted", mm_view: "dotted", routed_credit: "dashed", rf_samples: "dashed"}[k] || "solid";
         h += "<div class='row' title='" + esc(d) + "'><span class='line' style='border-top-style:" + dash +
              ";border-color:var(--e-" + k + ", var(--edge))'></span>" + esc(k.replace(/_/g, " ")) + "</div>";
+      });
+    }
+    var dc = (G.root.attrs || {}).diff_counts;
+    if (dc) {
+      h += "<h3>Sketch vs build</h3>";
+      Object.keys(DIFF_LABELS).forEach(function (s) {
+        var nb = (dc.block || {})[s] || 0, nl = (dc.link || {})[s] || 0;
+        if (!nb && !nl) return;
+        h += "<div class='row'><span class='swatch diff-sw diff-" + s + "'></span>" + esc(DIFF_LABELS[s]) +
+             ": " + nb + " block" + (nb === 1 ? "" : "s") + ", " + nl + " link" + (nl === 1 ? "" : "s") + "</div>";
       });
     }
     if ((G.warnings || []).length) {

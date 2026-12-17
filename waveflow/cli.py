@@ -167,6 +167,8 @@ def _render(cmd: str, data: dict[str, Any]) -> str:
     elif cmd == "diagram":
         out.append(data["outline"])
         out += [f"warning: {w}" for w in data.get("warnings", []) if f"warning: {w}" not in data["outline"]]
+        if data.get("diff"):
+            out.append(data["diff"]["summary"])
         if data.get("written"):
             out.append(f"wrote {data['written']}")
     elif cmd == "init":
@@ -321,6 +323,8 @@ def build_parser() -> argparse.ArgumentParser:
                                              "<name>_diagram.html), or the graph as .json")
     diagram.add_argument("--json", action="store_true", dest="as_json",
                          help="print the graph as JSON instead of writing a page")
+    diagram.add_argument("--against", help="a sketch (or saved graph) to compare the target with: the "
+                                           "page colours what the build adds, drops or renames")
     diagram.add_argument("--text", action="store_true", help="print a text outline")
 
     init = sub.add_parser(
@@ -371,7 +375,7 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.group == "diagram":
         from waveflow.viz.target import diagram_command
 
-        return diagram_command(args.target, out=args.out, as_json=args.as_json)
+        return diagram_command(args.target, out=args.out, as_json=args.as_json, against=args.against)
     if args.group == "init":
         from waveflow.mcp.init_project import init_project
 

@@ -98,8 +98,12 @@ def _default_name(target: str | None, graph: Any) -> str:
 
 
 def diagram_command(target: str | None = None, *, out: str | None = None, as_json: bool = False,
-                    sketch: str | dict | None = None) -> dict:
+                    sketch: str | dict | None = None, against: str | dict | None = None) -> dict:
     """The ``waveflow diagram`` command: the diagram of *target* (or of *sketch*, its text).
+
+    With *against* (a sketch file, its text, or a saved graph), the drawing is the build compared
+    with that proposal (:mod:`waveflow.viz.diff`): the result adds ``diff`` (counts, every item and a
+    summary) and the page colours what differs.
 
     * *out* ending ``.json``: the graph as JSON there;
     * *out* otherwise: the HTML page there;
@@ -113,18 +117,30 @@ def diagram_command(target: str | None = None, *, out: str | None = None, as_jso
     from waveflow.viz.render import write_html
     from waveflow.viz.sketch import SketchError
 
+    diff = None
     try:
         graph = load_graph(target, sketch=sketch)
+        if against is not None:
+            from waveflow.viz.diff import diff_graphs
+
+            if isinstance(against, str) and "\n" not in against and against.lower().endswith(SKETCH_SUFFIXES):
+                proposed = load_graph(against)
+            else:
+                proposed = load_graph(sketch=against)
+            diff = diff_graphs(proposed, graph)
+            graph = diff.merged
     except SketchError as e:
         return {"error": "the sketch cannot be drawn", "problems": e.problems}
     except Exception as e:  # noqa: BLE001  (the user's factory: report whatever it raises)
         return {"error": f"{type(e).__name__}: {e}"}
     result: dict[str, Any] = {"outline": outline(graph), "warnings": graph.warnings,
                               "unregistered": graph.unregistered}
+    if diff is not None:
+        result["diff"] = diff.to_dict()
     if out is None and as_json:
         result["graph"] = graph.to_dict()
         return result
-    path = Path(out) if out else Path(f"{_default_name(target, graph)}_diagram.html")
+    path = Path(out) if out else Path(f"{_default_name(target, graph)}_{'diff' if diff else 'diagram'}.html")
     if path.suffix.lower() == ".json":
         path.write_text(graph.to_json(), encoding="utf-8")
         result["written"] = str(path.resolve())

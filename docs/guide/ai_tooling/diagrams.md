@@ -106,6 +106,39 @@ is a **warning**, printed and shown in the page's side panel:
   the converters are reached through an adaptor (`waveflow-device`);
 - a parameter the library class does not have (`SsrFft has no parameter 'Lx'; did you mean L?`).
 
+## The sketch against the build
+
+Once something is built, compare it with what was proposed:
+
+```bash
+waveflow diagram examples.ring_stub.ring_stub:RingStub --against ring.yaml --text
+```
+
+```text
+the build differs from the sketch
+blocks: 2 same, 1 renamed
+links: 4 same, 1 added
+  renamed: block mux (sketch name arb)
+  only in the build: link mux -> post (stream)
+```
+
+The page (`<name>_diff.html`) is the build, coloured against the sketch. Its side panel counts each
+status.
+
+| Colour | Means |
+| --- | --- |
+| green | only in the build: a block or link the sketch did not have |
+| red, dashed | only in the sketch: drawn into the build where it would have been |
+| amber | renamed (the sketch's name shown under the block), or changed (another kind or class) |
+
+Blocks match by name first. A block left over matches a built block of a compatible kind whose
+neighbours overlap most, which is reported as a rename. Links match by the blocks at their two ends;
+ports are not compared, because a sketch names them after the other block. Matching is lenient where a
+sketch is vaguer than a build: `kernel` matches any kernel class, and a sketch block with no insides
+does not judge the built block's insides. A built **module** is compared with the sketch's DUT. Two
+**systems**, or a system and a simulation, are compared from the top. `waveflow_diagram` takes the
+same comparison as `against`.
+
 ## For agents
 
 The `waveflow-architecture` skill ends its map with this: when the person asks to see the architecture,
@@ -116,7 +149,7 @@ it is one self-contained file.
 | MCP tool | Does |
 | --- | --- |
 | `waveflow_diagram_kinds` | the sketch format, the node kinds with their library classes, the edge kinds |
-| `waveflow_diagram` | draws a sketch (text or file) or a target; returns the page's path, the outline, warnings, and classes drawn as generic boxes |
+| `waveflow_diagram` | draws a sketch (text or file) or a target; returns the page's path, the outline, warnings, and classes drawn as generic boxes; with `against`, the comparison with a sketch |
 
 ## Extending it
 
