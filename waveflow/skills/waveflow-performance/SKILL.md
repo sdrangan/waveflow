@@ -105,6 +105,24 @@ while the span is open.
 statuses come within 0.14% of the RTL (`docs/examples/fft_corr/calibration.md`). Copy its shapes.
 `os_filterbank` does the same around a shared FFT.
 
+## Timed before RTL: a plan
+
+From an open question (`waveflow-architecture`, *From the answer to the brief*) the design is timed in
+pysim **before any HLS body exists**, to choose its size. This is the seed rule above, used on purpose:
+
+- Each stage is a kernel with its timed phases, **seeded from its body's structure** (a word a cycle on
+  a link, `ceil(work / P)` cycles a word for `P` units, a pipeline depth) and every assumed number in
+  one labelled table, so the plan says where each number came from. Nothing is fitted.
+- **The knob is a build parameter** (units per cycle, lanes, copies), and the run is swept over it.
+- **Read the answers off the run**, not off a formula: the latency against the brief's target; whether
+  it keeps up (an input from converters that has to wait is samples lost); and what the latency costs
+  elsewhere (what a later stage must buffer until the result is out).
+- Tests pin the plan (the latency, that a too-small design falls behind) and say it is not the RTL. When
+  the bodies exist, each stage is calibrated in its own harness and the seeds are replaced.
+
+The worked case is `chest_kr` (`examples/chest_kr/index.md`: `chest.py`, `timeline.py`): the sweep picked 8 complex MACs a
+cycle, and the run showed the one-slot latency costs a slot of buffered data.
+
 ## When Waveflow cannot answer
 
 If no record or model exists for a block you need (a part with no platform, a library block with no

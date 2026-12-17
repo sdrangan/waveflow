@@ -107,6 +107,15 @@ fig, ax, _ = ActivityDiagram(lanes).plot(mode="band", trange=(0, 400), title="..
   `rcParams["svg.hashsalt"]`, so it diffs only when the figure changed (the `*_figures.py` scripts of
   `examples/mem_copy` and `examples/fft_corr`).
 
+## A plan's run (before RTL)
+
+A timed pysim made to size a design (`waveflow-performance`, *Timed before RTL*) is drawn the same way,
+from its harness: `sysm = harness(Mod(..., knob=p), workload=kind)`, `sysm.sim.record_activity()`,
+`sysm.run()`, `ActivityTrace.from_sim(sysm.sim)`. Put "timing: a plan" in every title. Read the
+sweep's numbers from the lanes (`tr.lane("fir.m_out").spans`: when the result left, against when its
+input arrived), never from a counter added to a body. The worked case is `chest_kr`
+(`examples/chest_kr/index.md`, `timeline.py`).
+
 ## Reading a comparison
 
 When the pysim and RTL lanes part, the gap names something unmodelled, and that is the finding -- report

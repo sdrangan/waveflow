@@ -243,6 +243,12 @@ before any skill text.
 
 ### Stage C1-C4 in the skills
 
+**Status (2026-12-17):** C0 done (`examples/chest_kr`, PR #438). The skills carry C1-C4: a section each in
+`waveflow-architecture` (*From the answer to the brief*), `waveflow-system` (*The workload, for an open
+question*), `waveflow-fixed-point` (*Float first, and the metric that chooses*), `waveflow-performance`
+(*Timed before RTL: a plan*) and `waveflow-timeline` (*A plan's run*), and a pointer in the generic process.
+Next: C5.
+
 Where each step's guidance lives: C1 in `waveflow-architecture` (after "When the question is open": from
 the answer to the brief); C2 a section of `waveflow-system` or a short new skill `waveflow-workload` if
 it does not fit; C3 in `waveflow-fixed-point` plus a float-first paragraph; C4 in `waveflow-performance`

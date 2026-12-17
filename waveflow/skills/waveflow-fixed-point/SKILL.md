@@ -86,6 +86,25 @@ streams and `run_iter` are the `waveflow-kernel` skill; its loops and pragmas `w
    from the Python. If a step has no twin, do not hand-roll it in one language only: propose the
    missing helper (`waveflow-start`'s rule on gaps).
 
+## Float first, and the metric that chooses
+
+When the algorithm is still open (`waveflow-architecture`, *From the answer to the brief*), the golden
+starts in floating point, before any format:
+
+1. **The candidate in float**, beside a **simple baseline** (what a first implementation would do) and a
+   **bound** (a genie that knows what no receiver knows).
+2. **Judge them by the brief's metric**, the operational one -- for a channel estimator the SNDR loss of
+   an MMSE equalizer against the true channel, not the channel's NMSE -- over the workload's sweep, as
+   curves (`curves.py`, a CSV and a figure).
+3. **The curves may change the algorithm.** If the candidate misses the target, say so with the numbers,
+   propose the change and let the person choose; write the change into the brief.
+4. **Then the fixed point**, bit-exact, as one function per hardware stage (what each kernel's `run_iter`
+   will call), the formats chosen by the rules above, and its loss stated **in the same metric** (a
+   hundredth of a dB is a typical target).
+
+The worked case is `chest_kr` (`examples/chest_kr/index.md`: `golden.py`, `curves.py`): Gaussian kernel regression became a
+profile-aware Wiener filter on the SNDR curves.
+
 ## Each Python call and its C++ twin
 
 | Python (stored integers / `DataArray`) | C++ (Vitis HLS) |
