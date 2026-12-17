@@ -128,7 +128,9 @@ estimate on a composite (its total is the sum of its blocks).
 ## Resources in the hover card
 
 Blocks are priced on a calibration platform, `xczu48dr_250mhz_vitis2025_1` unless `--platform` names
-another one. Hover over a block to see the result. `--no-price` turns this off.
+another one. Hover over a block to see the result. `--no-price` turns this off: early in a design, an
+agent draws a sketch with no estimates and no pricing, and adds them when the user asks about cost or
+fit. The MCP tool `waveflow_diagram` takes `price` (default: off for a sketch, on for a built design).
 
 - **A library block** in a sketch is built from its parameters and looked up. `{lib: SsrFft, L: 1024}`
   shows its measured LUT, FF, DSP, BRAM (18 Kb blocks) and csynth clock, marked **EXACT**. A

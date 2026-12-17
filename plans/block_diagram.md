@@ -571,3 +571,9 @@ extrapolation from a fitted model, or its own guess -- and says which.
   basis on an estimated block, both tables on a measured block with an estimate.
 - The `waveflow-diagram` skill's own sketch now carries an estimate (on `power_cfar`), and its
   checklist asks for one on every proposed kernel.
+
+**Follow-up (2026-12-17, with the owner): resources wait until asked.** Early in a design an agent may
+not want estimates or resources at all. The `waveflow-diagram` skill now draws a sketch with no
+estimates and `--no-price`, and adds both only when the user asks about cost, fit or resources. The
+MCP tool `waveflow_diagram` takes `price` (default: off for a sketch, on for a built target); the
+CLI's default is unchanged (priced, `--no-price` to turn it off).

@@ -27,17 +27,23 @@ link that is not a stream is a warning (put an adaptor between)."""
 
 def waveflow_diagram(sketch: str | None = None, target: str | None = None,
                      out: str | None = None, against: str | None = None,
-                     platform: str | None = None) -> dict[str, Any]:
+                     platform: str | None = None, price: bool | None = None) -> dict[str, Any]:
     """Draw *sketch* (YAML / JSON text, or a path to a sketch file) or *target* (``module:factory``,
     ``file.py:factory``, a sketch file or a saved graph) as an HTML page at *out*; with *against* (a
-    sketch's text or file), compare the drawing with that proposal."""
+    sketch's text or file), compare the drawing with that proposal.
+
+    *price* puts resources in the hover cards.  Left out, a sketch is drawn without them (early in a
+    design they are mostly unpriced, so they wait until the user asks) and a built target with them."""
     from waveflow.viz.target import SKETCH_SUFFIXES, diagram_command
 
     if (sketch is None) == (target is None):
         raise ValueError("give exactly one of sketch (its YAML text or file) and target")
     if sketch is not None and "\n" not in sketch and sketch.strip().lower().endswith(SKETCH_SUFFIXES):
         target, sketch = sketch.strip(), None
-    result = diagram_command(target, out=out, sketch=sketch, against=against, platform=platform)
+    if price is None:
+        price = not (sketch is not None or (target or "").strip().lower().endswith(SKETCH_SUFFIXES))
+    result = diagram_command(target, out=out, sketch=sketch, against=against, platform=platform,
+                             price=price)
     if "error" in result:
         problems = result.get("problems") or []
         raise ValueError("\n".join([result["error"]] + [f"- {p}" for p in problems]))
