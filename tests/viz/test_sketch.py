@@ -20,7 +20,7 @@ GUIDE = REPO / "docs" / "guide" / "ai_tooling" / "diagrams.md"
 
 def guide_sketch() -> str:
     """The radar sketch on the guide page: the first ```yaml block."""
-    m = re.search(r"```yaml\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.S)
+    m = re.search(r"```yaml\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.DOTALL)
     assert m, "the guide page has no yaml sketch"
     return m.group(1)
 
