@@ -1,6 +1,6 @@
 # Plan: block diagrams -- one graph format, drawn from a sketch or from the built design
 
-Written 2026-12-17. Status: proposed, not started.
+Written 2026-12-17. Status: phase 1 done (2026-12-17); phase 2 next.
 
 ## Goal
 
@@ -330,17 +330,45 @@ Each phase ends green on `pytest -m "not vitis and not xsi and not gem5 and not 
 Later, not in this plan: run results on edges; sketch-to-scaffold (stubs from a sketch); moving the
 `docs/examples/*/make_diagrams.py` figures over.
 
-## Open questions
+## Decisions (2026-12-17, with the owner)
 
-1. **ELK's license.** elkjs is EPL-2.0. Can a minified copy of it ship inside a package under the
-   Waveflow Research License? If not, there are two alternatives:
-   - load it from a CDN, which loses offline use;
-   - draw with Graphviz `dot` from Python into SVG, which needs `dot` installed and handles ports and
-     nesting less well.
-2. **Where the page goes.** In a Claude Code session, the agent writes the HTML into the project and
-   shows it. In a claude.ai chat (`plans/try_in_claude.md`), the sandbox has no `waveflow` install
-   unless that plan's wheel lands. Until then, the agent could publish the page as an artifact.
-3. **Sketch file format.** Is YAML right? `pyyaml` is installed in a dev environment but is not a
-   declared dependency in `pyproject.toml`, so YAML means adding it. Otherwise, JSON only (the agent
-   writes JSON as easily, but people find it harder to edit).
-4. **Naming.** Should the CLI command be `waveflow diagram`, and the package `waveflow/viz/`?
+1. **ELK is bundled.** An unmodified `elk.bundled.js` ships in `waveflow/viz/assets/`, with these
+   beside it:
+   - the EPL-2.0 text (`ELK_LICENSE`);
+   - a `THIRD_PARTY_NOTICES` entry giving elkjs, the version, the license, and the source URL at
+     that version.
+
+   That file stays EPL-2.0 inside the package. The rest of Waveflow keeps its own license.
+2. **Sketches are YAML** (JSON is also accepted). `pyyaml` becomes a declared dependency.
+3. **Names.** The CLI command is `waveflow diagram`, and the package is `waveflow/viz/`.
+4. **Where the page goes.** In Claude Code, the HTML is written into the project. In a claude.ai
+   chat, the agent publishes the page as an artifact until a wheel with `waveflow` can run in the
+   chat's sandbox (`plans/try_in_claude.md`).
+
+## Phase 1 as built (2026-12-17)
+
+`waveflow/viz/` (`graph.py`, `kinds.py`, `kinds_builtin.py`, `extract.py`, `target.py`), the
+`waveflow diagram <target> [-o out.json] [--text]` command (JSON and a text outline; the HTML page is
+phase 2), and `tests/viz/` (46 tests). Settled while building it:
+
+- **Hub nodes.** An interface with more than two sides, or whose kind says `hub` (the crossbars), is a
+  node with a port per side. It is placed on the module that registered it with `add_if` (so
+  `DutTop`'s crossbar is drawn inside the DUT), with an edge per side.
+- **Partly drawn interfaces are stubs.** An interface with an end outside the drawn tree (a module
+  drawn alone) is not an edge: the port records `attrs["peer"]` and `attrs["link"]`. So do the
+  host's one-sided queue views (`MmQueueInIF` / `MmQueueOutIF`), which are an API, not a wire.
+- **Port names.** A port's name is the endpoint's name with its module's prefix stripped. When the
+  name does not carry that prefix (`rf_samp_if_tx0`), it is the attribute that holds the endpoint
+  (`rf_in`).
+- **Boundary names in views.** A wire through a composite's boundary is labelled, from either side,
+  by the composite's boundary name for its inner port (`s_in`), else by the inner port's path.
+- **A routed credit stream** (`MmCreditStreamIF`) is its own kind, `routed_credit`: the logical link,
+  drawn dashed. Its physical path through the bus writers and the crossbar is drawn as well.
+- **A testbench built as a composite** (`RtSounderTB`): when the root's kind gives no role and
+  something under it is a testbench or environment object, the root's role is `other`. Its children
+  keep their own roles.
+- **`from_simulation` draws** every `HwModule` root, and any other object only when a non-fallback
+  kind is registered for it (a `Processor` yes, a helper `SimObj` no).
+- **Hover failures do not fail the diagram.** A hover or a property that raises costs that detail
+  only (`attrs["hover_error"]`).
+

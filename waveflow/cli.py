@@ -162,6 +162,10 @@ def _render(cmd: str, data: dict[str, Any]) -> str:
         out += [f"installed {p}" for p in data["installed"]]
         if data["note"]:
             out.append(data["note"])
+    elif cmd == "diagram":
+        out.append(data["outline"])
+        if data.get("written"):
+            out.append(f"wrote {data['written']}")
     elif cmd == "init":
         out.append(f"Set up {data['directory']} for AI coding agents")
         out += [f"  {state:<10} {path}" for path, state in data["files"].items()]
@@ -302,6 +306,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
     p.add_argument("--text", action="store_true")
 
+    diagram = sub.add_parser(
+        "diagram",
+        help="the block diagram of a module, system or simulation (plans/block_diagram.md)",
+    )
+    diagram.add_argument("target", help="module.path:name or file.py:name -- a callable returning an "
+                                        "HwModule, HwSystem or Simulation (or one of them)")
+    diagram.add_argument("-o", "--out", help="write the graph JSON here instead of printing it")
+    diagram.add_argument("--text", action="store_true", help="print a text outline")
+
     init = sub.add_parser(
         "init",
         help="set a project up for AI coding agents: skills, AGENTS.md / CLAUDE.md, MCP server",
@@ -347,6 +360,10 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
             files=args.files,
             init=args.init,
         )
+    if args.group == "diagram":
+        from waveflow.viz.target import diagram_command
+
+        return diagram_command(args.target, out=args.out)
     if args.group == "init":
         from waveflow.mcp.init_project import init_project
 
