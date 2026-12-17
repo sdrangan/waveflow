@@ -13,6 +13,8 @@ synthesis and RTL simulation, which say what a design costs and whether it is on
 Waveflow adds a **fast, calibrated simulation of the whole design**, bit-exact and checked against the RTL, so
 many designs can be evaluated on long, realistic traces, by a person or by an agent.
 
+- **[Try it](./try.md)**: a first conversation with an AI assistant that uses Waveflow, from a
+  question in your own words to a block diagram, in a few minutes.
 - **[Why Waveflow](./motivation.md)**: the hardware flow, what AI changed, and why the usual shortcut fails
   when timing depends on the data.
 - **[How it works](./how_it_works.md)**: the calibrated simulator, why it pays, why its numbers can be
