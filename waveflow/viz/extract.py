@@ -447,7 +447,7 @@ def from_system(system: Any, *, title: str | None = None) -> Graph:
     ``testbench``).  Links between them are the interfaces bound across the DUT's boundary."""
     name = title or type(system).__name__
     root = Node(id="system", name="system", kind="system", role="testbench",
-                attrs={"class": type(system).__name__})
+                attrs={"class": type(system).__name__}, ref=system)
     b = _Builder(root)
     dut = system.dut()
     dnode = b.add_object(dut, root, role="dut")

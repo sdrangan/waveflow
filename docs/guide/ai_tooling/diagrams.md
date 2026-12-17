@@ -106,6 +106,61 @@ is a **warning**, printed and shown in the page's side panel:
   the converters are reached through an adaptor (`waveflow-device`);
 - a parameter the library class does not have (`SsrFft has no parameter 'Lx'; did you mean L?`).
 
+## Resources in the hover card
+
+Blocks are priced on a calibration platform, `xczu48dr_250mhz_vitis2025_1` unless `--platform` names
+another one. Hover over a block to see the result. `--no-price` turns this off.
+
+- **A library block** in a sketch is built from its parameters and looked up. `{lib: SsrFft, L: 1024}`
+  shows its measured LUT, FF, DSP, BRAM (18 Kb blocks) and csynth clock, marked **EXACT**. A
+  configuration the platform has not measured (`L: 4096`) is **UNPRICED**, with the command that
+  measures it. A configuration the class refuses (`L: 1000`) is also UNPRICED, and the card says why.
+  Nothing is interpolated.
+- **A built module** is priced the same way, each module with its own resource model and confidence.
+  A module with no measurement reads **UNCALIBRATED** and has no number, never a zero.
+- **A composite** (a device, the DUT) shows the sum of what inside it is priced, its weakest
+  confidence, how many blocks were priced, and the names of those that were not. A total missing
+  parts says so.
+- **An `HwSystem`** also gets `estimate_system`'s estimate: the total on the DUT, and each row on the
+  block or link that owns it (an adaptor's leaves, a routed channel's writers, the crossbar).
+
+Every number names its platform, part, clock and tool version. Before a build, most blocks of a new
+design are unpriced: their numbers come from the records a build files (see
+[System resources](../resource/systems.md) and the `waveflow-performance` skill).
+
+## The sketch against the build
+
+Once something is built, compare it with what was proposed:
+
+```bash
+waveflow diagram examples.ring_stub.ring_stub:RingStub --against ring.yaml --text
+```
+
+```text
+the build differs from the sketch
+blocks: 2 same, 1 renamed
+links: 4 same, 1 added
+  renamed: block mux (sketch name arb)
+  only in the build: link mux -> post (stream)
+```
+
+The page (`<name>_diff.html`) is the build, coloured against the sketch. Its side panel counts each
+status.
+
+| Colour | Means |
+| --- | --- |
+| green | only in the build: a block or link the sketch did not have |
+| red, dashed | only in the sketch: drawn into the build where it would have been |
+| amber | renamed (the sketch's name shown under the block), or changed (another kind or class) |
+
+Blocks match by name first. A block left over matches a built block of a compatible kind whose
+neighbours overlap most, which is reported as a rename. Links match by the blocks at their two ends;
+ports are not compared, because a sketch names them after the other block. Matching is lenient where a
+sketch is vaguer than a build: `kernel` matches any kernel class, and a sketch block with no insides
+does not judge the built block's insides. A built **module** is compared with the sketch's DUT. Two
+**systems**, or a system and a simulation, are compared from the top. `waveflow_diagram` takes the
+same comparison as `against`.
+
 ## For agents
 
 The `waveflow-architecture` skill ends its map with this: when the person asks to see the architecture,
@@ -116,7 +171,7 @@ it is one self-contained file.
 | MCP tool | Does |
 | --- | --- |
 | `waveflow_diagram_kinds` | the sketch format, the node kinds with their library classes, the edge kinds |
-| `waveflow_diagram` | draws a sketch (text or file) or a target; returns the page's path, the outline, warnings, and classes drawn as generic boxes |
+| `waveflow_diagram` | draws a sketch (text or file) or a target; returns the page's path, the outline, warnings, and classes drawn as generic boxes; with `against`, the comparison with a sketch |
 
 ## Extending it
 

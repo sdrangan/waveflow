@@ -56,6 +56,18 @@ CALLS: list[tuple[str, dict]] = [
             "sketch": "dut:\n  blocks:\n    k: kernel\n    rd: MemRStream\nlinks:\n  - rd -> k : Samples\n",
             "target": None,
             "out": str(Path(tempfile.gettempdir()) / "wf_smoke_diagram.html"),
+            "against": None,
+            "platform": None,
+        },
+    ),
+    (
+        "waveflow_diagram",
+        {
+            "sketch": None,
+            "target": "examples.ring_stub.ring_stub:RingStub",
+            "out": str(Path(tempfile.gettempdir()) / "wf_smoke_diff.html"),
+            "against": "dut:\n  blocks: {mux: kernel, k: kernel, post: kernel}\nlinks: [mux -> k]\n",
+            "platform": None,
         },
     ),
 ]

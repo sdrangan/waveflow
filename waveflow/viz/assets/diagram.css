@@ -72,6 +72,35 @@ body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 2
 .wf-legend .swatch { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; }
 .wf-legend .line { width: 26px; height: 0; border-top: 2px solid; }
 .wf-legend .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+/* resources in the hover card (waveflow.viz.pricing) */
+.wf-card .res { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.wf-card .res-h { font-weight: 600; font-size: 12px; margin-bottom: 4px; }
+.wf-card .res td.rk { color: var(--ink2); font-size: 11px; padding-right: 10px; }
+.wf-card .res td.rv { font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 10px; color: var(--ink); }
+.wf-card .res td.plat { color: var(--ink2); font-size: 11px; }
+.wf-card .conf { font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 3px; margin-left: 4px;
+                 border: 1px solid currentColor; }
+.wf-card .conf-EXACT { color: #1f8a43; }
+.wf-card .conf-INTERPOLATED, .wf-card .conf-EXTRAPOLATED { color: #c77c02; }
+.wf-card .conf-UNCALIBRATED, .wf-card .conf-UNPRICED { color: #c62828; }
+
+/* a build compared with its sketch (waveflow diagram --against) */
+:root { --diff-add: #1f8a43; --diff-del: #c62828; --diff-mod: #c77c02; }
+.wf-node.diff-added rect.body { stroke: var(--diff-add) !important; stroke-width: 3.2; }
+.wf-node.diff-removed rect.body { stroke: var(--diff-del) !important; stroke-width: 2.6; stroke-dasharray: 6 4;
+                                  fill-opacity: .35; }
+.wf-node.diff-removed text { opacity: .7; }
+.wf-node.diff-renamed rect.body, .wf-node.diff-changed rect.body { stroke: var(--diff-mod) !important; stroke-width: 3.2; }
+.wf-edge.diff-added path.wire { stroke: var(--diff-add) !important; stroke-width: 2.6; }
+.wf-edge.diff-added path.head { fill: var(--diff-add) !important; }
+.wf-edge.diff-removed path.wire { stroke: var(--diff-del) !important; stroke-width: 2.4; stroke-dasharray: 6 4; }
+.wf-edge.diff-removed path.head { fill: var(--diff-del) !important; }
+.wf-edge.diff-changed path.wire { stroke: var(--diff-mod) !important; stroke-width: 2.6; }
+.wf-edge.diff-changed path.head { fill: var(--diff-mod) !important; }
+.wf-legend .diff-sw { border-color: var(--edge); background: transparent; }
+.wf-legend .diff-sw.diff-added { border-color: var(--diff-add); }
+.wf-legend .diff-sw.diff-removed { border-color: var(--diff-del); border-style: dashed; }
+.wf-legend .diff-sw.diff-renamed, .wf-legend .diff-sw.diff-changed { border-color: var(--diff-mod); }
 .wf-legend .warn { font-size: 12px; margin: 6px 0; padding: 6px 8px; border-left: 3px solid #c77c02;
                   background: color-mix(in srgb, #c77c02 10%, transparent); }
 .wf-legend .note { color: var(--ink2); font-size: 12px; margin-top: 10px; }

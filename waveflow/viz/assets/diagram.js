@@ -66,6 +66,7 @@
   function kindLabel(n) {
     var s = n.kind.replace(/_/g, " ");
     if (n.attrs && n.attrs["class"] && n.attrs["class"] !== n.name) s += " \u00b7 " + n.attrs["class"];
+    if (n.attrs && n.attrs.sketch_name) s += " \u00b7 sketch: " + n.attrs.sketch_name;
     return s;
   }
   function maxLen(list) { return list.reduce(function (m, p) { return Math.max(m, p.name.length); }, 0); }
@@ -194,7 +195,7 @@
     m.vedges.forEach(function (ve, i) {
       var r = (res.edges || [])[i], e = edges[ve.edge];
       if (!r || !r.sections || !r.sections.length) return;
-      var g = el("g", {"class": "wf-edge k-" + e.kind, "data-edge": e.id}, vp);
+      var g = el("g", {"class": "wf-edge k-" + e.kind + diffClass(e), "data-edge": e.id}, vp);
       var color = "var(--e-" + e.kind + ", var(--edge))";
       r.sections.forEach(function (s) {
         var pts = [s.startPoint].concat(s.bendPoints || [], [s.endPoint]);
@@ -216,7 +217,7 @@
       var b = boxes["n:" + c.name];
       var shape = (((KINDS.node || {})[c.kind] || {}).style || {}).shape || "box";
       var isHub = !!(c.attrs && c.attrs.hub);
-      var cls = "wf-node role-" + c.role + (hasKids(c) && c !== m.node ? " composite" : "") + (isHub ? " hub" : "");
+      var cls = "wf-node role-" + c.role + (hasKids(c) && c !== m.node ? " composite" : "") + (isHub ? " hub" : "") + diffClass(c);
       var g = el("g", {"class": cls, "data-node": c.id, transform: "translate(" + b.x + "," + b.y + ")"}, vp);
       var rx = {terminal: 12, antenna: 12, cloud: 22, host: 4, cpu: 4, memory: 2, adaptor: 0, small: 6}[shape];
       el("rect", {"class": "body", width: b.width, height: b.height, rx: rx === undefined ? 6 : rx,
@@ -258,11 +259,32 @@
     var out = "";
     Object.keys(obj || {}).forEach(function (k) {
       var v = obj[k];
-      if (k === "boundary" || k === "hub" || k === "composite") return;
+      if (k === "boundary" || k === "hub" || k === "composite" || k === "resources" ||
+          k === "system_estimate" || k === "diff_counts") return;
       if (v && typeof v === "object" && !Array.isArray(v)) { out += rows(v, (prefix || "") + k + "."); return; }
       out += "<tr><td>" + esc((prefix || "") + k) + "</td><td><code>" + esc(Array.isArray(v) ? JSON.stringify(v) : v) + "</code></td></tr>";
     });
     return out;
+  }
+  // Resources: a table of its own, the confidence coloured, the platform last.
+  var RES_ORDER = ["lut", "ff", "dsp", "bram", "uram", "srl", "est_clock_ns"];
+  function resTable(title, r) {
+    if (!r) return "";
+    var conf = r.confidence || "";
+    var h = "<div class='res'><div class='res-h'>" + esc(title) +
+            (conf ? " <span class='conf conf-" + esc(conf) + "'>" + esc(conf) + "</span>" : "") + "</div><table>";
+    var nums = RES_ORDER.filter(function (k) { return r[k] !== undefined; });
+    if (nums.length) {
+      h += "<tr>" + nums.map(function (k) { return "<td class='rk'>" + esc(k === "bram" ? "bram18" : k === "est_clock_ns" ? "clock ns" : k) + "</td>"; }).join("") + "</tr>";
+      h += "<tr>" + nums.map(function (k) { return "<td class='rv'>" + esc(r[k]) + "</td>"; }).join("") + "</tr>";
+    }
+    h += "</table><table>";
+    Object.keys(r).forEach(function (k) {
+      if (RES_ORDER.indexOf(k) >= 0 || k === "confidence" || k === "platform") return;
+      h += "<tr><td>" + esc(k) + "</td><td>" + esc(r[k]) + "</td></tr>";
+    });
+    if (r.platform) h += "<tr><td>platform</td><td class='plat'>" + esc(r.platform) + "</td></tr>";
+    return h + "</table></div>";
   }
   function nodeCard(c) {
     var k = (KINDS.node || {})[c.kind] || (KINDS.edge || {})[c.kind] || {};
@@ -273,7 +295,9 @@
            (k.description ? "<div class='desc'>" + esc(k.description) + "</div>" : "") +
            (hasKids(c) && c.id !== current ? "<button type='button' class='wf-open' data-open='" + esc(c.id) +
             "'>Open \u25b8</button>" : "") +
-           "<table><tr><td>id</td><td><code>" + esc(c.id) + "</code></td></tr>" + extra + rows(c.attrs) + "</table>";
+           "<table><tr><td>id</td><td><code>" + esc(c.id) + "</code></td></tr>" + extra + rows(c.attrs) + "</table>" +
+           resTable("Resources", (c.attrs || {}).resources) +
+           resTable("System estimate", (c.attrs || {}).system_estimate);
   }
   function edgeCard(e, ve) {
     var k = (KINDS.edge || {})[e.kind] || {};
@@ -283,7 +307,8 @@
     return "<h4>" + esc(e.name) + "</h4><div class='sub'>" + esc(e.kind.replace(/_/g, " ")) + "</div>" +
            (k.description ? "<div class='desc'>" + esc(k.description) + "</div>" : "") +
            "<table><tr><td>from</td><td><code>" + esc(e.src) + "</code></td></tr>" +
-           "<tr><td>to</td><td><code>" + esc(e.dst) + "</code></td></tr>" + rows(e.attrs) + parts + "</table>";
+           "<tr><td>to</td><td><code>" + esc(e.dst) + "</code></td></tr>" + rows(e.attrs) + parts + "</table>" +
+           resTable("System estimate", (e.attrs || {}).system_estimate);
   }
   function narrow() { return window.matchMedia("(max-width: 700px)").matches; }
   function placeCard(ev) {
@@ -425,6 +450,9 @@
       }
     });
   }
+  function diffClass(x) { return x.attrs && x.attrs.diff ? " diff-" + x.attrs.diff : ""; }
+  var DIFF_LABELS = {same: "same", renamed: "renamed", changed: "changed", added: "only in the build",
+                     removed: "only in the sketch"};
   function legend(m) {
     var box = $("wf-legend"), present = {};
     Object.keys(nodes).forEach(function (id) { if (id !== G.root.id) present[nodes[id].role] = true; });
@@ -444,6 +472,16 @@
         var dash = {irq: "dotted", mm_view: "dotted", routed_credit: "dashed", rf_samples: "dashed"}[k] || "solid";
         h += "<div class='row' title='" + esc(d) + "'><span class='line' style='border-top-style:" + dash +
              ";border-color:var(--e-" + k + ", var(--edge))'></span>" + esc(k.replace(/_/g, " ")) + "</div>";
+      });
+    }
+    var dc = (G.root.attrs || {}).diff_counts;
+    if (dc) {
+      h += "<h3>Sketch vs build</h3>";
+      Object.keys(DIFF_LABELS).forEach(function (s) {
+        var nb = (dc.block || {})[s] || 0, nl = (dc.link || {})[s] || 0;
+        if (!nb && !nl) return;
+        h += "<div class='row'><span class='swatch diff-sw diff-" + s + "'></span>" + esc(DIFF_LABELS[s]) +
+             ": " + nb + " block" + (nb === 1 ? "" : "s") + ", " + nl + " link" + (nl === 1 ? "" : "s") + "</div>";
       });
     }
     if ((G.warnings || []).length) {

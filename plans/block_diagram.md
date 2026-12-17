@@ -1,6 +1,6 @@
 # Plan: block diagrams -- one graph format, drawn from a sketch or from the built design
 
-Written 2026-12-17. Status: phases 1, 2 and 3 done (2026-12-17); phase 4 (proposed against built) next.
+Written 2026-12-17. Status: phases 1-5 done (2026-12-17). Later work is listed after the phases.
 
 ## Goal
 
@@ -430,4 +430,60 @@ saved as `.json`; the page is named after the file.
   subsystem that is not installed skips the check rather than failing the sketch.
 - **`test_kb_bundle`** compares the bundle with git-tracked files, so it fails while a new guide page
   is uncommitted, and passes once it is committed.
+
+## Phase 4 as built (2026-12-17)
+
+`waveflow/viz/diff.py` (`diff_graphs`, `GraphDiff`, `DiffItem`), `waveflow diagram <target> --against
+<sketch>` (page `<name>_diff.html`, summary printed), `against` on the MCP tool `waveflow_diagram`, diff
+colouring and a "Sketch vs build" legend in the page, a guide section, and `tests/viz/test_diff.py` with
+`tests/viz/browser_diff.js`.
+
+- **The merged graph is the build.** A copy of the built graph carries `attrs["diff"]` on what was
+  compared. The sketch's missing blocks are added as ghost children, and its missing links as ghost
+  edges on ghost ports (`kind: ghost`), so `view()` and the renderer draw them with no special case.
+- **Alignment.** A built module is compared with the sketch's DUT (the sketch's testbench and
+  environment are listed as not compared). Otherwise the comparison starts from both roots.
+- **Renames match by neighbour overlap, not equality.** A rename usually comes with other edits (a
+  dropped link, an extra block), so a pair is matched when its Jaccard overlap of matched neighbours
+  is at least one half and each is the other's best. When exactly one compatible block is left on
+  each side, they are matched too.
+- **Links are compared once, at the highest level they appear.** A link crossing a boundary also
+  appears in the lower view as a boundary wire. A sketch link already accounted for is skipped there,
+  and so is a built link that already has a status.
+- **A removed link is named by the sketch's ports when they say more** (`dev2.q_xbar -> xbar.q`).
+  Its ghost ports keep those names, so it does not share the label of the link that remains.
+- **Not done:** comparing parameters (a sketch's `L: 1024` against the build's), and ports. Both can
+  be added once built nodes expose their parameters for the phase 5 hover.
+
+## Phase 5 as built (2026-12-17)
+
+`waveflow/viz/pricing.py` (`price_graph`, `load_platform`), pricing on by default in `waveflow diagram`
+(`--platform`, `--no-price`) and in the MCP tool (`platform`, with the root's resources returned), a
+Resources section and a System estimate section in the hover card (confidence coloured), a guide
+section, and `tests/viz/test_pricing.py` with `tests/viz/browser_card.js`.
+
+- **One price per block, each found alone.** A module is priced with its own model (`add_rm_self`,
+  `predict`, `confidence`), not by `compose` over the whole tree. In the markov system one module
+  whose ports were not bound yet made `compose` refuse the whole DUT; now it costs only that block
+  its number, with the reason.
+- **`SsrFft` is priced from its timing record.** Its csynth estimate is filed with the timing
+  (`waveflow.dsp.ssr_fft.calib.csynth`), not in the resource store, where `compose` reads
+  UNCALIBRATED. The record covers the FFT's tasks, so it is treated as **whole**: its insides are
+  neither priced nor listed as unpriced. An unmeasured length keeps the lookup's own message, which
+  names the command that measures it.
+- **No number is invented.** UNCALIBRATED and UNPRICED blocks carry no counters, only the reason. A
+  composite's total says how many of its blocks are in it and names the rest. Its confidence is the
+  worst of its parts, with UNPRICED below UNCALIBRATED.
+- **Only hardware is priced.** Testbench, environment and software blocks get nothing. A crossbar
+  hub is left to `estimate_system`, which prices the generated IP.
+- **`estimate_system` on an `HwSystem`.** `from_system` now keeps the system on the root node
+  (`ref`). The estimate runs in milliseconds with no build. Before a build every row reads
+  UNCALIBRATED, since its records are filed by the build's resource steps. A row is placed on the
+  node, or the link, its owner names. A system the estimate cannot cut (markov with
+  `link="direct"`: an on-chip memory on no crossbar) gets the error on the DUT instead.
+- **Platforms are only found, never made.** `Platform.resolve` creates a platform it cannot find, so
+  a mistyped `--platform` wrote an empty one into the package during development. `load_platform`
+  now searches the known roots and refuses an unknown name with the list of known ones.
+- **Not done:** the timing side of planning numbers (an FFT's interval and latency on the card), and
+  comparing parameters in the sketch-against-build diff.
 
