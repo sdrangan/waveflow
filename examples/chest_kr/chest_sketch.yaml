@@ -1,4 +1,4 @@
-# The design of the brief (brief.md), drawn: the first answer's sketch (docs/overview/try/chest_sketch.yaml).
+# The design of the brief (brief.md), drawn: the first answer's sketch (docs/gettingstarted/try/chest_sketch.yaml).
 # Draw it with:  waveflow diagram examples/chest_kr/chest_sketch.yaml --no-price
 title: DMRS channel estimator (Gaussian kernel regression)
 dut:

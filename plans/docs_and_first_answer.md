@@ -139,7 +139,7 @@ index all keep working. What changes is the person-facing top of the site and th
 1. **Home** (`docs/index.md`). The claim as now (a fast, calibrated, RTL-checked simulation for
    exploring designs) and the results. Then three doors: **Try it** (a minute in a chat), **Build with an
    agent** (your own design), **Research** (what is measured).
-2. **Try it** (new, `docs/overview/try.md`; this is `plans/try_in_claude.md` Stage 6's page). The
+2. **Try it** (new, `docs/gettingstarted/try.md`; this is `plans/try_in_claude.md` Stage 6's page). The
    preamble prompt (with the install command, a copy button and, once it exists, the
    `claude.ai/new?q=` link); the first answer in about a minute, trimmed, showing the parameter
    dependence; *"Can you draw a block diagram?"* with the live interactive page on github.io and a
@@ -248,6 +248,14 @@ before any skill text.
 question*), `waveflow-fixed-point` (*Float first, and the metric that chooses*), `waveflow-performance`
 (*Timed before RTL: a plan*) and `waveflow-timeline` (*A plan's run*), and a pointer in the generic process.
 Next: C5.
+
+**C5, round 1 (2026-12-17).** Two fresh prompts (CFO estimation; a polyphase channelizer) reached a timed
+pysim with no step redone, in 35 and 22 minutes:
+`docs/evaluation/agent_skills/question_to_model.md`. Both designs are fixed-rate, so the docs were split
+the same day: the Overview (`docs/overview/`) states the baseline (an untimed golden and a short RTL run),
+where it suffices and where it does not, and the results on `aoa_detect`; Get started
+(`docs/gettingstarted/`) walks the flow on the channel estimator and says Waveflow is not needed for it.
+Next: a C5 prompt whose timing depends on the data.
 
 Where each step's guidance lives: C1 in `waveflow-architecture` (after "When the question is open": from
 the answer to the brief); C2 a section of `waveflow-system` or a short new skill `waveflow-workload` if

@@ -61,8 +61,8 @@ framework gaps.
 **The entry point: a first answer.** [First answers](first_answers.md) tests the step before any of
 these: a vague question in a student's words (*"how would I build an OFDM channel estimator with
 Gaussian kernel regression?"*) answered in about a minute with the design, what it depends on and the
-questions that decide it. Round 1 led to three changes to the architecture skill; only the first answer
-is tested so far.
+questions that decide it. Round 1 led to three changes to the architecture skill.
+[From a question to a timed model](question_to_model.md) tests the steps after it, to a timed pysim.
 
 **Held-out problems are not in this repository.** Their specifications, rubrics, run transcripts and
 scores are kept in a separate, private evaluation repository (`sdrangan/waveflow-eval`), so that no agent working in this

@@ -23,6 +23,10 @@ last sentence with your own question; vague is fine.
 > have tried, and is measured in [First answers](../evaluation/agent_skills/first_answers.md). The steps
 > after it (designing, building and exploring a design with an agent) are being worked on, one at a
 > time; [Build with an agent](./agents.md) is how they work today.
+>
+> **This example does not need Waveflow.** A channel estimator for one user is fixed-rate: an untimed
+> golden and a short RTL run would do. It is here to show the steps on a case that is quick to follow;
+> what Waveflow is for is in the [Overview](../overview/).
 
 ## The first answer, in about a minute
 
@@ -81,8 +85,8 @@ edit and redraw.
 
 The first answer is a candidate design. Which option is cheapest at your numbers, and whether it keeps
 up when the traffic is realistic, is what Waveflow is for: a fast simulation of the whole design,
-calibrated against the hardware, so many candidates can be compared ([How it works](./how_it_works.md),
-[Results and status](./status.md)). Taking a design from this answer to a simulated and explored one
+calibrated against the hardware, so many candidates can be compared ([How it works](../overview/how_it_works.md),
+[Results and status](../overview/status.md)). Taking a design from this answer to a simulated and explored one
 with an agent is the part being worked on now. [From a question to a timed model](../examples/chest_kr/index.md)
 takes this page's question through the next four steps -- a brief, ray-traced channels, a golden and a
 timed simulation -- as the worked case the agent's skills will follow.

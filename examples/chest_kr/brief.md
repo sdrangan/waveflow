@@ -1,7 +1,7 @@
 # Brief: a DMRS channel estimator for 5G NR uplink
 
 Step C1 of `plans/docs_and_first_answer.md` Part C, for the worked case C0. The first answer
-(`docs/overview/try.md`) left questions open; this page answers each one, says why, and lists what the
+(`docs/gettingstarted/try.md`) left questions open; this page answers each one, says why, and lists what the
 user still decides. Status: **accepted** (2026-12-17) with the defaults below. C3 changed two things, with the user: the
 metric is the SNDR loss, not channel NMSE, and the estimator carried forward is a **profile-aware Wiener
 filter**, the first answer's Gaussian kernel regression kept as a baseline (the curves,

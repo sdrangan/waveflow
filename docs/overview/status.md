@@ -1,6 +1,6 @@
 ---
 title: Results and status
-parent: Research
+parent: Overview
 grand_parent: Waveflow
 nav_order: 3
 summary: "What Waveflow has measured and what it has not. Preliminary, on an emitter detector for a Sionna-traced three-sector site (Vitis HLS, Vivado and xsim 2025.1): pysim gives the RTL's answers on three reference designs of the study (every count, decision and block-error rate, the delay p99 within 10 cycles) for about a two-hundred-and-fiftieth of the cost per design; an optimizer finds the best design with 2.4 to 3.4 times less tool time (provisional); short RTL traces miss it; in 44 pilot runs every agent found the optimum, with pysim using 1.1 to 3.5 times less tool time. Agents did well without Waveflow's skills too. What is built but unmeasured, what is next (the scored agent study, larger designs on the board), and the long-term target, the SALSA array processor."
@@ -75,7 +75,7 @@ These exist and are tested, but their value has not been measured. We state them
 - **The whole radio in one simulation.** pysim runs the hardware beside a ray-traced channel, a host program
   and a calibrated [processor model](../guide/cpu/index.md) (a Cortex-A53 measured on gem5).
 - **AI tooling.** An [MCP server](../guide/ai_tooling/index.md), skills and a process per kind of design
-  ([Build with an agent](./agents.md)).
+  ([Build with an agent](../gettingstarted/agents.md)).
 
 ## What is next
 

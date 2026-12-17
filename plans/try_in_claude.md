@@ -20,7 +20,7 @@ claude.ai chat:
 3. **Something running**: the pysim of the closest curated example, run in the chat's sandbox, with a
    plot (a detection curve, a latency histogram, queue depth over time).
 
-It ends with an invitation to the full flow (`docs/overview/agents.md`: Claude Code plus `waveflow init`)
+It ends with an invitation to the full flow (`docs/gettingstarted/agents.md`: Claude Code plus `waveflow init`)
 for building the real design.
 
 It must be **fun, fast and simple**: no install on the researcher's machine, no GitHub account, no
@@ -53,7 +53,7 @@ Not a goal: building the design in the chat. The chat answers and shows; buildin
 
 ## The researcher's path
 
-1. **The landing page** (`docs/index.md`, and a short section in `docs/overview/agents.md`) gets a
+1. **The landing page** (`docs/index.md`, and a short section in `docs/gettingstarted/agents.md`) gets a
    **Try it in Claude** block: three or four buttons with an example question each, plus "your own
    idea". Each is a link `https://claude.ai/new?q=<url-encoded prompt>` that opens a new chat with the
    prompt typed in. The researcher edits the blank and presses Enter.
@@ -176,7 +176,7 @@ an answer with an architecture, an estimate and a plot.
 1. `docs/try/prompt.md` holds the prompt and the example questions; a small script builds the
    `claude.ai/new?q=` links from it, so the page and the tests use one text.
 2. The **Try it in Claude** block on `docs/index.md` (near the top, before "Results so far") and in
-   `docs/overview/agents.md`, plus a line in `README.md`.
+   `docs/gettingstarted/agents.md`, plus a line in `README.md`.
 3. Check the links render on github.io (`just-the-docs`) and open a chat with the prompt filled in.
 4. The prompt names the exact install command (`pip install git+https://github.com/sdrangan/waveflow`,
    or `pip install pywaveflow` once published), so the person's own words ask for it. Found in a

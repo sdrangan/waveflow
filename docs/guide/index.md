@@ -9,7 +9,7 @@ summary: "How the guide is organized: the flow first. Four concept pages say wha
 
 {: .note }
 Written for agents and Waveflow developers. Your agent reads this; you rarely need to. To begin, see
-[Get started](../start/).
+[Get started](../gettingstarted/).
 
 This is Waveflow's reference: what is built, the design flow a step at a time, and every module, interface
 and library. An agent looks it up with `waveflow kb` (or the Waveflow MCP server), which is why it is

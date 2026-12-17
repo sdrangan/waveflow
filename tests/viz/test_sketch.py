@@ -177,13 +177,13 @@ def test_the_diagram_skills_sketch_draws_with_no_warning() -> None:
         resolve_name(name)
 
 
-TRY_DIR = Path(__file__).resolve().parents[2] / "docs" / "overview" / "try"
+TRY_DIR = Path(__file__).resolve().parents[2] / "docs" / "gettingstarted" / "try"
 
 
 def test_the_try_it_pages_diagram_is_current_and_draws_with_no_warning() -> None:
-    """docs/overview/try.md shows chest_diagram.html, drawn from chest_sketch.yaml beside it.  The page is
+    """docs/gettingstarted/try.md shows chest_diagram.html, drawn from chest_sketch.yaml beside it.  The page is
     committed so github.io can serve it; redraw it after changing the sketch or the renderer with
-    ``waveflow diagram docs/overview/try/chest_sketch.yaml --no-price -o docs/overview/try/chest_diagram.html``."""
+    ``waveflow diagram docs/gettingstarted/try/chest_sketch.yaml --no-price -o docs/gettingstarted/try/chest_diagram.html``."""
     from waveflow.viz.render import render_html
 
     g = from_sketch(TRY_DIR / "chest_sketch.yaml")
@@ -193,4 +193,4 @@ def test_the_try_it_pages_diagram_is_current_and_draws_with_no_warning() -> None
     assert kinds["taps"] == "host_view" and kinds["rfdc"] == "rf_adaptor"
     committed = (TRY_DIR / "chest_diagram.html").read_text(encoding="utf-8")
     assert render_html(g) == committed, (
-        "docs/overview/try/chest_diagram.html is stale: redraw it (see this test's docstring)")
+        "docs/gettingstarted/try/chest_diagram.html is stale: redraw it (see this test's docstring)")

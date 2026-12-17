@@ -30,15 +30,14 @@ How it does it: one Python description of each block, its messages and how the b
 **single source of truth**. The simulation, the generated HLS, the RTL testbench and the documentation all
 derive from it, instead of drifting apart across notebooks, HDL fragments and build glue.
 
-## Three ways in
+## Two ways in
 
-- **[Try it](./overview/try.md)**, a minute in a chat: ask how you would build something in hardware, in
-  your own words, and get the design, what it depends on and the questions that decide it; then see it
-  drawn. This first step is ready.
-- **[Build with an agent](./overview/agents.md)**: your own design, specified, simulated and checked
-  against the RTL by an AI coding agent. Being made easier, one step at a time.
-- **[Research](./overview/status.md)**: what Waveflow is for -- [exploring many designs](./overview/explore.md)
-  quickly and against the hardware -- and what has been measured ([Evaluation](./evaluation/)).
+- **[Overview](./overview/)**: what Waveflow is for. The usual baseline (an untimed golden in Python and a
+  short RTL run) is enough for fixed-rate designs; when timing depends on the data, Waveflow's calibrated
+  simulation of the whole design is what answers, and the first results on an emitter detector.
+- **[Get started](./gettingstarted/)**: how a Waveflow model is built, from a chat, on a simple case where Waveflow is
+  not needed but the steps are easy to follow: [try it](./gettingstarted/try.md), then
+  [build with an agent](./gettingstarted/agents.md).
 
 ## Ask an AI assistant
 
@@ -70,7 +69,7 @@ out what the design depends on (the rates, the sizes, the part), answer anyway: 
 assumptions, then show how the design changes with them and ask for the numbers that decide it
 (the skill's *When the question is open*). Leave resources and cost
 until the person asks; then take them from Waveflow's records (`xczu48dr` at 250 MHz, Vitis 2025.1)
-and say which numbers are your own estimates. To go further, the person builds the design with a coding agent ([Build with an agent](./overview/agents.md)).
+and say which numbers are your own estimates. To go further, the person builds the design with a coding agent ([Build with an agent](./gettingstarted/agents.md)).
 
 ## Results so far (preliminary)
 
@@ -88,8 +87,8 @@ a 15-minute version for a wireless audience is [the talk](https://sdrangan.githu
 
 ## Start here
 
-- **[Get started](./start/)** — [try it](./overview/try.md), [build with an agent](./overview/agents.md), [explore designs](./overview/explore.md)
-- **[Research](./overview/)** — why Waveflow, how it works, the results so far, and how it compares with other tools
+- **[Overview](./overview/)** — what Waveflow is for, against the baseline; why, how it works, [exploring designs](./overview/explore.md), the results so far, and how it compares with other tools
+- **[Get started](./gettingstarted/)** — [try it](./gettingstarted/try.md), [build with an agent](./gettingstarted/agents.md): how a Waveflow model is built, on a simple case
 - **[Project status](./overview/status.md)** — what works today, what's next, and the current milestone
 - **[Installation](./guide/installation/)** — install Waveflow from source
 - **[Reference](./guide/)** — written for agents and Waveflow developers. Systems first: [Waveflow Architecture](./guide/systems/index.md) says what is built, and the [Flow Overview](./guide/systems/flow.md) builds one system a page per step (the DUT, pysim, RTL simulation, verification, calibration, exploration), module by module, with the references beneath it

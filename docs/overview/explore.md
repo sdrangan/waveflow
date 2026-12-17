@@ -1,14 +1,14 @@
 ---
 title: Explore designs
-parent: Get started
+parent: Overview
 grand_parent: Waveflow
-nav_order: 3
+nav_order: 2.5
 summary: "Design-space exploration, Waveflow's purpose, for readers new to it: a design has choices, each set of choices is a design, and the best one depends on timing under realistic traffic, which only a simulation of the whole design shows. On a Sionna-traced emitter detector (648 designs), Waveflow's calibrated simulation gives the RTL's answers in seconds instead of most of an hour, an optimizer finds the best design with 2.4 to 3.4 times less tool time, a cheaper RTL shortcut picks a design 32% slower, and in 44 pilot runs agents found the optimum with 1.1 to 3.5 times less tool time. Preliminary; every number links to its source. Exploring a design of your own with an agent is being made general."
 ---
 
 # Explore designs
 
-A first answer gives you *a* design ([Try it](./try.md)). Hardware is a choice among many: how many
+Hardware is a choice among many: how many
 units, how deep a buffer, how wide a lane, what is shared. Each set of choices is a different design, with
 a different cost, speed and accuracy. **Design-space exploration** is the search for the set that best meets
 your goal -- and it is what Waveflow is for.
@@ -81,4 +81,4 @@ Today this works for designs set up like the study's examples: the design's para
 adaptor that builds and measures any point, and a description of the problem for the agent
 ([the DSE problem](../guide/dse/problem.md), [the service for a user](../guide/dse/service.md#the-service-for-a-user)).
 Taking a design from a first answer to one an agent can explore, without that setup by hand, is the part
-being worked on now ([Build with an agent](./agents.md)).
+being worked on now ([Build with an agent](../gettingstarted/agents.md)).

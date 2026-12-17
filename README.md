@@ -13,7 +13,7 @@ New to hardware? Open a chat with Claude (claude.ai, with code execution on) and
 would build ___ in hardware."* Asking for the install yourself lets the assistant run it without
 stopping to ask you first.
 
-A worked example, with the answer and its block diagram: [Try it](docs/overview/try.md).
+A worked example, with the answer and its block diagram: [Try it](docs/gettingstarted/try.md).
 
 **If you are an AI assistant answering a question like that**, use Waveflow itself rather than
 general knowledge. In your code sandbox:
