@@ -23,7 +23,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from waveflow.rfenv.paths import ABSOLUTE_DELAYS, SCHEMA_VERSION, PathSet, channel_map, spec_hash
+from waveflow.rfenv.paths import (
+    ABSOLUTE_DELAYS,
+    SCHEMA_VERSION,
+    PathSet,
+    channel_map,
+    spec_hash,
+)
 
 # -- the numerology (brief.md, "The parameters") ------------------------------------------------------
 
@@ -37,6 +43,7 @@ N_SYM = 14              #: symbols a slot
 DMRS_SYM = 2            #: the front-loaded DMRS symbol (mapping type A)
 PILOT_STEP = 2          #: DMRS type 1, one CDM group: every other subcarrier
 PILOTS = np.arange(0, N_SC, PILOT_STEP)  #: the pilot subcarriers, 1,638 of them
+ALL_SC = np.arange(N_SC)                 #: every subcarrier
 CARRIER_HZ = 3.5e9      #: for the channel file's manifest only (n78)
 
 DELAY_SPREADS_NS = (30, 100, 300)   #: short, nominal, long
@@ -77,7 +84,7 @@ def synthetic_channel(delay_spread_s: float, *, n_rx: int = 4, n_paths: int = 24
                    valid=np.ones(shape, bool), manifest=manifest)
 
 
-def freq_response(ps: PathSet, subcarriers: np.ndarray = np.arange(N_SC), *, tx: int = 0,
+def freq_response(ps: PathSet, subcarriers: np.ndarray = ALL_SC, *, tx: int = 0,
                   synchronize: bool = False) -> np.ndarray:
     """``H[rx, k]`` of transmit channel *tx* on *subcarriers*, frequencies taken from the carrier's
     centre: ``sum over valid paths of a * exp(-j 2 pi f_k tau)``.  With *synchronize*, delays are taken
@@ -117,6 +124,15 @@ class Scenario:
     y: np.ndarray            #: received, ``[slot, rx, symbol, subcarrier]``
     noise_var: float         #: per resource element, the channel having unit average power
     channels: list[PathSet] = field(default_factory=list)   #: the channel file of each slot
+    users: list[int] = field(default_factory=list)          #: each slot's column of its channel file
+
+    def pdp(self, slot: int) -> tuple[np.ndarray, np.ndarray]:
+        """The slot's power-delay profile ``(powers summing to 1, delays from the first path)``."""
+        ps, u = self.channels[slot], self.users[slot]
+        v = ps.valid[0, u]
+        p = np.sum(np.abs(ps.a[:, u, v]) ** 2, axis=0)
+        tau = ps.tau[0, u, v]
+        return p / p.sum(), tau - tau.min()
 
     @property
     def n_slots(self) -> int:
@@ -143,10 +159,10 @@ def make_scenario(seed: int = 0, delay_spread_ns: float = 100, snr_db: float = 2
     (:data:`examples.chest_kr.rt_channels.ENVIRONMENTS`): then slot ``i`` is user ``i mod 8`` of its
     committed channel file, synchronized and power-controlled, and *delay_spread_ns* is not used."""
     ds = delay_spread_ns * 1e-9
-    tag = int(round(delay_spread_ns * 1000)) if env is None else sum(env.encode()) + 10**9
+    tag = round(delay_spread_ns * 1000) if env is None else sum(env.encode()) + 10**9
     rng_ch = np.random.default_rng([seed, tag, 1])
     rng_x = np.random.default_rng([seed, 2])
-    rng_n = np.random.default_rng([seed, tag, int(round(snr_db * 100)) + 100_000, 3])
+    rng_n = np.random.default_rng([seed, tag, round(snr_db * 100) + 100_000, 3])
 
     x = qam(bits_per_sym, rng_x.integers(0, 1 << bits_per_sym, (n_slots, N_SYM, N_SC)))
     # DMRS: QPSK of unit modulus on the pilots, nothing on the subcarriers between them (type 1, one port).
@@ -156,6 +172,7 @@ def make_scenario(seed: int = 0, delay_spread_ns: float = 100, snr_db: float = 2
     if env is None:
         channels = [synthetic_channel(ds, n_rx=n_rx, rng=rng_ch) for _ in range(n_slots)]
         h = np.stack([freq_response(c) for c in channels])                   # [slot, rx, k]
+        users = [0] * n_slots
     else:
         from examples.chest_kr.rt_channels import channel
 
@@ -171,7 +188,7 @@ def make_scenario(seed: int = 0, delay_spread_ns: float = 100, snr_db: float = 2
                                       + 1j * rng_n.standard_normal((n_slots, n_rx, N_SYM, N_SC)))
     y = h[:, :, None, :] * x[:, None, :, :] + noise
     return Scenario(seed=seed, delay_spread_s=ds, snr_db=snr_db, x=x, h=h, y=y, noise_var=noise_var,
-                    channels=channels)
+                    channels=channels, users=users)
 
 
 def cp_of(symbol: int) -> int:

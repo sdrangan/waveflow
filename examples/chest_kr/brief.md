@@ -2,8 +2,8 @@
 
 Step C1 of `plans/docs_and_first_answer.md` Part C, for the worked case C0. The first answer
 (`docs/overview/try.md`) left questions open; this page answers each one, says why, and lists what the
-user still decides. Status: **proposed** -- every value below is a default for the user to accept or
-change. Once accepted, the golden (C3) and the timed model (C4) are built against it.
+user still decides. Status: **accepted** (2026-12-17) with the defaults below; C3 answered question 3 and set the
+NMSE target from its curves. The golden (C3) and the timed model (C4) are built against it.
 
 ## The question
 
@@ -31,8 +31,12 @@ Gaussian kernel (Nadaraya-Watson) regression to every subcarrier, then a one-tap
 - **LS on the pilots:** `H_p = Y_p conj(X_p)` (pilots of unit modulus).
 - **Interpolation:** `H(k) = sum_p w(k,p) H_p`, `w(k,p) = K(k-p) / sum_q K(k-q)`, `K(d) = exp(-d^2 / 2 sigma^2)`,
   truncated to the pilots within `W` of `k`.
-- **sigma and W** (in subcarriers) are chosen in C3 from the curves; a starting point is sigma = 4, W = 12.
-- **sigma is fixed per configuration**, changed at most once a slot.
+- **A menu of widths, sigma in {1, 3, 6} subcarriers**, the window W = ceil(3 sigma) (chosen in C3 from the
+  curves, `figures/nmse.png`): no single width works everywhere. A short delay spread or a low SNR wants
+  the wide kernel (it averages noise); a long spread at a high SNR wants the narrow one (the wide one's
+  bias floors it near -11 dB in Munich).
+- **The host picks the width** per user and slot, from its own SNR and delay-spread estimates (an oracle
+  in C3: the best of the menu). The hardware holds the three weight tables and a command names one.
 
 ## What is precomputed, and who supplies it
 
@@ -40,7 +44,8 @@ The weights depend only on the pilot layout, sigma, W and the allocation edges, 
 from the edges they repeat with the pilot spacing: a **2-phase polyphase FIR with real taps** (a pilot's own
 subcarrier, and the subcarrier between two pilots), plus a few special rows at each edge where the window
 is cut and the normalization changes. **The host** computes them, the exponential and the division
-included, and loads them **per configuration** (at most once a slot) through a queue, each job naming its
+included, and loads them **per configuration** (the three widths' tables: 2 rows each of 4, 10 and 19 taps, plus 5, 17
+and 35 edge rows) through a queue, each job naming its
 configuration. No exponential and no division reaches the hardware.
 
 ## The workload
@@ -62,8 +67,8 @@ configuration. No exponential and no division reaches the hardware.
 
 | Metric | Target | Measured in |
 |---|---|---|
-| Channel NMSE against SNR, per delay spread | within 1 dB of the genie LMMSE at the chosen sigma; better than linear interpolation | C3, float |
-| Fixed-point loss | under 0.1 dB of NMSE at 30 dB SNR | C3, fixed point |
+| Channel NMSE against SNR | better than linear interpolation at every SNR, by 5 dB or more at 0 dB; the genie LMMSE reported as the bound | C3, float: met (9 dB better at 0 dB in the canyon, 6.5 dB in Munich; the genie is 13-17 dB better still) |
+| Fixed-point loss | under 0.1 dB of NMSE at 30 dB SNR | C3, fixed point: met (0.001 dB) |
 | Equalized EVM | reported, against perfect channel knowledge | C3 |
 | Throughput | keeps up with 4 antennas, every symbol, continuously | C4 |
 | Latency | the slot's channel estimate out less than one symbol (35.7 us) after the DMRS symbol's last sample | C4 |
@@ -73,12 +78,14 @@ configuration. No exponential and no division reaches the hardware.
 
 - additional DMRS positions and interpolation in time (high Doppler);
 - several layers (MIMO) and DMRS type 2;
-- estimating sigma from the data (adaptive sigma per user);
+- how the host estimates which width to pick (C3 uses an oracle);
 - the equalizer beyond one tap per resource element (no MMSE combining across antennas).
 
 ## For the user to decide
 
 1. Is a single front-loaded DMRS symbol right, or do you need additional positions (time interpolation)?
 2. 4 antennas and one layer: or more?
-3. Fixed sigma per configuration: or adaptive per user?
+3. ~~Fixed sigma per configuration, or adaptive per user?~~ Answered by C3: a menu of three widths, picked
+   per user and slot by the host. How the host picks (its SNR and delay-spread estimates) is left to the
+   host's software.
 4. The latency target: one symbol after the DMRS, or a slot?

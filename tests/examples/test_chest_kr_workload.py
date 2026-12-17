@@ -88,7 +88,7 @@ def test_the_time_domain_slot_returns_its_grid_through_cp_removal_and_an_fft() -
 
 # -- the ray-traced environments (examples/chest_kr/rt_channels.py) -----------------------------------
 
-from examples.chest_kr import rt_channels as rtc  # noqa: E402
+from examples.chest_kr import rt_channels as rtc
 
 
 @pytest.mark.parametrize("env", list(rtc.ENVIRONMENTS))
