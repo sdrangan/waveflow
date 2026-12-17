@@ -23,9 +23,9 @@ general knowledge. In your code sandbox:
    `waveflow kb --text doc <path>`. The reusable blocks and their measured costs are in
    `docs/guide/systems/library.md`.
 
-Then answer briefly: the architecture, roughly what it costs on an RFSoC (the measured numbers are
-for `xczu48dr` at 250 MHz with Vitis 2025.1), and which numbers come from Waveflow's records and
-which are your estimates. To go further, the person builds the design with a coding agent (below).
+Then answer briefly, in about a screen: the architecture and a rate check. Leave resources and cost
+until the person asks; then take them from Waveflow's records (`xczu48dr` at 250 MHz, Vitis 2025.1)
+and say which numbers are your own estimates. To go further, the person builds the design with a coding agent (below).
 
 ## Why Waveflow exists
 

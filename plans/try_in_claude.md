@@ -12,7 +12,9 @@ claude.ai chat:
    are small kernels of their own, what each talks to, and the rate check. This is the answer the
    `waveflow-architecture` skill already gives (`waveflow/skills/waveflow-architecture/`; session
    history in commits `e882291`..`829be12`, PR #332).
-2. **A cost**: "about N % of the DSPs of an RFSoC 4x2 at 250 MHz", computed from Waveflow's calibrated
+2. **A cost, when they ask** (decided 2026-12-17: the first answer is fast -- architecture and a rate
+   check; resources wait until asked, in chat and on the diagram): "about N % of the DSPs of an
+   RFSoC 4x2 at 250 MHz", computed from Waveflow's calibrated
    records on `xczu48dr_250mhz_vitis2025_1` where the blocks have records. A block with no record is
    named as unpriced, not guessed.
 3. **Something running**: the pysim of the closest curated example, run in the chat's sandbox, with a
