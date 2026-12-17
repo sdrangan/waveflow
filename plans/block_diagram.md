@@ -487,3 +487,60 @@ section, and `tests/viz/test_pricing.py` with `tests/viz/browser_card.js`.
 - **Not done:** the timing side of planning numbers (an FFT's interval and latency on the card), and
   comparing parameters in the sketch-against-build diff.
 
+
+## Phase 6 (proposed 2026-12-17): agent estimates in a sketch
+
+**Why.** A proposed design is mostly blocks with no record: the kernels nobody has written yet. Today
+their cards say UNPRICED and the total covers "1 of 8 blocks" (the PRACH sketch: only the forward
+FFT). The agent that wrote the sketch usually has a reasonable estimate (a test run's chat answer:
+"zc_mult + pdp_detect ~20 DSP, 10-20k LUT"). The page should carry it, labelled as the agent's,
+never as a measurement.
+
+**Sketch.** A block key `estimate:`, numbers plus a required `basis`:
+
+```yaml
+zc_mult:
+  kind: kernel
+  estimate: {dsp: 12, lut: 6000, ff: 8000, bram: 4, basis: "4 lanes x 1 complex multiply (3 DSP each); ZC ROM 839 x 32 bit"}
+```
+
+- Counters `lut`, `ff`, `dsp`, `bram` (18 Kb), `uram`; at least one. One central number each; the
+  spread goes in `basis`.
+- Errors (reported with the sketch's other errors): an unknown key (with the closest names), a value
+  that is not a number >= 0, no `basis`, no numbers, an estimate on a block with children (estimate
+  the children).
+
+**Pricing** (`pricing.py`).
+
+- New level `AGENT_ESTIMATE`, between the model levels and no number:
+  `EXACT, INTERPOLATED, EXTRAPOLATED, AGENT_ESTIMATE, UNCALIBRATED, UNPRICED`.
+- No record, an estimate: priced from it at `AGENT_ESTIMATE`; source "agent estimate, written in the
+  sketch -- not measured"; the card shows `basis` and keeps why no record priced it (the inverse FFT's
+  measure command).
+- A record and an estimate: the record stays the price; the card shows the estimate in a second table,
+  "Agent estimate (not used)", so estimates can be compared with measurements.
+- A composite sums estimates in, names them (`agent_estimates: zc_mult, pdp_detect`), says "N of the
+  priced blocks are agent estimates, not measurements", and takes the worst level as now. Unpriced
+  blocks are still listed as missing, not zero.
+
+**Page.** Its own badge colour (purple), shown "AGENT ESTIMATE"; the raw estimate kept out of the
+card's generic attribute rows. Optional: a small marker on an estimated block.
+
+**Docs and skill.** `docs/guide/ai_tooling/diagrams.md` (the key; the level in "Resources in the hover
+card"); `waveflow-diagram` skill: estimate every kernel you propose, with a basis, and quote
+`AGENT_ESTIMATE` as the agent's, never as measured; the `waveflow_diagram_kinds` format string. Edit
+`waveflow/skills/` and refresh `.claude/skills/` and `.agents/skills/`.
+
+**Tests** (`tests/viz/`). The key parses, and each error is reported; on a composite it is refused.
+The inverse `SsrFft L=1024` (no record) takes the estimate at `AGENT_ESTIMATE` with its no-record
+reason; the forward `L=1024` stays `EXACT` with the estimate beside it; a composite names its
+estimates and reads `AGENT_ESTIMATE`. `browser_card.js`: the badge and the basis on the card, both
+tables for a measured block.
+
+**Test case.** The PRACH sketch (rfdc -> front -> SsrFft L=1024 -> zc_mult -> SsrFft L=1024 inverse ->
+pdp_detect -> QueueOut; a RegBank; host; UE and channel), estimates on front, zc_mult, pdp_detect and
+the inverse FFT. Expected: forward FFT EXACT (48 DSP, 60 BRAM18); four agent estimates; rfdc and the
+host views unpriced; the device total AGENT_ESTIMATE naming the four.
+
+**Out of scope.** Built designs (records and `estimate_system` decide). Carrying a sketch's estimates
+onto a build in `--against` may come later.
