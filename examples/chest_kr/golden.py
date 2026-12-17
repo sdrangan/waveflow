@@ -10,7 +10,9 @@ Three layers, each checked against the one before it:
 * **The float reference** (:func:`estimate_float`): least squares on the pilots, then the weights.
   With the baselines it is compared against -- linear interpolation (:func:`estimate_linear`) and the
   genie LMMSE that knows each slot's true power-delay profile (:func:`estimate_lmmse`) -- it gives the
-  curves the algorithm is chosen on (``curves.py``).
+  curves the algorithm is chosen on (``curves.py``).  The measure is operational: the **SNDR loss**
+  (:func:`sndr_loss_db`), how much effective SNR an MMSE equalizer loses by trusting the estimate
+  instead of the true channel; channel NMSE (:func:`nmse_db`) is kept beside it.
 * **The fixed-point golden** (:func:`estimate_fixed`): the same in the hardware's arithmetic, bit for
   bit, on stored integers through ``waveflow.utils.fixputils`` / ``complexutils``.
 
@@ -147,17 +149,27 @@ def nmse_db(h_hat: np.ndarray, h: np.ndarray) -> float:
 
 
 def equalize(s: wl.Scenario, h_hat: np.ndarray) -> np.ndarray:
-    """One tap a resource element, the antennas combined by maximum ratio: ``x_hat[slot, sym, k]``."""
+    """The MMSE equalizer that trusts *h_hat*, the antennas combined:
+    ``x_hat = sum_r conj(h_r) y_r / (noise_var + sum_r |h_r|^2)``, ``[slot, symbol, k]``."""
     num = np.sum(np.conj(h_hat)[:, :, None, :] * s.y, axis=1)
-    return num / np.sum(np.abs(h_hat) ** 2, axis=1)[:, None, :]
+    return num / (s.noise_var + np.sum(np.abs(h_hat) ** 2, axis=1))[:, None, :]
 
 
-def evm_db(s: wl.Scenario, h_hat: np.ndarray) -> float:
-    """The equalized data symbols' error vector magnitude (the DMRS symbol excluded), in dB."""
+def sndr_db(s: wl.Scenario, h_hat: np.ndarray) -> float:
+    """The effective SNR after equalizing with *h_hat*: the signal to noise and distortion ratio,
+    ``rho^2 / (1 - rho^2)`` with ``rho^2 = |E[conj(x_hat) x]|^2 / (E|x|^2 E|x_hat|^2)`` over the data
+    resource elements (the DMRS symbol excluded).  The distortion is what the channel error adds."""
     data = np.arange(wl.N_SYM) != wl.DMRS_SYM
-    x_hat = equalize(s, h_hat)[:, data]
-    x = s.x[:, data]
-    return float(10 * np.log10(np.mean(np.abs(x_hat - x) ** 2) / np.mean(np.abs(x) ** 2)))
+    x_hat = equalize(s, h_hat)[:, data].ravel()
+    x = s.x[:, data].ravel()
+    rho2 = np.abs(np.vdot(x_hat, x)) ** 2 / (np.vdot(x, x).real * np.vdot(x_hat, x_hat).real)
+    return float(10 * np.log10(rho2 / (1 - rho2)))
+
+
+def sndr_loss_db(s: wl.Scenario, h_hat: np.ndarray) -> float:
+    """What the estimate costs: the SNDR with the true channel minus the SNDR with *h_hat* (commercial
+    estimators keep it under 0.25 dB)."""
+    return sndr_db(s, s.h) - sndr_db(s, h_hat)
 
 
 # -- the fixed-point golden ---------------------------------------------------------------------------

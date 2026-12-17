@@ -100,3 +100,12 @@ def test_a_long_delay_spread_at_high_snr_wants_the_narrow_kernel() -> None:
 def test_the_equalizer_with_the_true_channel_is_at_the_snr() -> None:
     s = wl.make_scenario(env="street_canyon", snr_db=20, n_slots=2)
     assert g.evm_db(s, s.h) < -20 + 1
+
+
+def test_the_sndr_loss_of_linear_interpolation_is_the_theorys() -> None:
+    """The metric's check: linear interpolation's error is sigma^2 on a pilot and about sigma^2 / 2 between
+    two, so the equalizer sees (1 + 0.75) sigma^2 of noise and distortion -- a loss of 10 log10 1.75 =
+    2.43 dB, whatever the SNR (here 20 dB, the canyon, where interpolation itself is nearly exact)."""
+    s = wl.make_scenario(env="street_canyon", snr_db=20, n_slots=2)
+    assert g.sndr_loss_db(s, g.estimate_linear(s)) == pytest.approx(10 * np.log10(1.75), abs=0.1)
+    assert g.sndr_loss_db(s, s.h) == 0.0
