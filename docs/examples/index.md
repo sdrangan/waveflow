@@ -58,9 +58,10 @@ The core path, in order: each one is the next rung of the [Flow Overview](../gui
 15. [Emitter detection and AoA](aoa_detect/index.md) ([diagram](aoa_detect/diagram.html)) -- under construction: C channels watched
     for emitters, each searching or tracking, with every channel's jobs dispatched at once onto
     shared hardware, so the detection delay depends on queueing and contention.
-16. [From a question to a timed model](chest_kr/index.md) ([diagram](chest_kr/diagram.html)) -- the Try-it page's channel
+16. [From a question to RTL](chest_kr/index.md) ([diagram](chest_kr/diagram.html)) -- the Try-it page's channel
     estimator taken a step at a time with an agent: a brief, ray-traced channels, a golden judged by
-    SNDR loss that changes the algorithm, and a timed pysim that prices the latency in memory.
+    SNDR loss that changes the algorithm, a timed pysim that prices the latency in memory, and the RTL:
+    csynth, word for word against pysim, and pysim calibrated to within 3 cycles.
 
 ## Libraries and domains
 

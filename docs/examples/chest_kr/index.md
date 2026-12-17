@@ -1,12 +1,12 @@
 ---
-title: From a question to a timed model
+title: From a question to RTL
 parent: Examples
 nav_order: 15.5
 example_dir: examples/chest_kr
 summary: "The Try-it page's question -- an OFDM channel estimator for 5G NR uplink DMRS pilots -- carried from the first answer to a timed simulation, a step at a time, as a wireless researcher would with an agent: a one-page brief that pins the parameters (100 MHz at 30 kHz, 3,276 subcarriers, 4 antennas, the xczu48dr at 250 MHz); a seeded workload on channels ray-traced with NVIDIA Sionna RT (a street canyon and central Munich); the golden in floating point and then bit-exact fixed point, judged by the SNDR loss of an MMSE equalizer, where the first answer's Gaussian kernel regression gave way to a profile-aware Wiener filter whose 65-tap table the host computes from each user's delay profile (0.13-0.30 dB of loss against 0.4-2.3 dB); and a timed pysim of the two stages, bit-exact with the golden, whose sweep over the FIR's size meets the one-slot latency with 8 complex MACs a cycle and shows the price: the equalizer must buffer a slot of data. Then the RTL: HLS bodies for the two stages, csynth (44 DSPs and 52 BRAM_18K at P = 8 on Vitis 2025.1), the estimator at RTL word for word equal to pysim on three scenarios, each stage calibrated alone in its shell, and pysim within 3 cycles of the RTL over a slot -- which, for a fixed-rate design like this, one RTL run would have shown alone."
 ---
 
-# From a question to a timed model
+# From a question to RTL
 
 **Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside.
 
