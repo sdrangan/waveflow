@@ -75,8 +75,30 @@ Answer these, in order, briefly:
    A first budget -- the throughput a share of the part allows -- comes from the platform's records
    before any code (`waveflow-performance`, *Planning*).
 
-End with two or three open questions that change the map (the rate, what feeds it, who configures it).
+End with how the map depends on what was not given (below), then the two or three questions whose
+answers pick among the options (the rate, what feeds it, who configures it), most decisive first.
 Keep it to about a screen; read only what a number or a name needs.
+
+## When the question is open
+
+Most questions leave out what the design depends on: the sample rate, the sizes, the number of
+channels or hypotheses, the part. Answer anyway, then ask -- a list of questions alone teaches nothing.
+
+1. **Name the problem in one line of signal processing** ("a sliding correlation against D
+   Doppler-shifted copies of a known preamble"). If the question is vague, pick the likeliest reading and
+   say so ("I'll take this as an FMCW range-Doppler processor"). Ask before answering only when no reading
+   gives any architecture.
+2. **State the assumptions**: a short table of typical values, each marked *assumed*. Never let a number
+   you chose read as one you were given.
+3. **Give the general map** -- the one that holds over most of the range -- as in the steps above.
+4. **Show how it depends on the parameters**: the work as a formula in them, then the regimes where the
+   map changes (a small table: when, what changes, why), with the rate check worked at the assumed values.
+   This is the answer's most useful part. Leave resources out unless asked, except one rough figure where
+   a regime plainly does not fit the part -- that is what rules it out -- given as a share of the part and
+   labelled as your estimate.
+5. **Ask the two or three questions that pick a regime**, most decisive first.
+6. **Point to exploration**: which option is cheapest at their numbers, and whether it keeps up under
+   load, is what Waveflow's simulation and measured records answer (`waveflow-performance`).
 
 ## The shape of an answer
 
@@ -91,6 +113,34 @@ Keep it to about a screen; read only what a number or a name needs.
 > **Order.** Schemas; the golden; `power_cfar` alone; each device in its harness; the system.
 > **Open.** Chirp period; whether detections need angle (a third FFT across antennas).
 
+An open question -- *"a preamble detector on one antenna that keeps searching for a known signal at
+several Doppler offsets"*:
+
+> **The problem.** A sliding correlation of the input against D Doppler-shifted copies of a known
+> preamble of length L, the peak against a threshold.
+> **Assumed.** fs = 30.72 Msps, L = 1024, D = 8, the `xczu48dr` at 250 MHz -- all mine; tell me yours.
+> **Map.** FFT correlation by overlap-save: a forward `SsrFft` per block of N = 4096 (lengths are powers
+> of 4, and N ≥ 2L), a leaf kernel multiplying by the conjugate preamble spectrum for each Doppler bin,
+> D inverse FFTs, then `|·|²` and a peak search. One FFT with `direction="runtime"` does all 1 + D
+> through an arbiter (`waveflow-shared-kernel`). Device: `Rfdc` → kernels → a queue out of detections; a
+> register bank for the threshold.
+> **Rate check.** A block brings N − L + 1 = 3,073 new samples, every 3,073 / fs = 100 µs = 25,000
+> cycles; the 1 + D = 9 FFTs take N/4 = 1,024 cycles each (`dsp/ssr_fft/timing.md`), 9,216 in all: 37 %.
+> One FFT keeps up while (1 + D)·fs ≲ 750 Msps at this L.
+> **How it depends.**
+>
+> | when | the map | why |
+> |---|---|---|
+> | the largest Doppler ≲ fs / 4L (7.5 kHz here) | D = 1: no Doppler bins | the phase turns under a quarter turn over the preamble: under 1 dB lost |
+> | Doppler steps are multiples of fs/N | each bin a rotation of the one spectrum | otherwise each bin needs its own forward FFT too |
+> | (1 + D)·fs above ~750 Msps | a second FFT, a pool (`StreamDispatch`) | one FFT is busy all the time |
+> | fs·L·D / f_clk ≲ 15 (short preamble, few bins) | a direct correlator, no FFT | that many complex multipliers is about one FFT's 60 DSP |
+> | the assumed values, done directly | ruled out | ~1,000 complex multipliers, roughly 3,000-4,000 of the part's 4,272 DSP (my estimate) |
+>
+> **Ask.** The sample rate; the preamble length; the Doppler range and step.
+> **Next.** Which of these is cheapest at your numbers, and whether it keeps up at peak load, is what
+> Waveflow's simulation and measured records answer.
+
 ## When they ask to see it
 
 Draw the map before any code: load `waveflow-diagram`, write the map as a sketch, and run
@@ -104,5 +154,7 @@ missing an adaptor.
 - [ ] Library kernels only where they are hard to build; simple stages fused and written.
 - [ ] A missing block or option the best map needs is named as an extension, not designed around.
 - [ ] One rate check, each number with its source.
+- [ ] An open question: the problem named in a line, every assumed number marked, the regimes where the
+      map changes, the questions that pick one, and a pointer to exploration.
 - [ ] The frame, the closest example, the build order and the skill for each piece are named.
 - [ ] A chat answer of about a screen: no files, no code.

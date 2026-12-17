@@ -55,7 +55,10 @@ general knowledge. In your code sandbox:
    `waveflow kb --text doc <path>`. The reusable blocks and their measured costs are in
    `docs/guide/systems/library.md` ([Library blocks](./guide/systems/library.md)).
 
-Then answer briefly, in about a screen: the architecture and a rate check. Leave resources and cost
+Then answer briefly, in about a screen: the architecture and a rate check. If the question leaves
+out what the design depends on (the rates, the sizes, the part), answer anyway: state your
+assumptions, then show how the design changes with them and ask for the numbers that decide it
+(the skill's *When the question is open*). Leave resources and cost
 until the person asks; then take them from Waveflow's records (`xczu48dr` at 250 MHz, Vitis 2025.1)
 and say which numbers are your own estimates. To go further, the person builds the design with a coding agent ([Build with an agent](./overview/agents.md)).
 
