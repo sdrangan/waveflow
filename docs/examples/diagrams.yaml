@@ -23,6 +23,7 @@ pages:
   markov: {target: "examples.markov.markov_build:system"}
   # Libraries, RF and systems
   fft_corr: {target: "examples.fft_corr.fft_corr:FftCorr"}
+  chest_kr: {target: "examples.chest_kr.chest:ChestEst"}
   os_filterbank: {target: "examples.os_filterbank.os_filterbank:OsFilterBank"}
   ssr_fft: {target: "waveflow.dsp.ssr_fft.testbench:SsrFftTB"}
   rf_loopback: {target: "examples.rf_loopback.rf_loopback:rf_loopback_system"}

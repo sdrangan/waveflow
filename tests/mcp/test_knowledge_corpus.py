@@ -31,6 +31,7 @@ TOC_EXAMPLES = {
     "block_eq",
     "bram_access",
     "cpu_sched",
+    "chest_kr",
     "fft_corr",
     "firblock",
     "interleaver",

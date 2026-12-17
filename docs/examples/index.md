@@ -58,31 +58,34 @@ The core path, in order: each one is the next rung of the [Flow Overview](../gui
 15. [Emitter detection and AoA](aoa_detect/index.md) ([diagram](aoa_detect/diagram.html)) -- under construction: C channels watched
     for emitters, each searching or tracking, with every channel's jobs dispatched at once onto
     shared hardware, so the detection delay depends on queueing and contention.
+16. [From a question to a timed model](chest_kr/index.md) ([diagram](chest_kr/diagram.html)) -- the Try-it page's channel
+    estimator taken a step at a time with an agent: a brief, ray-traced channels, a golden judged by
+    SNDR loss that changes the algorithm, and a timed pysim that prices the latency in memory.
 
 ## Libraries and domains
 
-16. [Waveflow's FFT, at full rate](ssr_fft/index.md) ([diagram](ssr_fft/diagram.html)) -- a full-rate streaming FFT from free-running
+17. [Waveflow's FFT, at full rate](ssr_fft/index.md) ([diagram](ssr_fft/diagram.html)) -- a full-rate streaming FFT from free-running
     modules.
-17. [An FFT correlator from library FFTs](fft_corr/index.md) ([diagram](fft_corr/diagram.html)) -- the library FFT as a block in your
+18. [An FFT correlator from library FFTs](fft_corr/index.md) ([diagram](fft_corr/diagram.html)) -- the library FFT as a block in your
     own design: two identical forward FFTs and an inverse, the link's width choosing the architecture.
-18. [Wrapping vendor IP: the Vitis FFT](vitis_fft/index.md) -- a vendor block as a module,
+19. [Wrapping vendor IP: the Vitis FFT](vitis_fft/index.md) -- a vendor block as a module,
     calibrated as a black box.
-19. [RF loopback](rf_loopback/index.md) ([diagram](rf_loopback/diagram.html)) -- the RF data converter boundary.
-20. [Playing a stored waveform](rf_shot_tx/index.md) ([diagram](rf_shot_tx/diagram.html)) -- a waveform played out of memory at the
+20. [RF loopback](rf_loopback/index.md) ([diagram](rf_loopback/diagram.html)) -- the RF data converter boundary.
+21. [Playing a stored waveform](rf_shot_tx/index.md) ([diagram](rf_shot_tx/diagram.html)) -- a waveform played out of memory at the
     converter's rate.
-21. [Capturing without losing anything](rf_shot_rx/index.md) ([diagram](rf_shot_rx/diagram.html)) -- a capture into two memory regions,
+22. [Capturing without losing anything](rf_shot_rx/index.md) ([diagram](rf_shot_rx/diagram.html)) -- a capture into two memory regions,
     with every loss reported.
-22. [Measuring a delay with an address](rf_shot_loopback/index.md) ([diagram](rf_shot_loopback/diagram.html)) -- the two buffers closed through
+23. [Measuring a delay with an address](rf_shot_loopback/index.md) ([diagram](rf_shot_loopback/diagram.html)) -- the two buffers closed through
     one converter, a delay read as an address difference.
-23. [Micro-scheduler on a CPU](cpu_sched/index.md) -- software on a calibrated processor beside
+24. [Micro-scheduler on a CPU](cpu_sched/index.md) -- software on a calibrated processor beside
     hardware.
-24. [A systolic matrix multiply, measured](systolic/index.md) -- a composite kernel in its own
+25. [A systolic matrix multiply, measured](systolic/index.md) -- a composite kernel in its own
     harness, measured at RTL against its bounds, and the stage that binds found from a trace.
-25. [Toy vector programs](vecunit/index.md) ([diagram](vecunit/diagram.html)) -- three kernels of a few instructions each for the
+26. [Toy vector programs](vecunit/index.md) ([diagram](vecunit/diagram.html)) -- three kernels of a few instructions each for the
     programmable vector unit, checked by the assembler and bit-exact with a NumPy golden.
-26. [CG as a vector program](vecunit_cg/index.md) ([diagram](vecunit_cg/diagram.html)) -- an algorithm as three programs for a
+27. [CG as a vector program](vecunit_cg/index.md) ([diagram](vecunit_cg/diagram.html)) -- an algorithm as three programs for a
     programmable unit, ordered so the unit fuses it, against a dedicated kernel.
-27. [A matched filter as a vector program](vecunit_mf/index.md) ([diagram](vecunit_mf/diagram.html)) -- a streaming kernel on the same
+28. [A matched filter as a vector program](vecunit_mf/index.md) ([diagram](vecunit_mf/diagram.html)) -- a streaming kernel on the same
     unit, broadcast and conjugate operands, measured against its input floor.
 
 ## Legacy
