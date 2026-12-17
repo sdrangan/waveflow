@@ -37,6 +37,10 @@ Not a goal: building the design in the chat. The chat answers and shows; buildin
 - `waveflow kb` reads the guide and the examples **from a checkout**: `waveflow/mcp/knowledge/roots.py`
   raises `RootNotFound` for a non-editable wheel. The bundle for that case was deliberately deferred
   (`plans/accel_mcp.md`). This plan needs it.
+- **The wheel built today is not publishable** (`pip wheel .`, 2026-12-17): 23 MB, of which 19 MB is
+  `examples/` installed as a **top-level `examples` package** in site-packages (from
+  `include = ["waveflow*", "scripts*", "examples*"]` in `pyproject.toml`), no `docs/`, and
+  `waveflow kb` fails from it with `RootNotFound`. Stage 2 fixes both.
 - The skills live in `waveflow/skills/` and are copied to `.claude/skills/` and `.agents/skills/`.
   **A claude.ai chat does not read either folder.** It reads what a command prints.
 - A first budget from records is a recipe in the `waveflow-performance` skill ("Planning: a budget
@@ -93,7 +97,10 @@ Gate: one install path that works in a default claude.ai chat, with its time.
    a wheel under about 20 MB.
 2. `roots.py` gains a third resolution step: the bundled tree, after `WAVEFLOW_KB_ROOT` and the walk up
    to a checkout. An editable install keeps reading the live checkout.
-3. Tests in `tests/mcp/` (or wherever the knowledge tests live): the index built from the bundle finds
+3. Stop shipping `examples` and `scripts` as top-level packages: they only exist under `waveflow/_kb/`.
+   Set the distribution name to `pywaveflow` and add `.github/workflows/publish.yml` (build on a tag,
+   publish with trusted publishing; first to TestPyPI).
+4. Tests in `tests/mcp/` (or wherever the knowledge tests live): the index built from the bundle finds
    the same top hits as the checkout for a fixed set of queries; a wheel built in CI installs in a
    fresh venv and `waveflow kb --text examples` works.
 
@@ -173,7 +180,11 @@ models.
 
 ## Decisions for the user
 
-- **D1: the install path** (Stage 1): PyPI, a GitHub release wheel, or a clone. Recommended: PyPI.
+- **D1: the install path** (Stage 1): **decided 2026-12-17: PyPI.** The user owns `pywaveflow` there
+  (0.0.1, a placeholder); `waveflow` was unclaimed on that date. The distribution keeps the name
+  `pywaveflow` (`pip install pywaveflow`), the import and the command stay `waveflow`. Publish from
+  GitHub Actions with PyPI trusted publishing (no token in the repo), once Stage 2's wheel passes its
+  gate.
 - **D2: chat or Claude Code on the web first.** Recommended: claude.ai chat for the button, with
   Claude Code (`waveflow init`) as the next step. Claude Code on the web can run the whole flow but
   needs a GitHub connection and a repository of the researcher's own.
