@@ -8,7 +8,6 @@ import pytest
 from examples.chest_kr import golden as g
 from examples.chest_kr import workload as wl
 from waveflow.utils import complexutils as cx
-from waveflow.utils import fixputils as fp
 
 
 @pytest.mark.parametrize("sigma", g.SIGMAS)
@@ -32,19 +31,64 @@ def test_the_weights_fit_their_format_with_no_saturation(sigma) -> None:
     assert (tw / np.sqrt(2)).max() < 1 - 2.0 ** -g.W_FMT.frac_bits          # <18, 1> holds [-1, 1)
 
 
+# -- the profile-aware Wiener filter ------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def munich20():
+    return wl.make_scenario(env="munich", snr_db=20, n_slots=8), g.history("munich", 20, 8)
+
+
+def test_the_hosts_profile_has_the_users_delay_spread(munich20) -> None:
+    """Where the spread spans a few 10 ns delay bins, the profile the host estimates from the history
+    has the true profile's RMS delay spread, within 30 %."""
+    s, hist = munich20
+    hh = g.ls(hist.pilots_rx(), hist.pilots_tx()[:, None, :])
+
+    def rms(p, tau):
+        return np.sqrt(np.sum(p * tau**2) - np.sum(p * tau) ** 2)
+
+    for i in range(s.n_slots):
+        p, tau = g.estimate_pdp(hh[i], s.noise_var)
+        assert p.sum() == pytest.approx(1.0) and (p >= 0).all()
+        assert rms(p, tau) == pytest.approx(rms(*s.pdp(i)), rel=0.3)
+
+
+def test_the_wiener_table_is_two_phases_plus_the_edges(munich20) -> None:
+    s, hist = munich20
+    idx, w = g.host_taps(s, hist)[0]
+    assert idx.shape == w.shape == (wl.N_SC, g.T_WIENER)
+    assert g.table_rows() == 2 + 2 * (g.T_WIENER - 1)                # 130 rows, not 3,276
+    mid = wl.N_SC // 2
+    assert np.allclose(w[mid + 2], w[mid]) and np.allclose(w[mid + 3], w[mid + 1])
+    assert np.abs(idx - np.arange(wl.N_SC)[:, None] // 2).max() <= g.T_WIENER   # the nearest pilots
+
+
+@pytest.mark.parametrize("env", ["street_canyon", "munich"])
+def test_the_wiener_taps_fit_their_format_with_no_saturation(env) -> None:
+    """The largest tap is at the highest SNR (the filter narrows); every component, divided by sqrt(2),
+    stays well inside <18, 1>'s [-1, 1)."""
+    s = wl.make_scenario(env=env, snr_db=30, n_slots=8)
+    for _, w in g.host_taps(s, g.history(env, 30, 8)):
+        assert max(np.abs(w.real).max(), np.abs(w.imag).max()) / np.sqrt(2) < 0.75
+
+
 def _exact(yq, xq, idx, wq):
     """The golden's sum in exact arithmetic (Python integers scaled by powers of two, via float64,
     which holds every value here exactly: under 53 bits), before the one rounding."""
     y = g.to_complex(yq, g.Y_FMT)
     x = g.to_complex(xq, g.XQ_FMT)
     hp = y * np.conj(x)
-    return np.einsum("...kt,kt->...k", hp[..., idx], fp.to_float(wq, g.W_FMT))
+    return np.einsum("...kt,kt->...k", hp[..., idx], g.to_complex(wq, g.W_FMT))
 
 
-@pytest.mark.parametrize("sigma", g.SIGMAS)
-def test_the_fixed_golden_is_the_exact_sum_rounded_once_to_half_a_step(sigma) -> None:
+@pytest.mark.parametrize("table", ["wiener", *g.SIGMAS])
+def test_the_fixed_golden_is_the_exact_sum_rounded_once_to_half_a_step(table) -> None:
     s = wl.make_scenario(env="munich", snr_db=10, n_slots=2)
-    idx, wq = g.quantize_weights(sigma)
+    if table == "wiener":
+        idx, w = g.host_taps(s, g.history("munich", 10, 2))[0]
+        wq = g.quantize_taps(w)
+    else:
+        idx, wq = g.quantize_weights(table)
     yq = g.quantize_y(s.pilots_rx())
     xq = g.pilot_signs(s.pilots_tx())[:, None, :]
     v, f = g.estimate_fixed(yq, xq, idx, wq)
@@ -73,25 +117,42 @@ def test_pilot_signs_times_their_scale_are_the_pilots() -> None:
 
 
 @pytest.mark.parametrize("env", ["street_canyon", "munich"])
-def test_the_fixed_point_loss_is_under_a_tenth_of_a_db(env) -> None:
-    """brief.md's target, at 30 dB where quantization matters most."""
+def test_the_fixed_point_loss_is_under_a_hundredth_of_a_db(env) -> None:
+    """brief.md's target, at 30 dB where quantization matters most: the fixed-point golden's SNDR is the
+    float filter's."""
     s = wl.make_scenario(env=env, snr_db=30, n_slots=2)
+    hist = g.history(env, 30, 2)
+    assert abs(g.sndr_db(s, g.estimate_wiener_fixed(s, hist)) - g.sndr_db(s, g.estimate_wiener(s, hist))) < 0.01
     for sigma in g.SIGMAS:
-        loss = g.nmse_db(g.estimate_fixed_scenario(s, sigma), s.h) - g.nmse_db(g.estimate_float(s, sigma), s.h)
-        assert abs(loss) < 0.1
+        assert abs(g.sndr_db(s, g.estimate_fixed_scenario(s, sigma)) - g.sndr_db(s, g.estimate_float(s, sigma))) < 0.01
 
 
 @pytest.mark.parametrize("env", ["street_canyon", "munich"])
-def test_kernel_regression_beats_linear_at_low_snr_and_the_genie_bounds_both(env) -> None:
-    s = wl.make_scenario(env=env, snr_db=0, n_slots=2)
-    lin = g.nmse_db(g.estimate_linear(s), s.h)
-    best = min(g.nmse_db(g.estimate_float(s, sig), s.h) for sig in g.SIGMAS)
-    genie = g.nmse_db(g.estimate_lmmse(s), s.h)
-    assert best < lin - 5 and genie < best
+def test_the_estimators_rank_as_chosen_and_the_genie_bounds_them(env) -> None:
+    """At 0 dB: the profile-aware Wiener filter beats the best Gaussian width, which beats linear
+    interpolation; the genie (all pilots, the true profile) is below them all."""
+    s = wl.make_scenario(env=env, snr_db=0, n_slots=4)
+    lin = g.sndr_loss_db(s, g.estimate_linear(s))
+    kr = min(g.sndr_loss_db(s, g.estimate_float(s, sig)) for sig in g.SIGMAS)
+    wie = g.sndr_loss_db(s, g.estimate_wiener(s, g.history(env, 0, 4)))
+    genie = g.sndr_loss_db(s, g.estimate_lmmse(s))
+    assert genie < wie < kr < lin
+
+
+@pytest.mark.parametrize(("env", "snrs", "target"), [("street_canyon", (0, 10, 20), 0.25),
+                                                      ("munich", (5, 10), 0.25),
+                                                      ("munich", (0, 15, 20), 0.35)])
+def test_the_wiener_filter_meets_the_sndr_loss_target(env, snrs, target) -> None:
+    """The brief's target, < 0.25 dB, in the street canyon from 0 to 20 dB and in Munich around 10 dB;
+    elsewhere in Munich, whose echoes reach 2.5 us past the 65 pilots' reach of 2 x 65 x 30 kHz, within
+    0.35 dB (curves.py)."""
+    for snr in snrs:
+        s = wl.make_scenario(env=env, snr_db=snr, n_slots=8)
+        assert g.sndr_loss_db(s, g.estimate_wiener_fixed(s, g.history(env, snr, 8))) < target
 
 
 def test_a_long_delay_spread_at_high_snr_wants_the_narrow_kernel() -> None:
-    """Why there is a menu: in Munich at 30 dB the widest kernel's bias floors it, the narrowest does not."""
+    """Why the Gaussian baseline needs a menu: in Munich at 30 dB the widest kernel's bias floors it, the narrowest does not."""
     s = wl.make_scenario(env="munich", snr_db=30, n_slots=2)
     r = {sig: g.nmse_db(g.estimate_float(s, sig), s.h) for sig in g.SIGMAS}
     assert r[1.0] < r[3.0] < r[6.0] and r[6.0] > -15

@@ -1,18 +1,24 @@
 """golden.py -- the channel estimator's golden (step C3, brief.md): what the hardware must compute.
 
-Three layers, each checked against the one before it:
+The hardware is one FIR: for each subcarrier ``k``, ``H_hat[k] = sum_t w[k, t] Hp[idx[k, t]]`` over the
+``T`` pilots nearest ``k``, where ``Hp`` is least squares on the pilots and the complex weights ``w`` are a
+table the host loads.  The algorithm lives in the host's table.  Three layers, each checked against the
+one before it:
 
-* **The host's weights** (:func:`kr_weights`): Gaussian kernel (Nadaraya-Watson) regression from the
-  pilots to every subcarrier, normalized, truncated to the pilots within ``ceil(3 sigma)`` subcarriers, for each ``sigma`` of a small menu (:data:`SIGMAS`).  Computed
-  once per configuration, in floating point, by the host; the exponential and the division never
-  reach the hardware.  Away from the allocation's edges a row depends only on ``k - p``, so the
-  interpolator is a 2-phase polyphase FIR (:func:`polyphase_rows`).
-* **The float reference** (:func:`estimate_float`): least squares on the pilots, then the weights.
-  With the baselines it is compared against -- linear interpolation (:func:`estimate_linear`) and the
-  genie LMMSE that knows each slot's true power-delay profile (:func:`estimate_lmmse`) -- it gives the
-  curves the algorithm is chosen on (``curves.py``).  The measure is operational: the **SNDR loss**
+* **The host's table.**  The estimator carried forward is the **profile-aware Wiener** filter
+  (:func:`host_taps`): the host estimates each user's power-delay profile from that user's earlier DMRS
+  (:func:`estimate_pdp`: the pilots' inverse FFT, the noise floor removed), then solves the windowed
+  LMMSE filter over the ``T`` nearest pilots (:func:`wiener_taps`).  The frequency correlation is
+  stationary, so away from the allocation's edges a row depends only on ``k mod 2``: the table is two
+  phase rows plus the rows the edges cut, a hundred or so rows, not 3,276.  The first answer's Gaussian
+  kernel regression (:func:`kr_weights`, a menu of widths :data:`SIGMAS`) is kept as a baseline: the
+  same hardware runs its table too, with zero imaginary parts.
+* **The float reference** (:func:`estimate_wiener`, :func:`estimate_float`): least squares on the pilots,
+  then the table.  With the baselines -- linear interpolation (:func:`estimate_linear`) and the genie
+  LMMSE that knows each slot's true power-delay profile over all 1,638 pilots (:func:`estimate_lmmse`)
+  -- it gives the curves (``curves.py``).  The measure is operational: the **SNDR loss**
   (:func:`sndr_loss_db`), how much effective SNR an MMSE equalizer loses by trusting the estimate
-  instead of the true channel; channel NMSE (:func:`nmse_db`) is kept beside it.
+  instead of the true channel.  Commercial estimators keep it under 0.25 dB.
 * **The fixed-point golden** (:func:`estimate_fixed`): the same in the hardware's arithmetic, bit for
   bit, on stored integers through ``waveflow.utils.fixputils`` / ``complexutils``.
 
@@ -27,9 +33,10 @@ value                       format                     why
                                                        ``1/sqrt(2)`` is folded into the weights, so the LS
                                                        product is adds and subtracts in hardware
 ``Hp = Y conj(Xq)``         complex ``<19, 6>``         the complex product, at full precision
-``w`` a weight              real ``<18, 1>``            ``w / sqrt(2)`` in ``[0, 0.71)``; step ``2^-17``
-``w Hp`` a tap              complex ``<37, 7>``         real times complex: two real products
-``sum over T taps``         complex ``<37+c, 7+c>``     ``c = ceil(log2 T)``, T <= 19: full precision
+``w`` a weight              complex ``<18, 1>``         ``w / sqrt(2)``: every component under 0.75 / sqrt(2)
+                                                       on the traced channels; step ``2^-17``
+``w Hp`` a tap              complex ``<38, 8>``         the complex product, at full precision
+``sum over T taps``         complex ``<38+c, 8+c>``     ``c = ceil(log2 T)``, 7 for T = 65: full precision
 ``H_hat``                   complex ``<16, 3>``         ONE quantization: round half up, saturate
 ==========================  =========================  =================================================
 """
@@ -54,6 +61,15 @@ H_FMT = Format(16, 3, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT)        #: the es
 #: slot for each user -- wide for a short delay spread or a low SNR, narrow for a long spread at a high SNR.
 SIGMAS = (1.0, 3.0, 6.0)
 SIGMA = 3.0   #: the default
+
+
+#: The Wiener filter's length: the pilots nearest each subcarrier (``curves.py``: 17 and 33 miss the
+#: 0.25 dB target in Munich, whose echoes reach 2.5 us; 65 meets it in the street canyon and comes close
+#: in Munich).
+T_WIENER = 65
+#: The seed of the history the host estimates each user's delay profile from: earlier DMRS of the same
+#: users (the traced channels are static), with noise independent of the slot being estimated.
+HISTORY_SEED = 1000
 
 
 def win_for(sigma: float) -> int:
@@ -104,6 +120,76 @@ def polyphase_rows(sigma: float = SIGMA, step: int = wl.PILOT_STEP) -> dict:
     return {"phases": phases, "edge_rows": len(rows) - step}
 
 
+# -- the profile-aware Wiener filter: the host's table -------------------------------------------------
+
+N_P = wl.PILOTS.size                          #: pilots on the DMRS symbol
+DF_P = wl.PILOT_STEP * wl.SCS_HZ              #: their spacing in Hz: delay bins of 1 / (N_P DF_P), 10.2 ns
+
+
+def history(env: str, snr_db: float, n_slots: int) -> wl.Scenario:
+    """The DMRS the host has already received: the same users (slot ``i`` is user ``i mod 8``, as in
+    :func:`workload.make_scenario`), at the same SNR, with independent noise."""
+    return wl.make_scenario(seed=HISTORY_SEED, env=env, snr_db=snr_db, n_slots=n_slots)
+
+
+def estimate_pdp(hp: np.ndarray, noise_var: float, k_floor: float = 4.0) -> tuple[np.ndarray, np.ndarray]:
+    """The host's power-delay profile from LS pilots ``hp[..., N_P]`` of one user (any number of slots
+    and antennas, averaged): the pilots' inverse FFT, each bin's power less the noise floor
+    ``noise_var / N_P``, bins under ``k_floor`` floors dropped.  Returns ``(powers summing to 1,
+    delays in s)``; the delays wrap at half the span, so a path a little before the timing reference
+    lands at a small negative delay."""
+    gd = np.fft.ifft(hp, axis=-1)
+    p = np.mean(np.abs(gd.reshape(-1, N_P)) ** 2, axis=0)
+    floor = noise_var / N_P
+    p = np.where(p > k_floor * floor, p - floor, 0.0)
+    n = np.arange(N_P)
+    n = np.where(n > N_P // 2, n - N_P, n)
+    return p / p.sum(), n / (N_P * DF_P)
+
+
+def window(t: int = T_WIENER) -> np.ndarray:
+    """``idx[k, t]``: the ``t`` pilots nearest each subcarrier, the window held inside the allocation at
+    its edges."""
+    first = np.clip(np.arange(wl.N_SC) // wl.PILOT_STEP - t // 2, 0, N_P - t)
+    return first[:, None] + np.arange(t)[None, :]
+
+
+def wiener_taps(p: np.ndarray, tau: np.ndarray, noise_var: float, t: int = T_WIENER) -> tuple[np.ndarray, np.ndarray]:
+    """The windowed LMMSE filter for the profile ``(p, tau)``: ``w[k] = r_kP (R_PP + noise_var I)^-1``
+    over the window ``P`` of :func:`window`.  Returns ``(idx, w)``, ``[n_sc, t]`` int and complex.
+
+    A row depends only on where ``k`` sits relative to its window, so only the distinct positions are
+    solved -- the two phases of the interior and the rows the edges cut -- what the host computes."""
+    keep = p > 0
+    lags = np.arange(-wl.N_SC + 1, wl.N_SC)
+    r = np.exp(-2j * np.pi * lags[:, None] * wl.SCS_HZ * tau[None, keep]) @ p[keep]
+    idx = window(t)
+    rel = np.arange(wl.N_SC) - wl.PILOTS[idx[:, 0]]                   # k's offset from its first pilot
+    rows, inverse = np.unique(rel, return_inverse=True)
+    pw = wl.PILOT_STEP * np.arange(t)                                   # the window's pilots, from its first
+    a = r[pw[:, None] - pw[None, :] + wl.N_SC - 1] + noise_var * np.eye(t)
+    b = r[rows[:, None] - pw[None, :] + wl.N_SC - 1]                     # [rows, t]
+    w = np.linalg.solve(a.T, b.T).T                                      # b A^-1
+    return idx, w[inverse.ravel()]
+
+
+def table_rows(t: int = T_WIENER) -> int:
+    """How many distinct rows the hardware's table holds: two phases plus the edges' rows."""
+    idx = window(t)
+    return np.unique(np.arange(wl.N_SC) - wl.PILOTS[idx[:, 0]]).size
+
+
+def host_taps(s: wl.Scenario, hist: wl.Scenario, t: int = T_WIENER) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The table for each slot of *s*: its user's profile from the same slot of *hist*, then the filter."""
+    hh = ls(hist.pilots_rx(), hist.pilots_tx()[:, None, :])
+    return [wiener_taps(*estimate_pdp(hh[i], s.noise_var), s.noise_var, t) for i in range(s.n_slots)]
+
+
+def apply_taps(hp: np.ndarray, idx: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """The FIR in floating point: ``H_hat[..., k] = sum_t w[k, t] hp[..., idx[k, t]]``."""
+    return np.einsum("kt,...kt->...k", w, hp[..., idx])
+
+
 # -- the float reference and the baselines ------------------------------------------------------------
 
 def ls(y_p: np.ndarray, x_p: np.ndarray) -> np.ndarray:
@@ -114,6 +200,12 @@ def ls(y_p: np.ndarray, x_p: np.ndarray) -> np.ndarray:
 def estimate_float(s: wl.Scenario, sigma: float = SIGMA) -> np.ndarray:
     """``H_hat[slot, rx, k]``: LS on the pilots, then kernel regression, in floating point."""
     return np.einsum("kp,srp->srk", kr_weights(sigma), ls(s.pilots_rx(), s.pilots_tx()[:, None, :]))
+
+
+def estimate_wiener(s: wl.Scenario, hist: wl.Scenario, t: int = T_WIENER) -> np.ndarray:
+    """``H_hat[slot, rx, k]``: LS on the pilots, then the profile-aware Wiener filter, in floating point."""
+    hp = ls(s.pilots_rx(), s.pilots_tx()[:, None, :])
+    return np.stack([apply_taps(hp[i], *tw) for i, tw in enumerate(host_taps(s, hist, t))])
 
 
 def estimate_linear(s: wl.Scenario) -> np.ndarray:
@@ -184,23 +276,30 @@ def pilot_signs(x_p: np.ndarray) -> np.ndarray:
     return cx.make_complex(np.sign(x_p.real).astype(np.int64), np.sign(x_p.imag).astype(np.int64), XQ_FMT)
 
 
+def quantize_taps(w: np.ndarray) -> np.ndarray:
+    """A table as the host loads it: complex weights divided by sqrt(2) (the pilots' scale, see
+    :func:`pilot_signs`), stored in complex :data:`W_FMT`."""
+    w = np.asarray(w, complex) / np.sqrt(2)
+    return cx.make_complex(fp.quantize_real(w.real, W_FMT), fp.quantize_real(w.imag, W_FMT), W_FMT)
+
+
 def quantize_weights(sigma: float = SIGMA) -> tuple[np.ndarray, np.ndarray]:
-    """What the host loads: the FIR's indices and its weights divided by sqrt(2), stored in :data:`W_FMT`."""
+    """The Gaussian baseline's table: its indices and its real weights as complex :data:`W_FMT` (zero
+    imaginary parts: the same hardware runs it)."""
     idx, tw = taps(sigma)
-    return idx, fp.quantize_real(tw / np.sqrt(2), W_FMT)
+    return idx, quantize_taps(tw)
 
 
 def estimate_fixed(yq_p: np.ndarray, xq_p: np.ndarray, idx: np.ndarray, wq: np.ndarray) -> tuple[np.ndarray, Format]:
     """``H_hat`` as stored integers of complex :data:`H_FMT`, bit for bit what the hardware computes.
 
     *yq_p* ``[..., n_pilots]`` (complex :data:`Y_FMT`), *xq_p* broadcastable to it (complex
-    :data:`XQ_FMT`), *idx* / *wq* ``[n_sc, T]`` from :func:`quantize_weights`."""
+    :data:`XQ_FMT`), *idx* ``[n_sc, T]`` and *wq* ``[n_sc, T]`` (complex :data:`W_FMT`, from
+    :func:`quantize_taps`)."""
     hp, hp_fmt = cx.cmult(yq_p, Y_FMT, cx.conj(xq_p, XQ_FMT)[0], cx.conj_format(XQ_FMT))   # <19, 6>
-    g = hp[..., idx]                                                       # [..., n_sc, T]
-    re, f = fp.mult(cx.re_of(g), hp_fmt, wq, W_FMT)                        # <37, 7>
-    im, _ = fp.mult(cx.im_of(g), hp_fmt, wq, W_FMT)
-    re, acc = fp.fixed_sum(re, f, axis=-1)                                 # <37 + c, 7 + c>
-    im, _ = fp.fixed_sum(im, f, axis=-1)
+    prod, f = cx.cmult(hp[..., idx], hp_fmt, wq, W_FMT)                    # <38, 8>
+    re, acc = fp.fixed_sum(cx.re_of(prod), f, axis=-1)                     # <38 + c, 8 + c>
+    im, _ = fp.fixed_sum(cx.im_of(prod), f, axis=-1)
     out = cx.make_complex(fp.quantize(re, acc, H_FMT), fp.quantize(im, acc, H_FMT), H_FMT)
     return out, H_FMT
 
@@ -217,3 +316,14 @@ def estimate_fixed_scenario(s: wl.Scenario, sigma: float = SIGMA) -> np.ndarray:
     xq = pilot_signs(s.pilots_tx())[:, None, :]
     v, f = estimate_fixed(yq, xq, idx, wq)
     return to_complex(v, f)
+
+
+def estimate_wiener_fixed(s: wl.Scenario, hist: wl.Scenario, t: int = T_WIENER) -> np.ndarray:
+    """:func:`estimate_fixed` with the host's Wiener table for each slot, as complex floats ``[slot, rx, k]``."""
+    yq = quantize_y(s.pilots_rx())
+    xq = pilot_signs(s.pilots_tx())
+    out = []
+    for i, (idx, w) in enumerate(host_taps(s, hist, t)):
+        v, f = estimate_fixed(yq[i], xq[i][None, :], idx, quantize_taps(w))
+        out.append(to_complex(v, f))
+    return np.stack(out)
