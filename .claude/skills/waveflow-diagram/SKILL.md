@@ -11,12 +11,12 @@ and link. It draws three things:
 
 | asked for | draw | command |
 |---|---|---|
-| an architecture not built yet (a proposal, a map from `waveflow-architecture`) | a **sketch** you write | `waveflow diagram sketch.yaml` |
+| an architecture not built yet (a proposal, a map from `waveflow-architecture`) | a **sketch** you write | `waveflow diagram sketch.yaml --no-price` |
 | a design that exists | the **built** objects | `waveflow diagram module.path:factory` |
 | how a build differs from what was proposed | the build **against** the sketch | `waveflow diagram module.path:factory --against sketch.yaml` |
 
 The MCP tools do the same: `waveflow_diagram` (`sketch` as text or a file, or `target`, with `out`,
-`against` and `platform`), and `waveflow_diagram_kinds` for the names a sketch may use. Read
+`against`, `platform` and `price`), and `waveflow_diagram_kinds` for the names a sketch may use. Read
 `ai_tooling/diagrams.md` for the whole format before writing a sketch longer than the one below.
 
 ## A sketch: the architecture as data
@@ -37,11 +37,7 @@ dut:
       blocks:
         rd: MemRStream
         dop_fft: {lib: SsrFft, L: 256}
-        power_cfar:
-          kind: kernel
-          note: "|x|^2 and CFAR fused"
-          estimate: {dsp: 8, lut: 7000, ff: 9000, bram: 6, from: guess,
-                     basis: "|x|^2 on 4 lanes (2 DSP each); a 32-cell CFAR window in BRAM"}
+        power_cfar: {kind: kernel, note: "|x|^2 and CFAR fused"}
         q: {kind: host_view, note: QueueOut of detections}
   memories: [ct_buf]
   crossbar: xbar
@@ -73,19 +69,17 @@ links:
   `credit`, `sob`) sets the link's kind; any other label is the message type the stream carries. A
   link to the crossbar needs no label. Where two blocks share a name, give enough of the path
   (`dev2/rd`).
-- **An estimate** goes on every kernel you propose that no record prices: `estimate: {lut, ff, dsp,
-  bram, uram (any of them, whole numbers), from, basis}`. `from` is honest: `measured` (read off a
-  record or csynth, perhaps of a neighbouring configuration), `model` (a fitted model or an
-  extrapolation) or `guess` (your own count); `basis` says how, in a line. Memories take one too, in
-  the mapping form `memories: {ct_buf: {kind: memory, estimate: ...}}`. Never put one on a composite:
-  estimate its blocks.
+- **Resources wait until asked.** Early in a design, draw the blocks and links only: no estimates,
+  and pricing off (`--no-price`; the MCP tool leaves a sketch unpriced unless `price: true`). Once the
+  user asks what it costs, whether it fits, or for resources on the diagram, see
+  *Resources, when the user asks* below.
 - **Use the names Waveflow has.** `QueueOut` and `RegBank` are not classes: write
   `{kind: host_view, note: ...}`. When unsure, call `waveflow_diagram_kinds` rather than guessing.
 
 ## The loop
 
 1. Write the sketch to a file in the user's working folder (`<design>_sketch.yaml`).
-2. Run `waveflow diagram <file> --text`.
+2. Run `waveflow diagram <file> --no-price --text` (with resources only once the user asks for them).
 3. **Errors**: the sketch is refused with every problem at once, each unknown name with the closest
    ones. Fix them all and run it again. Never drop a block to make an error go away.
 4. **Warnings** are design feedback, not noise. *"k is a kernel but its link to m is axi_mm"* means
@@ -120,7 +114,23 @@ registered by dotted path.
 Report the differences as findings: each is either a sketch to update or a build to fix. Do not
 quietly rewrite the sketch until it matches.
 
-## Resources in the hover card
+## Resources, when the user asks
+
+When the user asks about cost, fit or resources, add them: drop `--no-price` (MCP: `price: true`), and
+put an estimate on each kernel you proposed that no record prices:
+
+```yaml
+power_cfar:
+  kind: kernel
+  estimate: {dsp: 8, lut: 7000, ff: 9000, bram: 6, from: guess,
+             basis: "|x|^2 on 4 lanes (2 DSP each); a 32-cell CFAR window in BRAM"}
+```
+
+Counts are whole numbers (`lut`, `ff`, `dsp`, `bram` in 18 Kb blocks, `uram`, any of them). `from` is
+honest: `measured` (read off a record or csynth, perhaps of a neighbouring configuration), `model` (a
+fitted model or an extrapolation) or `guess` (your own count); `basis` says how, in a line. Memories
+take one in the mapping form `memories: {ct_buf: {kind: memory, estimate: ...}}`. Never put one on a
+composite: estimate its blocks.
 
 Blocks are priced on a calibration platform (`xczu48dr_250mhz_vitis2025_1` unless `--platform` says
 otherwise). Read each card's confidence before quoting a number:
@@ -150,7 +160,8 @@ otherwise). Read each card's confidence before quoting a number:
 - [ ] The command ran with no error, and each warning is fixed or explained to the user.
 - [ ] No kernel touches memory, a bus or the converters except through an adaptor.
 - [ ] Generic boxes (unregistered classes) are named, not passed over.
-- [ ] Every kernel you proposed carries an estimate with an honest `from` and a basis.
+- [ ] Resources are on the page only if the user asked; then every kernel you proposed carries an
+      estimate with an honest `from` and a basis.
 - [ ] Every number you quote says its confidence (EXACT with its platform, or AGENT ESTIMATE with its
       `from`); an estimate is never called measured, and an unpriced total is not given as a cost.
 - [ ] The user has the page: a path, or an artifact in a chat.

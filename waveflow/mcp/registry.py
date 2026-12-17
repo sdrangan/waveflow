@@ -622,9 +622,11 @@ REGISTRY.add(
         "known ones. Use it when the user asks to see an architecture; in a claude.ai chat, publish "
         "the page as an artifact. With against (a sketch), a built target is compared with that "
         "proposal: blocks and links the build adds, drops, renames or changes are coloured and "
-        "summarised. Blocks are priced on a calibration platform: a library block's measured "
-        "resources (an SsrFft configuration), a composite's total with its weakest confidence, and "
-        "unpriced blocks named rather than guessed."
+        "summarised. With price, blocks are priced on a calibration platform: a library block's "
+        "measured resources (an SsrFft configuration), an estimate written in the sketch as the "
+        "agent's, a composite's total with its weakest confidence, and unpriced blocks named rather "
+        "than guessed. A sketch is drawn without resources unless price is true: early in a design, "
+        "leave them out until the user asks about cost or fit."
     ),
     parameters={
         "type": "object",
@@ -659,6 +661,13 @@ REGISTRY.add(
                 "description": (
                     "The calibration platform blocks are priced on (hover cards and the returned "
                     "resources). Default xczu48dr_250mhz_vitis2025_1."
+                ),
+            },
+            "price": {
+                "type": ["boolean", "null"],
+                "description": (
+                    "Put resources in the hover cards and the reply. Default: false for a sketch "
+                    "(pass true once the user asks about resources), true for a built target."
                 ),
             },
         },

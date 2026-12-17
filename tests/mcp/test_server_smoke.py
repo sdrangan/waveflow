@@ -58,6 +58,7 @@ CALLS: list[tuple[str, dict]] = [
             "out": str(Path(tempfile.gettempdir()) / "wf_smoke_diagram.html"),
             "against": None,
             "platform": None,
+            "price": None,
         },
     ),
     (
@@ -68,6 +69,7 @@ CALLS: list[tuple[str, dict]] = [
             "out": str(Path(tempfile.gettempdir()) / "wf_smoke_diff.html"),
             "against": "dut:\n  blocks: {mux: kernel, k: kernel, post: kernel}\nlinks: [mux -> k]\n",
             "platform": None,
+            "price": None,
         },
     ),
 ]

@@ -160,3 +160,14 @@ def test_the_card_shows_a_record_and_the_estimate_beside_it(tmp_path, platform) 
     out = _card(tmp_path, g, "system/dut/dev", "system/dut/dev/fft")
     assert "EXACT" in out["card"] and "22216" in out["card"]
     assert "Agent estimate (not used" in out["card"] and "my own count" in out["card"]
+
+
+def test_the_mcp_tool_draws_a_sketch_without_resources_unless_asked(tmp_path) -> None:
+    from waveflow.mcp.diagram_tools import waveflow_diagram
+
+    plain = waveflow_diagram(sketch=str(PRACH), out=str(tmp_path / "plain.html"))
+    assert "resources" not in plain
+    assert '"agent_from"' not in Path(plain["written"]).read_text(encoding="utf-8")
+    priced = waveflow_diagram(sketch=str(PRACH), out=str(tmp_path / "priced.html"), price=True)
+    assert priced["resources"]["confidence"] == "UNPRICED"
+    assert '"agent_from"' in Path(priced["written"]).read_text(encoding="utf-8")
