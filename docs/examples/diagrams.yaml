@@ -1,0 +1,46 @@
+# The block diagram of each curated example: docs/examples/<page>/diagram.html, drawn from the
+# example's own system (or top) by waveflow.viz.gallery and priced on the default platform.  The pages
+# share one copy of the layout engine.  tests/viz/test_gallery.py fails if a page is stale; redraw
+# them all with
+#
+#     python -m waveflow.viz.gallery docs/examples/diagrams.yaml
+#
+# Each page names `target` (as `waveflow diagram` takes it, with optional `args`) or `none` (why there
+# is no diagram).
+elk: ../../assets/diagram/elk.bundled.js     # relative to a page
+elk_dir: ../assets/diagram                   # relative to this file
+pages:
+  # The flow
+  basic_vec: {none: "schemas and vectorized goldens only: no module to draw"}
+  stream_kernel: {target: "examples.stream_kernel.stream_kernel_build:system"}
+  block_eq: {target: "examples.block_eq.block_eq:BlockEq"}
+  stream_kernel_mm: {target: "examples.stream_kernel.stream_kernel_mm:mm_system"}
+  memcpy: {target: "examples.mem_copy.mem_copy_sim:mem_copy_system"}
+  interleaver: {target: "examples.interleaver.interleaver_inband_sim:interleaver_inband_system"}
+  firblock: {target: "examples.fir_block.fir_block_sim:fir_block_system"}
+  bram_access: {target: "examples.bram_access.bram_access:bram_access_system"}
+  mm_fir: {target: "examples.mm_fir.mm_fir_build:system", args: {topology: per_view}}
+  markov: {target: "examples.markov.markov_build:system"}
+  # Libraries, RF and systems
+  fft_corr: {target: "examples.fft_corr.fft_corr:FftCorr"}
+  os_filterbank: {target: "examples.os_filterbank.os_filterbank:OsFilterBank"}
+  ssr_fft: {target: "waveflow.dsp.ssr_fft.testbench:SsrFftTB"}
+  rf_loopback: {target: "examples.rf_loopback.rf_loopback:rf_loopback_system"}
+  rf_shot_tx: {target: "examples.rf_shot_tx.rf_shot_tx:rf_shot_tx_system"}
+  rf_shot_rx: {target: "examples.rf_shot_rx.rf_shot_rx:rf_shot_rx_system"}
+  rf_shot_loopback: {target: "examples.rf_shot_loopback.rf_shot_loopback:RfShotLoopbackTB"}
+  rt_sounder: {target: "examples.rt_sounder.rt_sounder:RtSounderTB"}
+  aoa_detect: {target: "examples.aoa_detect.dut_system:dut_system"}
+  vecmult: {target: "examples.vecmult.vecmult_sim:VecMultTB"}
+  vecunit: {target: "examples.vecunit.toy_unit:ToyVecUnit"}
+  vecunit_cg: {target: "examples.vecunit_cg.cg_unit:CgVecUnit"}
+  vecunit_mf: {target: "examples.vecunit_mf.mf_unit:MfVecUnit"}
+  cpu_sched: {none: "software on the processor model: no hardware module to draw"}
+  systolic: {none: "a library block measured across sizes: see the Systolic engine guide"}
+  vitis_fft: {none: "a wrapper around vendor IP: the IP is not a Waveflow module"}
+  xbar_profile: {none: "a measurement of the crossbar alone, across sizes"}
+  mimo_cg: {none: "a study on retired blocks (waveflow/linalg/legacy)"}
+  # Host-activated (legacy)
+  regmap: {none: "one host-launched kernel: a single block"}
+  shared_mem: {none: "one host-launched kernel: a single block"}
+  stream_inband: {none: "one host-launched kernel: a single block"}

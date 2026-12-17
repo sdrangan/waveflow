@@ -60,8 +60,12 @@ def page_data(graph: Graph) -> dict[str, Any]:
     return {"graph": graph.to_dict(), "views": views, "kinds": kinds, "roles": ROLE_LABELS}
 
 
-def render_html(graph: Graph, *, title: str | None = None) -> str:
-    """The page for *graph*, as a string."""
+def render_html(graph: Graph, *, title: str | None = None, elk_src: str | None = None) -> str:
+    """The page for *graph*, as a string.
+
+    The page is self-contained unless *elk_src* is given: then it loads the layout engine from that URL
+    (relative to the page, e.g. ``../../assets/diagram/elk.bundled.js``) instead of carrying its 1.6 MB,
+    so many pages published together share one copy (:func:`write_elk`)."""
     title = title or graph.title or graph.root.name
     data = json.dumps(page_data(graph), separators=(",", ":"))
     # One pass of token replacement, not str.format (the style, the script and ELK are full of
@@ -69,15 +73,27 @@ def render_html(graph: Graph, *, title: str | None = None) -> str:
     # substituted too).
     values = {"TITLE": html.escape(title), "ELK_VERSION": ELK_VERSION, "CSS": _asset("diagram.css"),
               "DATA": _script_safe(data), "APP": _script_safe(_asset("diagram.js")),
-              "ELK": _script_safe(_asset("elk.bundled.js"))}
+              "ELK": (f'<script src="{html.escape(elk_src)}"></script>' if elk_src
+                      else "<script>" + _script_safe(_asset("elk.bundled.js")) + "</script>")}
     return re.sub(r"@@([A-Z_]+)@@", lambda m: values[m.group(1)], _TEMPLATE)
 
 
-def write_html(graph: Graph, path: str | Path, *, title: str | None = None) -> Path:
+def write_html(graph: Graph, path: str | Path, *, title: str | None = None,
+               elk_src: str | None = None) -> Path:
     """Write *graph*'s page to *path*; returns the resolved path."""
     p = Path(path)
-    p.write_text(render_html(graph, title=title), encoding="utf-8")
+    p.write_text(render_html(graph, title=title, elk_src=elk_src), encoding="utf-8")
     return p.resolve()
+
+
+def write_elk(folder: str | Path) -> Path:
+    """Write the layout engine and its licence files into *folder*, for pages rendered with
+    ``elk_src`` pointing there; returns the script's path."""
+    d = Path(folder)
+    d.mkdir(parents=True, exist_ok=True)
+    for name in ("elk.bundled.js", "ELK_LICENSE.md", "ELK_NOTICE.md"):
+        (d / name).write_text(_asset(name), encoding="utf-8")
+    return d / "elk.bundled.js"
 
 
 _TEMPLATE = """<!DOCTYPE html>
@@ -111,7 +127,7 @@ _TEMPLATE = """<!DOCTYPE html>
      Distributed under the Eclipse Public License 2.0 (https://www.eclipse.org/legal/epl-2.0/),
      unmodified; source: https://github.com/kieler/elkjs/tree/@@ELK_VERSION@@.
      It is not covered by the Waveflow Research License, which applies to the rest of this page. -->
-<script>@@ELK@@</script>
+@@ELK@@
 <script>@@APP@@</script>
 </body>
 </html>

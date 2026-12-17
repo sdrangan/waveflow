@@ -8,6 +8,8 @@ summary: "Two free-running kernels that talk over a shared bus, with no polling 
 ---
 # Two kernels on a bus
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 In the [memory-mapped FIR](../mm_fir/index.md) the only bus master is the host. Here a **kernel** is a
 bus master too: a generator kernel writes another kernel's input queue across the same shared bus the
 host uses. That changes one thing that matters. A stream's usual back-pressure -- the consumer simply

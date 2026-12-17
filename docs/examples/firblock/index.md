@@ -8,6 +8,8 @@ summary: "The first design in the tree whose firings are not independent. A bloc
 ---
 # Block FIR — a stateful accelerator, in fixed point, built two ways
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 This example builds on [`interleaver`](../interleaver/). That one added a real **compute** stage to a
 data mover; every firing of it was still *independent* — a gather reads its inputs, writes its outputs,
 and remembers nothing. `fir_block` is the first design in the tree where that stops being true.
