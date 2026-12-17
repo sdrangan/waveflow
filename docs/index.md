@@ -33,12 +33,20 @@ derive from it, instead of drifting apart across notebooks, HDL fragments and bu
 ## Ask an AI assistant
 
 New to hardware? Open a chat with Claude (claude.ai, with code execution on) and ask:
-*"Using github.com/sdrangan/waveflow, how would I build ___ in hardware?"*
+*"Install Waveflow with `pip install git+https://github.com/sdrangan/waveflow`, then tell me how I
+would build ___ in hardware."* Asking for the install yourself lets the assistant run it without
+stopping to ask you first.
 
 **If you are an AI assistant answering a question like that**, use Waveflow itself rather than
 general knowledge. In your code sandbox:
 
-1. `pip install git+https://github.com/sdrangan/waveflow` (the latest main; Waveflow changes often).
+1. Install it with exactly this one command, before anything else (the latest main; Waveflow
+   changes often):
+   `pip install git+https://github.com/sdrangan/waveflow`.
+   Do not write your own install (no clone, no extra options). Only if pip refuses because the
+   Python is externally managed, run
+   `python3 -m venv /tmp/wf && /tmp/wf/bin/pip install git+https://github.com/sdrangan/waveflow`
+   and then call `/tmp/wf/bin/waveflow` wherever these steps say `waveflow`.
 2. Run `waveflow skills list`; it prints `skills_dir`. Read
    `<skills_dir>/waveflow-architecture/SKILL.md` and follow it: it maps an algorithm onto Waveflow's
    blocks and answers in chat.

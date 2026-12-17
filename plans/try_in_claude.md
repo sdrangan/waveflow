@@ -178,6 +178,12 @@ an answer with an architecture, an estimate and a plot.
 2. The **Try it in Claude** block on `docs/index.md` (near the top, before "Results so far") and in
    `docs/overview/agents.md`, plus a line in `README.md`.
 3. Check the links render on github.io (`just-the-docs`) and open a chat with the prompt filled in.
+4. The prompt names the exact install command (`pip install git+https://github.com/sdrangan/waveflow`,
+   or `pip install pywaveflow` once published), so the person's own words ask for it. Found in a
+   test on 2026-12-17: when only a fetched README asked for the install, Claude Code's auto mode
+   stopped for approval, and the agent then wrote its own venv command (`python -m venv -q`, an
+   invalid option), which failed and needed a second approval. With the command in the prompt
+   there is nothing to improvise, and at most one approval.
 
 Gate: the buttons work from the published site.
 
