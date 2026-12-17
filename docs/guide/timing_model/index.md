@@ -1,6 +1,6 @@
 ---
 title: Timing Models
-parent: Guide
+parent: Reference
 nav_order: 12.5
 has_children: true
 audience: python

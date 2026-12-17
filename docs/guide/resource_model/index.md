@@ -1,6 +1,6 @@
 ---
 title: Resource Models
-parent: Guide
+parent: Reference
 nav_order: 13
 has_children: true
 audience: python

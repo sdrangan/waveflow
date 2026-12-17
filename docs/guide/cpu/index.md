@@ -1,6 +1,6 @@
 ---
 title: Processor Model
-parent: Guide
+parent: Reference
 nav_order: 12.75
 has_children: true
 audience: python

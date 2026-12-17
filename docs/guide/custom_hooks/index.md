@@ -1,6 +1,6 @@
 ---
 title: Custom Hooks
-parent: Guide
+parent: Reference
 nav_order: 8
 has_children: true
 audience: hls

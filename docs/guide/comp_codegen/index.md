@@ -1,6 +1,6 @@
 ---
 title: Module Code Generation
-parent: Guide
+parent: Reference
 nav_order: 7
 has_children: true
 audience: hls

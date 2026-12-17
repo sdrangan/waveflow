@@ -1,6 +1,6 @@
 ---
 title: Why Waveflow
-parent: Overview
+parent: Research
 grand_parent: Waveflow
 nav_order: 1
 summary: "The problem Waveflow addresses, for wireless and DSP hardware: AI agents now write the models and the hardware code quickly, but synthesis and RTL simulation are no faster, and when timing depends on the data (shared units, queues, bursts of traffic) the usual shortcut of a bit-exact model plus a short RTL run cannot say whether a design keeps up. Illustrated on an emitter detector for a Sionna-traced three-sector site."

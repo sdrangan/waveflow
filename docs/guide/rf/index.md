@@ -1,6 +1,6 @@
 ---
 title: RF converters
-parent: Guide
+parent: Reference
 nav_order: 10.25
 has_children: true
 audience: python

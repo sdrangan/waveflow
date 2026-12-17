@@ -1,6 +1,6 @@
 ---
 title: Waveflow Architecture
-parent: Guide
+parent: Reference
 nav_order: 1.2
 has_children: true
 audience: python

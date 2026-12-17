@@ -1,8 +1,8 @@
 ---
 title: Explore designs
-parent: Overview
+parent: Get started
 grand_parent: Waveflow
-nav_order: 2.5
+nav_order: 3
 summary: "Design-space exploration, Waveflow's purpose, for readers new to it: a design has choices, each set of choices is a design, and the best one depends on timing under realistic traffic, which only a simulation of the whole design shows. On a Sionna-traced emitter detector (648 designs), Waveflow's calibrated simulation gives the RTL's answers in seconds instead of most of an hour, an optimizer finds the best design with 2.4 to 3.4 times less tool time, a cheaper RTL shortcut picks a design 32% slower, and in 44 pilot runs agents found the optimum with 1.1 to 3.5 times less tool time. Preliminary; every number links to its source. Exploring a design of your own with an agent is being made general."
 ---
 

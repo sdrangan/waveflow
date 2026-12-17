@@ -1,6 +1,6 @@
 ---
 title: Model calibration
-parent: Guide
+parent: Reference
 nav_order: 12
 has_children: true
 audience: python
