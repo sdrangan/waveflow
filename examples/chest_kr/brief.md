@@ -94,7 +94,7 @@ resource elements. The loss is the SNDR with the true channel minus the SNDR wit
 out, so it holds every data symbol that arrives first. At P = 8 that is the whole slot and the next
 slot's first symbol: 14 symbols x 3,276 subcarriers x 4 antennas x 32 bits = 5.9 Mbit, about 20 of the
 xczu48dr's 80 UltraRAMs (from the datasheet). At P = 16, 8 symbols (3.4 Mbit); at one symbol of latency
-(about 96 MACs, 380 DSPs), 3 symbols (1.3 Mbit). Question 6.
+(about 96 MACs, 380 DSPs), 3 symbols (1.3 Mbit). Question 6: P = 8 kept.
 
 
 ## Out of scope
@@ -114,5 +114,6 @@ xczu48dr's 80 UltraRAMs (from the datasheet). At P = 16, 8 symbols (3.4 Mbit); a
 4. ~~The latency target: one symbol after the DMRS, or a slot?~~ A slot (decided 2026-12-17): with
    T = 65 about 30 DSPs, not about 380.
 5. T = 65, or shorter? 33 taps halve the MACs and cost Munich about 0.1 dB.
-6. DSPs or memory? A slot of latency costs a slot of data buffered (5.9 Mbit at P = 8); doubling P to 16
-   (about 50-64 DSPs) halves the latency and buffers 8 symbols. Or the data waits in DDR.
+6. ~~DSPs or memory?~~ P = 8 and a slot of latency (decided 2026-12-17): about 24-32 DSPs, and the
+   equalizer buffers a slot of data (5.9 Mbit, about 20 UltraRAMs). P = 16 would halve the latency and
+   buffer 8 symbols.
