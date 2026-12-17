@@ -25,9 +25,8 @@ from pathlib import Path
 import numpy as np
 
 
-def timed_ports(module) -> dict[str, tuple]:
-    """``{pysim endpoint name: (endpoint, RTL port name)}`` for every endpoint a declared phase of
-    *module* names.  The RTL port is the attribute the module holds the endpoint under."""
+def _port_names(module) -> dict[int, str]:
+    """``{id(endpoint): RTL port name}``: the attribute the module holds each endpoint under."""
     by_id = {id(v): k for k, v in vars(module).items() if hasattr(v, "xfer_log")}
     # A composite endpoint's halves are ports of their own: ``m_u`` -> ``m_u_fwd``, ``m_u_crd``.
     for k, v in list(vars(module).items()):
@@ -35,6 +34,13 @@ def timed_ports(module) -> dict[str, tuple]:
             for p in v.physical_endpoints():
                 if p is not v and p.name.startswith(v.name):
                     by_id.setdefault(id(p), k + p.name[len(v.name):])
+    return by_id
+
+
+def timed_ports(module) -> dict[str, tuple]:
+    """``{pysim endpoint name: (endpoint, RTL port name)}`` for every endpoint a declared phase of
+    *module* names.  The RTL port is the attribute the module holds the endpoint under."""
+    by_id = _port_names(module)
     out: dict[str, tuple] = {}
     for phase in getattr(module, "timing_phases", {}).values():
         for ev in phase.events():
@@ -46,16 +52,30 @@ def timed_ports(module) -> dict[str, tuple]:
     return out
 
 
+def stream_ports(module) -> dict[str, tuple]:
+    """``{pysim endpoint name: (endpoint, RTL port name)}`` for every AXI-Stream port of *module*, named
+    by a phase or not: what an activity trace reads (``plans/activity_trace.md``)."""
+    by_id = _port_names(module)
+    out: dict[str, tuple] = {}
+    for ep in getattr(module, "endpoints", {}).values():
+        if getattr(type(ep), "boundary_kind", None) in ("axis_in", "axis_out") and id(ep) in by_id:
+            out[ep.name] = (ep, by_id[id(ep)])
+    return out
+
+
 def _is_output(ep) -> bool:
     from waveflow.hw.interface import QueuedTransferIFMaster
 
     return isinstance(ep, QueuedTransferIFMaster)
 
 
-def rtl_xfers(vcd_path, module, scope: str) -> dict[str, list[tuple]]:
+def rtl_xfers(vcd_path, module, scope: str, ports: dict | None = None,
+              beats: dict | None = None) -> dict[str, list[tuple]]:
     """Each timed port's transfers in the VCD at *vcd_path*, the kernel instance at *scope* (a Vitis
     cosim trace: ``AESL_inst_<top>``): ``{pysim endpoint name: [(index, first, last, nwords,
-    stalled), ...]}``, times in cycles from the trace's first clock edge."""
+    stalled), ...]}``, times in cycles from the trace's first clock edge.  *ports*: which to read, as
+    :func:`timed_ports` gives them (the default) or :func:`stream_ports`.  *beats*, a dict, is filled
+    with each port's data-beat cycles (an activity lane draws a stalled transfer's gaps from them)."""
     from vcdvcd import VCDVCD
 
     from waveflow.utils.vcd import VcdParser
@@ -63,7 +83,7 @@ def rtl_xfers(vcd_path, module, scope: str) -> dict[str, list[tuple]]:
     vp = VcdParser(VCDVCD(str(vcd_path), signals=None, store_tvs=True))
     clk = vp.add_clock_signal()
     out: dict[str, list[tuple]] = {}
-    for ep_name, (ep, port) in timed_ports(module).items():
+    for ep_name, (ep, port) in (timed_ports(module) if ports is None else ports).items():
         sigs, _ = vp.add_axiss_signals(name=f"{scope}.{port}_", short_name_prefix=port,
                                        ignore_multiple=True)
         hold = 2 if _is_output(ep) else 1          # stall: not ready (output); idle: not valid (input)
@@ -72,10 +92,14 @@ def rtl_xfers(vcd_path, module, scope: str) -> dict[str, list[tuple]]:
             # no packet boundary, so frame its beats by the word counts pysim logged on the same
             # endpoint -- legal for the reason the whole join is (both sides carry the same words).
             bursts, _period = vp.extract_axis_bursts(clk, {**sigs, "tlast": None})
+            if beats is not None:
+                beats[ep_name] = _data_beats(bursts)
             out[ep_name] = _frame_by_counts(bursts, [r[3] for r in ep.xfer_log or []], hold,
                                             f"{vcd_path}: port '{port}'")
             continue
         bursts, _period = vp.extract_axis_bursts(clk, sigs)
+        if beats is not None:
+            beats[ep_name] = _data_beats(bursts)
         rows = []
         for k, b in enumerate(bursts):
             if not b.get("complete", True):
@@ -86,6 +110,11 @@ def rtl_xfers(vcd_path, module, scope: str) -> dict[str, list[tuple]]:
                          hold in b["beat_type"]))
         out[ep_name] = rows
     return out
+
+
+def _data_beats(bursts) -> list[int]:
+    """The cycles of every data beat (``beat_type`` 0) in *bursts*."""
+    return [int(b["start_idx"]) + i for b in bursts for i, k in enumerate(b["beat_type"]) if k == 0]
 
 
 def internal_xfers(bound, module, kernel) -> dict[str, list[tuple]]:

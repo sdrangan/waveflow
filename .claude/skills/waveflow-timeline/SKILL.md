@@ -1,6 +1,6 @@
 ---
 name: waveflow-timeline
-description: Show what a Waveflow design did over time -- record a pysim run's activity (sim.record_activity, ActivityTrace.from_sim) with no annotation of the model, capture an RTL waveform (the trace steps for a free-running kernel, xsim_vcd for cosim) and read it (load_trace, BoundTrace), put the pysim and RTL lanes side by side by instance path, and draw them -- activity diagrams for the whole run (ActivityDiagram, bands or beats, a FIFO occupancy panel), waveforms for a few dozen cycles (TimingDiagram). Use whenever someone asks to see, plot, draw or compare the timing or activity of a run, a timing or waveform diagram, a VCD, when each stage was busy, where a pipeline stalls, or why pysim and RTL disagree in time.
+description: Show what a Waveflow design did over time -- record a pysim run's activity (sim.record_activity, ActivityTrace.from_sim) with no annotation of the model, read the same lanes off an RTL waveform (add_activity_step on a system's traced XSI run, rtl_xfers for one kernel under cosim, load_trace by hand), put the pysim and RTL lanes side by side by instance path, and draw them -- activity diagrams for the whole run (ActivityDiagram, bands or beats, a FIFO occupancy panel), waveforms for a few dozen cycles (TimingDiagram), or an interactive HTML timeline to zoom, pan and hover (write_timeline, waveflow timeline). Use whenever someone asks to see, plot, draw or compare the timing or activity of a run, a timing or waveform diagram, a VCD, when each stage was busy, where a pipeline stalls, or why pysim and RTL disagree in time.
 ---
 
 # Waveflow timelines: what a run did, cycle by cycle
@@ -47,40 +47,60 @@ Recording moves no event. Paths are instance paths from the root (`module_path`)
 a class differ by their parents; two lanes with one path are refused -- give the instances distinct
 names under their parent. `tr.lane("fft.s_in")` finds a lane by a unique suffix.
 
-## RTL: capture the waveform, then read the same lanes
+## RTL: the same lanes, named from the design
 
-1. **Capture a VCD.** A free-running (`hls::task`) top: the four trace steps on its build DAG,
-   `python <example>_build.py --through extract_bursts` (`timing/trace_steps.md`). A host-launched
-   (`ap_ctrl_hs`) kernel under cosim: `xsim_vcd` (`timing/vcd.md`). Both need Vivado; say so if it is
-   absent rather than inventing a trace.
-2. **Bind it:** `bt = load_trace(manifest, vcd)` (`waveflow.utils.trace`), then read lanes named as their
-   pysim twins:
+- **A system** (`HwSystem` on a build DAG): trace its XSI run and add the activity step -- nothing named
+  by hand:
 
-   ```python
-   rtl = ActivityTrace.from_bound_trace(
-       bt, transfers={"top.dut.s_in": ("port", "s_in", "TVALID", "TREADY"),
-                      "top.dut.data": ("chan", "data", "read")},
-       firings={"top.dut.firing": "dut_task_U0"}, clock_hz=250e6)
-   rtl = rtl.shifted(-reset_cycles)      # RTL starts after reset; pysim at 0
-   ```
-3. Read `timing/trace_pitfalls.md` before trusting a number: the sampling phase, `ap_done` (not the
-   last output beat) as a firing's end, and occupancy counters (not the write enable) for a full FIFO.
+  ```python
+  from waveflow.build.activity_steps import add_activity_step
+
+  xsi = add_system_steps(dag, sysm, work_dir=WORK_DIR, top=TOP, trace=True)
+  add_activity_step(dag, xsi)        # python <build>.py --through activity
+  ```
+
+  It writes `activity_pysim.json`, `activity_rtl.json` and `activity.svg` (pysim above RTL) to the
+  system's work directory. Needs Vivado for the traced run; say so if it is absent rather than
+  inventing a trace.
+- **One host-launched kernel under cosim** (`xsim_vcd`, `timing/vcd.md`): its stream ports, framed as
+  pysim logged them --
+
+  ```python
+  from waveflow.calib.phases import rtl_xfers, stream_ports
+
+  beats = {}
+  rows = rtl_xfers(vcd, kernel, scope, ports=stream_ports(kernel), beats=beats)
+  rtl = ActivityTrace.from_rtl_rows([kernel], rows, clock_hz=tr.clock_hz, beats=beats).aligned_to(tr)
+  ```
+
+  (`examples/timing/activity_overlay.py` is this on a committed waveform, no toolchain.)
+- **By hand**, from a bound manifest (`load_trace`, the trace steps of `timing/trace_steps.md`):
+  `ActivityTrace.from_bound_trace(bt, transfers={path: source}, firings={path: task_inst})`.
+
+Before trusting a number read `timing/trace_pitfalls.md`: the sampling phase, `ap_done` (not the last
+output beat) as a firing's end, occupancy counters (not the write enable) for a full FIFO.
 
 ## Drawing
 
 ```python
 from waveflow.utils.timing import ActivityDiagram
 
-lanes = (tr.lanes_for([("s_in pysim", "dut.s_in", C_IN), ("fire pysim", "dut.firing", C_K)])
-         + rtl.lanes_for([("s_in RTL", "dut.s_in", C_IN), ("fire RTL", "dut.firing", C_K)]))
+from waveflow.utils.activity import pair_lanes
+
+lanes = pair_lanes(tr, rtl, [("s_in", "dut.s_in", C_IN), ("firing", "dut.firing", C_K)])
 fig, ax, _ = ActivityDiagram(lanes).plot(mode="band", trange=(0, 400), title="...")
 ```
 
-- **One colour per stage**, the same in every figure (`timing/activity.md`, *Choosing colours*); pysim
-  and RTL lanes of one stage share it, and the label says which is which.
+- **One colour per stage**, the same in every figure (`timing/activity.md`, *Choosing colours*);
+  `pair_lanes` gives a pysim lane and its RTL twin one colour and labels which is which.
 - **Band** for the whole run, **beat** (`mode="beat"`, a narrow `trange`) for one job.
 - A FIFO's occupancy is RTL-only: `ActivityDiagram.occupancy_from_trace(bt, channel)` then
   `set_occupancy(level, cap, colour)`.
+- **Interactive** (to explore, teach, or hand the user something to zoom and hover):
+  `write_timeline([tr, rtl], "run.html")` from `waveflow.viz.timeline`, or
+  `waveflow timeline a.json b.json -o run.html` / the `waveflow_timeline` MCP tool on saved traces; the
+  `activity` step writes `activity.html`. One offline page; in a claude.ai chat publish it as an artifact.
+  Matplotlib remains the choice for a figure committed to the docs.
 - **Waveforms** (a handful of signals, values visible): `VcdParser(...).get_td_signals()` into a
   `TimingDiagram`, or `SigTimingInfo` / `ClkSig` built by hand for teaching (`timing/timing.md`).
 - A figure committed to the docs: render to SVG with `matplotlib.use("svg")` and a fixed
@@ -92,5 +112,7 @@ fig, ax, _ = ActivityDiagram(lanes).plot(mode="band", trange=(0, 400), title="..
 When the pysim and RTL lanes part, the gap names something unmodelled, and that is the finding -- report
 it, do not tune pysim to hide it. Known, expected differences: a buffered burst a sequential body reads
 takes no time in pysim unless a declared phase starts at that read (the RTL reads it a word a cycle);
-an RTL transfer lane splits a message wherever it stalled, a pysim one does not. A firing that is
+an RTL lane draws each word where it moved (its beats), a pysim transfer a word a cycle; a cosim
+testbench leaves idle cycles a pysim driver does not; an RTL kernel may take the first words of the
+next message early and hold the rest (poly's second header, `timing/activity_trace.md`). A firing that is
 longer at RTL with the same transfers is the body's own cost: that is what a timed phase models.

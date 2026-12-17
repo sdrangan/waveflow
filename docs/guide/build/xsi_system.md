@@ -466,6 +466,15 @@ recording pysim cannot match by construction says so (`recording_check = "exampl
 example checks it instead. A mismatch fails the step and names the recording, the participant that
 records it, and the first word that differs.
 
+### activity {#activity}
+
+Optional, after a traced run: `add_activity_step(dag, xsi)` (`waveflow.build.activity_steps`) adds an
+`ActivityStep`, `<prefix>activity`, consuming `compare`. It runs the system in pysim with activity
+recorded and reads the same lanes off `<top>_trace.vcd` -- every task endpoint, every task's firings,
+every declared phase, named from the kernel's own structure -- into `<work>/activity_pysim.json`,
+`<work>/activity_rtl.json`, `<work>/activity.svg` and `<work>/activity.html` (the interactive timeline).
+[Activity from pysim and RTL](../timing/activity_trace.md) says what each lane is.
+
 ### Freshness: a hook each step answers late {#freshness}
 
 `BuildDag`'s own rule is mtimes plus a cascade: a step runs when its outputs are older than its inputs

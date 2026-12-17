@@ -48,6 +48,7 @@ The MCP server gives the assistant what it is missing:
 | `waveflow_new_accel_project` | **A starting point**, for a frame that has a scaffold (today `stream_inband`): a new project copied from the frame's reference design, which builds and passes C simulation *before* you change anything. |
 | `waveflow_validate_schema`, `waveflow_get_components` | **Checks** on the schemas it writes. |
 | `waveflow_diagram`, `waveflow_diagram_kinds` | **Pictures.** It draws a proposed architecture as a sketch, or a built design, as an HTML block diagram you can drill into ([Block Diagrams](./diagrams.md)). |
+| `waveflow_timeline` | **What a run did.** It draws activity files -- a pysim run beside its RTL -- as an interactive timeline to zoom and hover ([Activity from pysim and RTL](../timing/activity_trace.md)). |
 
 Three properties matter in practice:
 

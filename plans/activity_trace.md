@@ -1,6 +1,6 @@
 # Activity traces: one format for what pysim and RTL did over time
 
-Status: stage 1 built (2026-12-17). Stages 2 and 3 are proposed.
+Status: stages 1, 2 and 3 built (2026-12-17); schema-decoded hover cards are left for later.
 
 ## Why
 
@@ -51,19 +51,45 @@ model and the hardware part.
 - Tests: `tests/utils/test_activity.py`. Guide: `docs/guide/timing/activity_trace.md`. Skill:
   `waveflow-timeline`.
 
-## Stage 2 (proposed): RTL phases and the system DAG
+## Stage 2 (built): RTL lanes named from the design
 
-- Phase lanes at RTL: each span is two endpoint events, joined on `(endpoint, index)` as calibration
-  already does. RTL transfer lanes then need message boundaries (TLAST) rather than runs of beats.
-- The system DAG's `pysim` step writes `<work>/pysim.activity.json`, and a traced XSI run writes its
-  RTL twin with the lanes named from the manifest, so the overlay needs no hand-written spec.
-- An offset found by the first transfer of a named lane, in place of a hand-given `shifted`.
+8. **RTL lanes are read the way calibration reads a phase**, not by a second reader:
+   `waveflow.calib.phases` already decodes each endpoint's transfers off a waveform as pysim's rows,
+   framed by pysim's word counts. `rtl_xfers` takes `ports=stream_ports(module)` (every stream port, not
+   only the timed ones) and fills `beats` with every word's cycle. `ActivityTrace.from_rtl_rows` turns
+   rows into transfer lanes and joins the phases (pysim pairs, the RTL times).
+9. **A lane knows its beats** where the source saw them (`Lane.beats`). Without them a stalled RTL
+   message drew as solid, which is wrong: poly's second header is six words over 35 cycles.
+10. **The system step names nothing by hand.** `waveflow/build/activity_steps.py`: `kernel_rows` zips
+    each task of a kernel (`kernel_tasks`) with its `TaskInst` in the top spec and each endpoint of the
+    task's signature with the arg codegen wired it to -- an internal channel (`fifo_beats`, or
+    `block_events` for a stream of blocks) or a boundary AXI-Stream port -- plus each task's firings
+    (`component_firings`). A word total that differs from pysim's is drawn from its beats and not
+    joined. `system_activity` runs the system fresh, reads every kernel (a host-launched one through
+    `rtl_xfers`), and aligns the RTL on the first input transfer (`aligned_to`). `add_activity_step(dag,
+    xsi)` adds `<prefix>activity` after a traced `system_xsi`, consuming its comparison; it writes
+    `activity_pysim.json`, `activity_rtl.json` and `activity.svg`.
+11. Paths drop a parent's name repeated as a child's prefix (`tb_copier.seq`, not
+    `tb_copier.tb_copier_seq`), as endpoint names already did. A composite gets no firing lane.
 
-## Stage 3 (proposed): an interactive timeline page
+Tested without a toolchain: `tests/utils/test_activity.py` on poly's committed cosim waveform (the
+phases' RTL durations are calibration's: 4, 34, 7 and 5 cycles), `tests/build/test_activity_steps.py`
+on mem_copy's real manifest with a stand-in waveform. **Not yet run:** `ActivityStep` on a real traced
+XSI run (needs Vivado) -- the first such run is its check.
+
+Left for later: the firing lane of a host-launched kernel (an `ap_start` to `ap_done` window).
+
+## Stage 3 (built): an interactive timeline page
 
 A self-contained offline HTML page, built like the block diagram (`waveflow/viz/`, `plans/block_diagram.md`):
-the trace JSON inline, a small canvas renderer with no third-party library, a `waveflow timeline`
-command and a `waveflow_timeline` MCP tool. Zoom and pan, drawn by zoom level (bands, then beats, then
-value boxes, which joins the activity and waveform views), a hover card per span (a transfer decoded
-through its `DataSchema`, a phase's predicted against its actual), pysim and RTL lanes paired. Matplotlib
+`waveflow/viz/timeline.py` puts the lanes inline (`page_data`, `render_timeline`, `write_timeline`), and
+`assets/timeline.js` / `timeline.css` draw them on a canvas with no third-party library. The
+`waveflow timeline` command and the `waveflow_timeline` MCP tool draw saved activity files; the
+`activity` step writes `activity.html`. Zoom and pan, drawn by zoom level (bars, then a tick per beat,
+then labelled message boxes), a hover card per span with its twin's same occurrence, a phase's
+predicted, pysim and RTL durations, shift-drag to measure, filters by name, kind and source. Tested in
+`tests/viz/test_timeline.py` (headless Chromium on the poly pysim and RTL traces). Matplotlib
 stays for committed docs figures.
+
+Left for later: a transfer decoded through its `DataSchema` in the hover card (the trace would carry
+the words, which it does not yet), and value boxes from a VCD's data signals (the waveform view).

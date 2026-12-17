@@ -14,6 +14,7 @@ The rules held here:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -211,7 +212,7 @@ def test_rtl_lanes_from_a_bound_trace():
     from waveflow.utils.trace import Firing
 
     class FakeTrace:
-        manifest = {"channels": [{"id": "c", "write": {"write": "w", "full_n": "f"},
+        manifest: ClassVar[dict] = {"channels": [{"id": "c", "write": {"write": "w", "full_n": "f"},
                                   "read": {"empty_n": "e", "read": "r"}}]}
 
         def port(self, pid):
@@ -237,3 +238,27 @@ def test_rtl_lanes_from_a_bound_trace():
 def test_a_lane_checks_its_kind():
     with pytest.raises(ValueError, match="kind"):
         Lane("x", "busy", "pysim")
+
+
+def test_pysim_beside_a_real_rtl_waveform(tmp_path):
+    """poly's committed cosim waveform read into the lanes its pysim run recorded: the stream ports'
+    messages framed as pysim logged them, each with its real beats, and the declared phases timed by
+    the RTL -- the durations calibration measures (tests/calib/test_phases.py)."""
+    pytest.importorskip("vcdvcd")
+    from examples.timing.activity_overlay import poly_traces
+
+    py, rtl = poly_traces(tmp_path)
+    for path in ("poly_accel.s_in", "poly_accel.m_out"):
+        p, r = py.lane(path), rtl.lane(path)
+        assert [i["nwords"] for i in r.info] == [i["nwords"] for i in p.info]
+        assert len(r.beats) == sum(i["nwords"] for i in r.info)
+    assert rtl.lane("poly_accel.s_in").beats[0] == py.lane("poly_accel.s_in").spans[0][0]   # aligned
+    dur = {s: [i["actual"] for i in rtl.lane(f"poly_accel.{s}").info]
+           for s in ("hdr.resp_time", "samples.latency", "samples.fill_time")}
+    assert dur == {"hdr.resp_time": [4.0, 4.0], "samples.latency": [34.0, 34.0],
+                   "samples.fill_time": [7.0, 5.0]}
+    # the second header: two words taken at once, the rest held until the kernel asks -- a stall
+    # pysim's sequential read does not have
+    s_in = rtl.lane("poly_accel.s_in")
+    first, last = s_in.spans[2]
+    assert last - first + 1 > s_in.info[2]["nwords"]

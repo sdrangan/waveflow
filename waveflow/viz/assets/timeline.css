@@ -1,0 +1,48 @@
+/* waveflow.viz activity-timeline page (plans/activity_trace.md Stage 3). Part of Waveflow. */
+:root {
+  --surface: #fcfcfb; --panel: #f3f2ef; --ink: #1b1b1a; --ink2: #5a5955; --line: #c9c8c0;
+  --grid: #ebeae5; --focus: #d8452e; --measure: rgba(42, 120, 214, 0.14);
+  font-family: Helvetica, Arial, "DejaVu Sans", sans-serif; color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
+    --grid: #2a2a28; --focus: #ff7a5c; --measure: rgba(107, 166, 240, 0.18);
+  }
+}
+html, body { margin: 0; height: 100%; background: var(--surface); color: var(--ink); }
+body { display: flex; flex-direction: column; }
+.tl-bar {
+  display: flex; align-items: center; gap: 16px; padding: 8px 14px; background: var(--panel);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap;
+}
+.tl-title { font-size: 15px; font-weight: 600; margin: 0; flex: 1 1 auto; }
+.tl-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.tl-tools input[type=search] {
+  font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--surface); color: var(--ink); width: 200px;
+}
+.tl-group { display: inline-flex; gap: 8px; }
+.tl-group label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; color: var(--ink2); }
+.tl-tools button {
+  font: inherit; padding: 3px 10px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.tl-tools button:hover { border-color: var(--ink2); }
+.tl-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#tl-canvas { display: block; cursor: grab; touch-action: none; }
+#tl-canvas.dragging { cursor: grabbing; }
+.tl-hint {
+  position: sticky; bottom: 0; padding: 4px 14px; font-size: 12px; color: var(--ink2);
+  background: var(--panel); border-top: 1px solid var(--line);
+}
+.tl-card {
+  position: fixed; z-index: 10; max-width: 380px; padding: 8px 10px; font-size: 12px; line-height: 1.45;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); pointer-events: none;
+}
+.tl-card h2 { font-size: 13px; margin: 0 0 4px; font-weight: 600; word-break: break-all; }
+.tl-card table { border-collapse: collapse; }
+.tl-card td { padding: 0 8px 0 0; vertical-align: top; }
+.tl-card td:first-child { color: var(--ink2); white-space: nowrap; }
+.tl-card .tl-twin { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
