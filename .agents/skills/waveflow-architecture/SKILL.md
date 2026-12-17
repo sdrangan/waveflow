@@ -47,6 +47,13 @@ device is tested alone before the whole.
 
 ## Mapping an algorithm onto it
 
+**Design the algorithm's architecture first, then map it.** Decide each split -- hardware or software,
+one stage or two, the FFT size, the samples a cycle -- from the algorithm: its rate, latency and
+precision, never from what Waveflow has today. Then say which blocks exist and which are extensions to
+build, each with a line on where it would live. A library block's current limits (`SsrFft`'s radix 4,
+R = 4) are extensions to propose, not constraints on the design; a split justified only by a missing
+block is the wrong reason, even when the split is right.
+
 Answer these, in order, briefly:
 
 1. **The stages and where the work is.** The algorithm's steps in a line, and what collapses the work
@@ -200,6 +207,7 @@ missing an adaptor.
 - [ ] Each kernel's interfaces are streams; whatever is not a stream is reached through an adaptor.
 - [ ] Library kernels only where they are hard to build; simple stages fused and written.
 - [ ] A missing block or option the best map needs is named as an extension, not designed around.
+- [ ] No split, size or rate is justified by what Waveflow lacks; each is justified by the algorithm.
 - [ ] One rate check, each number with its source.
 - [ ] What is precomputed and loaded (by the host, offline, or at build) is named, and what would move it
       into hardware.
