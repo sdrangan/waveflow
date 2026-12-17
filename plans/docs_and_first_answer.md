@@ -1,6 +1,6 @@
-# Docs for an agent-first world, and the first answer to an open question
+# Docs for an agent-first world, the first answer to an open question, and the path after it
 
-Status: proposed 2026-12-17. Nothing built yet.
+Status: Parts A and B done (2026-12-17, PRs #428-#435). Part C proposed 2026-12-17.
 Related: `plans/try_in_claude.md` (the button, the install path; this plan takes over its Stage 6 page),
 `plans/block_diagram.md` (the diagrams the pages show).
 
@@ -205,6 +205,62 @@ engine (`render_html(..., elk_src=)`), so each is 30-100 KB. Default instance na
 the gallery resets the counters before each page to keep the drawing independent of order.
 `tests/viz/test_gallery.py` checks every page is current, warning-free and linked. Thumbnails were left
 out: the top level of most systems looks alike (a DUT box and its testbench).
+
+## Part C: from the first answer to a timed model
+
+Parts A and B end at the first answer and its diagram. Part C is what follows: the user nails the
+parameters and the workload, then gets an untimed golden model and a timed pysim, with a review after
+each step. It sits **in front of** the `waveflow process` Stage 1 (schemas, golden, scenarios, then stop):
+that process starts from a well-posed spec, and Part C is how an open research question becomes one.
+RTL, calibration and exploration stay where they are, after C4.
+
+### The steps
+
+- **C1: pin the spec.** The agent turns the first answer's open questions into a one-page brief the
+  user fills in or accepts: the parameters and their ranges, the target part, what is precomputed and
+  loaded by the host, the metrics that count (detection probability, error against SNR, latency,
+  throughput), and the sketch diagram. The first point where the user commits to anything. The brief
+  lives in the user's design folder (`brief.md` beside the sketch YAML).
+- **C2: the workload.** A seeded Python scenario generator: signals, channels (`waveflow.rfenv` and
+  Sionna where a geometry matters, a statistical channel otherwise) and, when traffic matters, an
+  arrival process. The golden, pysim and later the RTL all run on it.
+- **C3: the golden, untimed.** First in floating point, with the curves a wireless researcher trusts
+  (error or detection against SNR); then bit-exact fixed point (`waveflow-fixed-point`), with the loss
+  against floating point. The user reviews the algorithm here, before any timing.
+- **C4: pysim, timed.** The modules from the sketch, timed from the library's measured records or the
+  first budget's estimates, not from RTL yet. The timeline (`waveflow-timeline`, PR #436) shows where the
+  time goes and the latency under the workload. Reviewed before anything goes to RTL.
+
+Each step ends, like the first answer, with what was decided and the next steps as a choice.
+
+### Stage C0: one worked case
+
+The Gaussian-kernel OFDM channel estimator (the Try-it page's question) carried through C1-C4 as a
+curated example (`examples/chest_kr/`, a page under `docs/examples/`): the brief, the scenario generator,
+the float and fixed-point goldens with their curves, and the timed pysim with its timeline. The skills
+copy it, which is what makes their answers better (A2's finding). Built first, by hand with the agent,
+before any skill text.
+
+### Stage C1-C4 in the skills
+
+Where each step's guidance lives: C1 in `waveflow-architecture` (after "When the question is open": from
+the answer to the brief); C2 a section of `waveflow-system` or a short new skill `waveflow-workload` if
+it does not fit; C3 in `waveflow-fixed-point` plus a float-first paragraph; C4 in `waveflow-performance`
+and `waveflow-timeline`. `waveflow process` gains a pointer: "starting from an open question: C1 first".
+Prefer extending skills to adding them.
+
+### Stage C5: the test
+
+As A2: fresh sessions in a cloud environment with Waveflow installed, continuing the conversation a step
+at a time on prompts not in the skills, a rubric per step (the brief names every parameter the answer
+left open; the workload is seeded and reused; the golden has a float reference and a stated loss; the
+pysim's timing names its sources). Results on the First answers page's sibling under Evaluation. Gate:
+a fresh prompt reaches a reviewed timed pysim with no step redone.
+
+### Order and docs
+
+C0, then the skills (C1-C4), then C5. The "Build with an agent" page marks each step Ready as its test
+passes; until then it says the later steps are still being worked on (as now).
 
 ## Order
 
