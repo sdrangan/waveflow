@@ -93,6 +93,9 @@ include-package-data = true
 # waveflow.mcp.knowledge.roots when there is no checkout.  Absent from a checkout.
 "waveflow" = ["_kb/**"]
 "waveflow.calib" = ["platforms/**", "fixtures/**"]
+# The block-diagram page's script and style, and the vendored ELK layout engine with its license and
+# notice (THIRD_PARTY_NOTICES.md): render.py inlines them into every page it writes.
+"waveflow.viz" = ["assets/*"]
 # The agent skills (SKILL.md folders, the Agent Skills format): `waveflow skills install` copies
 # them into a project, so a pip-installed user gets the skills that match the installed API.
 "waveflow.skills" = ["**/*.md"]

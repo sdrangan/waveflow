@@ -1,3 +1,5 @@
 # Committed tables the code regenerates byte for byte (examples/mimo_cg): LF on every platform,
 # or a Windows checkout (core.autocrlf) reads CRLF and every "is what the code regenerates" test fails.
 examples/mimo_cg/** text=auto eol=lf
+# Vendored third-party build (THIRD_PARTY_NOTICES.md): kept byte for byte, not diffed.
+waveflow/viz/assets/elk.bundled.js -text -diff linguist-vendored

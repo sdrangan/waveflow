@@ -65,20 +65,32 @@ def _call(fn: Any) -> Any:
     return fn()
 
 
-def diagram_command(target: str, *, out: str | None = None) -> dict:
-    """The ``waveflow diagram`` command: the graph of *target*, written to *out* as JSON when given.
-    Returns the graph (or where it went), its outline and what no kind was registered for."""
+def diagram_command(target: str, *, out: str | None = None, as_json: bool = False) -> dict:
+    """The ``waveflow diagram`` command: the diagram of *target*.
+
+    * *out* ending ``.json``: the graph as JSON there;
+    * *out* otherwise: the HTML page there;
+    * no *out*: with *as_json* the graph is returned (printed), else the page is written to
+      ``<root name>_diagram.html`` in the working directory.
+
+    Returns where it went (or the graph), its text outline and the classes no kind was registered for.
+    """
     from waveflow.viz.extract import to_graph
     from waveflow.viz.graph import outline
+    from waveflow.viz.render import write_html
 
     try:
         graph = to_graph(load_target(target))
     except Exception as e:  # noqa: BLE001  (the user's factory: report whatever it raises)
         return {"error": f"{type(e).__name__}: {e}"}
     result: dict[str, Any] = {"outline": outline(graph), "unregistered": graph.unregistered}
-    if out:
-        Path(out).write_text(graph.to_json(), encoding="utf-8")
-        result["written"] = str(Path(out).resolve())
-    else:
+    if out is None and as_json:
         result["graph"] = graph.to_dict()
+        return result
+    path = Path(out) if out else Path(f"{graph.root.name}_diagram.html")
+    if path.suffix.lower() == ".json":
+        path.write_text(graph.to_json(), encoding="utf-8")
+        result["written"] = str(path.resolve())
+    else:
+        result["written"] = str(write_html(graph, path))
     return result

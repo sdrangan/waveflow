@@ -1,6 +1,6 @@
 # Plan: block diagrams -- one graph format, drawn from a sketch or from the built design
 
-Written 2026-12-17. Status: phase 1 done (2026-12-17); phase 2 next.
+Written 2026-12-17. Status: phases 1 and 2 done (2026-12-17); phase 3 (the sketch) next.
 
 ## Goal
 
@@ -371,4 +371,32 @@ phase 2), and `tests/viz/` (46 tests). Settled while building it:
   kind is registered for it (a `Processor` yes, a helper `SimObj` no).
 - **Hover failures do not fail the diagram.** A hover or a property that raises costs that detail
   only (`attrs["hover_error"]`).
+
+## Phase 2 as built (2026-12-17)
+
+`waveflow/viz/render.py` (`render_html`, `write_html`, `page_data`), `waveflow/viz/assets/`
+(`diagram.js`, `diagram.css`, and elkjs 0.12.2 with `ELK_LICENSE.md` and `ELK_NOTICE.md`),
+`THIRD_PARTY_NOTICES.md`, the package-data rule `"waveflow.viz" = ["assets/*"]`, and
+`tests/viz/test_render.py` plus `tests/viz/browser_smoke.js`. `waveflow diagram` now writes the page:
+`-o x.html` (default `<root>_diagram.html`), `-o x.json` for the graph, `--json` to print it.
+
+- **Views are computed in Python, not JavaScript.** The page embeds `view()` of every level, so the
+  projection the tests check is the one drawn. The script only lays out and draws.
+- **Ports are placed by the page, and ELK routes the wires.** ELK's own port placement ignored the
+  title band (`portsSurrounding`), so ports use `FIXED_POS`: inputs down the west side and outputs
+  down the east, under the title, in the order the level lists them. ELK cannot reorder them to
+  remove crossings. If that matters on bigger designs, order each side by the position of its
+  peers.
+- **Boundary terminals.** A wire leaving the viewed level ends on a small rounded terminal, named
+  as in `view()`. A terminal that sends is constrained to the first layer, and one that receives to
+  the last.
+- **Arrowheads are drawn as paths, not SVG markers**, so each takes its wire's colour, and the SVG
+  export (the level with the page's CSS inlined) renders standalone.
+- **The page is about 1.7 MB**, almost all of it ELK. It loads nothing. The browser test fails on
+  any request that leaves the page.
+- **The browser test uses Node Playwright** (preinstalled in the cloud container; the Python
+  package is not installed). It is skipped, saying why, where `node` with `playwright` is absent.
+- **Wheel check.** The assets are copied into the wheel's build tree. The wheel build in this
+  container stops later, at a pre-existing setuptools error (`install_layout`), the same one that
+  fails `tests/mcp/test_kb_bundle.py`.
 

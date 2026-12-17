@@ -312,7 +312,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     diagram.add_argument("target", help="module.path:name or file.py:name -- a callable returning an "
                                         "HwModule, HwSystem or Simulation (or one of them)")
-    diagram.add_argument("-o", "--out", help="write the graph JSON here instead of printing it")
+    diagram.add_argument("-o", "--out", help="where to write: an .html page (default "
+                                             "<name>_diagram.html), or the graph as .json")
+    diagram.add_argument("--json", action="store_true", dest="as_json",
+                         help="print the graph as JSON instead of writing a page")
     diagram.add_argument("--text", action="store_true", help="print a text outline")
 
     init = sub.add_parser(
@@ -363,7 +366,7 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.group == "diagram":
         from waveflow.viz.target import diagram_command
 
-        return diagram_command(args.target, out=args.out)
+        return diagram_command(args.target, out=args.out, as_json=args.as_json)
     if args.group == "init":
         from waveflow.mcp.init_project import init_project
 
