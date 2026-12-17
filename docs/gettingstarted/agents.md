@@ -31,7 +31,7 @@ For example, in your own words:
   over AXI."*
 
 The last two are the kind of question Waveflow is for: the answer depends on timing under realistic traffic,
-which the agent can measure in pysim over long traces ([Why Waveflow](./motivation.md)).
+which the agent can measure in pysim over long traces ([Why Waveflow](../overview/motivation.md)).
 
 ## Set up
 
@@ -108,5 +108,5 @@ say so and propose the extension, not to work around it.
   runs scored at or near the ceiling on most tasks, and every run found something to fix in Waveflow's
   instructions. Review the specification stage carefully.
 - **It is research software.** The MCP server and skills are experimental, and the board flow runs only simple accelerators so far
-  ([Results and status](./status.md)). Feedback is welcome: open an issue on
+  ([Results and status](../overview/status.md)). Feedback is welcome: open an issue on
   [the repository](https://github.com/sdrangan/waveflow).

@@ -1,6 +1,6 @@
 ---
 title: Why Waveflow
-parent: Research
+parent: Overview
 grand_parent: Waveflow
 nav_order: 1
 summary: "The problem Waveflow addresses, for wireless and DSP hardware: AI agents now write the models and the hardware code quickly, but synthesis and RTL simulation are no faster, and when timing depends on the data (shared units, queues, bursts of traffic) the usual shortcut of a bit-exact model plus a short RTL run cannot say whether a design keeps up. Illustrated on an emitter detector for a Sionna-traced three-sector site."
@@ -70,7 +70,7 @@ A fast, **calibrated** simulation of the whole design: bit-exact, timed by model
 own RTL, and checked against the RTL of whole designs. It runs every design on long traces in seconds, and the
 vendor tools are needed once per block rather than once per design.
 [How it works](./how_it_works.md) explains it; [Results and status](./status.md) says what has been measured;
-[Build with an agent](./agents.md) is how to use it.
+[Build with an agent](../gettingstarted/agents.md) is how to use it.
 
 ## Who it is for
 

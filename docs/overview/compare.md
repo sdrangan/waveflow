@@ -1,6 +1,6 @@
 ---
 title: Waveflow and other tools
-parent: Research
+parent: Overview
 grand_parent: Waveflow
 nav_order: 5
 summary: "Where Waveflow sits among tools for wireless and DSP hardware design, by level: algorithm models (Sionna, MATLAB behavioral models), generators to RTL (Vitis HLS, HDL Coder, Chisel, SpinalHDL, Amaranth, PyMTL), timed models above RTL (SystemC and TLM, SimEvents, gem5, PyMTL at cycle level, and Waveflow's pysim), cycle-accurate simulation (RTL simulators with cocotb or Waveflow's XSI testbench, Simulink's HDL-ready model) and runtimes (GNU Radio, RFNoC). Waveflow uses Sionna RT channels, builds with Vitis HLS and can wrap RTL from any generator as a block, relies on RTL simulation as ground truth, and contributes at the timed-model level, where it differs in where the timing comes from: calibrated per block against its own RTL and checked against whole designs, with the hardware generated from the same source. Speed is measured only against RTL simulation."
