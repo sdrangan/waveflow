@@ -24,7 +24,8 @@ link that is not a stream is a warning (put an adaptor between)."""
 
 
 def waveflow_diagram(sketch: str | None = None, target: str | None = None,
-                     out: str | None = None, against: str | None = None) -> dict[str, Any]:
+                     out: str | None = None, against: str | None = None,
+                     platform: str | None = None) -> dict[str, Any]:
     """Draw *sketch* (YAML / JSON text, or a path to a sketch file) or *target* (``module:factory``,
     ``file.py:factory``, a sketch file or a saved graph) as an HTML page at *out*; with *against* (a
     sketch's text or file), compare the drawing with that proposal."""
@@ -34,7 +35,7 @@ def waveflow_diagram(sketch: str | None = None, target: str | None = None,
         raise ValueError("give exactly one of sketch (its YAML text or file) and target")
     if sketch is not None and "\n" not in sketch and sketch.strip().lower().endswith(SKETCH_SUFFIXES):
         target, sketch = sketch.strip(), None
-    result = diagram_command(target, out=out, sketch=sketch, against=against)
+    result = diagram_command(target, out=out, sketch=sketch, against=against, platform=platform)
     if "error" in result:
         problems = result.get("problems") or []
         raise ValueError("\n".join([result["error"]] + [f"- {p}" for p in problems]))
@@ -46,6 +47,8 @@ def waveflow_diagram(sketch: str | None = None, target: str | None = None,
         "next": ("Open the page in a browser, or in a claude.ai chat publish it as an artifact. "
                  "Fix any warning in the sketch, or say why it stands."),
     }
+    if result.get("resources"):
+        reply["resources"] = result["resources"]
     if "diff" in result:
         reply["diff"] = {k: result["diff"][k] for k in ("exact", "counts", "summary")}
     return reply

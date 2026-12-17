@@ -106,6 +106,28 @@ is a **warning**, printed and shown in the page's side panel:
   the converters are reached through an adaptor (`waveflow-device`);
 - a parameter the library class does not have (`SsrFft has no parameter 'Lx'; did you mean L?`).
 
+## Resources in the hover card
+
+Blocks are priced on a calibration platform, `xczu48dr_250mhz_vitis2025_1` unless `--platform` names
+another one. Hover over a block to see the result. `--no-price` turns this off.
+
+- **A library block** in a sketch is built from its parameters and looked up. `{lib: SsrFft, L: 1024}`
+  shows its measured LUT, FF, DSP, BRAM (18 Kb blocks) and csynth clock, marked **EXACT**. A
+  configuration the platform has not measured (`L: 4096`) is **UNPRICED**, with the command that
+  measures it. A configuration the class refuses (`L: 1000`) is also UNPRICED, and the card says why.
+  Nothing is interpolated.
+- **A built module** is priced the same way, each module with its own resource model and confidence.
+  A module with no measurement reads **UNCALIBRATED** and has no number, never a zero.
+- **A composite** (a device, the DUT) shows the sum of what inside it is priced, its weakest
+  confidence, how many blocks were priced, and the names of those that were not. A total missing
+  parts says so.
+- **An `HwSystem`** also gets `estimate_system`'s estimate: the total on the DUT, and each row on the
+  block or link that owns it (an adaptor's leaves, a routed channel's writers, the crossbar).
+
+Every number names its platform, part, clock and tool version. Before a build, most blocks of a new
+design are unpriced: their numbers come from the records a build files (see
+[System resources](../resource/systems.md) and the `waveflow-performance` skill).
+
 ## The sketch against the build
 
 Once something is built, compare it with what was proposed:

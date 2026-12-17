@@ -622,7 +622,9 @@ REGISTRY.add(
         "known ones. Use it when the user asks to see an architecture; in a claude.ai chat, publish "
         "the page as an artifact. With against (a sketch), a built target is compared with that "
         "proposal: blocks and links the build adds, drops, renames or changes are coloured and "
-        "summarised."
+        "summarised. Blocks are priced on a calibration platform: a library block's measured "
+        "resources (an SsrFft configuration), a composite's total with its weakest confidence, and "
+        "unpriced blocks named rather than guessed."
     ),
     parameters={
         "type": "object",
@@ -650,6 +652,13 @@ REGISTRY.add(
                 "description": (
                     "A sketch (YAML text or a file) to compare the target with: the proposed "
                     "architecture, the target being what was built."
+                ),
+            },
+            "platform": {
+                "type": ["string", "null"],
+                "description": (
+                    "The calibration platform blocks are priced on (hover cards and the returned "
+                    "resources). Default xczu48dr_250mhz_vitis2025_1."
                 ),
             },
         },

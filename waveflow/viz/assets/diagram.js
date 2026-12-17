@@ -259,11 +259,32 @@
     var out = "";
     Object.keys(obj || {}).forEach(function (k) {
       var v = obj[k];
-      if (k === "boundary" || k === "hub" || k === "composite") return;
+      if (k === "boundary" || k === "hub" || k === "composite" || k === "resources" ||
+          k === "system_estimate" || k === "diff_counts") return;
       if (v && typeof v === "object" && !Array.isArray(v)) { out += rows(v, (prefix || "") + k + "."); return; }
       out += "<tr><td>" + esc((prefix || "") + k) + "</td><td><code>" + esc(Array.isArray(v) ? JSON.stringify(v) : v) + "</code></td></tr>";
     });
     return out;
+  }
+  // Resources: a table of its own, the confidence coloured, the platform last.
+  var RES_ORDER = ["lut", "ff", "dsp", "bram", "uram", "srl", "est_clock_ns"];
+  function resTable(title, r) {
+    if (!r) return "";
+    var conf = r.confidence || "";
+    var h = "<div class='res'><div class='res-h'>" + esc(title) +
+            (conf ? " <span class='conf conf-" + esc(conf) + "'>" + esc(conf) + "</span>" : "") + "</div><table>";
+    var nums = RES_ORDER.filter(function (k) { return r[k] !== undefined; });
+    if (nums.length) {
+      h += "<tr>" + nums.map(function (k) { return "<td class='rk'>" + esc(k === "bram" ? "bram18" : k === "est_clock_ns" ? "clock ns" : k) + "</td>"; }).join("") + "</tr>";
+      h += "<tr>" + nums.map(function (k) { return "<td class='rv'>" + esc(r[k]) + "</td>"; }).join("") + "</tr>";
+    }
+    h += "</table><table>";
+    Object.keys(r).forEach(function (k) {
+      if (RES_ORDER.indexOf(k) >= 0 || k === "confidence" || k === "platform") return;
+      h += "<tr><td>" + esc(k) + "</td><td>" + esc(r[k]) + "</td></tr>";
+    });
+    if (r.platform) h += "<tr><td>platform</td><td class='plat'>" + esc(r.platform) + "</td></tr>";
+    return h + "</table></div>";
   }
   function nodeCard(c) {
     var k = (KINDS.node || {})[c.kind] || (KINDS.edge || {})[c.kind] || {};
@@ -274,7 +295,9 @@
            (k.description ? "<div class='desc'>" + esc(k.description) + "</div>" : "") +
            (hasKids(c) && c.id !== current ? "<button type='button' class='wf-open' data-open='" + esc(c.id) +
             "'>Open \u25b8</button>" : "") +
-           "<table><tr><td>id</td><td><code>" + esc(c.id) + "</code></td></tr>" + extra + rows(c.attrs) + "</table>";
+           "<table><tr><td>id</td><td><code>" + esc(c.id) + "</code></td></tr>" + extra + rows(c.attrs) + "</table>" +
+           resTable("Resources", (c.attrs || {}).resources) +
+           resTable("System estimate", (c.attrs || {}).system_estimate);
   }
   function edgeCard(e, ve) {
     var k = (KINDS.edge || {})[e.kind] || {};
@@ -284,7 +307,8 @@
     return "<h4>" + esc(e.name) + "</h4><div class='sub'>" + esc(e.kind.replace(/_/g, " ")) + "</div>" +
            (k.description ? "<div class='desc'>" + esc(k.description) + "</div>" : "") +
            "<table><tr><td>from</td><td><code>" + esc(e.src) + "</code></td></tr>" +
-           "<tr><td>to</td><td><code>" + esc(e.dst) + "</code></td></tr>" + rows(e.attrs) + parts + "</table>";
+           "<tr><td>to</td><td><code>" + esc(e.dst) + "</code></td></tr>" + rows(e.attrs) + parts + "</table>" +
+           resTable("System estimate", (e.attrs || {}).system_estimate);
   }
   function narrow() { return window.matchMedia("(max-width: 700px)").matches; }
   function placeCard(ev) {

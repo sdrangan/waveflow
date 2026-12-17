@@ -98,12 +98,16 @@ def _default_name(target: str | None, graph: Any) -> str:
 
 
 def diagram_command(target: str | None = None, *, out: str | None = None, as_json: bool = False,
-                    sketch: str | dict | None = None, against: str | dict | None = None) -> dict:
+                    sketch: str | dict | None = None, against: str | dict | None = None,
+                    platform: str | None = None, price: bool = True) -> dict:
     """The ``waveflow diagram`` command: the diagram of *target* (or of *sketch*, its text).
 
     With *against* (a sketch file, its text, or a saved graph), the drawing is the build compared
     with that proposal (:mod:`waveflow.viz.diff`): the result adds ``diff`` (counts, every item and a
     summary) and the page colours what differs.
+
+    With *price* (the default), blocks are priced on *platform* (default the packaged
+    ``xczu48dr_250mhz_vitis2025_1``; :mod:`waveflow.viz.pricing`) and the hover card shows it.
 
     * *out* ending ``.json``: the graph as JSON there;
     * *out* otherwise: the HTML page there;
@@ -120,6 +124,13 @@ def diagram_command(target: str | None = None, *, out: str | None = None, as_jso
     diff = None
     try:
         graph = load_graph(target, sketch=sketch)
+        if price:
+            from waveflow.viz.pricing import DEFAULT_PLATFORM, price_graph
+
+            try:
+                price_graph(graph, platform or DEFAULT_PLATFORM)
+            except Exception as e:  # noqa: BLE001  (a missing platform costs the numbers, not the page)
+                graph.warnings.append(f"not priced: {type(e).__name__}: {e}")
         if against is not None:
             from waveflow.viz.diff import diff_graphs
 
@@ -135,6 +146,8 @@ def diagram_command(target: str | None = None, *, out: str | None = None, as_jso
         return {"error": f"{type(e).__name__}: {e}"}
     result: dict[str, Any] = {"outline": outline(graph), "warnings": graph.warnings,
                               "unregistered": graph.unregistered}
+    if graph.root.attrs.get("resources"):
+        result["resources"] = graph.root.attrs["resources"]
     if diff is not None:
         result["diff"] = diff.to_dict()
     if out is None and as_json:
