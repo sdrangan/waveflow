@@ -107,6 +107,16 @@ Gate: one install path that works in a default claude.ai chat, with its time.
 Gate: in a fresh venv, `pip install <wheel>` then `waveflow kb --text search ...` works, and the
 install takes under 40 s.
 
+**Done 2026-12-17** (commit "Wheels carry the knowledge base"): `build_backend/waveflow_build.py`,
+`waveflow/mcp/knowledge/bundle.py`, the `roots.py` fallback, `setup.py`, the `pywaveflow` name,
+`.github/workflows/publish.yml`, `tests/mcp/test_kb_bundle.py`.  The wheel is 6.5 MB (was 23 MB),
+has only `waveflow` at the top, and its index equals the checkout's (450 pages, 31 examples, 6074
+chunks).  Two routes, both building the same wheel: **the latest main**,
+`pip install git+https://github.com/sdrangan/waveflow` (the package is in flux; this is the default
+for the button while github.com is reachable), and **PyPI** releases from a `v*` tag, for sandboxes
+that reach only package registries.  Not yet verified: the `git+` route end to end (the container ran
+out of memory), and the workflow's first run.
+
 ### Stage 3: `waveflow estimate` -- a cost from records
 
 A CLI over the existing record store, not a new model.
