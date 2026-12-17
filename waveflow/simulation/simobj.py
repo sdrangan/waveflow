@@ -16,23 +16,6 @@ ProcessGen = Generator[simpy.events.Event, Any, _T]
 ProcessFactory = Callable[[], ProcessGen[None]]
 
 
-@dataclass(frozen=True)
-class ActionRecord(object):
-    """Timing record for one action invocation."""
-
-    name: str
-    start: float
-    end: float
-
-
-@dataclass(frozen=True)
-class ActionOverlap(object):
-    """Represents an overlap between two actions on the same object."""
-
-    previous: ActionRecord
-    current: ActionRecord
-
-
 @dataclass
 class SimObj(NamedObject):
     """
@@ -55,8 +38,6 @@ class SimObj(NamedObject):
     """Owning simulation.  The object borrows its environment and registers
     itself with *sim* during :meth:`__post_init__`."""
 
-    track_action_overlaps: bool = True
-
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
 
@@ -76,8 +57,6 @@ class SimObj(NamedObject):
 
         self.processes: list[simpy.events.Process] = []
         self._process_factories: list[tuple[str, ProcessFactory]] = []
-        self.action_history: list[ActionRecord] = []
-        self.action_overlaps: list[ActionOverlap] = []
 
         self.sim.add_obj(self)
 
@@ -253,57 +232,6 @@ class SimObj(NamedObject):
                 yield slot.put(1)
 
         return self.env.process(deferred())
-
-    def action(
-        self,
-        name: str,
-        processing_delay: float = 0.0,
-    ) -> ProcessGen[None]:
-        """
-        Track one action window and optionally model its latency.
-
-        This method is intended to be yielded from inside SimPy processes:
-        ``yield from self.action("decode", processing_delay=3)``.
-
-        Parameters
-        ----------
-        name : str
-            Action name.
-        processing_delay : float
-            Non-negative action delay.
-        """
-        if not name:
-            raise ValueError("name must be non-empty.")
-        if processing_delay < 0:
-            raise ValueError("processing_delay must be non-negative.")
-
-        start = self.now
-        if processing_delay > 0:
-            yield self.timeout(processing_delay)
-        end = self.now
-
-        current = ActionRecord(name=name, start=start, end=end)
-        self._record_action(current)
-        return current
-
-    def _record_action(self, current: ActionRecord) -> None:
-        self.action_history.append(current)
-
-        if not self.track_action_overlaps:
-            return
-
-        for prev in self.action_history[:-1]:
-            if prev.end > current.start and current.end > prev.start:
-                self.action_overlaps.append(ActionOverlap(previous=prev, current=current))
-
-    def active_overlap_count(self) -> int:
-        """Return the number of detected overlapping action windows."""
-        return len(self.action_overlaps)
-
-    def clear_action_logs(self) -> None:
-        """Clear collected action history and overlap records."""
-        self.action_history.clear()
-        self.action_overlaps.clear()
 
 
 # ``SimObj.timeout`` is simulation-only latency: the kernel extractor must strip

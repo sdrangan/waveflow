@@ -1,26 +1,22 @@
 import pytest
 
-from waveflow.simulation.simobj import ActionOverlap, ActionRecord, SimObj
+from waveflow.simulation.simobj import SimObj
 from waveflow.simulation.simulation import Simulation
 
 
 def test_init_defaults_and_custom_name() -> None:
-    """Verify constructor defaults and explicit naming/overlap-tracking overrides."""
+    """Verify constructor defaults and explicit naming."""
     sim = Simulation()
     obj = SimObj(sim=sim)
-    named = SimObj(sim=sim, name="worker", track_action_overlaps=False)
+    named = SimObj(sim=sim, name="worker")
 
     assert obj.sim is sim
     assert obj.env is sim.env
     assert obj.type_name == "sim_obj"
     assert obj.name.startswith("sim_obj")
-    assert obj.track_action_overlaps is True
     assert obj.processes == []
-    assert obj.action_history == []
-    assert obj.action_overlaps == []
 
     assert named.name == "worker"
-    assert named.track_action_overlaps is False
 
 
 def test_now_and_timeout_progress_time() -> None:
@@ -185,85 +181,3 @@ def test_call_after_rejects_negative_delay() -> None:
     obj = SimObj(sim=Simulation())
     with pytest.raises(ValueError, match="delay must be non-negative"):
         obj.call_after(-1.0, lambda: iter(()))
-
-
-def test_action_records_duration_and_validation() -> None:
-    """Record action timing windows and validate action input arguments."""
-    sim = Simulation()
-    obj = SimObj(sim=sim)
-
-    def runner():
-        record0 = yield from obj.action("instant")
-        record1 = yield from obj.action("decode", processing_delay=2.0)
-        return record0, record1
-
-    proc = obj.process(runner())
-    sim.env.run(until=proc)
-    rec0, rec1 = proc.value
-
-    assert isinstance(rec0, ActionRecord)
-    assert rec0.name == "instant"
-    assert rec0.start == rec0.end == 0.0
-    assert rec1.name == "decode"
-    assert rec1.start == 0.0
-    assert rec1.end == 2.0
-    assert len(obj.action_history) == 2
-
-    with pytest.raises(ValueError, match="name must be non-empty"):
-        sim2 = Simulation()
-        obj2 = SimObj(sim=sim2)
-        sim2.env.process(obj2.action(""))
-        sim2.env.run()
-
-    with pytest.raises(ValueError, match="processing_delay must be non-negative"):
-        sim3 = Simulation()
-        obj3 = SimObj(sim=sim3)
-        sim3.env.process(obj3.action("bad", processing_delay=-1))
-        sim3.env.run()
-
-
-def test_action_overlap_tracking_and_clear_logs() -> None:
-    """Detect overlapping actions when enabled and verify clear_action_logs resets records."""
-    sim = Simulation()
-    obj = SimObj(sim=sim)
-
-    def first():
-        yield from obj.action("first", processing_delay=5)
-
-    def second():
-        yield obj.timeout(2)
-        yield from obj.action("second", processing_delay=3)
-
-    obj.process(first())
-    obj.process(second())
-    sim.env.run(until=10)
-
-    assert len(obj.action_history) == 2
-    assert obj.active_overlap_count() == 1
-    overlap = obj.action_overlaps[0]
-    assert isinstance(overlap, ActionOverlap)
-    assert {overlap.previous.name, overlap.current.name} == {"first", "second"}
-
-    obj.clear_action_logs()
-    assert obj.action_history == []
-    assert obj.action_overlaps == []
-
-
-def test_action_overlap_tracking_can_be_disabled() -> None:
-    """Do not collect overlap records when overlap tracking is explicitly disabled."""
-    sim = Simulation()
-    obj = SimObj(sim=sim, track_action_overlaps=False)
-
-    def first():
-        yield from obj.action("first", processing_delay=5)
-
-    def second():
-        yield obj.timeout(2)
-        yield from obj.action("second", processing_delay=3)
-
-    obj.process(first())
-    obj.process(second())
-    sim.env.run(until=10)
-
-    assert len(obj.action_history) == 2
-    assert obj.active_overlap_count() == 0

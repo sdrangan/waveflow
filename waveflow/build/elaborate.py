@@ -216,8 +216,7 @@ def _is_structure_context(value: Any) -> bool:
 # back-references are all excluded).
 _CONTEXT_ATTRS = frozenset({
     "name", "sim", "parent", "comp", "interface", "_hw_construction_complete",
-    "processes", "_process_factories", "action_history", "action_overlaps",
-    "track_action_overlaps",
+    "processes", "_process_factories",
     # Calibration models attached to an instance (``add_rm`` / ``add_timing_model``).  A model is a
     # statement about how this hardware was MEASURED, not about what it is, and attaching one must not
     # change the structure.  This is load-bearing rather than tidy-minded: a module's calibration key
@@ -265,6 +264,9 @@ _CONTEXT_ATTRS = frozenset({
     # cached events).  A phase predicts something about a module, as a calibration model does.
     "timing_phases", "_open_phase_records", "xfer_log", "_timing_owner", "_charge_beats",
     "_ev_first", "_ev_last", "_nxfer", "_last_beat", "rx_write_begin",
+    # Activity recording (plans/activity_trace.md): when each firing ended, kept only while a run
+    # records activity.  What the module did, never what it is.
+    "_firing_ends",
     # A credit stream's run-time accounting (reverse_stream.py): what the link has carried, never
     # what it is.  Without them a kernel's key moved when it ran -- its calibration was filed after
     # the run under a key no lookup before one computes (plans/unit_harness.md Stage 4).

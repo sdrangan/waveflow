@@ -19,6 +19,8 @@ The `waveflow.utils.timing` module renders two complementary views, each of whic
 hand or from a trace: [Timing Diagrams](./timing.md) (waveforms — value boxes per transition, for a
 ~10–50 cycle zoom) and [Activity Diagrams](./activity.md) (activity bands + an optional occupancy
 panel, for the whole-run and stage-overlap view).
+[Activity from pysim and RTL](./activity_trace.md) records those lanes from a pysim run with one
+call, reads the same lanes off an RTL run, and lines the two up by instance path.
 
 For a free-running (`ap_ctrl_none`) `hls::task` kernel, [Tracing a kernel run](./trace_steps.md)
 covers the four build steps that dump a VCD of its internal channels and bind the signals by exact

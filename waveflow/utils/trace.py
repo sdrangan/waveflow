@@ -281,16 +281,12 @@ class BoundTrace:
         if not ins:
             raise ValueError(f"{inst!r} consumes no observable input channel, so a firing has no "
                              f"start; use task_done_cycles() for completion events alone.")
-        arrivals = np.unique(np.concatenate(ins))
+        # The rule pysim's firing lanes use too (waveflow.utils.activity), so the two agree by
+        # construction rather than by two copies kept in step.
+        from waveflow.utils.activity import firing_windows
 
-        firings: list[Firing] = []
-        prev = -1
-        for j, end in enumerate(done):
-            after = arrivals[(arrivals > prev) & (arrivals <= end)]
-            start = int(after[0]) if len(after) else min(prev + 1, int(end))
-            firings.append(Firing(index=j, start=start, end=int(end)))
-            prev = int(end)
-        return tuple(firings)
+        wins = firing_windows(np.concatenate(ins), done, step=1)
+        return tuple(Firing(index=j, start=int(a), end=int(b)) for j, (a, b) in enumerate(wins))
 
     def channel_blocked(self, name: str, lo: int, hi: int) -> int:
         """Cycles in ``[lo, hi]`` where channel *name* sat at capacity — i.e. its producer was

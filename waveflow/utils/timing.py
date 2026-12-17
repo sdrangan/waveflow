@@ -460,29 +460,9 @@ class ActivityDiagram(object):
         -------
         ActivityDiagram
         """
-        ch = {c["id"]: c for c in bt.manifest["channels"]}
-        hs = bt._handshakes
-        lanes = []
-        for label, source, colour in spec:
-            kind = source[0]
-            if kind == "port":
-                _, pid, valid, ready = source
-                sig = bt.port(pid)["signals"]
-                ev = hs(sig[valid], sig[ready])
-            elif kind == "chan":
-                _, cid, side = source
-                c = ch[cid]
-                if side == "write":
-                    ev = hs(c["write"]["write"], c["write"]["full_n"])
-                elif side == "read":
-                    ev = hs(c["read"]["empty_n"], c["read"]["read"])
-                else:
-                    raise ValueError(
-                        f"lane {label!r}: channel side must be 'write' or 'read', got {side!r}")
-            else:
-                raise ValueError(
-                    f"lane {label!r}: source kind must be 'port' or 'chan', got {kind!r}")
-            lanes.append((label, ev, colour))
+        from waveflow.utils.activity import trace_events
+
+        lanes = [(label, trace_events(bt, source, label), colour) for label, source, colour in spec]
         return cls(lanes, time_unit=time_unit)
 
     @staticmethod
