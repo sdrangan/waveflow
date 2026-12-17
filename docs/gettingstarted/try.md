@@ -87,6 +87,6 @@ The first answer is a candidate design. Which option is cheapest at your numbers
 up when the traffic is realistic, is what Waveflow is for: a fast simulation of the whole design,
 calibrated against the hardware, so many candidates can be compared ([How it works](../overview/how_it_works.md),
 [Results and status](../overview/status.md)). Taking a design from this answer to a simulated and explored one
-with an agent is the part being worked on now. [From a question to a timed model](../examples/chest_kr/index.md)
-takes this page's question through the next four steps -- a brief, ray-traced channels, a golden and a
-timed simulation -- as the worked case the agent's skills will follow.
+with an agent is the part being worked on now. [From a question to RTL](../examples/chest_kr/index.md)
+takes this page's question the rest of the way -- a brief, ray-traced channels, a golden, a timed
+simulation, then the HLS, the RTL and the calibration -- as the worked case the agent's skills follow.
