@@ -458,3 +458,7 @@ examples/aoa_detect/rtl*/
 examples/aoa_detect/logs/
 # ... and the C = 12 device's implementation roots (capture_impl.py; its numbers are capture_impl.json)
 examples/aoa_detect/impl_c12/
+
+# The knowledge bundle, written into the package only while a wheel or sdist is built
+# (build_backend/waveflow_build.py).
+waveflow/_kb/
