@@ -1,5 +1,7 @@
 [project]
-name = "waveflow"
+# The distribution is `pywaveflow` on PyPI (`waveflow` was not the name registered there); the import
+# package and the command are both `waveflow`.
+name = "pywaveflow"
 version = "0.1.0"
 description = "A Python-first hardware modeling and synthesis framework"
 authors = [
@@ -66,16 +68,16 @@ publish_calib = "waveflow.calib.publish:main"
 waveflow_calib = "waveflow.calib.cli:main"
 
 [build-system]
-requires = ["setuptools", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["setuptools>=64", "wheel"]
+# setuptools, plus the knowledge bundle (waveflow/_kb/) in every wheel and no top-level `examples`
+# package in one: see build_backend/waveflow_build.py.  `pip install -e .` is setuptools unchanged.
+build-backend = "waveflow_build"
+backend-path = ["build_backend"]
 
-# Automatically find the waveflow package, scripts, and the examples.
-# `examples*` is installed so `from examples.mem_copy... import ...` resolves from ANY working
-# directory after `pip install -e` -- not only when the repo root is on sys.path.  The example
-# packages have no __init__.py (PEP 420 namespace packages), so discovery needs `namespaces = true`.
-[tool.setuptools.packages.find]
-include = ["waveflow*", "scripts*", "examples*"]
-namespaces = true
+# Package discovery is in setup.py: it depends on the kind of build.  An editable install also
+# installs `examples*`, so `from examples.mem_copy... import ...` resolves from ANY working directory
+# (the example packages have no __init__.py: PEP 420 namespace packages); a wheel does not, and
+# carries the examples as files in its knowledge bundle instead.
 
 # Include non-Python files (schemas, templates, docs assets)
 [tool.setuptools]
@@ -86,6 +88,10 @@ include-package-data = true
 # a new platform with no checkout.  Explicit globs so both wheel and sdist ship every file (the
 # corpus includes a .csv the MANIFEST's *.json recursion would otherwise miss).
 [tool.setuptools.package-data]
+# The knowledge bundle a wheel carries (the guide, the example pages, the curated examples'
+# sources), written by build_backend/waveflow_build.py at build time and read by
+# waveflow.mcp.knowledge.roots when there is no checkout.  Absent from a checkout.
+"waveflow" = ["_kb/**"]
 "waveflow.calib" = ["platforms/**", "fixtures/**"]
 # The agent skills (SKILL.md folders, the Agent Skills format): `waveflow skills install` copies
 # them into a project, so a pip-installed user gets the skills that match the installed API.

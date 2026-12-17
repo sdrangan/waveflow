@@ -12,13 +12,15 @@ Resolution order, first hit wins:
    ``examples/`` -- true for an editable install (``pip install -e``), which is
    how the course venv and the lab machines install Waveflow.
 
+3. the bundle a wheel carries, ``waveflow/_kb/`` -- the files the index reads,
+   copied at build time (:mod:`.bundle`).  A wheel from PyPI or from
+   ``pip install git+https://github.com/sdrangan/waveflow`` has no checkout
+   next to it, so this is how its ``waveflow kb`` works.  An editable install
+   finds the checkout first and never reads it.
+
 ``WAVEFLOW_KB_EXTRA_ROOTS`` (``os.pathsep``-separated) adds further trees, for
 example a course's own examples.  Each is indexed the same way as the repo's
 ``examples/``.
-
-A non-editable wheel has no ``docs/`` or ``examples/`` next to the package, so
-:func:`repo_root` raises.  Shipping a build-time bundle for that case is
-deliberately deferred; see ``plans/accel_mcp.md``.
 """
 from __future__ import annotations
 
@@ -51,10 +53,15 @@ def repo_root() -> Path:
     for parent in here.parents:
         if _looks_like_root(parent):
             return parent
+    # here = waveflow/mcp/knowledge/roots.py, so parents[2] is the waveflow package.
+    bundled = here.parents[2] / "_kb"
+    if _looks_like_root(bundled):
+        return bundled
     raise RootNotFound(
         "no Waveflow checkout found above "
-        f"{here} -- the knowledge index needs an editable install "
-        "(pip install -e) or WAVEFLOW_KB_ROOT pointing at one"
+        f"{here}, and no bundled knowledge base at {bundled} -- the knowledge "
+        "index needs an editable install (pip install -e), a wheel built with "
+        "its bundle, or WAVEFLOW_KB_ROOT pointing at a checkout"
     )
 
 

@@ -9,6 +9,7 @@ recursive-include docs *
 recursive-include examples *
 
 # Include non-Python files inside the waveflow package
+recursive-include waveflow/_kb *
 recursive-include waveflow *.json
 recursive-include waveflow *.yaml
 recursive-include waveflow *.yml

@@ -1,0 +1,83 @@
+# Build the pywaveflow wheel and publish it with PyPI trusted publishing (no token stored here).
+#
+#   push a tag vX.Y.Z           -> PyPI      (the tag must equal pyproject.toml's version)
+#   Actions > publish > Run     -> TestPyPI  (a dry run of the same build)
+#
+# One-time setup on each index, under the project's Manage > Publishing: add a GitHub publisher with
+# owner sdrangan, repository waveflow, workflow publish.yml, and environment `pypi` (on pypi.org) or
+# `testpypi` (on test.pypi.org).
+#
+# The wheel carries the knowledge base (waveflow/_kb/, see build_backend/waveflow_build.py); the
+# check job installs it in a clean venv and searches it from outside the checkout before anything is
+# published.  Wheel only: the sdist would carry every example's sources and outputs.
+#
+# The latest main, unreleased, is always `pip install git+https://github.com/sdrangan/waveflow`.
+name: publish
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The tag matches the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != version $version"; exit 1; }
+      - name: Build the wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build --wheel
+      - name: Check the wheel in a clean venv, outside the checkout
+        run: |
+          python -m venv /tmp/check
+          /tmp/check/bin/pip install dist/*.whl
+          cd /tmp
+          /tmp/check/bin/python -I -c "import zipfile, glob; top = {n.split('/')[0] for n in zipfile.ZipFile(glob.glob('$GITHUB_WORKSPACE/dist/*.whl')[0]).namelist()}; assert 'examples' not in top, top"
+          /tmp/check/bin/waveflow kb --text search "FFT correlation" | head -5
+          /tmp/check/bin/waveflow kb --text examples | head -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish-pypi:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-testpypi:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
