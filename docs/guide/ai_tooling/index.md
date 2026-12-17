@@ -47,6 +47,7 @@ The MCP server gives the assistant what it is missing:
 | `waveflow_list_frames`, `waveflow_get_process` | **The architecture menu, then the process.** Each *frame* is a design pattern in one system shape and one verification flow -- one host-launched kernel (`stream_inband`), a pipeline of free-running tasks (`freerun_pipeline`), several kernels on a bus (`bus_system`). The assistant chooses the frame that matches the spec, then follows its ordered steps and rules ([Frames](./frames.md)). The main rule: freeze the specification and the tests before writing the design. |
 | `waveflow_new_accel_project` | **A starting point**, for a frame that has a scaffold (today `stream_inband`): a new project copied from the frame's reference design, which builds and passes C simulation *before* you change anything. |
 | `waveflow_validate_schema`, `waveflow_get_components` | **Checks** on the schemas it writes. |
+| `waveflow_diagram`, `waveflow_diagram_kinds` | **Pictures.** It draws a proposed architecture as a sketch, or a built design, as an HTML block diagram you can drill into ([Block Diagrams](./diagrams.md)). |
 
 Three properties matter in practice:
 

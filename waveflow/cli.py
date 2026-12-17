@@ -53,6 +53,8 @@ __all__ = ["build_parser", "main"]
 
 
 def _render(cmd: str, data: dict[str, Any]) -> str:
+    if "error" in data and data.get("problems"):
+        return "\n".join([f"error: {data['error']}"] + [f"  - {p}" for p in data["problems"]])
     if "error" in data:
         extra = {k: v for k, v in data.items() if k != "error"}
         tail = f"\n  {json.dumps(extra)}" if extra else ""
@@ -162,6 +164,11 @@ def _render(cmd: str, data: dict[str, Any]) -> str:
         out += [f"installed {p}" for p in data["installed"]]
         if data["note"]:
             out.append(data["note"])
+    elif cmd == "diagram":
+        out.append(data["outline"])
+        out += [f"warning: {w}" for w in data.get("warnings", []) if f"warning: {w}" not in data["outline"]]
+        if data.get("written"):
+            out.append(f"wrote {data['written']}")
     elif cmd == "init":
         out.append(f"Set up {data['directory']} for AI coding agents")
         out += [f"  {state:<10} {path}" for path, state in data["files"].items()]
@@ -302,6 +309,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
     p.add_argument("--text", action="store_true")
 
+    diagram = sub.add_parser(
+        "diagram",
+        help="the block diagram of a module, system or simulation, or of a sketch "
+             "(docs/guide/ai_tooling/diagrams.md)",
+    )
+    diagram.add_argument("target", help="module.path:name or file.py:name -- a callable returning an "
+                                        "HwModule, HwSystem or Simulation (or one of them) -- or a "
+                                        "sketch file (.yaml / .yml / .json) or a saved graph (.json)")
+    diagram.add_argument("-o", "--out", help="where to write: an .html page (default "
+                                             "<name>_diagram.html), or the graph as .json")
+    diagram.add_argument("--json", action="store_true", dest="as_json",
+                         help="print the graph as JSON instead of writing a page")
+    diagram.add_argument("--text", action="store_true", help="print a text outline")
+
     init = sub.add_parser(
         "init",
         help="set a project up for AI coding agents: skills, AGENTS.md / CLAUDE.md, MCP server",
@@ -347,6 +368,10 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
             files=args.files,
             init=args.init,
         )
+    if args.group == "diagram":
+        from waveflow.viz.target import diagram_command
+
+        return diagram_command(args.target, out=args.out, as_json=args.as_json)
     if args.group == "init":
         from waveflow.mcp.init_project import init_project
 

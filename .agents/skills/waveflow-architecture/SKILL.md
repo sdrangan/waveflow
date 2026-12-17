@@ -91,6 +91,15 @@ Keep it to about a screen; read only what a number or a name needs.
 > **Order.** Schemas; the golden; `power_cfar` alone; each device in its harness; the system.
 > **Open.** Chirp period; whether detections need angle (a third FFT across antennas).
 
+## When they ask to see it
+
+Draw the map before any code: write it as a sketch -- a short YAML with sections `dut` (devices with
+their `blocks`, `memories`, `crossbar`), `testbench`, `environment`, `links` (`a -> b : Message`) -- and
+run `waveflow diagram sketch.yaml` (MCP: `waveflow_diagram`; `waveflow_diagram_kinds` lists the names).
+A block is a library class (`SsrFft`, `MemRStream`, `Rfdc`) or a kind (`kernel`, `host_view`, `memory`,
+`rf_channel`). Fix every error it names; a warning that a kernel touches memory means a missing adaptor.
+In a claude.ai chat, publish the page as an artifact. Format and example: `ai_tooling/diagrams.md`.
+
 ## Before you answer, check
 
 - [ ] Every block is named as a kernel (leaf or composite), an adaptor, a device or a memory.

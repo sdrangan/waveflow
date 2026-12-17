@@ -1,0 +1,433 @@
+# Plan: block diagrams -- one graph format, drawn from a sketch or from the built design
+
+Written 2026-12-17. Status: phases 1, 2 and 3 done (2026-12-17); phase 4 (proposed against built) next.
+
+## Goal
+
+An interactive block diagram (one self-contained HTML page) of any Waveflow design, at any stage:
+
+1. **Proposed.** While an agent proposes an architecture (the `waveflow-architecture` skill: a chat
+   answer, no code), the user asks "show me". The agent writes a short **sketch** of the
+   architecture and draws it in seconds, before any kernel exists. A user's answer to one of the
+   skill's open questions changes the sketch, and the diagram is drawn again.
+2. **Built.** The same page, drawn from the real objects: a module, an `HwSystem`, or a whole
+   `Simulation`.
+3. **Proposed against built.** The two graphs compared: which blocks and links the build is missing,
+   added or renamed.
+
+The diagram covers the whole picture, not only the DUT: a DUT inside its testbench, with signal
+sources, ray-traced channels, drivers, sinks, memory models and a host. Each part can be shown or
+hidden.
+
+Interaction: double-click a block to open its insides, with a breadcrumb to go back up. Hovering
+shows the parameters first and, later, resources, timing and the calibration record's confidence.
+
+**Extensible** is a requirement, not a nicety. A new block, a new kind of edge or a new testbench
+object must be drawable by registering one entry, without changing the core. An object nobody
+registered is still drawn, as a generic box, never dropped.
+
+Not goals: editing the design in the diagram (it is read-only); a schematic-quality layout of the RTL;
+replacing the hand-drawn SVGs in `docs/examples/*/make_diagrams.py` (they may move over later, but
+that is their decision).
+
+## What exists today (checked 2026-12-17)
+
+- **The structure is introspectable.** `HwModule` keeps `sub_comps` (in `add_comp` order),
+  `interfaces` (internal edges, `add_if`) and `endpoints` (`waveflow/hw/hw_module.py:375`, `:476`,
+  `:873`). An `Interface` has `endpoints["master"/"slave"]`, and each endpoint's `.comp` is its owner
+  (`waveflow/hw/interface.py:288`). A 15-line walk over `examples/ring_stub` printed every edge,
+  feedback and credit loops included, without a `Simulation` being run.
+- **A composite's own `endpoints` is empty.** Its external ports are `boundary`, derived from the
+  children (`waveflow/hw/hw_freerun.py:112`): `(name, child endpoint)` pairs. A leaf derives
+  `boundary` from `kernel_task()`.
+- **Composite edges.** `AckedStreamIF` and the credit streams are several physical streams
+  (`Interface.physical_interfaces()`, `InterfaceEndpoint.physical_endpoints()`).
+  `LockedT2pMemIF` spans the wrapper seam (`rtl_interfaces()`).
+- **Systems.** `HwSystem(sim, dut)` names the DUT. `participants()` is the testbench, derived: every
+  root `SimObj` outside the DUT (`waveflow/hw/hw_system.py:186`). `DutTop` is the DUT's root, whose
+  children are devices and memories (`:50`). `GraphSystem` builds its graph as a composite.
+- **Testbench and environment objects are `HwModule`s with endpoints.** `RtChannel` has `rf_in` /
+  `rf_out` and `RtSignalSource` has a transmit endpoint, both on `RFSampIF` edges
+  (`waveflow/rfenv/nodes.py:132`, `:280`). `StreamDriver`, `StreamSink` and `MemoryMod` are modules too.
+- **But a testbench is often itself a composite, with no DUT named.** `examples/rt_sounder`'s
+  `RtSounderTB` is a `FreeRunMod` whose children are `Rfdc`, `RtChannel`, `StreamDriver` and
+  `StreamSink` (`examples/rt_sounder/rt_sounder.py:177`). A node's role (DUT, testbench, environment)
+  therefore cannot come from the tree alone. It needs a classifier (below).
+- **Software.** `Processor` is a plain `SimObj` (`waveflow/cpu/processor.py:126`), with no endpoints.
+  `SwHost` reaches a device over the bus.
+- **Parameters** for hover: `build_params(module)` (`hw_module.py:123`), `discover_hw_const`,
+  `discover_dyn_params`. **Resources**: `get_rm(platform)` / `resource_model()` (`hw_module.py:612`,
+  `:692`), `waveflow/build/system_estimate.py`, and the record store in
+  `waveflow/calib/record_store.py`.
+- **No graph or diagram code exists in `waveflow/`.** The two `make_diagrams.py` scripts in
+  `docs/examples/` hand-place SVG primitives.
+- **Entry points to extend:** the `waveflow` CLI (`waveflow/cli.py:182`, argparse subcommands) and the
+  MCP tool registry (`waveflow/mcp/registry.py`).
+
+## Design
+
+### 1. The graph: a small, generic core
+
+`waveflow/viz/graph.py`. Plain dataclasses that serialize to JSON, with a `"version"` key. The core
+knows nothing about kernels, channels or hosts:
+
+```text
+Graph   { version, title, source: "sketch" | "module" | "system" | "simulation", root: Node }
+Node    { id, label, kind, role, attrs{}, ports[Port], children[Node], edges[Edge], ref? }
+Port    { id, label, kind, direction: "in" | "out" | "inout", attrs{} }
+Edge    { id, label, kind, src: PortRef, dst: PortRef, attrs{}, parts[Edge]? }
+Group   { id, label, role, members[node id] }      -- a boundary drawn round nodes, e.g. "DUT"
+```
+
+- **Ids are paths of local names.** For example, `tb/rfdc/tx_rf` is a port, and `tb/dac_if` is an
+  edge. A local name is the attribute name where one exists (`mux`, `m_k`), and otherwise the object's
+  name with its parent's name prefix stripped (`ring_stub0_mux_m_k` becomes `m_k`). Paths are stable
+  across runs and readable in a diff, and the sketch writes the same names.
+- **Edges live on the lowest node that contains both ends**, as `add_if` puts them. An edge to a
+  composite's boundary port joins the parent's port to the child's port.
+- **`parts`**: a composite edge (`AckedStreamIF`, a credit stream) is one edge, with its physical
+  streams as `parts`. It is drawn as one wire that can be expanded.
+- **`attrs`** is open: parameters, width, depth, message type, and resources later. The renderer shows
+  whatever the kind's hover provider puts there.
+- **`ref`** (not serialized) points to the Python object, for hover providers that compute lazily.
+
+### 2. Roles
+
+Every node has a `role`. Its default is that of its parent:
+
+| role | what | examples |
+|---|---|---|
+| `dut` | what is synthesized | kernels, adaptors, devices, on-chip memories, `DutTop` |
+| `testbench` | stand-ins around the DUT | `StreamDriver`, `StreamSink`, memory models, `SwHost` |
+| `environment` | the physical world | `RtSignalSource`, `RtChannel`, antennas, an ADC model |
+| `software` | processors and their code | `Processor`, `SwFunction` |
+| `other` | anything unclassified | a golden reference, a probe |
+
+The role is decided in this order:
+
+1. what the source says (`HwSystem.dut()` and `participants()`; the sketch's sections);
+2. the kind registry's default for the class (`RtChannel` is `environment`);
+3. the parent's role;
+4. `other`.
+
+The renderer styles each role and has a toggle per role. So one page answers both "just the DUT" and
+"the DUT in its testbench", and the DUT gets a dashed `Group` boundary.
+
+### 3. The kind registry: where extension happens
+
+`waveflow/viz/kinds.py`. A **node kind** is one entry:
+
+```python
+register_node_kind(NodeKind(
+    name="rf_channel",
+    match=RtChannel,                    # a class (isinstance), or a predicate (obj) -> bool
+    role="environment",
+    style=Style(shape="cloud", color="environment"),
+    hover=lambda node, obj: {"paths": obj.pathset.n_paths, "gain_db": obj.gain_db},
+    expand=None,                        # None: children come from sub_comps; or a custom walker
+))
+```
+
+- **Edge kinds** work the same way, matched on the `Interface` class: `stream`, `axi_mm`,
+  `crossbar`, `rf_samples` (`RFSampIF`), `credit`, `bram`, `sob`. Each has a line style and a hover.
+- **Port kinds** come from the edge kind, or from the endpoint class when the port is unbound.
+- **Most specific match wins.** The registry goes through the MRO, so a subclass entry beats its base.
+  A predicate entry has a priority.
+- **Built-in entries** live beside the core (`waveflow/viz/kinds_builtin.py`): kernel (leaf,
+  composite), device, adaptor (`MemRStream`, `MemWStream`, `QueueIn`, `QueueOut`, `RegBank`, `Rfdc`),
+  memory, crossbar, library kernels (`SsrFft`, `SystolicEngine`, `StreamBroadcast`, ...), driver,
+  sink, host, processor, RF source, RF channel.
+- **Fallback.** An object no entry matches is drawn as a generic box labelled with its class. Its
+  role comes from the parent. The extractor records it in `graph.unregistered`, and a test keeps the
+  curated examples free of them.
+- **Packages outside `waveflow/` register their own kinds** by importing `register_node_kind`. A
+  user's own design does the same. Lazily importing optional subsystems (`rfenv` needs nothing heavy
+  for this) keeps `waveflow.viz` importable alone.
+- **Sketches use the same names.** A sketch names a kind (`kind: rf_channel`) or a class
+  (`lib: SsrFft`). The registry resolves both, so a sketch cannot name a block that does not exist.
+  An unknown name is an error with the closest names suggested.
+
+### 4. Sources: four producers, one format
+
+`waveflow/viz/extract.py`:
+
+- `from_module(mod)`: the module and its tree. Ports are `endpoints`, or `boundary` for a
+  composite. Edges are `interfaces`.
+- `from_system(sys: HwSystem)`: a synthetic root with the DUT (role `dut`, a `Group`) and
+  `participants()` (role from the registry, else `testbench`). The edges between them are the
+  interfaces bound to the DUT's boundary ports, found from the endpoints' `.interface`.
+- `from_simulation(sim)`: every root `SimObj` in `sim._sim_objs` (as `participants()` filters them:
+  no interfaces or endpoints), each walked by `from_module` when it is an `HwModule`. Edges are every
+  `Interface` registered with the simulation that no node owns, placed on the root. This is the
+  "everything" view: a sounder with its channel, a processor beside its device.
+- `from_sketch(path_or_dict)`: §5.
+
+An endpoint bound to an interface whose other side is outside the drawn tree becomes a **stub port**.
+It is drawn with a short dangling wire and the peer's path on hover, so a module drawn alone still
+shows where it connects.
+
+Extraction never runs the simulation. It only reads structure, and constructing the objects is the
+caller's job.
+
+### 5. The sketch: the architecture as data
+
+`waveflow/viz/sketch.py`. YAML or JSON (YAML for people and agents). It follows the shape of the
+architecture skill's answer:
+
+```yaml
+title: Radar range-Doppler
+dut:
+  devices:
+    dev1:
+      blocks:
+        rfdc:      {lib: Rfdc}
+        range_fft: {lib: SsrFft, L: 1024}
+        wr:        {lib: MemWStream}
+    dev2:
+      blocks:
+        rd:         {lib: MemRStream}
+        dop_fft:    {lib: SsrFft, L: 256}
+        power_cfar: {kind: kernel, note: "|x|^2 and CFAR fused"}
+        q:          {lib: QueueOut}
+        regs:       {lib: RegBank}
+  memories: [ct_buf]
+  crossbar: xbar
+testbench:
+  host: {kind: host}
+environment:
+  target: {kind: rf_source, note: "two point targets"}
+  air:    {kind: rf_channel}
+links:
+  - target -> air : rf_samples
+  - air -> dev1/rfdc : rf_samples
+  - dev1/rfdc -> dev1/range_fft : Samples
+  - dev1/range_fft -> dev1/wr : Samples
+  - dev1/wr -> xbar : axi_mm
+  - xbar -> ct_buf : axi_mm
+  - dev2/power_cfar -> dev2/q : Detections
+  - host -> xbar : axi_mm
+```
+
+- **Sections set roles**: `dut`, `testbench`, `environment`, `software`. A `devices` entry is a
+  device node. `blocks` holds its kernels and adaptors.
+- **A block** is `lib:` (a registered library class, whose parameters are checked against its
+  `HwParam`s where it has them) or `kind:` (a registered kind, free-form). Optional extras are `note`,
+  `children:` (a composite), and `ports:` (when the default ports are not enough).
+- **Links** are `a -> b : label`. The label is an edge kind (`axi_mm`, `rf_samples`) or a message
+  type name (a `DataSchema` to be written, `Samples`). At sketch time a message type is only a name.
+  If it resolves to a class, hover shows its fields. Ports are made implicitly per link unless named
+  (`a.m_out -> b.s_in`).
+- **Validation** runs on load: unknown kinds or classes, links to missing blocks, and a kernel with a
+  non-stream link. That last one is the skill's own rule ("a kernel works on streams only"), reported
+  as a warning that names the adaptor that is missing.
+
+### 6. The renderer
+
+`waveflow/viz/render.py` writes one self-contained HTML file (`render_html(graph, path)`), with the
+graph JSON embedded and no network access needed.
+
+- **Layout: ELK (elkjs), layered with ports.** It draws orthogonal wires, ports fixed to the sides
+  (inputs on the west, outputs on the east), and nested graphs. Only the level being viewed is laid
+  out, with its children collapsed. Double-click lays out the child's level. The renderer draws SVG
+  itself from ELK's coordinates (no diagram framework).
+- **Vendored.** One minified `elk.bundled.js` goes in `waveflow/viz/assets/`, as package data, with
+  its version and license recorded. See *Open questions* on the license.
+- **On the page:**
+  - a breadcrumb;
+  - a toggle per role (DUT, testbench, environment, software);
+  - a legend generated from the registry entries in use;
+  - a hover card;
+  - a click that pins the card;
+  - expanding a composite edge;
+  - search by name;
+  - download as SVG.
+- **Style** uses colour tokens per role and kind, legible in light and dark (`dataviz` skill palette
+  rules).
+- **The proposed-against-built view (§8)** adds a fourth state to every element: added, removed,
+  renamed, or the same.
+
+### 7. Hover providers: in layers
+
+The hover card shows `attrs`, grouped by provider. Each provider is a function
+`(node, obj) -> dict` registered on a kind, or globally:
+
+1. **Parameters** (phase 2): `HwParam` / `HwConst` / `DynParam` values, the class, and the module
+   path. On an edge: the message type, width, depth, and the parts of a composite edge.
+2. **Planning numbers** (phase 5): for a sketch's library blocks, the record store's resources and
+   timing on a named platform (`xczu48dr_250mhz_vitis2025_1` by default). A block with no record is
+   shown as unpriced, not guessed.
+3. **Resources** (phase 5): for built modules, `get_rm(platform)` predictions with their
+   `confidence`, and `estimate_system` totals on the DUT root.
+4. **Run results** (later): after a pysim run, per-edge words and peak occupancy from `xfer_log`.
+
+Every number names its platform and tool version (CLAUDE.md: "a measured number belongs to a tool
+version").
+
+### 8. Proposed against built
+
+`waveflow/viz/diff.py`: `diff_graphs(sketch_graph, built_graph)` matches nodes by path, then by
+kind with the same neighbours, and edges by their endpoint paths. It returns added / removed /
+renamed / same for each element. The renderer colours them, and a text summary is printed. Matching
+is lenient where the sketch is vaguer than the build: a sketch block with no ports matches any ports,
+and a `kind: kernel` matches any kernel class.
+
+### 9. Entry points
+
+- **CLI**:
+  - `waveflow diagram <target> [-o out.html] [--role dut,testbench,...] [--json]`
+  - `<target>` is one of:
+    - a sketch file (`.yaml` / `.json`);
+    - `pkg.module:callable`, which returns an `HwModule`, an `HwSystem` or a `Simulation`;
+    - `path/to/file.py:callable`.
+  - `--against sketch.yaml` adds the diff view.
+- **MCP**:
+  - `waveflow_diagram(sketch=..., target=..., against=...)` writes the HTML and returns its path and
+    a text outline (the agent can check its own sketch without a browser);
+  - `waveflow_diagram_kinds()` lists the registered kinds and library classes a sketch may name.
+- **Skill**: one paragraph in `waveflow-architecture`. When the user asks for a picture, write the
+  map as a sketch (§5), run `waveflow diagram`, and give the page to the user. Then one line in
+  `waveflow-system`: diagram the built system with `--against` the sketch. The skills are copied from
+  `waveflow/skills/`, so edit the source there.
+- **Guide**: `docs/guide/ai_tooling/diagrams.md` (or under `systems/`), covering the sketch format,
+  the roles, registering a kind, and the CLI.
+
+## Phases
+
+Each phase ends green on `pytest -m "not vitis and not xsi and not gem5 and not sionna"`.
+
+1. **Core and extraction.** `graph.py`, `kinds.py`, `kinds_builtin.py`, `extract.py`
+   (`from_module`, `from_system`, `from_simulation`), and JSON output (`waveflow diagram --json`).
+   Tests in `tests/viz/`:
+   - `ring_stub`: 3 children, 5 internal edges with the right endpoint paths, and 3 boundary ports
+     mapped to the right children;
+   - `rt_sounder`'s `RtSounderTB`: `RtChannel` has role `environment`, the driver and sink have role
+     `testbench`, and two `rf_samples` edges;
+   - one `HwSystem` (a harness around a curated kernel): the DUT is grouped, and participants are
+     outside it;
+   - an unregistered class is drawn generic and listed in `unregistered`;
+   - a composite edge has `parts`;
+   - JSON round-trips.
+2. **Renderer.** Vendored ELK, `render.py`, drill-down, breadcrumb, role toggles, a parameter hover,
+   and SVG export. Tests:
+   - the HTML embeds valid JSON and references no network URL;
+   - a Playwright smoke test (Chromium is pre-installed) loads `ring_stub`'s page, double-clicks
+     into a child, checks the breadcrumb, hovers a node and finds the card, and has zero console
+     errors.
+3. **Sketch and agent path.** `sketch.py` (load, validate, and `from_sketch`), the MCP tools, the
+   `waveflow-architecture` skill paragraph, and the guide page. Tests:
+   - the radar sketch above loads and draws;
+   - an unknown `lib` gives an error naming close matches;
+   - a kernel-to-memory link warns that an adaptor is missing;
+   - every built-in kind name and library name in the guide page resolves.
+4. **Proposed against built.** `diff.py`, `--against`, and diff colouring. Tests: a sketch of
+   `ring_stub` written by hand matches its build exactly. Removing one link from the sketch reports it
+   as added in the build, and renaming one block reports a rename.
+5. **Hover: planning numbers and resources.** Record-store lookups for sketch blocks, and
+   `get_rm` / `estimate_system` for built ones, each with platform, version and confidence. Tests on
+   a library block with a record (`SsrFft`), one without (unpriced), and a built system's totals
+   against `estimate_system`.
+
+Later, not in this plan: run results on edges; sketch-to-scaffold (stubs from a sketch); moving the
+`docs/examples/*/make_diagrams.py` figures over.
+
+## Decisions (2026-12-17, with the owner)
+
+1. **ELK is bundled.** An unmodified `elk.bundled.js` ships in `waveflow/viz/assets/`, with these
+   beside it:
+   - the EPL-2.0 text (`ELK_LICENSE`);
+   - a `THIRD_PARTY_NOTICES` entry giving elkjs, the version, the license, and the source URL at
+     that version.
+
+   That file stays EPL-2.0 inside the package. The rest of Waveflow keeps its own license.
+2. **Sketches are YAML** (JSON is also accepted). `pyyaml` becomes a declared dependency.
+3. **Names.** The CLI command is `waveflow diagram`, and the package is `waveflow/viz/`.
+4. **Where the page goes.** In Claude Code, the HTML is written into the project. In a claude.ai
+   chat, the agent publishes the page as an artifact until a wheel with `waveflow` can run in the
+   chat's sandbox (`plans/try_in_claude.md`).
+
+## Phase 1 as built (2026-12-17)
+
+`waveflow/viz/` (`graph.py`, `kinds.py`, `kinds_builtin.py`, `extract.py`, `target.py`), the
+`waveflow diagram <target> [-o out.json] [--text]` command (JSON and a text outline; the HTML page is
+phase 2), and `tests/viz/` (46 tests). Settled while building it:
+
+- **Hub nodes.** An interface with more than two sides, or whose kind says `hub` (the crossbars), is a
+  node with a port per side. It is placed on the module that registered it with `add_if` (so
+  `DutTop`'s crossbar is drawn inside the DUT), with an edge per side.
+- **Partly drawn interfaces are stubs.** An interface with an end outside the drawn tree (a module
+  drawn alone) is not an edge: the port records `attrs["peer"]` and `attrs["link"]`. So do the
+  host's one-sided queue views (`MmQueueInIF` / `MmQueueOutIF`), which are an API, not a wire.
+- **Port names.** A port's name is the endpoint's name with its module's prefix stripped. When the
+  name does not carry that prefix (`rf_samp_if_tx0`), it is the attribute that holds the endpoint
+  (`rf_in`).
+- **Boundary names in views.** A wire through a composite's boundary is labelled, from either side,
+  by the composite's boundary name for its inner port (`s_in`), else by the inner port's path.
+- **A routed credit stream** (`MmCreditStreamIF`) is its own kind, `routed_credit`: the logical link,
+  drawn dashed. Its physical path through the bus writers and the crossbar is drawn as well.
+- **A testbench built as a composite** (`RtSounderTB`): when the root's kind gives no role and
+  something under it is a testbench or environment object, the root's role is `other`. Its children
+  keep their own roles.
+- **`from_simulation` draws** every `HwModule` root, and any other object only when a non-fallback
+  kind is registered for it (a `Processor` yes, a helper `SimObj` no).
+- **Hover failures do not fail the diagram.** A hover or a property that raises costs that detail
+  only (`attrs["hover_error"]`).
+
+## Phase 2 as built (2026-12-17)
+
+`waveflow/viz/render.py` (`render_html`, `write_html`, `page_data`), `waveflow/viz/assets/`
+(`diagram.js`, `diagram.css`, and elkjs 0.12.2 with `ELK_LICENSE.md` and `ELK_NOTICE.md`),
+`THIRD_PARTY_NOTICES.md`, the package-data rule `"waveflow.viz" = ["assets/*"]`, and
+`tests/viz/test_render.py` plus `tests/viz/browser_smoke.js`. `waveflow diagram` now writes the page:
+`-o x.html` (default `<root>_diagram.html`), `-o x.json` for the graph, `--json` to print it.
+
+- **Views are computed in Python, not JavaScript.** The page embeds `view()` of every level, so the
+  projection the tests check is the one drawn. The script only lays out and draws.
+- **Ports are placed by the page, and ELK routes the wires.** ELK's own port placement ignored the
+  title band (`portsSurrounding`), so ports use `FIXED_POS`: inputs down the west side and outputs
+  down the east, under the title, in the order the level lists them. ELK cannot reorder them to
+  remove crossings. If that matters on bigger designs, order each side by the position of its
+  peers.
+- **Boundary terminals.** A wire leaving the viewed level ends on a small rounded terminal, named
+  as in `view()`. A terminal that sends is constrained to the first layer, and one that receives to
+  the last.
+- **Arrowheads are drawn as paths, not SVG markers**, so each takes its wire's colour, and the SVG
+  export (the level with the page's CSS inlined) renders standalone.
+- **The page is about 1.7 MB**, almost all of it ELK. It loads nothing. The browser test fails on
+  any request that leaves the page.
+- **The browser test uses Node Playwright** (preinstalled in the cloud container; the Python
+  package is not installed). It is skipped, saying why, where `node` with `playwright` is absent.
+- **Wheel check.** The assets are copied into the wheel's build tree. The wheel build in this
+  container stops later, at a pre-existing setuptools error (`install_layout`), the same one that
+  fails `tests/mcp/test_kb_bundle.py`.
+
+## Phase 3 as built (2026-12-17)
+
+`waveflow/viz/sketch.py` (`load_sketch`, `from_sketch`, `SketchError`), `waveflow/mcp/diagram_tools.py`
+(`waveflow_diagram`, `waveflow_diagram_kinds`, both profiles), a "When they ask to see it" section in
+the `waveflow-architecture` skill, the guide page `docs/guide/ai_tooling/diagrams.md` (with a row in the
+AI Tooling tools table and a line in the server's instructions), `pyyaml>=6.0` as a dependency, and
+`tests/viz/test_sketch.py`. `waveflow diagram` takes a sketch file (`.yaml`, `.yml`, `.json`) or a graph
+saved as `.json`; the page is named after the file.
+
+- **The guide's sketch is the test's sketch.** The tests read the first YAML block of the guide page,
+  so the example a reader copies is known to draw with no warning. Every kind named in the guide's
+  table and every edge kind named in its link paragraph is resolved by a test.
+- **`QueueOut` and `RegBank` are not library classes**: they are descriptors of `build_mm_device`. A
+  sketch names them `{kind: host_view, note: ...}`. The registered host-view classes (`MemSlaveRStream`
+  and the rest) are what a built design draws.
+- **YAML reads `- a -> b : X` as a one-key mapping**, `{"a -> b": "X"}`. The loader accepts that
+  form, so the natural spelling works unquoted.
+- **A crossbar is a hub node** (`kind: crossbar`, `attrs.hub`), as in extraction. A link to it with no
+  label takes its kind.
+- **Composites get boundary maps.** A port a link leaves a device by is named by its own name (the
+  block at the other end), or `<block>_<name>` where two clash (`rd_xbar`, `q_xbar`). The result is
+  `air` on the DUT's edge, not `dev1/rfdc/air`.
+- **Errors, then warnings.** Every problem is collected before `SketchError` is raised. A link to a
+  block that already failed says nothing more. Warnings (a kernel on a link that is not a stream; a
+  parameter the class's dataclass fields lack, with close names) go to `Graph.warnings`. The CLI
+  prints them, and the page shows them in the side panel.
+- **Library parameters are checked only where the class imports and is a dataclass.** An optional
+  subsystem that is not installed skips the check rather than failing the sketch.
+- **`test_kb_bundle`** compares the bundle with git-tracked files, so it fails while a new guide page
+  is uncommitted, and passes once it is committed.
+
