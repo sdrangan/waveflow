@@ -1,6 +1,7 @@
 # chest_kr to RTL: C6 of the Get started example
 
-**Status: not started (2026-12-17).** For a session on the lab machine (Vitis HLS, Vivado and xsim 2025.1).
+**Status: done (2026-12-17)**, on the lab machine (Vitis HLS, Vivado and xsim 2025.1). Results and what
+departed from the steps: [Result](#result), at the end.
 
 ## Goal
 
@@ -86,3 +87,42 @@ diagram, `waveflow-timeline` (`add_activity_step` after a traced XSI run).
 If Waveflow lacks something the bodies or the calibration need (for example, the CFO run's finding that a
 timed phase cannot start its output partway into its input), do not work around it: name it as an extension
 in this plan and stop for review.
+
+## Result
+
+All of *Done when* holds (Vitis HLS / xsim 2025.1, xczu48dr, 4 ns):
+
+- **Bodies** (`examples/chest_kr/src/`): every loop at II = 1. Bit-exact first in a throwaway C testbench at
+  P = 4, 8, 16 and 32, then at RTL.
+- **compare**: no mismatch on `test`, `bad_table` and `stream` (the four Munich slots fitted easily).
+- **csynth**: the estimator at P = 8 takes 44 DSP, 52 BRAM_18K, 4,344 FF and 7,286 LUT, the clock estimated
+  at 2.91 ns. The FIR alone at P = 4 / 8 / 16 takes 16 / 32 / 64 DSP and 50 / 50 / 52 BRAM_18K.
+- **Latency**, from the last pilot to the estimate's last word: 108,122 cycles at RTL, 108,120 in pysim
+  with the fitted records (108,124 with the seeds). End to end pysim is 3 cycles early. The three cycles
+  are the composite's two register slices and the pilot link's FIFO, which a pysim interface does not carry.
+  fft_corr shows the same kind of gap (-2).
+- **Tests**: `tests/examples/test_chest_kr_pysim.py` now pins the calibrated values. The new
+  `tests/examples/test_chest_kr_xsi.py` has four `-m xsi` gates (`WANT_XSI_GATES` 653 -> 657) and one
+  tool-free test of pysim against the RTL's cycles.
+- **Docs**: a C6 section on the page with `timeline_rtl.svg` / `.html`; the brief's metrics updated.
+
+Where it departed from the steps, and why:
+
+- **The phases.** `rx.enter` (command -> first data word) measured the gap before symbol 0, not the body.
+  `DmrsLs` now has `tag` (two leads: the command, the signs), `data` and `pilots` (a symbol's first word in
+  to its first word out). `WienerFir` gained `resp`, `status` and `bad` beside `fir`. `SEEDS` holds a seed
+  for each, and each is the fallback where no record exists (P != 8: P is a template argument, so another
+  P is another piece of RTL).
+- **Calibration in shells** (`harness(..., context="internal")`, `shell_of`), the stage on FIFOs as it
+  sits in the estimator (`waveflow-performance`). The `calib` workload made each lead bind in some slot.
+  The first one did not, and the FIR's table lead was fitted to the gap it happened to see (2,489, now
+  1,686): the fit takes a lead's lower envelope.
+- **Two body faults that only RTL showed.** (1) The FIR's spare tap past T read a pilot word never
+  written. Its weight was zero, but X x 0 is X at RTL, so the operand is now zeroed too. (2) `rx` ran one
+  loop over the slot's 14 symbols. Its pipeline held each symbol's last words until the next symbol
+  pushed them out, so the DMRS pilots left 5,644 cycles late. It is now a loop per symbol, which drains
+  as it ends. The model was right; the RTL check against it found the fault.
+
+Nothing Waveflow lacked blocked a step. One observation for later: a pysim interface carries no FIFO or
+register-slice latency, so a composite's pysim runs a few cycles early end to end, by the count of slices
+and FIFOs on the path.

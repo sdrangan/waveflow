@@ -1,9 +1,11 @@
 """Step C4 of plans/docs_and_first_answer.md Part C: the channel estimator as timed pysim (examples/chest_kr).
 
 Each stage alone and the composite against the golden, every output's bursts counted (an error is fatal,
-so nothing after it is answered); then the timing the plan claims: the estimate within one slot of the
-DMRS at P = 8, and a FIR too small for the slot holding back the FFTs (samples a receiver would lose).
-The timing is seeded, not measured (``chest.SEEDS``): these tests pin the plan, not the RTL.
+so nothing after it is answered); then the timing: the estimate within one slot of the DMRS at P = 8, and a
+FIR too small for the slot holding back the FFTs (samples a receiver would lose).  At P = 8 each stage is
+timed by its own calibration record (step C6, ``plans/chest_kr_rtl.md``: fitted alone at RTL in its shell,
+Vitis HLS / xsim 2025.1); a size with no record falls back to the seeds (``chest.SEEDS``).  The RTL itself
+is ``test_chest_kr_xsi.py``.
 """
 from __future__ import annotations
 
@@ -63,11 +65,15 @@ def test_the_hardware_estimate_is_the_c3_golden() -> None:
 
 
 def test_the_estimate_is_out_within_a_slot_at_p8() -> None:
-    """The brief's latency, one slot after the DMRS symbol, at P = 8: a subcarrier every 33 cycles, so
-    3,275 x 33 + the first word's lead, every slot alike; the input never held back."""
-    _sysm, tr = tl.run(8)
+    """The brief's latency, one slot after the DMRS symbol, at P = 8: the last pilot's lead (a subcarrier's
+    33 MAC cycles and the pipeline, fitted: 45) then a subcarrier every 33 cycles, 3,275 x 33 -- 108,120
+    cycles, every slot alike; the input never held back."""
+    sysm, tr = tl.run(8)
     rows = tl.summary(tr)
-    want = (33 + ch.SEEDS["fir.depth"]) + (ch.N_SC - 1) * 33          # the lead, then the fill
+    fir = sysm.dut().fir.fir_phase.predict()
+    want = fir["pilots"] + fir["fill"]                                # the lead, then the fill
+    assert fir["fill"] == (ch.N_SC - 1) * 33
+    assert want == 108_120
     assert [r["latency"] for r in rows] == [want] * len(rows)
     assert want < ch.SLOT_CYCLES
     assert tr.lane("rx.s_in").spans[-1][1] == pytest.approx(len(rows) * ch.SLOT_CYCLES, abs=0.5)
@@ -82,10 +88,53 @@ def test_a_fir_too_small_holds_back_the_ffts() -> None:
     assert tr.lane("rx.s_in").spans[-1][1] > len(lat) * ch.SLOT_CYCLES
 
 
-def test_the_phases_are_seeded_not_calibrated() -> None:
-    """No RTL yet: every phase predicts its seed, and the seeds are the ones ``chest.SEEDS`` labels."""
+def _stage(cls, p: int = 8):
+    """A stage as it sits in the estimator at P = *p*."""
     from waveflow.simulation.simulation import Simulation
 
-    fir = ch.WienerFir(name="fir", sim=Simulation(), macs_per_cycle=8)
+    est = ch.ChestEst(name="chest_est", sim=Simulation(), macs_per_cycle=p)
+    return next(c for c in est.sub_comps.values() if isinstance(c, cls))
+
+
+@pytest.mark.parametrize("cls", [ch.DmrsLs, ch.WienerFir])
+def test_each_stage_is_timed_by_its_own_calibration(cls) -> None:
+    """At P = 8 every phase of each stage comes from a record in ``chest.CALIB``, fitted alone at RTL in the
+    stage's calibration shell (``chest_build --through <stage>_calib_phases``, ``context="internal"``) and
+    filed under its identity -- found from the stage as it sits in the estimator, not from a seed."""
+    from waveflow.calib.phases import stored_phases
+    from waveflow.calib.record_store import ModuleStore
+
+    stage = _stage(cls)
+    rec = stored_phases(ModuleStore(ch.CALIB), stage)
+    assert rec is not None, f"{cls.__name__}: no calibration record in {ch.CALIB}"
+    assert "vitis" in rec.provenance.tool and rec.payload["context"] == "internal"
+    assert set(rec.payload["phases"]) == set(stage.timing_phases)
+    for name, phase in stage.timing_phases.items():
+        for span, params in rec.payload["phases"][name].items():
+            assert phase.predict()[span] == pytest.approx(params["intercept"]), (name, span)
+            assert rec.payload["max_abs_residual"][name][span] == 0, (name, span)
+
+
+#: The fitted values (Vitis HLS / xsim 2025.1), each against its seed: the FIR's pipeline was assumed 16
+#: deep and is 12 (``fir.pilots`` 45, not 49); the LS's product takes 4 cycles, not 2.
+FITTED = {("rx", "tag", "cmd"): 119, ("rx", "tag", "signs"): 1, ("rx", "data", "lat"): 0,
+          ("rx", "pilots", "lat"): 4, ("fir", "resp", "pilots"): 1, ("fir", "fir", "pilots"): 45,
+          ("fir", "fir", "table"): 1686, ("fir", "fir", "fill"): 108_075, ("fir", "status", "status"): 1,
+          ("fir", "bad", "bad"): 0}
+
+
+def test_the_fitted_values_are_the_ones_the_page_quotes() -> None:
+    stages = {"rx": _stage(ch.DmrsLs), "fir": _stage(ch.WienerFir)}
+    got = {(s, ph, sp): v for s, m in stages.items() for ph, p in m.timing_phases.items()
+           for sp, v in p.predict().items()}
+    assert got == FITTED
+
+
+@pytest.mark.parametrize("p", [4, 16])
+def test_a_size_with_no_record_falls_back_to_the_seeds(p) -> None:
+    """Only P = 8 was calibrated: another size is another piece of RTL (P is a template argument), with no
+    record, so its FIR is timed by the seeds -- a plan again, labelled so."""
+    fir = _stage(ch.WienerFir, p)
     pred = fir.fir_phase.predict()
     assert pred["fill"] == (ch.N_SC - 1) * fir.ii and pred["pilots"] == fir.ii + ch.SEEDS["fir.depth"]
+    assert fir.resp_phase.predict()["pilots"] == ch.SEEDS["fir.resp"]

@@ -1,16 +1,20 @@
-"""timeline.py -- the timed pysim's run, what it says, and the timeline to explore (step C4).
+"""timeline.py -- the timed pysim's run, what it says, and the timeline to explore (steps C4 and C6).
 
 Runs the estimator (``chest.ChestEst``) on the ``stream`` scenario (four Munich slots back to back) for
 each FIR size of :data:`P_SWEEP`, and reports per size: the latency from the DMRS symbol's last word to
 the estimate's last word, whether the FIR keeps up with the slots, and how many data symbols the
 equalizer must hold until the estimate is out.  Writes ``figures/latency.csv``, the run at the default
 size as an activity trace (``figures/stream.activity.json``), its interactive timeline
-(``figures/timeline.html``) and a band figure (``figures/timeline.svg``)::
+(``figures/timeline.html``) and a band figure (``figures/timeline.svg``); and, once the estimator's ``test``
+run has been traced at RTL (``chest_build --through trace_activity``), one slot with each pysim lane above
+its RTL twin (``figures/timeline_rtl.svg``, ``figures/timeline_rtl.html``)::
 
     python -m examples.chest_kr.timeline
 
-**The timing is a plan** (``chest.SEEDS``): the links at a word a cycle, the FIR at ``ceil(4 x 65 / P)``
-cycles a subcarrier, pipeline depths assumed.  No RTL exists yet.
+**The timing.**  At P = 8 each stage's phases are calibrated: fitted alone at RTL in the stage's calibration
+shell, filed in ``chest.CALIB`` (Vitis HLS / xsim 2025.1).  The other sizes of the sweep have no record, so
+their FIR is timed by the seeds (``chest.SEEDS``: a pipeline depth assumed) -- for them the timing is still
+a plan.
 """
 from __future__ import annotations
 
@@ -25,6 +29,9 @@ from waveflow.simulation.simulation import Simulation
 from waveflow.utils.activity import ActivityTrace
 
 FIGURES = Path(__file__).resolve().parent / "figures"
+#: The estimator's ``test`` run traced at RTL, with pysim's run beside it (``chest_build``'s
+#: ``trace_activity``: ``activity_pysim.json``, ``activity_rtl.json``).
+TRACE_RUN = Path(__file__).resolve().parent / "xsi_work" / "trace_chest_est_top"
 P_SWEEP = (4, 6, 8, 16)
 P_DEFAULT = 8
 KIND = "stream"
@@ -89,10 +96,64 @@ def figure(tr: ActivityTrace, path: Path) -> None:
              ("fir.fir.fill", "estimate", "#f47230"),
              ("fir.m_status", "status", "#f47230")]
     spec = [(label, tr.lane(p).cycles(), colour) for p, label, colour in lanes]
-    fig, _ax, _ = ActivityDiagram(spec).plot(mode="band", title="Four Munich slots, P = 8 (timing: a plan, no RTL yet)")
+    fig, _ax, _ = ActivityDiagram(spec).plot(mode="band", title="Four Munich slots, P = 8 (timing: calibrated at RTL)")
     fig.set_size_inches(10, 3.4)
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
+
+
+#: The lanes of :func:`rtl_figure`, pysim above RTL, one colour a stage: rx blue, the pilot link aqua,
+#: fir orange.
+RTL_LANES = [("symbols in", "rx.s_in", "#257de0"),
+             ("data out", "rx.m_d", "#257de0"),
+             ("pilots, rx out", "rx.m_p", "#00b894"),
+             ("pilots, fir in", "fir.s_p", "#00b894"),
+             ("estimate", "fir.m_out", "#f47230"),
+             ("status", "fir.m_status", "#f47230")]
+
+
+def _messages(tr: ActivityTrace, label: str, path: str, colour: str) -> tuple:
+    """A lane as its messages, each from its first handshake to its last: what both runs measure alike.
+    (An RTL lane's own cycles are its beats -- the pilots every other cycle, the estimate every 33 -- which
+    at a slot's scale are thousands of slivers; the interactive page keeps them.)"""
+    spans = tr.lane(path).spans
+    cyc = np.concatenate([np.arange(int(a), int(b) + 1) for a, b in spans]) if spans else np.zeros(0, int)
+    return label, cyc, colour
+
+
+def rtl_traces(run: Path = TRACE_RUN) -> tuple[ActivityTrace, ActivityTrace]:
+    """The traced ``test`` run's ``(pysim, rtl)`` activity, the RTL aligned to pysim on the first input."""
+    return (ActivityTrace.load(run / "activity_pysim.json"), ActivityTrace.load(run / "activity_rtl.json"))
+
+
+def rtl_figure(run: Path = TRACE_RUN, out: Path = FIGURES) -> list[dict]:
+    """Slot 1 of the traced ``test`` run, each pysim lane above its RTL twin, by message
+    (``figures/timeline_rtl.svg``), and both runs, every beat, on the interactive timeline
+    (``figures/timeline_rtl.html``).  Returns each run's
+    :func:`summary`."""
+    import matplotlib
+
+    matplotlib.use("svg")
+    import matplotlib.pyplot as plt
+
+    from waveflow.utils.timing import ActivityDiagram
+    from waveflow.viz.timeline import write_timeline
+
+    pysim, rtl = rtl_traces(run)
+    end = summary(rtl)[0]["h_end"]
+    plt.rcParams["svg.hashsalt"] = "chest_kr_rtl"
+    lanes = [_messages(tr, f"{label} ({who})", path, colour) for label, path, colour in RTL_LANES
+             for who, tr in (("pysim", pysim), ("RTL", rtl))]
+    fig, _ax, _ = ActivityDiagram(lanes).plot(
+        mode="band", trange=(0, end + 2_000),
+        title="One street-canyon slot, P = 8: pysim (calibrated) above RTL (Vitis 2025.1)")
+    fig.set_size_inches(10, 4.6)
+    out.mkdir(exist_ok=True)
+    fig.savefig(out / "timeline_rtl.svg", bbox_inches="tight")
+    plt.close(fig)
+    write_timeline([pysim, rtl], out / "timeline_rtl.html",
+                   title="chest_kr: the test scenario, pysim (calibrated) and RTL (Vitis 2025.1), P = 8")
+    return [summary(pysim), summary(rtl)]
 
 
 def main() -> None:
@@ -107,10 +168,15 @@ def main() -> None:
             w.writerow({k: (f"{v:.3f}" if isinstance(v, float) else v) for k, v in r.items()})
     _sysm, tr = run(P_DEFAULT)
     tr.save(FIGURES / "stream.activity.json")
-    write_timeline([tr], FIGURES / "timeline.html", title="chest_kr: four Munich slots, P = 8 (timing: a plan)")
+    write_timeline([tr], FIGURES / "timeline.html", title="chest_kr: four Munich slots, P = 8 (timing: calibrated at RTL)")
     figure(tr, FIGURES / "timeline.svg")
     for r in summary(tr):
         print(r)
+    if (TRACE_RUN / "activity_rtl.json").exists():
+        for name, rows in zip(("pysim", "RTL"), rtl_figure()):
+            print(name, rows)
+    else:
+        print(f"no traced RTL run in {TRACE_RUN}: python -m examples.chest_kr.chest_build --through trace_activity")
 
 
 if __name__ == "__main__":
