@@ -46,6 +46,23 @@ system around them and the tests that keep them honest.
 10. **If Waveflow cannot express it, do not wire around it** (`build/xsi_system.md`, *What it does not
     do yet*): say so and propose the extension that would express it (`waveflow-start`, its rules).
 
+## The workload, for an open question
+
+When the design starts from a question rather than a spec (`waveflow-architecture`, *From the answer to
+the brief*), the scenarios come first, as a **seeded generator** in its own module: a scenario is a pure
+function of `(seed, its parameters)`, and the golden, pysim and later the RTL all run on it.
+
+- **Channels and signals.** Where a geometry matters, a ray-traced channel: Sionna RT through
+  `waveflow.rfenv` (`rf/rfenv/index.md`), traced once into committed channel files (`load_or_trace`
+  with `retrace="never"`, so the rest needs only numpy), and a `-m sionna` test that retraces and
+  compares. Otherwise a statistical channel at stated parameters (a delay spread, a Doppler).
+- **Independent seed streams per factor**, so changing the SNR changes the noise and nothing else, and
+  the curves are smooth.
+- **Traffic**, when it matters: an arrival process, and the worst case (every slot full) for throughput.
+- **Test the generator itself**: its delay spread, noise variance and seeding, before anything uses it.
+
+The worked case is `chest_kr` (`examples/chest_kr/index.md`: `workload.py`, `rt_channels.py`).
+
 ## Which page to read before which step
 
 Read the page **before** writing the code, with `waveflow_get_doc` (MCP) or the `docs/guide/` checkout.

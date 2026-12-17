@@ -95,7 +95,8 @@ the next steps (below). Keep it to about a screen; read only what a number or a 
 
 **Next steps, as a choice.** Close with one line offering two or three concrete next steps, not a bare
 "should I build it?": *draw it* (`waveflow-diagram`), *work it out at your numbers* (the regimes, a rate
-check, a budget), *what it would cost* (`waveflow-performance`), *start building* (the golden first).
+check, a budget), *what it would cost* (`waveflow-performance`), *pin it down* (a one-page brief, *From the answer
+to the brief* below), *start building* (the golden first).
 When they say to go ahead and design or build, that is the next turn's work: follow the process for the
 closest frame (`waveflow frames --text`, `waveflow process <frame> --text`) and the skills in the build
 order above, starting with the messages and a bit-exact golden.
@@ -121,6 +122,29 @@ channels or hypotheses, the part. Answer anyway, then ask -- a list of questions
 6. **Offer the next steps** (above), one of them exploration: which option is cheapest at their numbers,
    and whether it keeps up under load, is what Waveflow's simulation and measured records answer
    (`waveflow-performance`).
+
+## From the answer to the brief
+
+When the person accepts the first answer or asks to go on, the next turn writes **the brief**: one page,
+a markdown file beside the sketch, that turns the answer's open questions into decisions the person accepts
+or changes. It is the first place they commit to anything; no code yet.
+
+- **The parameters**, a table of value and why: rates, sizes, channels or antennas, the part and clock,
+  and the timing that sets every deadline (a symbol, a frame, a slot in cycles).
+- **The algorithm** as the answer proposed it, and **what is precomputed** and by whom.
+- **The workload** in outline: the channels or signals, the sweep (SNR, delay spread, load), the traffic.
+- **The metrics and their targets**, each with the step that measures it: the one a user of the result
+  feels (an estimator's SNDR loss after equalization, a detector's miss rate at a false-alarm rate, a
+  BER), not a proxy; the fixed point's own loss; throughput, latency and resources.
+- **Out of scope**, and **the questions left to the person**, numbered.
+
+Then each later step ends the same way: what was decided, written into the brief with its date (a
+question answered is struck through and answered; a metric gets its measured value), and the next step
+as a choice. The steps, each with its skill: **the workload** (`waveflow-system`, *The workload*),
+**the golden**, float first, judged by the metric (`waveflow-fixed-point`, *Float first*), **a timed
+pysim** before any RTL (`waveflow-performance`, *Timed before RTL*; `waveflow-timeline` to see it).
+Don't make several of these steps in one turn: the person decides between them. The worked case is
+`chest_kr` (`examples/chest_kr/index.md`; its brief: `waveflow_get_example("chest_kr", file="brief.md")`).
 
 ## The shape of an answer
 

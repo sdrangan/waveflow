@@ -33,6 +33,13 @@ every name below is one call away.
 
 All of these are also `waveflow kb <cmd>` on the command line.
 
+**Starting from an open question** -- the rates, sizes or part not given, or the algorithm still to
+choose -- four steps come before Stage 1's frozen specification, each ending with the person's
+decision: a one-page brief, a seeded workload, the golden in floating point then fixed point judged by
+an operational metric, and a timed pysim that sizes the design.  The skills `waveflow-architecture`
+(*From the answer to the brief*), `waveflow-system`, `waveflow-fixed-point` and `waveflow-performance`
+say how; the worked case is `waveflow_get_doc("docs/examples/chest_kr/index.md")`.
+
 **The picture, and the order of the work:** `waveflow_get_doc("docs/guide/systems/index.md")` --
 *Waveflow Architecture*: what a Waveflow system is (a testbench and a DUT, the DUT a tree of kernels,
 adaptors and devices, any module the DUT of its own harness), the three levels of simulation (the golden;
