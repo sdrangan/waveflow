@@ -9,6 +9,8 @@ summary: "The second kernel example: a stream-only pipeline of three free-runnin
 
 # Block equalizer
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 A receiver's equalizer as a **pipeline of free-running modules on streams**. Symbols arrive in rows, each
 row through its own channel `h[i]` with noise of variance `N[i]`; the kernel computes, per row, the MMSE
 equalizer

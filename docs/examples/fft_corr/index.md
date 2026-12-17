@@ -9,6 +9,8 @@ summary: "The library FFT used as a block in your own design: a circular cross-c
 
 # An FFT correlator from library FFTs
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 The circular cross-correlation of two frames `x`, `y` of `L = 1024` complex samples, by FFT:
 
 $$

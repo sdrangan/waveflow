@@ -9,6 +9,8 @@ summary: "A kernel the host configures over the bus. A free-running FIR whose ta
 
 # A memory-mapped FIR
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 [The polynomial on a bus](../stream_kernel_mm/index.md) put a stream-only kernel behind memory-mapped
 queues, reached by a host over a crossbar. This example keeps that shape and adds what a kernel the
 host **configures** needs: a **register bank** beside the queues, an **order** between a config and the

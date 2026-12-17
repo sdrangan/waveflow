@@ -8,6 +8,8 @@ summary: "The shared-kernel example: a three-channel overlap-save filter bank on
 
 # One FFT shared by every channel
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 A **filter bank**: `C = 3` channels, each with its own FIR filter, filtered by overlap-save on **one**
 FFT. For each block of a channel the FFT runs twice -- forward on the block, then inverse on the block's
 spectrum times the channel's filter -- so every channel shares one FFT, and every block goes through it

@@ -10,6 +10,8 @@ summary: "The worked example for the RfShotTx / RfShotRx pair with absolute inde
 
 # Measuring a delay with an address
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 `examples/rf_shot_loopback` closes [`RfShotTx`](../../guide/rf/rfshotbuf/tx.md) and
 [`RfShotRx`](../../guide/rf/rfshotbuf/rx.md) through one converter, with a path between them that
 delays the samples, and both buffers built with

@@ -9,6 +9,8 @@ summary: "A multi-antenna matched filter, Y[i, j] = conj(X[i]) · R[i, j], as a 
 
 # A matched filter as a vector program
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 The second application of [the vector unit](../../guide/dsp/vecunit/index.md), next to
 [CG](../vecunit_cg/index.md): a multi-antenna matched filter in the frequency domain,
 

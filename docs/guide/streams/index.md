@@ -1,6 +1,6 @@
 ---
 title: Stream Blocks
-parent: Guide
+parent: Reference
 nav_order: 10.6
 has_children: true
 audience: python

@@ -1,6 +1,6 @@
 ---
 title: Platforms
-parent: Guide
+parent: Reference
 nav_order: 10.5
 has_children: true
 audience: python

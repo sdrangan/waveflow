@@ -8,6 +8,8 @@ summary: "The first kernel example, and the shape most accelerators take: a free
 ---
 # Free-running polynomial
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 A polynomial evaluator, $y = c_0 + c_1 x + c_2 x^2 + c_3 x^3$ on float32 samples, as a **free-running
 kernel**: no `ap_start`, no register map -- it fires once per command, and runs until an error stops
 it. It is the first

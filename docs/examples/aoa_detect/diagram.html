@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="waveflow.viz">
+<title>Emitter detection and AoA</title>
+<style id="wf-css">/* waveflow.viz block-diagram page (plans/block_diagram.md §6). Part of Waveflow. */
+:root {
+  --surface: #fcfcfb; --panel: #f3f2ef; --ink: #1b1b1a; --ink2: #5a5955; --line: #c9c8c0;
+  --edge: #6f6e68; --focus: #d8452e;
+  --dut: #2a78d6; --dut-t: #e3eefb;
+  --testbench: #a8660b; --testbench-t: #fbf0de;
+  --environment: #1f8a5b; --environment-t: #e0f3ea;
+  --software: #6a4fc4; --software-t: #ece8fa;
+  --other: #77766f; --other-t: #efeeea;
+  --e-stream: #4d4c47; --e-crossbar: #2a78d6; --e-axi_mm: #2a78d6; --e-rf_samples: #1f8a5b;
+  --e-irq: #b0402a; --e-credit: #6a4fc4; --e-routed_credit: #6a4fc4; --e-bram: #a8660b;
+  --e-mm_view: #9a9890;
+  font-family: Helvetica, Arial, "DejaVu Sans", sans-serif; color-scheme: light dark;
+}
+/* Dark: the system's choice, unless the viewer sets data-theme on the root (an artifact viewer
+   does); data-theme="light" keeps the light values above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
+    --edge: #a3a29b; --focus: #ff7a5c;
+    --dut: #6ba6f0; --dut-t: #182a40;
+    --testbench: #e0a34a; --testbench-t: #3a2a12;
+    --environment: #4cc28d; --environment-t: #13321f;
+    --software: #a592f0; --software-t: #2a2346;
+    --other: #a3a29b; --other-t: #2a2a28;
+    --e-stream: #c4c3bc; --e-crossbar: #6ba6f0; --e-axi_mm: #6ba6f0; --e-rf_samples: #4cc28d;
+    --e-irq: #ff8a6e; --e-credit: #a592f0; --e-routed_credit: #a592f0; --e-bram: #e0a34a;
+    --e-mm_view: #7d7c76;
+  }
+}
+:root[data-theme=dark] {
+  --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
+  --edge: #a3a29b; --focus: #ff7a5c;
+  --dut: #6ba6f0; --dut-t: #182a40;
+  --testbench: #e0a34a; --testbench-t: #3a2a12;
+  --environment: #4cc28d; --environment-t: #13321f;
+  --software: #a592f0; --software-t: #2a2346;
+  --other: #a3a29b; --other-t: #2a2a28;
+  --e-stream: #c4c3bc; --e-crossbar: #6ba6f0; --e-axi_mm: #6ba6f0; --e-rf_samples: #4cc28d;
+  --e-irq: #ff8a6e; --e-credit: #a592f0; --e-routed_credit: #a592f0; --e-bram: #e0a34a;
+  --e-mm_view: #7d7c76;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; height: 100dvh; background: var(--surface); color: var(--ink); }
+body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 220px; }
+.wf-bar { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); background: var(--panel); font-size: 14px; }
+.wf-crumbs { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wf-crumbs a { color: var(--dut); cursor: pointer; text-decoration: none; }
+.wf-crumbs a:hover { text-decoration: underline; }
+.wf-crumbs .sep { color: var(--ink2); }
+.wf-crumbs .here { font-weight: 600; }
+.wf-tools { display: flex; gap: 6px; }
+.wf-tools input, .wf-tools button { font: inherit; font-size: 13px; padding: 4px 8px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+.wf-tools button { cursor: pointer; }
+.wf-tools button:hover { border-color: var(--ink2); }
+.wf-stage { position: relative; overflow: hidden; grid-row: 2; grid-column: 1; }
+.wf-stage svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.wf-stage svg.dragging { cursor: grabbing; }
+.wf-hint { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--ink2); }
+.wf-error { position: absolute; left: 12px; top: 12px; right: 12px; padding: 8px 12px; color: #fff;
+  background: #b0402a; border-radius: 4px; font-size: 13px; }
+.wf-legend { grid-row: 2; grid-column: 2; border-left: 1px solid var(--line); background: var(--panel);
+  padding: 10px 12px; font-size: 13px; overflow: auto; }
+.wf-legend h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink2);
+  margin: 12px 0 6px; }
+.wf-legend h3:first-child { margin-top: 0; }
+.wf-legend label { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
+.wf-legend .swatch { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; }
+.wf-legend .line { width: 26px; height: 0; border-top: 2px solid; }
+.wf-legend .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+/* resources in the hover card (waveflow.viz.pricing) */
+.wf-card .res { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.wf-card .res-h { font-weight: 600; font-size: 12px; margin-bottom: 4px; }
+.wf-card .res td.rk { color: var(--ink2); font-size: 11px; padding-right: 10px; }
+.wf-card .res td.rv { font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 10px; color: var(--ink); }
+.wf-card .res td.plat { color: var(--ink2); font-size: 11px; }
+.wf-card .conf { font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 3px; margin-left: 4px;
+                 border: 1px solid currentColor; }
+.wf-card .conf-EXACT { color: #1f8a43; }
+.wf-card .conf-INTERPOLATED, .wf-card .conf-EXTRAPOLATED { color: #c77c02; }
+.wf-card .conf-UNCALIBRATED, .wf-card .conf-UNPRICED { color: #c62828; }
+.wf-card .conf-AGENT_ESTIMATE { color: #7b3fb8; }
+
+/* a build compared with its sketch (waveflow diagram --against) */
+:root { --diff-add: #1f8a43; --diff-del: #c62828; --diff-mod: #c77c02; }
+.wf-node.diff-added rect.body { stroke: var(--diff-add) !important; stroke-width: 3.2; }
+.wf-node.diff-removed rect.body { stroke: var(--diff-del) !important; stroke-width: 2.6; stroke-dasharray: 6 4;
+                                  fill-opacity: .35; }
+.wf-node.diff-removed text { opacity: .7; }
+.wf-node.diff-renamed rect.body, .wf-node.diff-changed rect.body { stroke: var(--diff-mod) !important; stroke-width: 3.2; }
+.wf-edge.diff-added path.wire { stroke: var(--diff-add) !important; stroke-width: 2.6; }
+.wf-edge.diff-added path.head { fill: var(--diff-add) !important; }
+.wf-edge.diff-removed path.wire { stroke: var(--diff-del) !important; stroke-width: 2.4; stroke-dasharray: 6 4; }
+.wf-edge.diff-removed path.head { fill: var(--diff-del) !important; }
+.wf-edge.diff-changed path.wire { stroke: var(--diff-mod) !important; stroke-width: 2.6; }
+.wf-edge.diff-changed path.head { fill: var(--diff-mod) !important; }
+.wf-legend .diff-sw { border-color: var(--edge); background: transparent; }
+.wf-legend .diff-sw.diff-added { border-color: var(--diff-add); }
+.wf-legend .diff-sw.diff-removed { border-color: var(--diff-del); border-style: dashed; }
+.wf-legend .diff-sw.diff-renamed, .wf-legend .diff-sw.diff-changed { border-color: var(--diff-mod); }
+.wf-legend .warn { font-size: 12px; margin: 6px 0; padding: 6px 8px; border-left: 3px solid #c77c02;
+                  background: color-mix(in srgb, #c77c02 10%, transparent); }
+.wf-legend .note { color: var(--ink2); font-size: 12px; margin-top: 10px; }
+.wf-card { position: fixed; z-index: 10; max-width: 380px; min-width: 200px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.18); pointer-events: none; }
+.wf-card.pinned { pointer-events: auto; border-color: var(--ink2); }
+.wf-card h4 { margin: 0 0 2px; font-size: 14px; }
+.wf-card .sub { color: var(--ink2); margin-bottom: 6px; }
+.wf-card .desc { margin-bottom: 6px; }
+.wf-card table { border-collapse: collapse; width: 100%; }
+.wf-card td { padding: 1px 4px; vertical-align: top; border-top: 1px solid var(--line); }
+.wf-card td:first-child { color: var(--ink2); white-space: nowrap; }
+.wf-card code { font-size: 11.5px; word-break: break-all; }
+
+/* the diagram */
+.wf-node rect.body { stroke-width: 1.6; }
+.wf-node.composite rect.body { stroke-width: 2.6; }
+.wf-node.composite { cursor: zoom-in; }
+.wf-node.hub rect.body { stroke-dasharray: none; }
+.wf-node text.name { font-size: 13px; font-weight: 600; fill: var(--ink); }
+.wf-node text.kind { font-size: 11px; fill: var(--ink2); }
+.wf-node text.open { font-size: 10.5px; fill: var(--ink2); }
+.wf-node.hit rect.body { stroke: var(--focus) !important; stroke-width: 3; }
+.wf-port rect { fill: var(--surface); stroke: var(--ink2); stroke-width: 1; }
+.wf-port text { font-size: 10.5px; fill: var(--ink2); }
+.wf-term rect { fill: var(--panel); stroke: var(--ink2); stroke-width: 1; }
+.wf-term text { font-size: 11px; fill: var(--ink); }
+.wf-edge path.wire { fill: none; stroke: var(--edge); stroke-width: 1.6; }
+.wf-edge path.hit { fill: none; stroke: transparent; stroke-width: 10; }
+.wf-edge:hover path.wire, .wf-edge.on path.wire { stroke-width: 3; }
+.wf-edge.k-crossbar path.wire { stroke-width: 2.6; }
+.wf-edge.k-irq path.wire, .wf-edge.k-mm_view path.wire { stroke-dasharray: 2 3; }
+.wf-edge.k-routed_credit path.wire { stroke-dasharray: 6 4; }
+.wf-edge.k-rf_samples path.wire { stroke-dasharray: 10 3 2 3; }
+.wf-group rect { fill: none; stroke: var(--dut); stroke-width: 1.5; stroke-dasharray: 7 5; }
+.wf-group text { font-size: 12px; font-weight: 600; fill: var(--dut); }
+.wf-card .wf-open { font: inherit; font-size: 13px; margin: 2px 0 8px; padding: 6px 14px; cursor: pointer;
+  color: #fff; background: var(--dut); border: 0; border-radius: 4px; min-height: 36px; }
+
+/* phones and narrow panes: the legend under the diagram, the card docked at the bottom */
+@media (max-width: 700px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  .wf-bar { grid-column: 1; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+  .wf-crumbs { flex-basis: 100%; font-size: 15px; }
+  .wf-tools { flex: 1; }
+  .wf-tools input { flex: 1; min-width: 0; font-size: 16px; }
+  .wf-tools button { min-height: 36px; min-width: 44px; }
+  .wf-legend { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid var(--line);
+    max-height: 24vh; padding: 6px 10px; display: flex; flex-wrap: wrap; align-content: flex-start;
+    column-gap: 14px; font-size: 12.5px; }
+  .wf-legend h3 { flex-basis: 100%; margin: 4px 0 0; }
+  .wf-legend label, .wf-legend .row { margin: 2px 0; min-height: 28px; }
+  .wf-legend .note { flex-basis: 100%; }
+  .wf-hint { font-size: 11.5px; right: 8px; }
+  .wf-card { left: 6px !important; right: 6px; top: auto !important; bottom: 6px; max-width: none;
+    max-height: 45vh; overflow: auto; pointer-events: auto; }
+}
+
+</style>
+</head>
+<body>
+<header class="wf-bar">
+  <nav class="wf-crumbs" id="wf-crumbs" aria-label="Level"></nav>
+  <div class="wf-tools">
+    <input id="wf-search" type="search" placeholder="Find a block" list="wf-names" aria-label="Find a block">
+    <datalist id="wf-names"></datalist>
+    <button id="wf-fit" type="button" title="Fit to window">Fit</button>
+    <button id="wf-svg" type="button" title="Download this level as SVG">SVG</button>
+  </div>
+</header>
+<aside class="wf-legend" id="wf-legend" aria-label="Legend"></aside>
+<main class="wf-stage" id="wf-stage">
+  <svg id="wf-svg-root" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Block diagram"></svg>
+  <div class="wf-hint" id="wf-hint">Double-click a block with insides to open it. Hover for details; click to pin.</div>
+  <div class="wf-error" id="wf-error" hidden></div>
+</main>
+<div class="wf-card" id="wf-card" hidden></div>
+<script type="application/json" id="wf-data">{"graph":{"version":1,"title":"HwSystem","source":"system","root":{"id":"system","name":"system","kind":"system","role":"testbench","attrs":{"class":"HwSystem","resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 21 blocks","unpriced":"samples, decide, cap_ring0, cap_hdr, cap_regs, cap_mm, ctl, dsp_search ...","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut","name":"aoa_dut","kind":"dut_top","role":"dut","attrs":{"class":"DutTop","module":"waveflow.hw.hw_system","composite":true,"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 21 blocks","unpriced":"samples, decide, cap_ring0, cap_hdr, cap_regs, cap_mm, ctl, dsp_search ...","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","weakest":"ajob0_if (StreamIF), ajob1_if (StreamIF), ares0_if (StreamIF), ares1_if (StreamIF), cap (Capture1bCuC16Pipe), cap_mm (MemSlaveAdaptor)","source":"estimate_system: kernels, leaves, crossbar, integration","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut/cap_dev","name":"cap_dev","kind":"device","role":"dut","attrs":{"class":"MmSlaveDevice","module":"waveflow.hw.mm_device","composite":true,"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 6 blocks","unpriced":"samples, decide, cap_ring0, cap_hdr, cap_regs, cap_mm","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut/cap_dev/cap","name":"cap","kind":"kernel","role":"dut","attrs":{"class":"Capture1bCuC16Pipe","module":"examples.aoa_detect.capture","params":{"C":8,"n_rx":16,"B":256,"R":8,"n_banks":1,"wpc":1,"n_cred":16,"catch_up":true,"store":"ring"},"composite":true,"boundary":{"s_samp":"system/aoa_dut/cap_dev/cap/samples/s_samp","ring_hdr":"system/aoa_dut/cap_dev/cap/samples/ring_hdr","ring_b0":"system/aoa_dut/cap_dev/cap/samples/ring_b0","s_cfg":"system/aoa_dut/cap_dev/cap/decide/s_cfg","s_state":"system/aoa_dut/cap_dev/cap/decide/s_state","m_notif":"system/aoa_dut/cap_dev/cap/decide/m_notif","m_count":"system/aoa_dut/cap_dev/cap/decide/m_count"},"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 2 blocks","unpriced":"samples, decide","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_cap","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut/cap_dev/cap/samples","name":"samples","kind":"kernel","role":"dut","attrs":{"class":"CaptureSamples","module":"examples.aoa_detect.capture","resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"CaptureSamples: no measurement stored for key capture_samples-ce9e0ac4; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/cap_dev/cap/samples/s_samp","name":"s_samp","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap/samples/ring_hdr","name":"ring_hdr","kind":"port","direction":"out","attrs":{"class":"BramIFMaster","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap/samples/ring_b0","name":"ring_b0","kind":"port","direction":"out","attrs":{"class":"BramIFMaster","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap/samples/m_blk","name":"m_blk","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":512}}]},{"id":"system/aoa_dut/cap_dev/cap/decide","name":"decide","kind":"kernel","role":"dut","attrs":{"class":"CaptureDecide","module":"examples.aoa_detect.capture","resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"CaptureDecide: no measurement stored for key capture_decide-1525a1a5; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/cap_dev/cap/decide/s_blk","name":"s_blk","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap/decide/s_cfg","name":"s_cfg","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap/decide/s_state","name":"s_state","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/cap_dev/cap/decide/m_notif","name":"m_notif","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/cap_dev/cap/decide/m_count","name":"m_count","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":512}}]}],"edges":[{"id":"system/aoa_dut/cap_dev/cap/blk_if","name":"blk_if","kind":"stream","src":"system/aoa_dut/cap_dev/cap/samples/m_blk","dst":"system/aoa_dut/cap_dev/cap/decide/s_blk","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}}]},{"id":"system/aoa_dut/cap_dev/cap_ring0","name":"cap_ring0","kind":"host_view","role":"dut","attrs":{"class":"MemSlaveBramWindow","module":"waveflow.hw.mm_bram","params":{"mem_dwidth":512,"nelem":16384,"bram_leaf":"mm_bram_port_pipe"},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemSlaveBramWindow: no measurement stored for key mem_slave_bram_window-57da28c7; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/cap_dev/cap_ring0/s_mem","name":"s_mem","kind":"port","direction":"in","attrs":{"class":"MMIFSlave","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap_ring0/b","name":"b","kind":"port","direction":"in","attrs":{"class":"BramIFSlave","bitwidth":512}}]},{"id":"system/aoa_dut/cap_dev/cap_hdr","name":"cap_hdr","kind":"host_view","role":"dut","attrs":{"class":"MemSlaveBramWindow","module":"waveflow.hw.mm_bram","params":{"mem_dwidth":512,"nelem":8,"bram_leaf":"mm_bram_port_pipe"},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemSlaveBramWindow: no measurement stored for key mem_slave_bram_window-39189898; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/cap_dev/cap_hdr/s_mem","name":"s_mem","kind":"port","direction":"in","attrs":{"class":"MMIFSlave","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap_hdr/b","name":"b","kind":"port","direction":"in","attrs":{"class":"BramIFSlave","bitwidth":512}}]},{"id":"system/aoa_dut/cap_dev/cap_regs","name":"cap_regs","kind":"host_view","role":"dut","attrs":{"class":"MemSlaveRegBank","module":"waveflow.hw.mm_regbank","params":{"mem_dwidth":512},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemSlaveRegBank: no measurement stored for key mem_slave_reg_bank-176d5358; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/cap_dev/cap_regs/s_mem","name":"s_mem","kind":"port","direction":"in","attrs":{"class":"MMIFSlave","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap_regs/m_cfg","name":"m_cfg","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}},{"id":"system/aoa_dut/cap_dev/cap_regs/s_status","name":"s_status","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}}]},{"id":"system/aoa_dut/cap_dev/cap_mm","name":"cap_mm","kind":"host_view","role":"dut","attrs":{"class":"MemSlaveAdaptor","module":"waveflow.hw.mm_adaptor","params":{"mem_dwidth":512},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemSlaveAdaptor: no measurement stored for key mem_slave_adaptor-78ce5af3; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_cap_mm_front, u_cap_mm_order, u_cap_ring0_mem, u_cap_ring0, u_cap_hdr_mem, u_cap_hdr, u_cap_regs","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/cap_dev/cap_mm/s_mem","name":"s_mem","kind":"port","direction":"in","attrs":{"class":"MMIFSlave","bitwidth":512}}]}],"edges":[{"id":"system/aoa_dut/cap_dev/cap_k_hdr","name":"cap_k_hdr","kind":"bram","src":"system/aoa_dut/cap_dev/cap/samples/ring_hdr","dst":"system/aoa_dut/cap_dev/cap_hdr/b","attrs":{"class":"BramIF"}},{"id":"system/aoa_dut/cap_dev/cap_k_ring0","name":"cap_k_ring0","kind":"bram","src":"system/aoa_dut/cap_dev/cap/samples/ring_b0","dst":"system/aoa_dut/cap_dev/cap_ring0/b","attrs":{"class":"BramIF"}},{"id":"system/aoa_dut/cap_dev/cap_k_regs_cfg","name":"cap_k_regs_cfg","kind":"stream","src":"system/aoa_dut/cap_dev/cap_regs/m_cfg","dst":"system/aoa_dut/cap_dev/cap/decide/s_cfg","attrs":{"class":"StreamIF","bitwidth":512,"depth":1}},{"id":"system/aoa_dut/cap_dev/cap_k_regs_stat","name":"cap_k_regs_stat","kind":"stream","src":"system/aoa_dut/cap_dev/cap/decide/m_count","dst":"system/aoa_dut/cap_dev/cap_regs/s_status","attrs":{"class":"StreamIF","bitwidth":512,"depth":8}}]},{"id":"system/aoa_dut/ctl","name":"ctl","kind":"kernel","role":"dut","attrs":{"class":"ControllerDevice2s2c","module":"examples.aoa_detect.controller","params":{"platform_dir":"PosixPath('/home/user/waveflow/waveflow/calib/platforms/xczu48dr_250mhz_vitis..."},"composite":true,"boundary":{"s_notif":"system/aoa_dut/ctl/ctl/s_notif","m_state":"system/aoa_dut/ctl/ctl/m_state","m_result":"system/aoa_dut/ctl/ctl/m_result","m_ajob0":"system/aoa_dut/ctl/dsp_search/m_out_0","m_ajob1":"system/aoa_dut/ctl/dsp_search/m_out_1","s_ares0":"system/aoa_dut/ctl/arb_search/s_in_0","s_ares1":"system/aoa_dut/ctl/arb_search/s_in_1","m_djob0":"system/aoa_dut/ctl/dsp_check/m_out_0","m_djob1":"system/aoa_dut/ctl/dsp_check/m_out_1","s_dres0":"system/aoa_dut/ctl/arb_check/s_in_0","s_dres1":"system/aoa_dut/ctl/arb_check/s_in_1"},"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 5 blocks","unpriced":"ctl, dsp_search, arb_search, dsp_check, arb_check","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut/ctl/ctl","name":"ctl","kind":"kernel","role":"dut","attrs":{"class":"Controller","module":"examples.aoa_detect.controller","resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"Controller: no measurement stored for key controller-4772958b; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_ctl","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/ctl/ctl/s_notif","name":"s_notif","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/ctl/m_state","name":"m_state","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/ctl/m_ajob","name":"m_ajob","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/ctl/m_djob","name":"m_djob","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/ctl/s_ares","name":"s_ares","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/ctl/s_dres","name":"s_dres","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/ctl/m_result","name":"m_result","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}}]},{"id":"system/aoa_dut/ctl/dsp_search","name":"dsp_search","kind":"stream_block","role":"dut","attrs":{"class":"StreamDispatch","module":"waveflow.streams.dispatch","params":{"bitwidth":128,"credits":1,"frame_bursts":1,"n_out":2,"policy":"first_free","platform_dir":"PosixPath('/home/user/waveflow/waveflow/calib/platforms/xczu48dr_250mhz_vitis..."},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"StreamDispatch: no measurement stored for key stream_dispatch-7ea8ce1a; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/ctl/dsp_search/s_in","name":"s_in","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/dsp_search/s_free","name":"s_free","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/dsp_search/m_out_0","name":"m_out_0","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/dsp_search/m_out_1","name":"m_out_1","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}}]},{"id":"system/aoa_dut/ctl/arb_search","name":"arb_search","kind":"stream_block","role":"dut","attrs":{"class":"StreamArbiter","module":"waveflow.streams.arbiter","params":{"bitwidth":128,"frame_bursts":1,"n_in":2,"policy":"round_robin","platform_dir":"PosixPath('/home/user/waveflow/waveflow/calib/platforms/xczu48dr_250mhz_vitis..."},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"StreamArbiter: no measurement stored for key stream_arbiter-54b06428; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/ctl/arb_search/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/arb_search/m_sel","name":"m_sel","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/arb_search/s_in_0","name":"s_in_0","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/arb_search/s_in_1","name":"s_in_1","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}}]},{"id":"system/aoa_dut/ctl/dsp_check","name":"dsp_check","kind":"stream_block","role":"dut","attrs":{"class":"StreamDispatch","module":"waveflow.streams.dispatch","params":{"bitwidth":128,"credits":1,"frame_bursts":1,"n_out":2,"policy":"first_free","platform_dir":"PosixPath('/home/user/waveflow/waveflow/calib/platforms/xczu48dr_250mhz_vitis..."},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"StreamDispatch: no measurement stored for key stream_dispatch-7ea8ce1a; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/ctl/dsp_check/s_in","name":"s_in","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/dsp_check/s_free","name":"s_free","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/dsp_check/m_out_0","name":"m_out_0","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/dsp_check/m_out_1","name":"m_out_1","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}}]},{"id":"system/aoa_dut/ctl/arb_check","name":"arb_check","kind":"stream_block","role":"dut","attrs":{"class":"StreamArbiter","module":"waveflow.streams.arbiter","params":{"bitwidth":128,"frame_bursts":1,"n_in":2,"policy":"round_robin","platform_dir":"PosixPath('/home/user/waveflow/waveflow/calib/platforms/xczu48dr_250mhz_vitis..."},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"StreamArbiter: no measurement stored for key stream_arbiter-54b06428; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/ctl/arb_check/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/arb_check/m_sel","name":"m_sel","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/ctl/arb_check/s_in_0","name":"s_in_0","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/ctl/arb_check/s_in_1","name":"s_in_1","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}}]}],"edges":[{"id":"system/aoa_dut/ctl/job_search_if","name":"job_search_if","kind":"stream","src":"system/aoa_dut/ctl/ctl/m_ajob","dst":"system/aoa_dut/ctl/dsp_search/s_in","attrs":{"class":"StreamIF","bitwidth":128,"depth":64}},{"id":"system/aoa_dut/ctl/job_check_if","name":"job_check_if","kind":"stream","src":"system/aoa_dut/ctl/ctl/m_djob","dst":"system/aoa_dut/ctl/dsp_check/s_in","attrs":{"class":"StreamIF","bitwidth":128,"depth":64}},{"id":"system/aoa_dut/ctl/res_search_if","name":"res_search_if","kind":"stream","src":"system/aoa_dut/ctl/arb_search/m_out","dst":"system/aoa_dut/ctl/ctl/s_ares","attrs":{"class":"StreamIF","bitwidth":128,"depth":64}},{"id":"system/aoa_dut/ctl/res_check_if","name":"res_check_if","kind":"stream","src":"system/aoa_dut/ctl/arb_check/m_out","dst":"system/aoa_dut/ctl/ctl/s_dres","attrs":{"class":"StreamIF","bitwidth":128,"depth":64}},{"id":"system/aoa_dut/ctl/free_search_if","name":"free_search_if","kind":"stream","src":"system/aoa_dut/ctl/arb_search/m_sel","dst":"system/aoa_dut/ctl/dsp_search/s_free","attrs":{"class":"StreamIF","bitwidth":128,"depth":64}},{"id":"system/aoa_dut/ctl/free_check_if","name":"free_check_if","kind":"stream","src":"system/aoa_dut/ctl/arb_check/m_sel","dst":"system/aoa_dut/ctl/dsp_check/s_free","attrs":{"class":"StreamIF","bitwidth":128,"depth":64}}]},{"id":"system/aoa_dut/srch0","name":"srch0","kind":"kernel","role":"dut","attrs":{"class":"StandinDevice_1b_aoa_tab_scripted","module":"examples.aoa_detect.search_standin","params":{"layout":"RingLayout(C=8, n_rx=16, B=256, R=8, n_banks=1, wpc=1)","table":"aoa_tab_scripted"},"composite":true,"boundary":{"s_job":"system/aoa_dut/srch0/unit/s_job","m_res":"system/aoa_dut/srch0/unit/m_res","m_mem":"system/aoa_dut/srch0/rd/m_mem"},"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 2 blocks","unpriced":"unit, rd","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_srch0","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut/srch0/unit","name":"unit","kind":"kernel","role":"dut","attrs":{"class":"SearchStandIn","module":"examples.aoa_detect.search_standin","resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"SearchStandIn: no measurement stored for key search_stand_in-41b62799; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/srch0/unit/s_job","name":"s_job","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/srch0/unit/m_res","name":"m_res","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/srch0/unit/m_rcmd","name":"m_rcmd","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}},{"id":"system/aoa_dut/srch0/unit/s_data","name":"s_data","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}}]},{"id":"system/aoa_dut/srch0/rd","name":"rd","kind":"mem_adaptor","role":"dut","attrs":{"class":"MemRStream","module":"waveflow.hw.mem_stream","params":{"inband":0,"mem_awidth":32,"mem_dwidth":512},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemRStream: no measurement stored for key mem_r_stream-f09fa6ad; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/srch0/rd/m_mem","name":"m_mem","kind":"port","direction":"out","attrs":{"class":"MMIFReadMaster","bitwidth":512}},{"id":"system/aoa_dut/srch0/rd/s_cmd","name":"s_cmd","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/srch0/rd/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]}],"edges":[{"id":"system/aoa_dut/srch0/rcmd_if","name":"rcmd_if","kind":"stream","src":"system/aoa_dut/srch0/unit/m_rcmd","dst":"system/aoa_dut/srch0/rd/s_cmd","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}},{"id":"system/aoa_dut/srch0/data_if","name":"data_if","kind":"stream","src":"system/aoa_dut/srch0/rd/m_out","dst":"system/aoa_dut/srch0/unit/s_data","attrs":{"class":"StreamIF","bitwidth":512,"depth":32}}]},{"id":"system/aoa_dut/srch1","name":"srch1","kind":"kernel","role":"dut","attrs":{"class":"StandinDevice_1b_aoa_tab_scripted","module":"examples.aoa_detect.search_standin","params":{"layout":"RingLayout(C=8, n_rx=16, B=256, R=8, n_banks=1, wpc=1)","table":"aoa_tab_scripted"},"composite":true,"boundary":{"s_job":"system/aoa_dut/srch1/unit/s_job","m_res":"system/aoa_dut/srch1/unit/m_res","m_mem":"system/aoa_dut/srch1/rd/m_mem"},"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 2 blocks","unpriced":"unit, rd","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_srch1","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut/srch1/unit","name":"unit","kind":"kernel","role":"dut","attrs":{"class":"SearchStandIn","module":"examples.aoa_detect.search_standin","resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"SearchStandIn: no measurement stored for key search_stand_in-41b62799; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/srch1/unit/s_job","name":"s_job","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/srch1/unit/m_res","name":"m_res","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/srch1/unit/m_rcmd","name":"m_rcmd","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}},{"id":"system/aoa_dut/srch1/unit/s_data","name":"s_data","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}}]},{"id":"system/aoa_dut/srch1/rd","name":"rd","kind":"mem_adaptor","role":"dut","attrs":{"class":"MemRStream","module":"waveflow.hw.mem_stream","params":{"inband":0,"mem_awidth":32,"mem_dwidth":512},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemRStream: no measurement stored for key mem_r_stream-7b410662; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/srch1/rd/m_mem","name":"m_mem","kind":"port","direction":"out","attrs":{"class":"MMIFReadMaster","bitwidth":512}},{"id":"system/aoa_dut/srch1/rd/s_cmd","name":"s_cmd","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/srch1/rd/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]}],"edges":[{"id":"system/aoa_dut/srch1/rcmd_if","name":"rcmd_if","kind":"stream","src":"system/aoa_dut/srch1/unit/m_rcmd","dst":"system/aoa_dut/srch1/rd/s_cmd","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}},{"id":"system/aoa_dut/srch1/data_if","name":"data_if","kind":"stream","src":"system/aoa_dut/srch1/rd/m_out","dst":"system/aoa_dut/srch1/unit/s_data","attrs":{"class":"StreamIF","bitwidth":512,"depth":32}}]},{"id":"system/aoa_dut/chk0","name":"chk0","kind":"kernel","role":"dut","attrs":{"class":"CheckDevice1b","module":"examples.aoa_detect.units","params":{"layout":"RingLayout(C=8, n_rx=16, B=256, R=8, n_banks=1, wpc=1)"},"composite":true,"boundary":{"s_job":"system/aoa_dut/chk0/unit/s_job","m_res":"system/aoa_dut/chk0/unit/m_res","m_mem":"system/aoa_dut/chk0/rd/m_mem"},"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 2 blocks","unpriced":"unit, rd","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_chk0","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut/chk0/unit","name":"unit","kind":"kernel","role":"dut","attrs":{"class":"CheckUnit","module":"examples.aoa_detect.units","resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"CheckUnit: no measurement stored for key check_unit-3a6b0682; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/chk0/unit/s_job","name":"s_job","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/chk0/unit/m_res","name":"m_res","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/chk0/unit/m_rcmd","name":"m_rcmd","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}},{"id":"system/aoa_dut/chk0/unit/s_data","name":"s_data","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}}]},{"id":"system/aoa_dut/chk0/rd","name":"rd","kind":"mem_adaptor","role":"dut","attrs":{"class":"MemRStream","module":"waveflow.hw.mem_stream","params":{"inband":0,"mem_awidth":32,"mem_dwidth":512},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemRStream: no measurement stored for key mem_r_stream-3fcaf330; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/chk0/rd/m_mem","name":"m_mem","kind":"port","direction":"out","attrs":{"class":"MMIFReadMaster","bitwidth":512}},{"id":"system/aoa_dut/chk0/rd/s_cmd","name":"s_cmd","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/chk0/rd/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]}],"edges":[{"id":"system/aoa_dut/chk0/rcmd_if","name":"rcmd_if","kind":"stream","src":"system/aoa_dut/chk0/unit/m_rcmd","dst":"system/aoa_dut/chk0/rd/s_cmd","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}},{"id":"system/aoa_dut/chk0/data_if","name":"data_if","kind":"stream","src":"system/aoa_dut/chk0/rd/m_out","dst":"system/aoa_dut/chk0/unit/s_data","attrs":{"class":"StreamIF","bitwidth":512,"depth":32}}]},{"id":"system/aoa_dut/chk1","name":"chk1","kind":"kernel","role":"dut","attrs":{"class":"CheckDevice1b","module":"examples.aoa_detect.units","params":{"layout":"RingLayout(C=8, n_rx=16, B=256, R=8, n_banks=1, wpc=1)"},"composite":true,"boundary":{"s_job":"system/aoa_dut/chk1/unit/s_job","m_res":"system/aoa_dut/chk1/unit/m_res","m_mem":"system/aoa_dut/chk1/rd/m_mem"},"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 2 blocks","unpriced":"unit, rd","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_chk1","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/aoa_dut/chk1/unit","name":"unit","kind":"kernel","role":"dut","attrs":{"class":"CheckUnit","module":"examples.aoa_detect.units","resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"CheckUnit: no measurement stored for key check_unit-3a6b0682; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/chk1/unit/s_job","name":"s_job","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":128}},{"id":"system/aoa_dut/chk1/unit/m_res","name":"m_res","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":128}},{"id":"system/aoa_dut/chk1/unit/m_rcmd","name":"m_rcmd","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}},{"id":"system/aoa_dut/chk1/unit/s_data","name":"s_data","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}}]},{"id":"system/aoa_dut/chk1/rd","name":"rd","kind":"mem_adaptor","role":"dut","attrs":{"class":"MemRStream","module":"waveflow.hw.mem_stream","params":{"inband":0,"mem_awidth":32,"mem_dwidth":512},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemRStream: no measurement stored for key mem_r_stream-15f8ea8d; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/chk1/rd/m_mem","name":"m_mem","kind":"port","direction":"out","attrs":{"class":"MMIFReadMaster","bitwidth":512}},{"id":"system/aoa_dut/chk1/rd/s_cmd","name":"s_cmd","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/chk1/rd/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]}],"edges":[{"id":"system/aoa_dut/chk1/rcmd_if","name":"rcmd_if","kind":"stream","src":"system/aoa_dut/chk1/unit/m_rcmd","dst":"system/aoa_dut/chk1/rd/s_cmd","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}},{"id":"system/aoa_dut/chk1/data_if","name":"data_if","kind":"stream","src":"system/aoa_dut/chk1/rd/m_out","dst":"system/aoa_dut/chk1/unit/s_data","attrs":{"class":"StreamIF","bitwidth":512,"depth":32}}]},{"id":"system/aoa_dut/wr","name":"wr","kind":"mem_adaptor","role":"dut","attrs":{"class":"MemWStream","module":"waveflow.hw.mem_stream","params":{"inband":0,"max_fwd_words":8,"mem_awidth":32,"mem_dwidth":512},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemWStream: no measurement stored for key mem_w_stream-09725beb; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_wr","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/wr/m_mem","name":"m_mem","kind":"port","direction":"out","attrs":{"class":"MMIFWriteMaster","bitwidth":512}},{"id":"system/aoa_dut/wr/s_cmd","name":"s_cmd","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/wr/s_in","name":"s_in","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}}]},{"id":"system/aoa_dut/rd","name":"rd","kind":"mem_adaptor","role":"dut","attrs":{"class":"MemRStream","module":"waveflow.hw.mem_stream","params":{"inband":0,"mem_awidth":32,"mem_dwidth":512},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemRStream: no measurement stored for key mem_r_stream-d84f42fc; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_rd","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/rd/m_mem","name":"m_mem","kind":"port","direction":"out","attrs":{"class":"MMIFReadMaster","bitwidth":512}},{"id":"system/aoa_dut/rd/s_cmd","name":"s_cmd","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}},{"id":"system/aoa_dut/rd/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]},{"id":"system/aoa_dut/xbar","name":"xbar","kind":"crossbar","role":"dut","attrs":{"class":"AXIMMCrossBarIF","hub":true,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_xbar","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/aoa_dut/xbar/master_0","name":"master_0","kind":"crossbar","direction":"in"},{"id":"system/aoa_dut/xbar/master_1","name":"master_1","kind":"crossbar","direction":"in"},{"id":"system/aoa_dut/xbar/master_2","name":"master_2","kind":"crossbar","direction":"in"},{"id":"system/aoa_dut/xbar/master_3","name":"master_3","kind":"crossbar","direction":"in"},{"id":"system/aoa_dut/xbar/master_4","name":"master_4","kind":"crossbar","direction":"in"},{"id":"system/aoa_dut/xbar/master_5","name":"master_5","kind":"crossbar","direction":"in"},{"id":"system/aoa_dut/xbar/slave_0","name":"slave_0","kind":"crossbar","direction":"out"}]}],"edges":[{"id":"system/aoa_dut/state_if","name":"state_if","kind":"stream","src":"system/aoa_dut/ctl/ctl/m_state","dst":"system/aoa_dut/cap_dev/cap/decide/s_state","attrs":{"class":"StreamIF","bitwidth":128,"depth":64,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_state_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/notif_if","name":"notif_if","kind":"stream","src":"system/aoa_dut/cap_dev/cap/decide/m_notif","dst":"system/aoa_dut/ctl/ctl/s_notif","attrs":{"class":"StreamIF","bitwidth":128,"depth":64,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_notif_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/xbar.master_0","name":"xbar.master_0","kind":"crossbar","src":"system/aoa_dut/wr/m_mem","dst":"system/aoa_dut/xbar/master_0"},{"id":"system/aoa_dut/xbar.master_1","name":"xbar.master_1","kind":"crossbar","src":"system/aoa_dut/rd/m_mem","dst":"system/aoa_dut/xbar/master_1"},{"id":"system/aoa_dut/xbar.master_2","name":"xbar.master_2","kind":"crossbar","src":"system/aoa_dut/srch0/rd/m_mem","dst":"system/aoa_dut/xbar/master_2"},{"id":"system/aoa_dut/xbar.master_3","name":"xbar.master_3","kind":"crossbar","src":"system/aoa_dut/srch1/rd/m_mem","dst":"system/aoa_dut/xbar/master_3"},{"id":"system/aoa_dut/xbar.master_4","name":"xbar.master_4","kind":"crossbar","src":"system/aoa_dut/chk0/rd/m_mem","dst":"system/aoa_dut/xbar/master_4"},{"id":"system/aoa_dut/xbar.master_5","name":"xbar.master_5","kind":"crossbar","src":"system/aoa_dut/chk1/rd/m_mem","dst":"system/aoa_dut/xbar/master_5"},{"id":"system/aoa_dut/xbar.slave_0","name":"xbar.slave_0","kind":"crossbar","src":"system/aoa_dut/xbar/slave_0","dst":"system/aoa_dut/cap_dev/cap_mm/s_mem"},{"id":"system/aoa_dut/ajob0_if","name":"ajob0_if","kind":"stream","src":"system/aoa_dut/ctl/dsp_search/m_out_0","dst":"system/aoa_dut/srch0/unit/s_job","attrs":{"class":"StreamIF","bitwidth":128,"depth":4,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_ajob0_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/ajob1_if","name":"ajob1_if","kind":"stream","src":"system/aoa_dut/ctl/dsp_search/m_out_1","dst":"system/aoa_dut/srch1/unit/s_job","attrs":{"class":"StreamIF","bitwidth":128,"depth":4,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_ajob1_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/ares0_if","name":"ares0_if","kind":"stream","src":"system/aoa_dut/srch0/unit/m_res","dst":"system/aoa_dut/ctl/arb_search/s_in_0","attrs":{"class":"StreamIF","bitwidth":128,"depth":4,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_ares0_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/ares1_if","name":"ares1_if","kind":"stream","src":"system/aoa_dut/srch1/unit/m_res","dst":"system/aoa_dut/ctl/arb_search/s_in_1","attrs":{"class":"StreamIF","bitwidth":128,"depth":4,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_ares1_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/djob0_if","name":"djob0_if","kind":"stream","src":"system/aoa_dut/ctl/dsp_check/m_out_0","dst":"system/aoa_dut/chk0/unit/s_job","attrs":{"class":"StreamIF","bitwidth":128,"depth":4,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_djob0_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/djob1_if","name":"djob1_if","kind":"stream","src":"system/aoa_dut/ctl/dsp_check/m_out_1","dst":"system/aoa_dut/chk1/unit/s_job","attrs":{"class":"StreamIF","bitwidth":128,"depth":4,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_djob1_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/dres0_if","name":"dres0_if","kind":"stream","src":"system/aoa_dut/chk0/unit/m_res","dst":"system/aoa_dut/ctl/arb_check/s_in_0","attrs":{"class":"StreamIF","bitwidth":128,"depth":4,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_dres0_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}},{"id":"system/aoa_dut/dres1_if","name":"dres1_if","kind":"stream","src":"system/aoa_dut/chk1/unit/m_res","dst":"system/aoa_dut/ctl/arb_check/s_in_1","attrs":{"class":"StreamIF","bitwidth":128,"depth":4,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_dres1_if_ff","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}}}]},{"id":"system/samp","name":"samp","kind":"driver","role":"testbench","attrs":{"class":"StreamDriver","module":"waveflow.simulation.stream_tb","in_bundle":"vectors/samp","bitwidth":512},"ports":[{"id":"system/samp/stream_ep","name":"stream_ep","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]},{"id":"system/wcmd","name":"wcmd","kind":"driver","role":"testbench","attrs":{"class":"StreamDriver","module":"waveflow.simulation.stream_tb","in_bundle":"vectors/wcmd","bitwidth":512},"ports":[{"id":"system/wcmd/stream_ep","name":"stream_ep","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]},{"id":"system/wdat","name":"wdat","kind":"driver","role":"testbench","attrs":{"class":"StreamDriver","module":"waveflow.simulation.stream_tb","in_bundle":"vectors/wdat","bitwidth":512},"ports":[{"id":"system/wdat/stream_ep","name":"stream_ep","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]},{"id":"system/res","name":"res","kind":"sink","role":"testbench","attrs":{"class":"TimedSink","module":"waveflow.calib.fixtures.bram_window_contention","out_bundle":"vectors/res","bitwidth":128},"ports":[{"id":"system/res/stream_ep","name":"stream_ep","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":128}}]},{"id":"system/rcmd","name":"rcmd","kind":"driver","role":"testbench","attrs":{"class":"StreamDriver","module":"waveflow.simulation.stream_tb","in_bundle":"vectors/rcmd","bitwidth":512},"ports":[{"id":"system/rcmd/stream_ep","name":"stream_ep","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":512}}]},{"id":"system/out","name":"out","kind":"sink","role":"testbench","attrs":{"class":"TimedSink","module":"waveflow.calib.fixtures.bram_window_contention","out_bundle":"vectors/out","bitwidth":512},"ports":[{"id":"system/out/stream_ep","name":"stream_ep","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":512}}]}],"edges":[{"id":"system/samp_if","name":"samp_if","kind":"stream","src":"system/samp/stream_ep","dst":"system/aoa_dut/cap_dev/cap/samples/s_samp","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}},{"id":"system/res_if","name":"res_if","kind":"stream","src":"system/aoa_dut/ctl/ctl/m_result","dst":"system/res/stream_ep","attrs":{"class":"StreamIF","bitwidth":128,"depth":64}},{"id":"system/wcmd_if","name":"wcmd_if","kind":"stream","src":"system/wcmd/stream_ep","dst":"system/aoa_dut/wr/s_cmd","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}},{"id":"system/wdat_if","name":"wdat_if","kind":"stream","src":"system/wdat/stream_ep","dst":"system/aoa_dut/wr/s_in","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}},{"id":"system/rcmd_if","name":"rcmd_if","kind":"stream","src":"system/rcmd/stream_ep","dst":"system/aoa_dut/rd/s_cmd","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}},{"id":"system/out_if","name":"out_if","kind":"stream","src":"system/aoa_dut/rd/m_out","dst":"system/out/stream_ep","attrs":{"class":"StreamIF","bitwidth":512,"depth":2}}]},"groups":[{"id":"dut","label":"DUT","role":"dut","members":["system/aoa_dut"]}]},"views":{"system":[{"edge":"system/samp_if","src":{"child":"samp","port":"stream_ep","port_id":"system/samp/stream_ep"},"dst":{"child":"aoa_dut","port":"cap_dev/cap/samples/s_samp","port_id":"system/aoa_dut/cap_dev/cap/samples/s_samp"}},{"edge":"system/res_if","src":{"child":"aoa_dut","port":"ctl/ctl/m_result","port_id":"system/aoa_dut/ctl/ctl/m_result"},"dst":{"child":"res","port":"stream_ep","port_id":"system/res/stream_ep"}},{"edge":"system/wcmd_if","src":{"child":"wcmd","port":"stream_ep","port_id":"system/wcmd/stream_ep"},"dst":{"child":"aoa_dut","port":"wr/s_cmd","port_id":"system/aoa_dut/wr/s_cmd"}},{"edge":"system/wdat_if","src":{"child":"wdat","port":"stream_ep","port_id":"system/wdat/stream_ep"},"dst":{"child":"aoa_dut","port":"wr/s_in","port_id":"system/aoa_dut/wr/s_in"}},{"edge":"system/rcmd_if","src":{"child":"rcmd","port":"stream_ep","port_id":"system/rcmd/stream_ep"},"dst":{"child":"aoa_dut","port":"rd/s_cmd","port_id":"system/aoa_dut/rd/s_cmd"}},{"edge":"system/out_if","src":{"child":"aoa_dut","port":"rd/m_out","port_id":"system/aoa_dut/rd/m_out"},"dst":{"child":"out","port":"stream_ep","port_id":"system/out/stream_ep"}}],"system/aoa_dut":[{"edge":"system/samp_if","src":{"child":null,"port":"cap_dev/cap/samples/s_samp","port_id":"system/samp/stream_ep"},"dst":{"child":"cap_dev","port":"cap/samples/s_samp","port_id":"system/aoa_dut/cap_dev/cap/samples/s_samp"}},{"edge":"system/res_if","src":{"child":"ctl","port":"m_result","port_id":"system/aoa_dut/ctl/ctl/m_result"},"dst":{"child":null,"port":"ctl/ctl/m_result","port_id":"system/res/stream_ep"}},{"edge":"system/wcmd_if","src":{"child":null,"port":"wr/s_cmd","port_id":"system/wcmd/stream_ep"},"dst":{"child":"wr","port":"s_cmd","port_id":"system/aoa_dut/wr/s_cmd"}},{"edge":"system/wdat_if","src":{"child":null,"port":"wr/s_in","port_id":"system/wdat/stream_ep"},"dst":{"child":"wr","port":"s_in","port_id":"system/aoa_dut/wr/s_in"}},{"edge":"system/rcmd_if","src":{"child":null,"port":"rd/s_cmd","port_id":"system/rcmd/stream_ep"},"dst":{"child":"rd","port":"s_cmd","port_id":"system/aoa_dut/rd/s_cmd"}},{"edge":"system/out_if","src":{"child":"rd","port":"m_out","port_id":"system/aoa_dut/rd/m_out"},"dst":{"child":null,"port":"rd/m_out","port_id":"system/out/stream_ep"}},{"edge":"system/aoa_dut/state_if","src":{"child":"ctl","port":"m_state","port_id":"system/aoa_dut/ctl/ctl/m_state"},"dst":{"child":"cap_dev","port":"cap/decide/s_state","port_id":"system/aoa_dut/cap_dev/cap/decide/s_state"}},{"edge":"system/aoa_dut/notif_if","src":{"child":"cap_dev","port":"cap/decide/m_notif","port_id":"system/aoa_dut/cap_dev/cap/decide/m_notif"},"dst":{"child":"ctl","port":"s_notif","port_id":"system/aoa_dut/ctl/ctl/s_notif"}},{"edge":"system/aoa_dut/xbar.master_0","src":{"child":"wr","port":"m_mem","port_id":"system/aoa_dut/wr/m_mem"},"dst":{"child":"xbar","port":"master_0","port_id":"system/aoa_dut/xbar/master_0"}},{"edge":"system/aoa_dut/xbar.master_1","src":{"child":"rd","port":"m_mem","port_id":"system/aoa_dut/rd/m_mem"},"dst":{"child":"xbar","port":"master_1","port_id":"system/aoa_dut/xbar/master_1"}},{"edge":"system/aoa_dut/xbar.master_2","src":{"child":"srch0","port":"m_mem","port_id":"system/aoa_dut/srch0/rd/m_mem"},"dst":{"child":"xbar","port":"master_2","port_id":"system/aoa_dut/xbar/master_2"}},{"edge":"system/aoa_dut/xbar.master_3","src":{"child":"srch1","port":"m_mem","port_id":"system/aoa_dut/srch1/rd/m_mem"},"dst":{"child":"xbar","port":"master_3","port_id":"system/aoa_dut/xbar/master_3"}},{"edge":"system/aoa_dut/xbar.master_4","src":{"child":"chk0","port":"m_mem","port_id":"system/aoa_dut/chk0/rd/m_mem"},"dst":{"child":"xbar","port":"master_4","port_id":"system/aoa_dut/xbar/master_4"}},{"edge":"system/aoa_dut/xbar.master_5","src":{"child":"chk1","port":"m_mem","port_id":"system/aoa_dut/chk1/rd/m_mem"},"dst":{"child":"xbar","port":"master_5","port_id":"system/aoa_dut/xbar/master_5"}},{"edge":"system/aoa_dut/xbar.slave_0","src":{"child":"xbar","port":"slave_0","port_id":"system/aoa_dut/xbar/slave_0"},"dst":{"child":"cap_dev","port":"cap_mm/s_mem","port_id":"system/aoa_dut/cap_dev/cap_mm/s_mem"}},{"edge":"system/aoa_dut/ajob0_if","src":{"child":"ctl","port":"m_ajob0","port_id":"system/aoa_dut/ctl/dsp_search/m_out_0"},"dst":{"child":"srch0","port":"s_job","port_id":"system/aoa_dut/srch0/unit/s_job"}},{"edge":"system/aoa_dut/ajob1_if","src":{"child":"ctl","port":"m_ajob1","port_id":"system/aoa_dut/ctl/dsp_search/m_out_1"},"dst":{"child":"srch1","port":"s_job","port_id":"system/aoa_dut/srch1/unit/s_job"}},{"edge":"system/aoa_dut/ares0_if","src":{"child":"srch0","port":"m_res","port_id":"system/aoa_dut/srch0/unit/m_res"},"dst":{"child":"ctl","port":"s_ares0","port_id":"system/aoa_dut/ctl/arb_search/s_in_0"}},{"edge":"system/aoa_dut/ares1_if","src":{"child":"srch1","port":"m_res","port_id":"system/aoa_dut/srch1/unit/m_res"},"dst":{"child":"ctl","port":"s_ares1","port_id":"system/aoa_dut/ctl/arb_search/s_in_1"}},{"edge":"system/aoa_dut/djob0_if","src":{"child":"ctl","port":"m_djob0","port_id":"system/aoa_dut/ctl/dsp_check/m_out_0"},"dst":{"child":"chk0","port":"s_job","port_id":"system/aoa_dut/chk0/unit/s_job"}},{"edge":"system/aoa_dut/djob1_if","src":{"child":"ctl","port":"m_djob1","port_id":"system/aoa_dut/ctl/dsp_check/m_out_1"},"dst":{"child":"chk1","port":"s_job","port_id":"system/aoa_dut/chk1/unit/s_job"}},{"edge":"system/aoa_dut/dres0_if","src":{"child":"chk0","port":"m_res","port_id":"system/aoa_dut/chk0/unit/m_res"},"dst":{"child":"ctl","port":"s_dres0","port_id":"system/aoa_dut/ctl/arb_check/s_in_0"}},{"edge":"system/aoa_dut/dres1_if","src":{"child":"chk1","port":"m_res","port_id":"system/aoa_dut/chk1/unit/m_res"},"dst":{"child":"ctl","port":"s_dres1","port_id":"system/aoa_dut/ctl/arb_check/s_in_1"}}],"system/aoa_dut/cap_dev":[{"edge":"system/samp_if","src":{"child":null,"port":"cap/samples/s_samp","port_id":"system/samp/stream_ep"},"dst":{"child":"cap","port":"s_samp","port_id":"system/aoa_dut/cap_dev/cap/samples/s_samp"}},{"edge":"system/aoa_dut/state_if","src":{"child":null,"port":"cap/decide/s_state","port_id":"system/aoa_dut/ctl/ctl/m_state"},"dst":{"child":"cap","port":"s_state","port_id":"system/aoa_dut/cap_dev/cap/decide/s_state"}},{"edge":"system/aoa_dut/notif_if","src":{"child":"cap","port":"m_notif","port_id":"system/aoa_dut/cap_dev/cap/decide/m_notif"},"dst":{"child":null,"port":"cap/decide/m_notif","port_id":"system/aoa_dut/ctl/ctl/s_notif"}},{"edge":"system/aoa_dut/xbar.slave_0","src":{"child":null,"port":"cap_mm/s_mem","port_id":"system/aoa_dut/xbar/slave_0"},"dst":{"child":"cap_mm","port":"s_mem","port_id":"system/aoa_dut/cap_dev/cap_mm/s_mem"}},{"edge":"system/aoa_dut/cap_dev/cap_k_hdr","src":{"child":"cap","port":"ring_hdr","port_id":"system/aoa_dut/cap_dev/cap/samples/ring_hdr"},"dst":{"child":"cap_hdr","port":"b","port_id":"system/aoa_dut/cap_dev/cap_hdr/b"}},{"edge":"system/aoa_dut/cap_dev/cap_k_ring0","src":{"child":"cap","port":"ring_b0","port_id":"system/aoa_dut/cap_dev/cap/samples/ring_b0"},"dst":{"child":"cap_ring0","port":"b","port_id":"system/aoa_dut/cap_dev/cap_ring0/b"}},{"edge":"system/aoa_dut/cap_dev/cap_k_regs_cfg","src":{"child":"cap_regs","port":"m_cfg","port_id":"system/aoa_dut/cap_dev/cap_regs/m_cfg"},"dst":{"child":"cap","port":"s_cfg","port_id":"system/aoa_dut/cap_dev/cap/decide/s_cfg"}},{"edge":"system/aoa_dut/cap_dev/cap_k_regs_stat","src":{"child":"cap","port":"m_count","port_id":"system/aoa_dut/cap_dev/cap/decide/m_count"},"dst":{"child":"cap_regs","port":"s_status","port_id":"system/aoa_dut/cap_dev/cap_regs/s_status"}}],"system/aoa_dut/cap_dev/cap":[{"edge":"system/samp_if","src":{"child":null,"port":"s_samp","port_id":"system/samp/stream_ep"},"dst":{"child":"samples","port":"s_samp","port_id":"system/aoa_dut/cap_dev/cap/samples/s_samp"}},{"edge":"system/aoa_dut/state_if","src":{"child":null,"port":"s_state","port_id":"system/aoa_dut/ctl/ctl/m_state"},"dst":{"child":"decide","port":"s_state","port_id":"system/aoa_dut/cap_dev/cap/decide/s_state"}},{"edge":"system/aoa_dut/notif_if","src":{"child":"decide","port":"m_notif","port_id":"system/aoa_dut/cap_dev/cap/decide/m_notif"},"dst":{"child":null,"port":"m_notif","port_id":"system/aoa_dut/ctl/ctl/s_notif"}},{"edge":"system/aoa_dut/cap_dev/cap_k_hdr","src":{"child":"samples","port":"ring_hdr","port_id":"system/aoa_dut/cap_dev/cap/samples/ring_hdr"},"dst":{"child":null,"port":"ring_hdr","port_id":"system/aoa_dut/cap_dev/cap_hdr/b"}},{"edge":"system/aoa_dut/cap_dev/cap_k_ring0","src":{"child":"samples","port":"ring_b0","port_id":"system/aoa_dut/cap_dev/cap/samples/ring_b0"},"dst":{"child":null,"port":"ring_b0","port_id":"system/aoa_dut/cap_dev/cap_ring0/b"}},{"edge":"system/aoa_dut/cap_dev/cap_k_regs_cfg","src":{"child":null,"port":"s_cfg","port_id":"system/aoa_dut/cap_dev/cap_regs/m_cfg"},"dst":{"child":"decide","port":"s_cfg","port_id":"system/aoa_dut/cap_dev/cap/decide/s_cfg"}},{"edge":"system/aoa_dut/cap_dev/cap_k_regs_stat","src":{"child":"decide","port":"m_count","port_id":"system/aoa_dut/cap_dev/cap/decide/m_count"},"dst":{"child":null,"port":"m_count","port_id":"system/aoa_dut/cap_dev/cap_regs/s_status"}},{"edge":"system/aoa_dut/cap_dev/cap/blk_if","src":{"child":"samples","port":"m_blk","port_id":"system/aoa_dut/cap_dev/cap/samples/m_blk"},"dst":{"child":"decide","port":"s_blk","port_id":"system/aoa_dut/cap_dev/cap/decide/s_blk"}}],"system/aoa_dut/ctl":[{"edge":"system/res_if","src":{"child":"ctl","port":"m_result","port_id":"system/aoa_dut/ctl/ctl/m_result"},"dst":{"child":null,"port":"m_result","port_id":"system/res/stream_ep"}},{"edge":"system/aoa_dut/state_if","src":{"child":"ctl","port":"m_state","port_id":"system/aoa_dut/ctl/ctl/m_state"},"dst":{"child":null,"port":"m_state","port_id":"system/aoa_dut/cap_dev/cap/decide/s_state"}},{"edge":"system/aoa_dut/notif_if","src":{"child":null,"port":"s_notif","port_id":"system/aoa_dut/cap_dev/cap/decide/m_notif"},"dst":{"child":"ctl","port":"s_notif","port_id":"system/aoa_dut/ctl/ctl/s_notif"}},{"edge":"system/aoa_dut/ajob0_if","src":{"child":"dsp_search","port":"m_out_0","port_id":"system/aoa_dut/ctl/dsp_search/m_out_0"},"dst":{"child":null,"port":"m_ajob0","port_id":"system/aoa_dut/srch0/unit/s_job"}},{"edge":"system/aoa_dut/ajob1_if","src":{"child":"dsp_search","port":"m_out_1","port_id":"system/aoa_dut/ctl/dsp_search/m_out_1"},"dst":{"child":null,"port":"m_ajob1","port_id":"system/aoa_dut/srch1/unit/s_job"}},{"edge":"system/aoa_dut/ares0_if","src":{"child":null,"port":"s_ares0","port_id":"system/aoa_dut/srch0/unit/m_res"},"dst":{"child":"arb_search","port":"s_in_0","port_id":"system/aoa_dut/ctl/arb_search/s_in_0"}},{"edge":"system/aoa_dut/ares1_if","src":{"child":null,"port":"s_ares1","port_id":"system/aoa_dut/srch1/unit/m_res"},"dst":{"child":"arb_search","port":"s_in_1","port_id":"system/aoa_dut/ctl/arb_search/s_in_1"}},{"edge":"system/aoa_dut/djob0_if","src":{"child":"dsp_check","port":"m_out_0","port_id":"system/aoa_dut/ctl/dsp_check/m_out_0"},"dst":{"child":null,"port":"m_djob0","port_id":"system/aoa_dut/chk0/unit/s_job"}},{"edge":"system/aoa_dut/djob1_if","src":{"child":"dsp_check","port":"m_out_1","port_id":"system/aoa_dut/ctl/dsp_check/m_out_1"},"dst":{"child":null,"port":"m_djob1","port_id":"system/aoa_dut/chk1/unit/s_job"}},{"edge":"system/aoa_dut/dres0_if","src":{"child":null,"port":"s_dres0","port_id":"system/aoa_dut/chk0/unit/m_res"},"dst":{"child":"arb_check","port":"s_in_0","port_id":"system/aoa_dut/ctl/arb_check/s_in_0"}},{"edge":"system/aoa_dut/dres1_if","src":{"child":null,"port":"s_dres1","port_id":"system/aoa_dut/chk1/unit/m_res"},"dst":{"child":"arb_check","port":"s_in_1","port_id":"system/aoa_dut/ctl/arb_check/s_in_1"}},{"edge":"system/aoa_dut/ctl/job_search_if","src":{"child":"ctl","port":"m_ajob","port_id":"system/aoa_dut/ctl/ctl/m_ajob"},"dst":{"child":"dsp_search","port":"s_in","port_id":"system/aoa_dut/ctl/dsp_search/s_in"}},{"edge":"system/aoa_dut/ctl/job_check_if","src":{"child":"ctl","port":"m_djob","port_id":"system/aoa_dut/ctl/ctl/m_djob"},"dst":{"child":"dsp_check","port":"s_in","port_id":"system/aoa_dut/ctl/dsp_check/s_in"}},{"edge":"system/aoa_dut/ctl/res_search_if","src":{"child":"arb_search","port":"m_out","port_id":"system/aoa_dut/ctl/arb_search/m_out"},"dst":{"child":"ctl","port":"s_ares","port_id":"system/aoa_dut/ctl/ctl/s_ares"}},{"edge":"system/aoa_dut/ctl/res_check_if","src":{"child":"arb_check","port":"m_out","port_id":"system/aoa_dut/ctl/arb_check/m_out"},"dst":{"child":"ctl","port":"s_dres","port_id":"system/aoa_dut/ctl/ctl/s_dres"}},{"edge":"system/aoa_dut/ctl/free_search_if","src":{"child":"arb_search","port":"m_sel","port_id":"system/aoa_dut/ctl/arb_search/m_sel"},"dst":{"child":"dsp_search","port":"s_free","port_id":"system/aoa_dut/ctl/dsp_search/s_free"}},{"edge":"system/aoa_dut/ctl/free_check_if","src":{"child":"arb_check","port":"m_sel","port_id":"system/aoa_dut/ctl/arb_check/m_sel"},"dst":{"child":"dsp_check","port":"s_free","port_id":"system/aoa_dut/ctl/dsp_check/s_free"}}],"system/aoa_dut/srch0":[{"edge":"system/aoa_dut/xbar.master_2","src":{"child":"rd","port":"m_mem","port_id":"system/aoa_dut/srch0/rd/m_mem"},"dst":{"child":null,"port":"m_mem","port_id":"system/aoa_dut/xbar/master_2"}},{"edge":"system/aoa_dut/ajob0_if","src":{"child":null,"port":"s_job","port_id":"system/aoa_dut/ctl/dsp_search/m_out_0"},"dst":{"child":"unit","port":"s_job","port_id":"system/aoa_dut/srch0/unit/s_job"}},{"edge":"system/aoa_dut/ares0_if","src":{"child":"unit","port":"m_res","port_id":"system/aoa_dut/srch0/unit/m_res"},"dst":{"child":null,"port":"m_res","port_id":"system/aoa_dut/ctl/arb_search/s_in_0"}},{"edge":"system/aoa_dut/srch0/rcmd_if","src":{"child":"unit","port":"m_rcmd","port_id":"system/aoa_dut/srch0/unit/m_rcmd"},"dst":{"child":"rd","port":"s_cmd","port_id":"system/aoa_dut/srch0/rd/s_cmd"}},{"edge":"system/aoa_dut/srch0/data_if","src":{"child":"rd","port":"m_out","port_id":"system/aoa_dut/srch0/rd/m_out"},"dst":{"child":"unit","port":"s_data","port_id":"system/aoa_dut/srch0/unit/s_data"}}],"system/aoa_dut/srch1":[{"edge":"system/aoa_dut/xbar.master_3","src":{"child":"rd","port":"m_mem","port_id":"system/aoa_dut/srch1/rd/m_mem"},"dst":{"child":null,"port":"m_mem","port_id":"system/aoa_dut/xbar/master_3"}},{"edge":"system/aoa_dut/ajob1_if","src":{"child":null,"port":"s_job","port_id":"system/aoa_dut/ctl/dsp_search/m_out_1"},"dst":{"child":"unit","port":"s_job","port_id":"system/aoa_dut/srch1/unit/s_job"}},{"edge":"system/aoa_dut/ares1_if","src":{"child":"unit","port":"m_res","port_id":"system/aoa_dut/srch1/unit/m_res"},"dst":{"child":null,"port":"m_res","port_id":"system/aoa_dut/ctl/arb_search/s_in_1"}},{"edge":"system/aoa_dut/srch1/rcmd_if","src":{"child":"unit","port":"m_rcmd","port_id":"system/aoa_dut/srch1/unit/m_rcmd"},"dst":{"child":"rd","port":"s_cmd","port_id":"system/aoa_dut/srch1/rd/s_cmd"}},{"edge":"system/aoa_dut/srch1/data_if","src":{"child":"rd","port":"m_out","port_id":"system/aoa_dut/srch1/rd/m_out"},"dst":{"child":"unit","port":"s_data","port_id":"system/aoa_dut/srch1/unit/s_data"}}],"system/aoa_dut/chk0":[{"edge":"system/aoa_dut/xbar.master_4","src":{"child":"rd","port":"m_mem","port_id":"system/aoa_dut/chk0/rd/m_mem"},"dst":{"child":null,"port":"m_mem","port_id":"system/aoa_dut/xbar/master_4"}},{"edge":"system/aoa_dut/djob0_if","src":{"child":null,"port":"s_job","port_id":"system/aoa_dut/ctl/dsp_check/m_out_0"},"dst":{"child":"unit","port":"s_job","port_id":"system/aoa_dut/chk0/unit/s_job"}},{"edge":"system/aoa_dut/dres0_if","src":{"child":"unit","port":"m_res","port_id":"system/aoa_dut/chk0/unit/m_res"},"dst":{"child":null,"port":"m_res","port_id":"system/aoa_dut/ctl/arb_check/s_in_0"}},{"edge":"system/aoa_dut/chk0/rcmd_if","src":{"child":"unit","port":"m_rcmd","port_id":"system/aoa_dut/chk0/unit/m_rcmd"},"dst":{"child":"rd","port":"s_cmd","port_id":"system/aoa_dut/chk0/rd/s_cmd"}},{"edge":"system/aoa_dut/chk0/data_if","src":{"child":"rd","port":"m_out","port_id":"system/aoa_dut/chk0/rd/m_out"},"dst":{"child":"unit","port":"s_data","port_id":"system/aoa_dut/chk0/unit/s_data"}}],"system/aoa_dut/chk1":[{"edge":"system/aoa_dut/xbar.master_5","src":{"child":"rd","port":"m_mem","port_id":"system/aoa_dut/chk1/rd/m_mem"},"dst":{"child":null,"port":"m_mem","port_id":"system/aoa_dut/xbar/master_5"}},{"edge":"system/aoa_dut/djob1_if","src":{"child":null,"port":"s_job","port_id":"system/aoa_dut/ctl/dsp_check/m_out_1"},"dst":{"child":"unit","port":"s_job","port_id":"system/aoa_dut/chk1/unit/s_job"}},{"edge":"system/aoa_dut/dres1_if","src":{"child":"unit","port":"m_res","port_id":"system/aoa_dut/chk1/unit/m_res"},"dst":{"child":null,"port":"m_res","port_id":"system/aoa_dut/ctl/arb_check/s_in_1"}},{"edge":"system/aoa_dut/chk1/rcmd_if","src":{"child":"unit","port":"m_rcmd","port_id":"system/aoa_dut/chk1/unit/m_rcmd"},"dst":{"child":"rd","port":"s_cmd","port_id":"system/aoa_dut/chk1/rd/s_cmd"}},{"edge":"system/aoa_dut/chk1/data_if","src":{"child":"rd","port":"m_out","port_id":"system/aoa_dut/chk1/rd/m_out"},"dst":{"child":"unit","port":"s_data","port_id":"system/aoa_dut/chk1/unit/s_data"}}]},"kinds":{"node":{"kernel":{"description":"A kernel: a FreeRunMod on streams, a leaf or a composite of child kernels.","style":{"shape":"box"},"role":null},"stream_block":{"description":"A library stream block: broadcast, arbiter, demux, dispatch, framer, pass.","style":{"shape":"small"},"role":"dut"},"mem_adaptor":{"description":"A memory adaptor: streams on one side, AXI-MM to a memory on the other.","style":{"shape":"adaptor"},"role":"dut"},"host_view":{"description":"A host-facing adaptor: a queue, register bank, credit or BRAM window on the bus.","style":{"shape":"adaptor"},"role":"dut"},"device":{"description":"A device: one kernel with its host-facing adaptors; one IP.","style":{"shape":"container"},"role":"dut"},"dut_top":{"description":"The DUT's root: devices, memories and the interconnect.","style":{"shape":"container"},"role":"dut"},"driver":{"description":"A stream driver: plays a recorded bundle into a port.","style":{"shape":"terminal"},"role":"testbench"},"sink":{"description":"A stream sink: records what a port sends.","style":{"shape":"terminal"},"role":"testbench"}},"edge":{"stream":{"description":"A stream (AXI-Stream / hls::stream).","style":{},"hub":false},"crossbar":{"description":"A crossbar: masters reach slaves by address.","style":{"shape":"bus"},"hub":true},"bram":{"description":"A BRAM port.","style":{},"hub":false}}},"roles":{"dut":"DUT","testbench":"Testbench","environment":"Environment","software":"Software","other":"Other"}}</script>
+<!-- elkjs 0.12.2 (Eclipse Layout Kernel), Copyright (c) Kiel University and others.
+     Distributed under the Eclipse Public License 2.0 (https://www.eclipse.org/legal/epl-2.0/),
+     unmodified; source: https://github.com/kieler/elkjs/tree/0.12.2.
+     It is not covered by the Waveflow Research License, which applies to the rest of this page. -->
+<script src="../../assets/diagram/elk.bundled.js"></script>
+<script>/* waveflow.viz block-diagram page (plans/block_diagram.md §6). Part of Waveflow.
+ *
+ * Reads the JSON in #wf-data (written by waveflow/viz/render.py): the graph, the view of every level
+ * (each wire's ends already projected onto that level's boxes by waveflow.viz.graph.view), and the
+ * kinds in use.  Draws one level at a time, laid out by ELK (the global `ELK` from elk.bundled.js).
+ *
+ * For tests and scripting, window.wfDiagram exposes open(id), up(), state(), svgText(); after each
+ * drawing the body carries data-level (the level's node id) and data-renders (a counter).
+ */
+(function () {
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  function $(id) { return document.getElementById(id); }
+
+  function fail(msg) {
+    var el = $("wf-error");
+    el.textContent = msg;
+    el.hidden = false;
+    document.body.dataset.error = msg;
+  }
+  window.addEventListener("error", function (e) { fail("Error: " + e.message); });
+
+  var DATA;
+  try { DATA = JSON.parse($("wf-data").textContent); } catch (e) { fail("Bad diagram data: " + e); return; }
+  var G = DATA.graph, VIEWS = DATA.views || {}, KINDS = DATA.kinds || {node: {}, edge: {}};
+  var ROLES = DATA.roles || {};
+  var elk;
+  try { elk = new ELK(); } catch (e) { fail("The layout engine did not load: " + e); return; }
+
+  // -- index ---------------------------------------------------------------------------------------
+  var nodes = {}, parentOf = {}, edges = {}, ports = {};
+  (function index(n, p) {
+    nodes[n.id] = n;
+    parentOf[n.id] = p;
+    (n.ports || []).forEach(function (q) { ports[q.id] = q; });
+    (n.edges || []).forEach(function (e) {
+      edges[e.id] = e;
+      (e.parts || []).forEach(function (q) { edges[q.id] = q; });
+    });
+    (n.children || []).forEach(function (c) { index(c, n.id); });
+  })(G.root, null);
+  var groups = G.groups || [];
+
+  var current = G.root.id, hiddenRoles = {}, pinned = null, renders = 0, laidOut = null;
+  var view = {x: 0, y: 0, k: 1};
+
+  // -- small helpers -------------------------------------------------------------------------------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (attrs[k] !== undefined && attrs[k] !== null) e.setAttribute(k, attrs[k]); }
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function text(parent, x, y, s, cls, anchor) {
+    var t = el("text", {x: x, y: y, "class": cls, "text-anchor": anchor || "start"}, parent);
+    t.textContent = s;
+    return t;
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c];
+    });
+  }
+  function hasKids(n) { return !!(n && n.children && n.children.length); }
+  function roleVar(role, tint) { return "var(--" + (role || "other") + (tint ? "-t" : "") + ")"; }
+  function kindLabel(n) {
+    var s = n.kind.replace(/_/g, " ");
+    if (n.attrs && n.attrs["class"] && n.attrs["class"] !== n.name) s += " \u00b7 " + n.attrs["class"];
+    if (n.attrs && n.attrs.sketch_name) s += " \u00b7 sketch: " + n.attrs.sketch_name;
+    return s;
+  }
+  function maxLen(list) { return list.reduce(function (m, p) { return Math.max(m, p.name.length); }, 0); }
+
+  // -- the level model: what ELK lays out ----------------------------------------------------------
+  function levelModel(id) {
+    var node = nodes[id];
+    var visible = hasKids(node) ? node.children.filter(function (c) { return !hiddenRoles[c.role]; })
+                                : [node];
+    var names = {};
+    visible.forEach(function (c) { names[c.name] = c; });
+    var vedges = (VIEWS[id] || []).filter(function (ve) {
+      return (ve.src.child === null || names[ve.src.child]) && (ve.dst.child === null || names[ve.dst.child]);
+    });
+    var cports = {};
+    visible.forEach(function (c) { cports[c.name] = []; });
+    function addPort(child, name, side, portId) {
+      var list = cports[child];
+      if (!list || list.some(function (p) { return p.name === name; })) return;
+      list.push({name: name, side: side, portId: portId});
+    }
+    vedges.forEach(function (ve) {
+      if (ve.src.child !== null) addPort(ve.src.child, ve.src.port, "EAST", ve.src.port_id);
+      if (ve.dst.child !== null) addPort(ve.dst.child, ve.dst.port, "WEST", ve.dst.port_id);
+    });
+    visible.forEach(function (c) {
+      if (!hasKids(c)) {
+        (c.ports || []).forEach(function (p) {
+          addPort(c.name, p.name, p.direction === "in" ? "WEST" : "EAST", p.id);
+        });
+      } else {
+        var b = (c.attrs || {}).boundary || {};
+        Object.keys(b).forEach(function (name) {
+          var inner = ports[b[name]];
+          addPort(c.name, name, inner && inner.direction === "in" ? "WEST" : "EAST", b[name]);
+        });
+      }
+    });
+    var terms = {}, termOrder = [];
+    vedges.forEach(function (ve) {
+      [["src", true], ["dst", false]].forEach(function (pair) {
+        var end = ve[pair[0]];
+        if (end.child === null && !terms[end.port]) {
+          terms[end.port] = {name: end.port, source: pair[1], portId: end.port_id};
+          termOrder.push(end.port);
+        }
+      });
+    });
+    return {node: node, visible: visible, vedges: vedges, cports: cports,
+            terms: termOrder.map(function (k) { return terms[k]; })};
+  }
+
+  var TOP = 42, STEP = 18;   // first port's y, and the pitch between ports
+  function portAt(c, p, x, y) {
+    return {id: "p:" + c.name + "::" + p.name, width: 8, height: 8, x: x, y: y,
+            layoutOptions: {"elk.port.side": p.side}};
+  }
+
+  function elkGraph(m) {
+    var children = m.visible.map(function (c) {
+      var plist = m.cports[c.name];
+      var west = plist.filter(function (p) { return p.side === "WEST"; });
+      var east = plist.filter(function (p) { return p.side === "EAST"; });
+      var title = Math.max(c.name.length * 8 + (hasKids(c) ? 52 : 0), kindLabel(c).length * 6.6);
+      var w = Math.max(120, title + 30, (maxLen(west) + maxLen(east)) * 6.4 + 44);
+      var h = Math.max(54, TOP + Math.max(west.length, east.length) * STEP + 4);
+      return {
+        id: "n:" + c.name, width: Math.ceil(w), height: Math.ceil(h),
+        // Ports at fixed positions under the title band (ELK's own placement ignores the band):
+        // inputs down the west side, outputs down the east, in the order the level lists them.
+        layoutOptions: {"elk.portConstraints": "FIXED_POS"},
+        ports: west.map(function (p, i) { return portAt(c, p, -8, TOP + i * STEP); }).concat(
+               east.map(function (p, i) { return portAt(c, p, Math.ceil(w), TOP + i * STEP); }))
+      };
+    });
+    m.terms.forEach(function (t) {
+      children.push({
+        id: "t:" + t.name, width: Math.ceil(t.name.length * 6.6 + 26), height: 24,
+        layoutOptions: {"elk.portConstraints": "FIXED_SIDE",
+                        "elk.layered.layering.layerConstraint": t.source ? "FIRST" : "LAST"},
+        ports: [{id: "tp:" + t.name, width: 1, height: 1,
+                 layoutOptions: {"elk.port.side": t.source ? "EAST" : "WEST"}}]
+      });
+    });
+    function end(e) { return e.child === null ? "tp:" + e.port : "p:" + e.child + "::" + e.port; }
+    return {
+      id: "root",
+      layoutOptions: {
+        "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.edgeRouting": "ORTHOGONAL",
+        "elk.layered.spacing.nodeNodeBetweenLayers": "70", "elk.spacing.nodeNode": "36",
+        "elk.spacing.edgeNode": "18", "elk.spacing.edgeEdge": "10",
+        "elk.layered.spacing.edgeNodeBetweenLayers": "16", "elk.layered.feedbackEdges": "true",
+        "elk.padding": "[top=40,left=30,bottom=30,right=30]"
+      },
+      children: children,
+      edges: m.vedges.map(function (ve, i) {
+        return {id: "e:" + i, sources: [end(ve.src)], targets: [end(ve.dst)]};
+      })
+    };
+  }
+
+  // -- drawing -------------------------------------------------------------------------------------
+  function draw(res, m) {
+    var svg = $("wf-svg-root");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var vp = el("g", {id: "wf-viewport"}, svg);
+    var boxes = {};
+    (res.children || []).forEach(function (c) { boxes[c.id] = c; });
+
+    // groups (the DUT boundary) round the members shown at this level
+    groups.forEach(function (gr) {
+      var mem = m.visible.filter(function (c) { return gr.members.indexOf(c.id) >= 0; });
+      if (!mem.length) return;
+      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      mem.forEach(function (c) {
+        var b = boxes["n:" + c.name];
+        x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+        x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+      });
+      var g = el("g", {"class": "wf-group"}, vp);
+      el("rect", {x: x0 - 14, y: y0 - 24, width: x1 - x0 + 28, height: y1 - y0 + 38, rx: 10}, g);
+      text(g, x0 - 8, y0 - 30, gr.label);
+    });
+
+    // wires
+    m.vedges.forEach(function (ve, i) {
+      var r = (res.edges || [])[i], e = edges[ve.edge];
+      if (!r || !r.sections || !r.sections.length) return;
+      var g = el("g", {"class": "wf-edge k-" + e.kind + diffClass(e), "data-edge": e.id}, vp);
+      var color = "var(--e-" + e.kind + ", var(--edge))";
+      r.sections.forEach(function (s) {
+        var pts = [s.startPoint].concat(s.bendPoints || [], [s.endPoint]);
+        var d = pts.map(function (p, j) { return (j ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1); }).join(" ");
+        el("path", {d: d, "class": "wire", style: "stroke:" + color}, g);
+        el("path", {d: d, "class": "hit"}, g);
+        var a = pts[pts.length - 2], b = pts[pts.length - 1];
+        var ang = Math.atan2(b.y - a.y, b.x - a.x), L = 8, W = 4;
+        var p1 = [b.x - L * Math.cos(ang) + W * Math.sin(ang), b.y - L * Math.sin(ang) - W * Math.cos(ang)];
+        var p2 = [b.x - L * Math.cos(ang) - W * Math.sin(ang), b.y - L * Math.sin(ang) + W * Math.cos(ang)];
+        el("path", {d: "M" + b.x + " " + b.y + " L" + p1.join(" ") + " L" + p2.join(" ") + " Z",
+                    "class": "head", style: "fill:" + color}, g);
+      });
+      hover(g, function () { return edgeCard(e, ve); });
+    });
+
+    // blocks
+    m.visible.forEach(function (c) {
+      var b = boxes["n:" + c.name];
+      var shape = (((KINDS.node || {})[c.kind] || {}).style || {}).shape || "box";
+      var isHub = !!(c.attrs && c.attrs.hub);
+      var cls = "wf-node role-" + c.role + (hasKids(c) && c !== m.node ? " composite" : "") + (isHub ? " hub" : "") + diffClass(c);
+      var g = el("g", {"class": cls, "data-node": c.id, transform: "translate(" + b.x + "," + b.y + ")"}, vp);
+      var rx = {terminal: 12, antenna: 12, cloud: 22, host: 4, cpu: 4, memory: 2, adaptor: 0, small: 6}[shape];
+      el("rect", {"class": "body", width: b.width, height: b.height, rx: rx === undefined ? 6 : rx,
+                  style: "fill:" + (isHub ? "var(--panel)" : roleVar(c.role, true)) +
+                         ";stroke:" + (isHub ? "var(--e-crossbar)" : roleVar(c.role, false))}, g);
+      if (shape === "memory") el("line", {x1: 0, y1: 6, x2: b.width, y2: 6, style: "stroke:" + roleVar(c.role)}, g);
+      text(g, 10, 18, c.name, "name");
+      text(g, 10, 31, kindLabel(c), "kind");
+      if (hasKids(c) && c !== m.node) text(g, b.width - 8, 17, "open \u25b8", "open", "end");
+      (b.ports || []).forEach(function (p) {
+        var name = p.id.split("::").slice(1).join("::");
+        var pg = el("g", {"class": "wf-port"}, g);
+        el("rect", {x: p.x, y: p.y, width: p.width, height: p.height}, pg);
+        var west = p.x < b.width / 2;
+        text(pg, west ? p.x + 12 : p.x - 4, p.y + 7, name, "", west ? "start" : "end");
+      });
+      // A second click (or tap) within 400 ms opens a composite: see hover()'s click handler.
+      hover(g, function () { return nodeCard(c); });
+    });
+
+    // boundary terminals
+    m.terms.forEach(function (t) {
+      var b = boxes["t:" + t.name];
+      var g = el("g", {"class": "wf-term", "data-term": t.name, transform: "translate(" + b.x + "," + b.y + ")"}, vp);
+      el("rect", {width: b.width, height: b.height, rx: 11}, g);
+      text(g, b.width / 2, 16, t.name, "", "middle");
+      hover(g, function () {
+        return "<h4>" + esc(t.name) + "<\/h4><div class='sub'>boundary of " + esc(m.node.name) + "<\/div>" +
+               "<table><tr><td>port<\/td><td><code>" + esc(t.portId) + "<\/code><\/td><\/tr><\/table>";
+      });
+    });
+
+    laidOut = {w: res.width || 400, h: res.height || 300};
+    applyView();
+  }
+
+  // -- hover cards ---------------------------------------------------------------------------------
+  function rows(obj, prefix) {
+    var out = "";
+    Object.keys(obj || {}).forEach(function (k) {
+      var v = obj[k];
+      if (k === "boundary" || k === "hub" || k === "composite" || k === "resources" ||
+          k === "system_estimate" || k === "diff_counts" || k === "estimate") return;
+      if (v && typeof v === "object" && !Array.isArray(v)) { out += rows(v, (prefix || "") + k + "."); return; }
+      out += "<tr><td>" + esc((prefix || "") + k) + "<\/td><td><code>" + esc(Array.isArray(v) ? JSON.stringify(v) : v) + "<\/code><\/td><\/tr>";
+    });
+    return out;
+  }
+  // Resources: a table of its own, the confidence coloured, the platform last.
+  var RES_ORDER = ["lut", "ff", "dsp", "bram", "uram", "srl", "est_clock_ns"];
+  function resTable(title, r) {
+    if (!r) return "";
+    var conf = r.confidence || "";
+    var h = "<div class='res'><div class='res-h'>" + esc(title) +
+            (conf ? " <span class='conf conf-" + esc(conf) + "'>" + esc(conf.replace(/_/g, " ")) + "<\/span>" : "") + "<\/div><table>";
+    var nums = RES_ORDER.filter(function (k) { return r[k] !== undefined; });
+    if (nums.length) {
+      h += "<tr>" + nums.map(function (k) { return "<td class='rk'>" + esc(k === "bram" ? "bram18" : k === "est_clock_ns" ? "clock ns" : k) + "<\/td>"; }).join("") + "<\/tr>";
+      h += "<tr>" + nums.map(function (k) { return "<td class='rv'>" + esc(r[k]) + "<\/td>"; }).join("") + "<\/tr>";
+    }
+    h += "<\/table><table>";
+    Object.keys(r).forEach(function (k) {
+      if (RES_ORDER.indexOf(k) >= 0 || k === "confidence" || k === "platform") return;
+      h += "<tr><td>" + esc(k) + "<\/td><td>" + esc(r[k]) + "<\/td><\/tr>";
+    });
+    if (r.platform) h += "<tr><td>platform<\/td><td class='plat'>" + esc(r.platform) + "<\/td><\/tr>";
+    return h + "<\/table><\/div>";
+  }
+  // An agent's estimate a record outranks: shown beside the record, to compare, never added in.
+  function agentTable(a) {
+    var r = a.resources || {}, est = a.estimate;
+    if (!est || r.confidence === "AGENT_ESTIMATE") return "";
+    var t = {confidence: "AGENT_ESTIMATE"};
+    Object.keys(est).forEach(function (k) { t[k] = est[k]; });
+    return resTable("Agent estimate (not used: a record prices this block)", t);
+  }
+  function nodeCard(c) {
+    var k = (KINDS.node || {})[c.kind] || (KINDS.edge || {})[c.kind] || {};
+    var sub = c.kind.replace(/_/g, " ") + " \u00b7 " + (ROLES[c.role] || c.role);
+    var extra = hasKids(c) ? "<tr><td>contains<\/td><td>" + c.children.length + " blocks, " +
+                (VIEWS[c.id] || []).length + " links<\/td><\/tr>" : "";
+    return "<h4>" + esc(c.name) + "<\/h4><div class='sub'>" + esc(sub) + "<\/div>" +
+           (k.description ? "<div class='desc'>" + esc(k.description) + "<\/div>" : "") +
+           (hasKids(c) && c.id !== current ? "<button type='button' class='wf-open' data-open='" + esc(c.id) +
+            "'>Open \u25b8<\/button>" : "") +
+           "<table><tr><td>id<\/td><td><code>" + esc(c.id) + "<\/code><\/td><\/tr>" + extra + rows(c.attrs) + "<\/table>" +
+           resTable("Resources", (c.attrs || {}).resources) +
+           agentTable(c.attrs || {}) +
+           resTable("System estimate", (c.attrs || {}).system_estimate);
+  }
+  function edgeCard(e, ve) {
+    var k = (KINDS.edge || {})[e.kind] || {};
+    var parts = (e.parts || []).map(function (p) {
+      return "<tr><td>part<\/td><td><code>" + esc(p.name) + "<\/code> (" + esc(p.kind) + ")<\/td><\/tr>";
+    }).join("");
+    return "<h4>" + esc(e.name) + "<\/h4><div class='sub'>" + esc(e.kind.replace(/_/g, " ")) + "<\/div>" +
+           (k.description ? "<div class='desc'>" + esc(k.description) + "<\/div>" : "") +
+           "<table><tr><td>from<\/td><td><code>" + esc(e.src) + "<\/code><\/td><\/tr>" +
+           "<tr><td>to<\/td><td><code>" + esc(e.dst) + "<\/code><\/td><\/tr>" + rows(e.attrs) + parts + "<\/table>" +
+           resTable("System estimate", (e.attrs || {}).system_estimate);
+  }
+  function narrow() { return window.matchMedia("(max-width: 700px)").matches; }
+  function placeCard(ev) {
+    var card = $("wf-card"), pad = 14;
+    if (narrow()) { card.style.left = ""; card.style.top = ""; return; }
+    var x = ev.clientX + pad, y = ev.clientY + pad;
+    var r = card.getBoundingClientRect();
+    if (x + r.width > window.innerWidth) x = ev.clientX - r.width - pad;
+    if (y + r.height > window.innerHeight) y = Math.max(4, window.innerHeight - r.height - 4);
+    card.style.left = x + "px";
+    card.style.top = y + "px";
+  }
+  function hover(g, html) {
+    g.addEventListener("mouseenter", function (ev) {
+      if (pinned) return;
+      var card = $("wf-card");
+      card.innerHTML = html();
+      card.hidden = false;
+      g.classList.add("on");
+      placeCard(ev);
+    });
+    g.addEventListener("mousemove", function (ev) { if (!pinned) placeCard(ev); });
+    g.addEventListener("mouseleave", function () {
+      g.classList.remove("on");
+      if (!pinned) $("wf-card").hidden = true;
+    });
+    g.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (dragMoved) return;
+      var card = $("wf-card");
+      var now = Date.now(), id = g.dataset.node;
+      if (id && lastTap.id === id && now - lastTap.t < 400 && hasKids(nodes[id]) && id !== current) {
+        lastTap = {id: null, t: 0};
+        open(id);
+        return;
+      }
+      lastTap = {id: id, t: now};
+      if (pinned === g) { unpin(); return; }
+      unpin();
+      card.innerHTML = html();
+      card.hidden = false;
+      card.classList.add("pinned");
+      pinned = g;
+      placeCard(ev);
+    });
+  }
+  function unpin() {
+    pinned = null;
+    var card = $("wf-card");
+    card.classList.remove("pinned");
+    card.hidden = true;
+  }
+
+  // -- pan and zoom --------------------------------------------------------------------------------
+  function applyView() {
+    var vp = $("wf-viewport");
+    if (vp) vp.setAttribute("transform", "translate(" + view.x + "," + view.y + ") scale(" + view.k + ")");
+  }
+  function fit() {
+    if (!laidOut) return;
+    var r = $("wf-stage").getBoundingClientRect();
+    var k = Math.min((r.width - 20) / laidOut.w, (r.height - 40) / laidOut.h, 1.4);
+    view.k = Math.max(k, 0.1);
+    view.x = (r.width - laidOut.w * view.k) / 2;
+    view.y = Math.max(10, (r.height - laidOut.h * view.k) / 2 - 10);
+    applyView();
+  }
+  var dragMoved = false, lastTap = {id: null, t: 0};
+  (function panZoom() {
+    var svg = $("wf-svg-root"), pts = {}, start = null;
+    function zoomAt(mx, my, k) {
+      k = Math.min(Math.max(k, 0.1), 6);
+      view.x = mx - (mx - view.x) * (k / view.k);
+      view.y = my - (my - view.y) * (k / view.k);
+      view.k = k;
+      applyView();
+    }
+    svg.addEventListener("wheel", function (ev) {
+      ev.preventDefault();
+      var r = svg.getBoundingClientRect();
+      zoomAt(ev.clientX - r.left, ev.clientY - r.top, view.k * Math.exp(-ev.deltaY * 0.0015));
+    }, {passive: false});
+    function snapshot() {
+      var ids = Object.keys(pts), r = svg.getBoundingClientRect();
+      if (!ids.length) { start = null; return; }
+      var a = pts[ids[0]], b = pts[ids[1]] || a;
+      start = {mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top,
+               d: Math.hypot(a.x - b.x, a.y - b.y), vx: view.x, vy: view.y, k: view.k, n: ids.length};
+    }
+    svg.addEventListener("pointerdown", function (ev) {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      pts[ev.pointerId] = {x: ev.clientX, y: ev.clientY};
+      dragMoved = false;
+      snapshot();
+      svg.classList.add("dragging");
+    });
+    window.addEventListener("pointermove", function (ev) {
+      if (!pts[ev.pointerId] || !start) return;
+      pts[ev.pointerId] = {x: ev.clientX, y: ev.clientY};
+      var ids = Object.keys(pts), r = svg.getBoundingClientRect();
+      var a = pts[ids[0]], b = pts[ids[1]] || a;
+      var mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      if (Math.abs(mx - start.mx) + Math.abs(my - start.my) > 4 || ids.length > 1) dragMoved = true;
+      if (!dragMoved) return;
+      var k = start.k;
+      if (ids.length > 1 && start.d > 0) k = Math.min(Math.max(start.k * Math.hypot(a.x - b.x, a.y - b.y) / start.d, 0.1), 6);
+      // keep the point under the fingers (or the mouse) fixed while panning and zooming
+      view.k = k;
+      view.x = mx - (start.mx - start.vx) * (k / start.k);
+      view.y = my - (start.my - start.vy) * (k / start.k);
+      applyView();
+    });
+    function lift(ev) {
+      if (!pts[ev.pointerId]) return;
+      delete pts[ev.pointerId];
+      snapshot();
+      if (!start) svg.classList.remove("dragging");
+      setTimeout(function () { if (!start) dragMoved = false; }, 0);
+    }
+    window.addEventListener("pointerup", lift);
+    window.addEventListener("pointercancel", lift);
+    svg.addEventListener("click", function () { if (pinned && !dragMoved) unpin(); });
+  })();
+
+  // -- chrome: breadcrumb, legend, search ----------------------------------------------------------
+  function crumbs() {
+    var nav = $("wf-crumbs"), chain = [], id = current;
+    while (id !== null && id !== undefined) { chain.unshift(id); id = parentOf[id]; }
+    nav.innerHTML = "";
+    chain.forEach(function (cid, i) {
+      if (i) { var s = document.createElement("span"); s.className = "sep"; s.textContent = "\u203a"; nav.appendChild(s); }
+      var label = i === 0 ? (G.title || nodes[cid].name) : nodes[cid].name;
+      if (i === chain.length - 1) {
+        var here = document.createElement("span"); here.className = "here"; here.textContent = label; nav.appendChild(here);
+      } else {
+        var a = document.createElement("a"); a.textContent = label; a.dataset.id = cid;
+        a.addEventListener("click", function () { open(cid); });
+        nav.appendChild(a);
+      }
+    });
+  }
+  function diffClass(x) { return x.attrs && x.attrs.diff ? " diff-" + x.attrs.diff : ""; }
+  var DIFF_LABELS = {same: "same", renamed: "renamed", changed: "changed", added: "only in the build",
+                     removed: "only in the sketch"};
+  function legend(m) {
+    var box = $("wf-legend"), present = {};
+    Object.keys(nodes).forEach(function (id) { if (id !== G.root.id) present[nodes[id].role] = true; });
+    var h = "<h3>Roles<\/h3>";
+    Object.keys(ROLES).forEach(function (r) {
+      if (!present[r]) return;
+      h += "<label><input type='checkbox' data-role='" + r + "'" + (hiddenRoles[r] ? "" : " checked") + ">" +
+           "<span class='swatch' style='background:" + roleVar(r, true) + ";border-color:" + roleVar(r) + "'><\/span>" +
+           esc(ROLES[r]) + "<\/label>";
+    });
+    var kinds = {};
+    m.vedges.forEach(function (ve) { kinds[edges[ve.edge].kind] = true; });
+    if (Object.keys(kinds).length) {
+      h += "<h3>Links here<\/h3>";
+      Object.keys(kinds).sort().forEach(function (k) {
+        var d = ((KINDS.edge || {})[k] || {}).description || "";
+        var dash = {irq: "dotted", mm_view: "dotted", routed_credit: "dashed", rf_samples: "dashed"}[k] || "solid";
+        h += "<div class='row' title='" + esc(d) + "'><span class='line' style='border-top-style:" + dash +
+             ";border-color:var(--e-" + k + ", var(--edge))'><\/span>" + esc(k.replace(/_/g, " ")) + "<\/div>";
+      });
+    }
+    var dc = (G.root.attrs || {}).diff_counts;
+    if (dc) {
+      h += "<h3>Sketch vs build<\/h3>";
+      Object.keys(DIFF_LABELS).forEach(function (s) {
+        var nb = (dc.block || {})[s] || 0, nl = (dc.link || {})[s] || 0;
+        if (!nb && !nl) return;
+        h += "<div class='row'><span class='swatch diff-sw diff-" + s + "'><\/span>" + esc(DIFF_LABELS[s]) +
+             ": " + nb + " block" + (nb === 1 ? "" : "s") + ", " + nl + " link" + (nl === 1 ? "" : "s") + "<\/div>";
+      });
+    }
+    if ((G.warnings || []).length) {
+      h += "<h3>Warnings<\/h3>";
+      G.warnings.forEach(function (w) { h += "<div class='warn'>" + esc(w) + "<\/div>"; });
+    }
+    if ((G.unregistered || []).length) {
+      h += "<div class='note' title='" + esc(G.unregistered.join(", ")) + "'>" + G.unregistered.length +
+           " class(es) drawn as generic boxes (no kind registered)<\/div>";
+    }
+    box.innerHTML = h;
+    Array.prototype.forEach.call(box.querySelectorAll("input[data-role]"), function (cb) {
+      cb.addEventListener("change", function () {
+        if (cb.checked) delete hiddenRoles[cb.dataset.role]; else hiddenRoles[cb.dataset.role] = true;
+        render(false);
+      });
+    });
+  }
+  (function search() {
+    var dl = $("wf-names");
+    Object.keys(nodes).forEach(function (id) {
+      if (id === G.root.id) return;
+      var o = document.createElement("option"); o.value = id; dl.appendChild(o);
+    });
+    $("wf-search").addEventListener("change", function () {
+      var q = this.value.trim(), hit = nodes[q];
+      if (!hit) {
+        Object.keys(nodes).some(function (id) { if (nodes[id].name === q) { hit = nodes[id]; return true; } return false; });
+      }
+      if (!hit) return;
+      var level = parentOf[hit.id] !== null ? parentOf[hit.id] : hit.id;
+      open(level).then(function () {
+        var g = document.querySelector("[data-node='" + hit.id.replace(/'/g, "\\'") + "']");
+        if (g) { g.classList.add("hit"); setTimeout(function () { g.classList.remove("hit"); }, 2500); }
+      });
+    });
+  })();
+  $("wf-card").addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest("[data-open]") : null;
+    if (b) { ev.stopPropagation(); open(b.dataset.open); }
+  });
+  if (window.matchMedia("(pointer: coarse)").matches) {
+    $("wf-hint").textContent = "Tap a block for details. Double-tap, or tap Open, to go inside. Pinch to zoom.";
+  }
+  $("wf-fit").addEventListener("click", fit);
+  $("wf-svg").addEventListener("click", function () {
+    var btn = this;
+    if (window.self !== window.top && navigator.clipboard) {   // downloads are refused in a sandboxed frame
+      navigator.clipboard.writeText(svgText()).then(function () {
+        btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "SVG"; }, 1500);
+      }, function () { btn.textContent = "Can't copy"; setTimeout(function () { btn.textContent = "SVG"; }, 1500); });
+      return;
+    }
+    var blob = new Blob([svgText()], {type: "image/svg+xml"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = (nodes[current].name || "diagram") + ".svg";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  window.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") { if (pinned) unpin(); else up(); }
+  });
+  window.addEventListener("resize", fit);
+
+  function svgText() {
+    var src = $("wf-svg-root"), clone = src.cloneNode(true);
+    var vp = clone.querySelector("#wf-viewport");
+    if (vp) vp.removeAttribute("transform");
+    var w = laidOut ? laidOut.w : 400, h = laidOut ? laidOut.h : 300;
+    clone.setAttribute("viewBox", "0 0 " + w + " " + h);
+    clone.setAttribute("width", w);
+    clone.setAttribute("height", h);
+    var style = document.createElementNS(NS, "style");
+    style.textContent = $("wf-css").textContent;
+    clone.insertBefore(style, clone.firstChild);
+    var bg = document.createElementNS(NS, "rect");
+    bg.setAttribute("width", w); bg.setAttribute("height", h); bg.setAttribute("style", "fill:var(--surface)");
+    clone.insertBefore(bg, style.nextSibling);
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  // -- navigation ----------------------------------------------------------------------------------
+  function render(refit) {
+    var m = levelModel(current);
+    return elk.layout(elkGraph(m)).then(function (res) {
+      draw(res, m);
+      crumbs();
+      legend(m);
+      if (refit) fit();
+      renders += 1;
+      document.body.dataset.level = current;
+      document.body.dataset.renders = String(renders);
+    }).catch(function (e) { fail("Layout failed: " + (e && e.message ? e.message : e)); });
+  }
+  function open(id) {
+    if (!nodes[id]) return Promise.resolve();
+    if (!hasKids(nodes[id]) && id !== G.root.id) id = parentOf[id];
+    unpin();
+    current = id;
+    return render(true);
+  }
+  function up() {
+    if (parentOf[current] !== null && parentOf[current] !== undefined) return open(parentOf[current]);
+    return Promise.resolve();
+  }
+
+  window.wfDiagram = {
+    open: open, up: up, svgText: svgText,
+    state: function () { return {level: current, hidden: Object.keys(hiddenRoles), renders: renders}; }
+  };
+  document.title = document.title || G.title;
+  render(true);
+})();
+</script>
+</body>
+</html>

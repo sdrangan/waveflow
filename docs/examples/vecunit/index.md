@@ -10,6 +10,8 @@ summary: "Three toy kernels for the programmable vector unit (VecUnit), each a f
 
 # Toy vector programs
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 The smallest programs for [the vector unit](../../guide/dsp/vecunit/index.md), meant to be read
 before [CG](../vecunit_cg/index.md) and [the matched filter](../vecunit_mf/index.md). One small unit
 runs three kernels, and each kernel introduces one idea. The guide's pages excerpt them:

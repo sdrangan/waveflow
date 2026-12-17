@@ -194,6 +194,16 @@ does not judge the built block's insides. A built **module** is compared with th
 **systems**, or a system and a simulation, are compared from the top. `waveflow_diagram` takes the
 same comparison as `against`.
 
+## Many diagrams on one site
+
+A page carries the layout engine (1.6 MB) so it opens anywhere, alone. Pages published together can share
+one copy: `render_html(graph, elk_src="../../assets/diagram/elk.bundled.js")` loads it from that URL, and
+`waveflow.viz.render.write_elk(folder)` writes it there with its licence. The
+[examples' diagrams](../../examples/index.md) are drawn this way by `waveflow.viz.gallery` from
+`docs/examples/diagrams.yaml`, which names each example's system or top (or why it has none);
+`tests/viz/test_gallery.py` fails when one is stale, and
+`python -m waveflow.viz.gallery docs/examples/diagrams.yaml` redraws them all.
+
 ## For agents
 
 The `waveflow-diagram` skill holds this for agents, and the `waveflow-architecture` skill points to it.

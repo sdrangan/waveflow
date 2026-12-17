@@ -10,6 +10,8 @@ summary: "The worked example for the RF environment: a street canyon traced with
 
 # A channel sounder in a ray-traced street
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 The worked example for the [RF environment](../../guide/rf/rfenv/index.md): the classic sounding
 experiment, run through the converter model, with the air between the antennas ray traced.
 

@@ -10,6 +10,8 @@ summary: "The worked example for RfShotRx: a real ADC plays a ramp into a memory
 
 # Capturing without losing anything
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 `examples/rf_shot_rx` is the worked example for [`RfShotRx`](../../guide/rf/rfshotbuf/rx.md) — the
 receive half of the finite sample buffer. An ADC plays samples in continuously; the design captures
 them into a BRAM split into **two regions**, filling one while a reader drains the other, and hands

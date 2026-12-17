@@ -1,6 +1,6 @@
 ---
 title: Vitis L1 Blocks
-parent: Guide
+parent: Reference
 nav_order: 10.75
 has_children: true
 audience: python

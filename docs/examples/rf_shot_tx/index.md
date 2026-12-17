@@ -10,6 +10,8 @@ summary: "The worked example for RfShotTx: one transmitter, two command streams,
 
 # Playing a stored waveform
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 `examples/rf_shot_tx` is the worked example for [`RfShotTx`](../../guide/rf/rfshotbuf/tx.md) — the
 transmit half of the finite sample buffer. A host hands it a waveform once; it holds it in a BRAM and
 plays it at the converter's own rate, answering every command with exactly one verdict.

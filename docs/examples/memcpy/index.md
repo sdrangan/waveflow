@@ -8,6 +8,8 @@ summary: "The first kernel that masters memory: a composite of free-running hls:
 ---
 # Memory Copy — a free-running composite kernel
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 This is the worked example for the [concurrent (free-running) flow](../../guide/systems/flow.md),
 the counterpart to the sequential [register-map example](../regmap/). Where `simp_fun` is a single
 host-launched function, `mem_copy` is a **composite of free-running `hls::task`s** that copies a run of

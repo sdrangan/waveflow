@@ -1,6 +1,6 @@
 ---
 title: AI Tooling
-parent: Guide
+parent: Reference
 nav_order: 15
 has_children: true
 summary: "The Waveflow MCP server: a small local program your AI assistant launches, which gives it Waveflow's guide and reference examples, the step-by-step process for building an accelerator, and a scaffold that starts every project from a working design. Nothing leaves your machine and no API key is needed. Optional, and experimental."

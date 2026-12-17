@@ -30,6 +30,16 @@ How it does it: one Python description of each block, its messages and how the b
 **single source of truth**. The simulation, the generated HLS, the RTL testbench and the documentation all
 derive from it, instead of drifting apart across notebooks, HDL fragments and build glue.
 
+## Three ways in
+
+- **[Try it](./overview/try.md)**, a minute in a chat: ask how you would build something in hardware, in
+  your own words, and get the design, what it depends on and the questions that decide it; then see it
+  drawn. This first step is ready.
+- **[Build with an agent](./overview/agents.md)**: your own design, specified, simulated and checked
+  against the RTL by an AI coding agent. Being made easier, one step at a time.
+- **[Research](./overview/status.md)**: what Waveflow is for -- [exploring many designs](./overview/explore.md)
+  quickly and against the hardware -- and what has been measured ([Evaluation](./evaluation/)).
+
 ## Ask an AI assistant
 
 New to hardware? Open a chat with Claude (claude.ai, with code execution on) and ask:
@@ -78,10 +88,11 @@ a 15-minute version for a wireless audience is [the talk](https://sdrangan.githu
 
 ## Start here
 
-- **[Overview](./overview/)** — why Waveflow, how it works, the results so far, and [how to build with an agent](./overview/agents.md)
+- **[Get started](./start/)** — [try it](./overview/try.md), [build with an agent](./overview/agents.md), [explore designs](./overview/explore.md)
+- **[Research](./overview/)** — why Waveflow, how it works, the results so far, and how it compares with other tools
 - **[Project status](./overview/status.md)** — what works today, what's next, and the current milestone
 - **[Installation](./guide/installation/)** — install Waveflow from source
-- **[Guide](./guide/)** — systems first: [Waveflow Architecture](./guide/systems/index.md) says what is built, and the [Flow Overview](./guide/systems/flow.md) builds one system a page per step (the DUT, pysim, RTL simulation, verification, calibration, exploration), module by module, with the references beneath it
+- **[Reference](./guide/)** — written for agents and Waveflow developers. Systems first: [Waveflow Architecture](./guide/systems/index.md) says what is built, and the [Flow Overview](./guide/systems/flow.md) builds one system a page per step (the DUT, pysim, RTL simulation, verification, calibration, exploration), module by module, with the references beneath it
 - **[Examples](./examples/)** — worked designs. To learn the API, start with [a free-running polynomial](./examples/stream_kernel/): the command-response kernel, its harness, its calibrated timing, and then [the same kernel on a bus](./examples/stream_kernel_mm/). The flagship design is the [emitter detector](./examples/aoa_detect/index.md): a Sionna-traced site, shared search units, and its design space explored by agents
 
 ## People

@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="waveflow.viz">
+<title>The polynomial on a bus</title>
+<style id="wf-css">/* waveflow.viz block-diagram page (plans/block_diagram.md §6). Part of Waveflow. */
+:root {
+  --surface: #fcfcfb; --panel: #f3f2ef; --ink: #1b1b1a; --ink2: #5a5955; --line: #c9c8c0;
+  --edge: #6f6e68; --focus: #d8452e;
+  --dut: #2a78d6; --dut-t: #e3eefb;
+  --testbench: #a8660b; --testbench-t: #fbf0de;
+  --environment: #1f8a5b; --environment-t: #e0f3ea;
+  --software: #6a4fc4; --software-t: #ece8fa;
+  --other: #77766f; --other-t: #efeeea;
+  --e-stream: #4d4c47; --e-crossbar: #2a78d6; --e-axi_mm: #2a78d6; --e-rf_samples: #1f8a5b;
+  --e-irq: #b0402a; --e-credit: #6a4fc4; --e-routed_credit: #6a4fc4; --e-bram: #a8660b;
+  --e-mm_view: #9a9890;
+  font-family: Helvetica, Arial, "DejaVu Sans", sans-serif; color-scheme: light dark;
+}
+/* Dark: the system's choice, unless the viewer sets data-theme on the root (an artifact viewer
+   does); data-theme="light" keeps the light values above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
+    --edge: #a3a29b; --focus: #ff7a5c;
+    --dut: #6ba6f0; --dut-t: #182a40;
+    --testbench: #e0a34a; --testbench-t: #3a2a12;
+    --environment: #4cc28d; --environment-t: #13321f;
+    --software: #a592f0; --software-t: #2a2346;
+    --other: #a3a29b; --other-t: #2a2a28;
+    --e-stream: #c4c3bc; --e-crossbar: #6ba6f0; --e-axi_mm: #6ba6f0; --e-rf_samples: #4cc28d;
+    --e-irq: #ff8a6e; --e-credit: #a592f0; --e-routed_credit: #a592f0; --e-bram: #e0a34a;
+    --e-mm_view: #7d7c76;
+  }
+}
+:root[data-theme=dark] {
+  --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
+  --edge: #a3a29b; --focus: #ff7a5c;
+  --dut: #6ba6f0; --dut-t: #182a40;
+  --testbench: #e0a34a; --testbench-t: #3a2a12;
+  --environment: #4cc28d; --environment-t: #13321f;
+  --software: #a592f0; --software-t: #2a2346;
+  --other: #a3a29b; --other-t: #2a2a28;
+  --e-stream: #c4c3bc; --e-crossbar: #6ba6f0; --e-axi_mm: #6ba6f0; --e-rf_samples: #4cc28d;
+  --e-irq: #ff8a6e; --e-credit: #a592f0; --e-routed_credit: #a592f0; --e-bram: #e0a34a;
+  --e-mm_view: #7d7c76;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; height: 100dvh; background: var(--surface); color: var(--ink); }
+body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 220px; }
+.wf-bar { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); background: var(--panel); font-size: 14px; }
+.wf-crumbs { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wf-crumbs a { color: var(--dut); cursor: pointer; text-decoration: none; }
+.wf-crumbs a:hover { text-decoration: underline; }
+.wf-crumbs .sep { color: var(--ink2); }
+.wf-crumbs .here { font-weight: 600; }
+.wf-tools { display: flex; gap: 6px; }
+.wf-tools input, .wf-tools button { font: inherit; font-size: 13px; padding: 4px 8px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+.wf-tools button { cursor: pointer; }
+.wf-tools button:hover { border-color: var(--ink2); }
+.wf-stage { position: relative; overflow: hidden; grid-row: 2; grid-column: 1; }
+.wf-stage svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.wf-stage svg.dragging { cursor: grabbing; }
+.wf-hint { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--ink2); }
+.wf-error { position: absolute; left: 12px; top: 12px; right: 12px; padding: 8px 12px; color: #fff;
+  background: #b0402a; border-radius: 4px; font-size: 13px; }
+.wf-legend { grid-row: 2; grid-column: 2; border-left: 1px solid var(--line); background: var(--panel);
+  padding: 10px 12px; font-size: 13px; overflow: auto; }
+.wf-legend h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink2);
+  margin: 12px 0 6px; }
+.wf-legend h3:first-child { margin-top: 0; }
+.wf-legend label { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
+.wf-legend .swatch { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; }
+.wf-legend .line { width: 26px; height: 0; border-top: 2px solid; }
+.wf-legend .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+/* resources in the hover card (waveflow.viz.pricing) */
+.wf-card .res { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.wf-card .res-h { font-weight: 600; font-size: 12px; margin-bottom: 4px; }
+.wf-card .res td.rk { color: var(--ink2); font-size: 11px; padding-right: 10px; }
+.wf-card .res td.rv { font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 10px; color: var(--ink); }
+.wf-card .res td.plat { color: var(--ink2); font-size: 11px; }
+.wf-card .conf { font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 3px; margin-left: 4px;
+                 border: 1px solid currentColor; }
+.wf-card .conf-EXACT { color: #1f8a43; }
+.wf-card .conf-INTERPOLATED, .wf-card .conf-EXTRAPOLATED { color: #c77c02; }
+.wf-card .conf-UNCALIBRATED, .wf-card .conf-UNPRICED { color: #c62828; }
+.wf-card .conf-AGENT_ESTIMATE { color: #7b3fb8; }
+
+/* a build compared with its sketch (waveflow diagram --against) */
+:root { --diff-add: #1f8a43; --diff-del: #c62828; --diff-mod: #c77c02; }
+.wf-node.diff-added rect.body { stroke: var(--diff-add) !important; stroke-width: 3.2; }
+.wf-node.diff-removed rect.body { stroke: var(--diff-del) !important; stroke-width: 2.6; stroke-dasharray: 6 4;
+                                  fill-opacity: .35; }
+.wf-node.diff-removed text { opacity: .7; }
+.wf-node.diff-renamed rect.body, .wf-node.diff-changed rect.body { stroke: var(--diff-mod) !important; stroke-width: 3.2; }
+.wf-edge.diff-added path.wire { stroke: var(--diff-add) !important; stroke-width: 2.6; }
+.wf-edge.diff-added path.head { fill: var(--diff-add) !important; }
+.wf-edge.diff-removed path.wire { stroke: var(--diff-del) !important; stroke-width: 2.4; stroke-dasharray: 6 4; }
+.wf-edge.diff-removed path.head { fill: var(--diff-del) !important; }
+.wf-edge.diff-changed path.wire { stroke: var(--diff-mod) !important; stroke-width: 2.6; }
+.wf-edge.diff-changed path.head { fill: var(--diff-mod) !important; }
+.wf-legend .diff-sw { border-color: var(--edge); background: transparent; }
+.wf-legend .diff-sw.diff-added { border-color: var(--diff-add); }
+.wf-legend .diff-sw.diff-removed { border-color: var(--diff-del); border-style: dashed; }
+.wf-legend .diff-sw.diff-renamed, .wf-legend .diff-sw.diff-changed { border-color: var(--diff-mod); }
+.wf-legend .warn { font-size: 12px; margin: 6px 0; padding: 6px 8px; border-left: 3px solid #c77c02;
+                  background: color-mix(in srgb, #c77c02 10%, transparent); }
+.wf-legend .note { color: var(--ink2); font-size: 12px; margin-top: 10px; }
+.wf-card { position: fixed; z-index: 10; max-width: 380px; min-width: 200px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.18); pointer-events: none; }
+.wf-card.pinned { pointer-events: auto; border-color: var(--ink2); }
+.wf-card h4 { margin: 0 0 2px; font-size: 14px; }
+.wf-card .sub { color: var(--ink2); margin-bottom: 6px; }
+.wf-card .desc { margin-bottom: 6px; }
+.wf-card table { border-collapse: collapse; width: 100%; }
+.wf-card td { padding: 1px 4px; vertical-align: top; border-top: 1px solid var(--line); }
+.wf-card td:first-child { color: var(--ink2); white-space: nowrap; }
+.wf-card code { font-size: 11.5px; word-break: break-all; }
+
+/* the diagram */
+.wf-node rect.body { stroke-width: 1.6; }
+.wf-node.composite rect.body { stroke-width: 2.6; }
+.wf-node.composite { cursor: zoom-in; }
+.wf-node.hub rect.body { stroke-dasharray: none; }
+.wf-node text.name { font-size: 13px; font-weight: 600; fill: var(--ink); }
+.wf-node text.kind { font-size: 11px; fill: var(--ink2); }
+.wf-node text.open { font-size: 10.5px; fill: var(--ink2); }
+.wf-node.hit rect.body { stroke: var(--focus) !important; stroke-width: 3; }
+.wf-port rect { fill: var(--surface); stroke: var(--ink2); stroke-width: 1; }
+.wf-port text { font-size: 10.5px; fill: var(--ink2); }
+.wf-term rect { fill: var(--panel); stroke: var(--ink2); stroke-width: 1; }
+.wf-term text { font-size: 11px; fill: var(--ink); }
+.wf-edge path.wire { fill: none; stroke: var(--edge); stroke-width: 1.6; }
+.wf-edge path.hit { fill: none; stroke: transparent; stroke-width: 10; }
+.wf-edge:hover path.wire, .wf-edge.on path.wire { stroke-width: 3; }
+.wf-edge.k-crossbar path.wire { stroke-width: 2.6; }
+.wf-edge.k-irq path.wire, .wf-edge.k-mm_view path.wire { stroke-dasharray: 2 3; }
+.wf-edge.k-routed_credit path.wire { stroke-dasharray: 6 4; }
+.wf-edge.k-rf_samples path.wire { stroke-dasharray: 10 3 2 3; }
+.wf-group rect { fill: none; stroke: var(--dut); stroke-width: 1.5; stroke-dasharray: 7 5; }
+.wf-group text { font-size: 12px; font-weight: 600; fill: var(--dut); }
+.wf-card .wf-open { font: inherit; font-size: 13px; margin: 2px 0 8px; padding: 6px 14px; cursor: pointer;
+  color: #fff; background: var(--dut); border: 0; border-radius: 4px; min-height: 36px; }
+
+/* phones and narrow panes: the legend under the diagram, the card docked at the bottom */
+@media (max-width: 700px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  .wf-bar { grid-column: 1; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+  .wf-crumbs { flex-basis: 100%; font-size: 15px; }
+  .wf-tools { flex: 1; }
+  .wf-tools input { flex: 1; min-width: 0; font-size: 16px; }
+  .wf-tools button { min-height: 36px; min-width: 44px; }
+  .wf-legend { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid var(--line);
+    max-height: 24vh; padding: 6px 10px; display: flex; flex-wrap: wrap; align-content: flex-start;
+    column-gap: 14px; font-size: 12.5px; }
+  .wf-legend h3 { flex-basis: 100%; margin: 4px 0 0; }
+  .wf-legend label, .wf-legend .row { margin: 2px 0; min-height: 28px; }
+  .wf-legend .note { flex-basis: 100%; }
+  .wf-hint { font-size: 11.5px; right: 8px; }
+  .wf-card { left: 6px !important; right: 6px; top: auto !important; bottom: 6px; max-width: none;
+    max-height: 45vh; overflow: auto; pointer-events: auto; }
+}
+
+</style>
+</head>
+<body>
+<header class="wf-bar">
+  <nav class="wf-crumbs" id="wf-crumbs" aria-label="Level"></nav>
+  <div class="wf-tools">
+    <input id="wf-search" type="search" placeholder="Find a block" list="wf-names" aria-label="Find a block">
+    <datalist id="wf-names"></datalist>
+    <button id="wf-fit" type="button" title="Fit to window">Fit</button>
+    <button id="wf-svg" type="button" title="Download this level as SVG">SVG</button>
+  </div>
+</header>
+<aside class="wf-legend" id="wf-legend" aria-label="Legend"></aside>
+<main class="wf-stage" id="wf-stage">
+  <svg id="wf-svg-root" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Block diagram"></svg>
+  <div class="wf-hint" id="wf-hint">Double-click a block with insides to open it. Hover for details; click to pin.</div>
+  <div class="wf-error" id="wf-error" hidden></div>
+</main>
+<div class="wf-card" id="wf-card" hidden></div>
+<script type="application/json" id="wf-data">{"graph":{"version":1,"title":"HwSystem","source":"system","root":{"id":"system","name":"system","kind":"system","role":"testbench","attrs":{"class":"HwSystem","resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 4 blocks","unpriced":"poly_kernel, q_in, q_out, q_status","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/poly_mm_dut","name":"poly_mm_dut","kind":"dut_top","role":"dut","attrs":{"class":"DutTop","module":"waveflow.hw.hw_system","composite":true,"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 4 blocks","unpriced":"poly_kernel, q_in, q_out, q_status","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","weakest":"poly_kernel (PolyKernel), q_in (MemSlaveWStream), q_out (MemSlaveRStream), q_status (MemSlaveRStream), system integration, xbar (AXIMMCrossBarIF)","source":"estimate_system: kernels, leaves, crossbar, integration","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/poly_mm_dut/poly_kernel_dev","name":"poly_kernel_dev","kind":"device","role":"dut","attrs":{"class":"MmSlaveDevice","module":"waveflow.hw.mm_device","composite":true,"resources":{"confidence":"UNCALIBRATED","source":"sum of the blocks inside","priced":"0 of 4 blocks","unpriced":"poly_kernel, q_in, q_out, q_status","note":"the unpriced blocks are missing from this total, not zero","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"children":[{"id":"system/poly_mm_dut/poly_kernel_dev/poly_kernel","name":"poly_kernel","kind":"kernel","role":"dut","attrs":{"class":"PolyKernel","module":"examples.stream_kernel.stream_kernel","resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"PolyKernel: no measurement stored for key poly_kernel-8b70d04f; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_poly_kernel","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/s_in","name":"s_in","kind":"port","direction":"in","attrs":{"class":"FramedStreamIFSlave","bitwidth":32}},{"id":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":32}},{"id":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/m_status","name":"m_status","kind":"port","direction":"out","attrs":{"class":"FramedStreamIFMaster","bitwidth":32}}]},{"id":"system/poly_mm_dut/poly_kernel_dev/q_in","name":"q_in","kind":"host_view","role":"dut","attrs":{"class":"MemSlaveWStream","module":"waveflow.hw.mm_queue","params":{"depth":256,"mem_dwidth":32},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemSlaveWStream: no measurement stored for key mem_slave_w_stream-721d2d30; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_q_in_front, u_q_in","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/poly_mm_dut/poly_kernel_dev/q_in/s_mem","name":"s_mem","kind":"port","direction":"in","attrs":{"class":"MMIFSlave","bitwidth":32}},{"id":"system/poly_mm_dut/poly_kernel_dev/q_in/m_out","name":"m_out","kind":"port","direction":"out","attrs":{"class":"StreamIFMaster","bitwidth":32}},{"id":"system/poly_mm_dut/poly_kernel_dev/q_in/m_irq","name":"m_irq","kind":"port","direction":"out","attrs":{"class":"IrqIFSource"}}]},{"id":"system/poly_mm_dut/poly_kernel_dev/q_out","name":"q_out","kind":"host_view","role":"dut","attrs":{"class":"MemSlaveRStream","module":"waveflow.hw.mm_queue","params":{"depth":256,"mem_dwidth":32},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemSlaveRStream: no measurement stored for key mem_slave_r_stream-d99ae178; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_q_out_front, u_q_out","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/poly_mm_dut/poly_kernel_dev/q_out/s_mem","name":"s_mem","kind":"port","direction":"in","attrs":{"class":"MMIFSlave","bitwidth":32}},{"id":"system/poly_mm_dut/poly_kernel_dev/q_out/s_in","name":"s_in","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":32}},{"id":"system/poly_mm_dut/poly_kernel_dev/q_out/m_irq","name":"m_irq","kind":"port","direction":"out","attrs":{"class":"IrqIFSource"}}]},{"id":"system/poly_mm_dut/poly_kernel_dev/q_status","name":"q_status","kind":"host_view","role":"dut","attrs":{"class":"MemSlaveRStream","module":"waveflow.hw.mm_queue","params":{"depth":16,"mem_dwidth":32},"resources":{"confidence":"UNCALIBRATED","source":"resource model","note":"MemSlaveRStream: no measurement stored for key mem_slave_r_stream-09a13b60; a lookup cannot interpolate, so this is a gap, not an estimate","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"},"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_q_status_front, u_q_status","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/poly_mm_dut/poly_kernel_dev/q_status/s_mem","name":"s_mem","kind":"port","direction":"in","attrs":{"class":"MMIFSlave","bitwidth":32}},{"id":"system/poly_mm_dut/poly_kernel_dev/q_status/s_in","name":"s_in","kind":"port","direction":"in","attrs":{"class":"StreamIFSlave","bitwidth":32}},{"id":"system/poly_mm_dut/poly_kernel_dev/q_status/m_irq","name":"m_irq","kind":"port","direction":"out","attrs":{"class":"IrqIFSource"}}]}],"edges":[{"id":"system/poly_mm_dut/poly_kernel_dev/k_q_in","name":"k_q_in","kind":"stream","src":"system/poly_mm_dut/poly_kernel_dev/q_in/m_out","dst":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/s_in","attrs":{"class":"StreamIF","bitwidth":32,"depth":256}},{"id":"system/poly_mm_dut/poly_kernel_dev/k_q_out","name":"k_q_out","kind":"stream","src":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/m_out","dst":"system/poly_mm_dut/poly_kernel_dev/q_out/s_in","attrs":{"class":"StreamIF","bitwidth":32,"depth":256}},{"id":"system/poly_mm_dut/poly_kernel_dev/k_q_status","name":"k_q_status","kind":"stream","src":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/m_status","dst":"system/poly_mm_dut/poly_kernel_dev/q_status/s_in","attrs":{"class":"StreamIF","bitwidth":32,"depth":16}}]},{"id":"system/poly_mm_dut/xbar","name":"xbar","kind":"crossbar","role":"dut","attrs":{"class":"AXIMMCrossBarIF","hub":true,"system_estimate":{"confidence":"UNCALIBRATED","note":"no measurement of its RTL on this platform: missing from the total, not zero","instances":"u_xbar","platform":"xczu48dr_250mhz_vitis2025_1 (xczu48dr-ffvg1517-2-e, 250 MHz, Vitis HLS / Vivado xsim 2025.1)"}},"ports":[{"id":"system/poly_mm_dut/xbar/master_0","name":"master_0","kind":"crossbar","direction":"in"},{"id":"system/poly_mm_dut/xbar/slave_0","name":"slave_0","kind":"crossbar","direction":"out"},{"id":"system/poly_mm_dut/xbar/slave_1","name":"slave_1","kind":"crossbar","direction":"out"},{"id":"system/poly_mm_dut/xbar/slave_2","name":"slave_2","kind":"crossbar","direction":"out"}]}],"edges":[{"id":"system/poly_mm_dut/xbar.slave_0","name":"xbar.slave_0","kind":"crossbar","src":"system/poly_mm_dut/xbar/slave_0","dst":"system/poly_mm_dut/poly_kernel_dev/q_in/s_mem"},{"id":"system/poly_mm_dut/xbar.slave_1","name":"xbar.slave_1","kind":"crossbar","src":"system/poly_mm_dut/xbar/slave_1","dst":"system/poly_mm_dut/poly_kernel_dev/q_out/s_mem"},{"id":"system/poly_mm_dut/xbar.slave_2","name":"xbar.slave_2","kind":"crossbar","src":"system/poly_mm_dut/xbar/slave_2","dst":"system/poly_mm_dut/poly_kernel_dev/q_status/s_mem"}]},{"id":"system/host","name":"host","kind":"host","role":"testbench","attrs":{"class":"PolyHost","module":"examples.stream_kernel.stream_kernel_mm"},"ports":[{"id":"system/host/m","name":"m","kind":"port","direction":"out","attrs":{"class":"MMIFMaster","bitwidth":32}},{"id":"system/host/irq_q_in","name":"irq_q_in","kind":"port","direction":"in","attrs":{"class":"IrqIFSink"}},{"id":"system/host/irq_q_out","name":"irq_q_out","kind":"port","direction":"in","attrs":{"class":"IrqIFSink"}},{"id":"system/host/irq_q_status","name":"irq_q_status","kind":"port","direction":"in","attrs":{"class":"IrqIFSink"}}]}],"edges":[{"id":"system/xbar.master_0","name":"xbar.master_0","kind":"crossbar","src":"system/host/m","dst":"system/poly_mm_dut/xbar/master_0"},{"id":"system/q_in_irq","name":"q_in_irq","kind":"irq","src":"system/poly_mm_dut/poly_kernel_dev/q_in/m_irq","dst":"system/host/irq_q_in","attrs":{"class":"IrqIF"}},{"id":"system/q_out_irq","name":"q_out_irq","kind":"irq","src":"system/poly_mm_dut/poly_kernel_dev/q_out/m_irq","dst":"system/host/irq_q_out","attrs":{"class":"IrqIF"}},{"id":"system/q_status_irq","name":"q_status_irq","kind":"irq","src":"system/poly_mm_dut/poly_kernel_dev/q_status/m_irq","dst":"system/host/irq_q_status","attrs":{"class":"IrqIF"}}]},"groups":[{"id":"dut","label":"DUT","role":"dut","members":["system/poly_mm_dut"]}]},"views":{"system":[{"edge":"system/xbar.master_0","src":{"child":"host","port":"m","port_id":"system/host/m"},"dst":{"child":"poly_mm_dut","port":"xbar/master_0","port_id":"system/poly_mm_dut/xbar/master_0"}},{"edge":"system/q_in_irq","src":{"child":"poly_mm_dut","port":"poly_kernel_dev/q_in/m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_in/m_irq"},"dst":{"child":"host","port":"irq_q_in","port_id":"system/host/irq_q_in"}},{"edge":"system/q_out_irq","src":{"child":"poly_mm_dut","port":"poly_kernel_dev/q_out/m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_out/m_irq"},"dst":{"child":"host","port":"irq_q_out","port_id":"system/host/irq_q_out"}},{"edge":"system/q_status_irq","src":{"child":"poly_mm_dut","port":"poly_kernel_dev/q_status/m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_status/m_irq"},"dst":{"child":"host","port":"irq_q_status","port_id":"system/host/irq_q_status"}}],"system/poly_mm_dut":[{"edge":"system/xbar.master_0","src":{"child":null,"port":"xbar/master_0","port_id":"system/host/m"},"dst":{"child":"xbar","port":"master_0","port_id":"system/poly_mm_dut/xbar/master_0"}},{"edge":"system/q_in_irq","src":{"child":"poly_kernel_dev","port":"q_in/m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_in/m_irq"},"dst":{"child":null,"port":"poly_kernel_dev/q_in/m_irq","port_id":"system/host/irq_q_in"}},{"edge":"system/q_out_irq","src":{"child":"poly_kernel_dev","port":"q_out/m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_out/m_irq"},"dst":{"child":null,"port":"poly_kernel_dev/q_out/m_irq","port_id":"system/host/irq_q_out"}},{"edge":"system/q_status_irq","src":{"child":"poly_kernel_dev","port":"q_status/m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_status/m_irq"},"dst":{"child":null,"port":"poly_kernel_dev/q_status/m_irq","port_id":"system/host/irq_q_status"}},{"edge":"system/poly_mm_dut/xbar.slave_0","src":{"child":"xbar","port":"slave_0","port_id":"system/poly_mm_dut/xbar/slave_0"},"dst":{"child":"poly_kernel_dev","port":"q_in/s_mem","port_id":"system/poly_mm_dut/poly_kernel_dev/q_in/s_mem"}},{"edge":"system/poly_mm_dut/xbar.slave_1","src":{"child":"xbar","port":"slave_1","port_id":"system/poly_mm_dut/xbar/slave_1"},"dst":{"child":"poly_kernel_dev","port":"q_out/s_mem","port_id":"system/poly_mm_dut/poly_kernel_dev/q_out/s_mem"}},{"edge":"system/poly_mm_dut/xbar.slave_2","src":{"child":"xbar","port":"slave_2","port_id":"system/poly_mm_dut/xbar/slave_2"},"dst":{"child":"poly_kernel_dev","port":"q_status/s_mem","port_id":"system/poly_mm_dut/poly_kernel_dev/q_status/s_mem"}}],"system/poly_mm_dut/poly_kernel_dev":[{"edge":"system/q_in_irq","src":{"child":"q_in","port":"m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_in/m_irq"},"dst":{"child":null,"port":"q_in/m_irq","port_id":"system/host/irq_q_in"}},{"edge":"system/q_out_irq","src":{"child":"q_out","port":"m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_out/m_irq"},"dst":{"child":null,"port":"q_out/m_irq","port_id":"system/host/irq_q_out"}},{"edge":"system/q_status_irq","src":{"child":"q_status","port":"m_irq","port_id":"system/poly_mm_dut/poly_kernel_dev/q_status/m_irq"},"dst":{"child":null,"port":"q_status/m_irq","port_id":"system/host/irq_q_status"}},{"edge":"system/poly_mm_dut/xbar.slave_0","src":{"child":null,"port":"q_in/s_mem","port_id":"system/poly_mm_dut/xbar/slave_0"},"dst":{"child":"q_in","port":"s_mem","port_id":"system/poly_mm_dut/poly_kernel_dev/q_in/s_mem"}},{"edge":"system/poly_mm_dut/xbar.slave_1","src":{"child":null,"port":"q_out/s_mem","port_id":"system/poly_mm_dut/xbar/slave_1"},"dst":{"child":"q_out","port":"s_mem","port_id":"system/poly_mm_dut/poly_kernel_dev/q_out/s_mem"}},{"edge":"system/poly_mm_dut/xbar.slave_2","src":{"child":null,"port":"q_status/s_mem","port_id":"system/poly_mm_dut/xbar/slave_2"},"dst":{"child":"q_status","port":"s_mem","port_id":"system/poly_mm_dut/poly_kernel_dev/q_status/s_mem"}},{"edge":"system/poly_mm_dut/poly_kernel_dev/k_q_in","src":{"child":"q_in","port":"m_out","port_id":"system/poly_mm_dut/poly_kernel_dev/q_in/m_out"},"dst":{"child":"poly_kernel","port":"s_in","port_id":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/s_in"}},{"edge":"system/poly_mm_dut/poly_kernel_dev/k_q_out","src":{"child":"poly_kernel","port":"m_out","port_id":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/m_out"},"dst":{"child":"q_out","port":"s_in","port_id":"system/poly_mm_dut/poly_kernel_dev/q_out/s_in"}},{"edge":"system/poly_mm_dut/poly_kernel_dev/k_q_status","src":{"child":"poly_kernel","port":"m_status","port_id":"system/poly_mm_dut/poly_kernel_dev/poly_kernel/m_status"},"dst":{"child":"q_status","port":"s_in","port_id":"system/poly_mm_dut/poly_kernel_dev/q_status/s_in"}}]},"kinds":{"node":{"kernel":{"description":"A kernel: a FreeRunMod on streams, a leaf or a composite of child kernels.","style":{"shape":"box"},"role":null},"host_view":{"description":"A host-facing adaptor: a queue, register bank, credit or BRAM window on the bus.","style":{"shape":"adaptor"},"role":"dut"},"device":{"description":"A device: one kernel with its host-facing adaptors; one IP.","style":{"shape":"container"},"role":"dut"},"dut_top":{"description":"The DUT's root: devices, memories and the interconnect.","style":{"shape":"container"},"role":"dut"},"host":{"description":"A host program on the bus, with a C++ twin for RTL.","style":{"shape":"host"},"role":"testbench"}},"edge":{"stream":{"description":"A stream (AXI-Stream / hls::stream).","style":{},"hub":false},"crossbar":{"description":"A crossbar: masters reach slaves by address.","style":{"shape":"bus"},"hub":true},"irq":{"description":"An interrupt line.","style":{"line":"dotted"},"hub":false}}},"roles":{"dut":"DUT","testbench":"Testbench","environment":"Environment","software":"Software","other":"Other"}}</script>
+<!-- elkjs 0.12.2 (Eclipse Layout Kernel), Copyright (c) Kiel University and others.
+     Distributed under the Eclipse Public License 2.0 (https://www.eclipse.org/legal/epl-2.0/),
+     unmodified; source: https://github.com/kieler/elkjs/tree/0.12.2.
+     It is not covered by the Waveflow Research License, which applies to the rest of this page. -->
+<script src="../../assets/diagram/elk.bundled.js"></script>
+<script>/* waveflow.viz block-diagram page (plans/block_diagram.md §6). Part of Waveflow.
+ *
+ * Reads the JSON in #wf-data (written by waveflow/viz/render.py): the graph, the view of every level
+ * (each wire's ends already projected onto that level's boxes by waveflow.viz.graph.view), and the
+ * kinds in use.  Draws one level at a time, laid out by ELK (the global `ELK` from elk.bundled.js).
+ *
+ * For tests and scripting, window.wfDiagram exposes open(id), up(), state(), svgText(); after each
+ * drawing the body carries data-level (the level's node id) and data-renders (a counter).
+ */
+(function () {
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  function $(id) { return document.getElementById(id); }
+
+  function fail(msg) {
+    var el = $("wf-error");
+    el.textContent = msg;
+    el.hidden = false;
+    document.body.dataset.error = msg;
+  }
+  window.addEventListener("error", function (e) { fail("Error: " + e.message); });
+
+  var DATA;
+  try { DATA = JSON.parse($("wf-data").textContent); } catch (e) { fail("Bad diagram data: " + e); return; }
+  var G = DATA.graph, VIEWS = DATA.views || {}, KINDS = DATA.kinds || {node: {}, edge: {}};
+  var ROLES = DATA.roles || {};
+  var elk;
+  try { elk = new ELK(); } catch (e) { fail("The layout engine did not load: " + e); return; }
+
+  // -- index ---------------------------------------------------------------------------------------
+  var nodes = {}, parentOf = {}, edges = {}, ports = {};
+  (function index(n, p) {
+    nodes[n.id] = n;
+    parentOf[n.id] = p;
+    (n.ports || []).forEach(function (q) { ports[q.id] = q; });
+    (n.edges || []).forEach(function (e) {
+      edges[e.id] = e;
+      (e.parts || []).forEach(function (q) { edges[q.id] = q; });
+    });
+    (n.children || []).forEach(function (c) { index(c, n.id); });
+  })(G.root, null);
+  var groups = G.groups || [];
+
+  var current = G.root.id, hiddenRoles = {}, pinned = null, renders = 0, laidOut = null;
+  var view = {x: 0, y: 0, k: 1};
+
+  // -- small helpers -------------------------------------------------------------------------------
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) { if (attrs[k] !== undefined && attrs[k] !== null) e.setAttribute(k, attrs[k]); }
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function text(parent, x, y, s, cls, anchor) {
+    var t = el("text", {x: x, y: y, "class": cls, "text-anchor": anchor || "start"}, parent);
+    t.textContent = s;
+    return t;
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c];
+    });
+  }
+  function hasKids(n) { return !!(n && n.children && n.children.length); }
+  function roleVar(role, tint) { return "var(--" + (role || "other") + (tint ? "-t" : "") + ")"; }
+  function kindLabel(n) {
+    var s = n.kind.replace(/_/g, " ");
+    if (n.attrs && n.attrs["class"] && n.attrs["class"] !== n.name) s += " \u00b7 " + n.attrs["class"];
+    if (n.attrs && n.attrs.sketch_name) s += " \u00b7 sketch: " + n.attrs.sketch_name;
+    return s;
+  }
+  function maxLen(list) { return list.reduce(function (m, p) { return Math.max(m, p.name.length); }, 0); }
+
+  // -- the level model: what ELK lays out ----------------------------------------------------------
+  function levelModel(id) {
+    var node = nodes[id];
+    var visible = hasKids(node) ? node.children.filter(function (c) { return !hiddenRoles[c.role]; })
+                                : [node];
+    var names = {};
+    visible.forEach(function (c) { names[c.name] = c; });
+    var vedges = (VIEWS[id] || []).filter(function (ve) {
+      return (ve.src.child === null || names[ve.src.child]) && (ve.dst.child === null || names[ve.dst.child]);
+    });
+    var cports = {};
+    visible.forEach(function (c) { cports[c.name] = []; });
+    function addPort(child, name, side, portId) {
+      var list = cports[child];
+      if (!list || list.some(function (p) { return p.name === name; })) return;
+      list.push({name: name, side: side, portId: portId});
+    }
+    vedges.forEach(function (ve) {
+      if (ve.src.child !== null) addPort(ve.src.child, ve.src.port, "EAST", ve.src.port_id);
+      if (ve.dst.child !== null) addPort(ve.dst.child, ve.dst.port, "WEST", ve.dst.port_id);
+    });
+    visible.forEach(function (c) {
+      if (!hasKids(c)) {
+        (c.ports || []).forEach(function (p) {
+          addPort(c.name, p.name, p.direction === "in" ? "WEST" : "EAST", p.id);
+        });
+      } else {
+        var b = (c.attrs || {}).boundary || {};
+        Object.keys(b).forEach(function (name) {
+          var inner = ports[b[name]];
+          addPort(c.name, name, inner && inner.direction === "in" ? "WEST" : "EAST", b[name]);
+        });
+      }
+    });
+    var terms = {}, termOrder = [];
+    vedges.forEach(function (ve) {
+      [["src", true], ["dst", false]].forEach(function (pair) {
+        var end = ve[pair[0]];
+        if (end.child === null && !terms[end.port]) {
+          terms[end.port] = {name: end.port, source: pair[1], portId: end.port_id};
+          termOrder.push(end.port);
+        }
+      });
+    });
+    return {node: node, visible: visible, vedges: vedges, cports: cports,
+            terms: termOrder.map(function (k) { return terms[k]; })};
+  }
+
+  var TOP = 42, STEP = 18;   // first port's y, and the pitch between ports
+  function portAt(c, p, x, y) {
+    return {id: "p:" + c.name + "::" + p.name, width: 8, height: 8, x: x, y: y,
+            layoutOptions: {"elk.port.side": p.side}};
+  }
+
+  function elkGraph(m) {
+    var children = m.visible.map(function (c) {
+      var plist = m.cports[c.name];
+      var west = plist.filter(function (p) { return p.side === "WEST"; });
+      var east = plist.filter(function (p) { return p.side === "EAST"; });
+      var title = Math.max(c.name.length * 8 + (hasKids(c) ? 52 : 0), kindLabel(c).length * 6.6);
+      var w = Math.max(120, title + 30, (maxLen(west) + maxLen(east)) * 6.4 + 44);
+      var h = Math.max(54, TOP + Math.max(west.length, east.length) * STEP + 4);
+      return {
+        id: "n:" + c.name, width: Math.ceil(w), height: Math.ceil(h),
+        // Ports at fixed positions under the title band (ELK's own placement ignores the band):
+        // inputs down the west side, outputs down the east, in the order the level lists them.
+        layoutOptions: {"elk.portConstraints": "FIXED_POS"},
+        ports: west.map(function (p, i) { return portAt(c, p, -8, TOP + i * STEP); }).concat(
+               east.map(function (p, i) { return portAt(c, p, Math.ceil(w), TOP + i * STEP); }))
+      };
+    });
+    m.terms.forEach(function (t) {
+      children.push({
+        id: "t:" + t.name, width: Math.ceil(t.name.length * 6.6 + 26), height: 24,
+        layoutOptions: {"elk.portConstraints": "FIXED_SIDE",
+                        "elk.layered.layering.layerConstraint": t.source ? "FIRST" : "LAST"},
+        ports: [{id: "tp:" + t.name, width: 1, height: 1,
+                 layoutOptions: {"elk.port.side": t.source ? "EAST" : "WEST"}}]
+      });
+    });
+    function end(e) { return e.child === null ? "tp:" + e.port : "p:" + e.child + "::" + e.port; }
+    return {
+      id: "root",
+      layoutOptions: {
+        "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.edgeRouting": "ORTHOGONAL",
+        "elk.layered.spacing.nodeNodeBetweenLayers": "70", "elk.spacing.nodeNode": "36",
+        "elk.spacing.edgeNode": "18", "elk.spacing.edgeEdge": "10",
+        "elk.layered.spacing.edgeNodeBetweenLayers": "16", "elk.layered.feedbackEdges": "true",
+        "elk.padding": "[top=40,left=30,bottom=30,right=30]"
+      },
+      children: children,
+      edges: m.vedges.map(function (ve, i) {
+        return {id: "e:" + i, sources: [end(ve.src)], targets: [end(ve.dst)]};
+      })
+    };
+  }
+
+  // -- drawing -------------------------------------------------------------------------------------
+  function draw(res, m) {
+    var svg = $("wf-svg-root");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var vp = el("g", {id: "wf-viewport"}, svg);
+    var boxes = {};
+    (res.children || []).forEach(function (c) { boxes[c.id] = c; });
+
+    // groups (the DUT boundary) round the members shown at this level
+    groups.forEach(function (gr) {
+      var mem = m.visible.filter(function (c) { return gr.members.indexOf(c.id) >= 0; });
+      if (!mem.length) return;
+      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      mem.forEach(function (c) {
+        var b = boxes["n:" + c.name];
+        x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+        x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+      });
+      var g = el("g", {"class": "wf-group"}, vp);
+      el("rect", {x: x0 - 14, y: y0 - 24, width: x1 - x0 + 28, height: y1 - y0 + 38, rx: 10}, g);
+      text(g, x0 - 8, y0 - 30, gr.label);
+    });
+
+    // wires
+    m.vedges.forEach(function (ve, i) {
+      var r = (res.edges || [])[i], e = edges[ve.edge];
+      if (!r || !r.sections || !r.sections.length) return;
+      var g = el("g", {"class": "wf-edge k-" + e.kind + diffClass(e), "data-edge": e.id}, vp);
+      var color = "var(--e-" + e.kind + ", var(--edge))";
+      r.sections.forEach(function (s) {
+        var pts = [s.startPoint].concat(s.bendPoints || [], [s.endPoint]);
+        var d = pts.map(function (p, j) { return (j ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1); }).join(" ");
+        el("path", {d: d, "class": "wire", style: "stroke:" + color}, g);
+        el("path", {d: d, "class": "hit"}, g);
+        var a = pts[pts.length - 2], b = pts[pts.length - 1];
+        var ang = Math.atan2(b.y - a.y, b.x - a.x), L = 8, W = 4;
+        var p1 = [b.x - L * Math.cos(ang) + W * Math.sin(ang), b.y - L * Math.sin(ang) - W * Math.cos(ang)];
+        var p2 = [b.x - L * Math.cos(ang) - W * Math.sin(ang), b.y - L * Math.sin(ang) + W * Math.cos(ang)];
+        el("path", {d: "M" + b.x + " " + b.y + " L" + p1.join(" ") + " L" + p2.join(" ") + " Z",
+                    "class": "head", style: "fill:" + color}, g);
+      });
+      hover(g, function () { return edgeCard(e, ve); });
+    });
+
+    // blocks
+    m.visible.forEach(function (c) {
+      var b = boxes["n:" + c.name];
+      var shape = (((KINDS.node || {})[c.kind] || {}).style || {}).shape || "box";
+      var isHub = !!(c.attrs && c.attrs.hub);
+      var cls = "wf-node role-" + c.role + (hasKids(c) && c !== m.node ? " composite" : "") + (isHub ? " hub" : "") + diffClass(c);
+      var g = el("g", {"class": cls, "data-node": c.id, transform: "translate(" + b.x + "," + b.y + ")"}, vp);
+      var rx = {terminal: 12, antenna: 12, cloud: 22, host: 4, cpu: 4, memory: 2, adaptor: 0, small: 6}[shape];
+      el("rect", {"class": "body", width: b.width, height: b.height, rx: rx === undefined ? 6 : rx,
+                  style: "fill:" + (isHub ? "var(--panel)" : roleVar(c.role, true)) +
+                         ";stroke:" + (isHub ? "var(--e-crossbar)" : roleVar(c.role, false))}, g);
+      if (shape === "memory") el("line", {x1: 0, y1: 6, x2: b.width, y2: 6, style: "stroke:" + roleVar(c.role)}, g);
+      text(g, 10, 18, c.name, "name");
+      text(g, 10, 31, kindLabel(c), "kind");
+      if (hasKids(c) && c !== m.node) text(g, b.width - 8, 17, "open \u25b8", "open", "end");
+      (b.ports || []).forEach(function (p) {
+        var name = p.id.split("::").slice(1).join("::");
+        var pg = el("g", {"class": "wf-port"}, g);
+        el("rect", {x: p.x, y: p.y, width: p.width, height: p.height}, pg);
+        var west = p.x < b.width / 2;
+        text(pg, west ? p.x + 12 : p.x - 4, p.y + 7, name, "", west ? "start" : "end");
+      });
+      // A second click (or tap) within 400 ms opens a composite: see hover()'s click handler.
+      hover(g, function () { return nodeCard(c); });
+    });
+
+    // boundary terminals
+    m.terms.forEach(function (t) {
+      var b = boxes["t:" + t.name];
+      var g = el("g", {"class": "wf-term", "data-term": t.name, transform: "translate(" + b.x + "," + b.y + ")"}, vp);
+      el("rect", {width: b.width, height: b.height, rx: 11}, g);
+      text(g, b.width / 2, 16, t.name, "", "middle");
+      hover(g, function () {
+        return "<h4>" + esc(t.name) + "<\/h4><div class='sub'>boundary of " + esc(m.node.name) + "<\/div>" +
+               "<table><tr><td>port<\/td><td><code>" + esc(t.portId) + "<\/code><\/td><\/tr><\/table>";
+      });
+    });
+
+    laidOut = {w: res.width || 400, h: res.height || 300};
+    applyView();
+  }
+
+  // -- hover cards ---------------------------------------------------------------------------------
+  function rows(obj, prefix) {
+    var out = "";
+    Object.keys(obj || {}).forEach(function (k) {
+      var v = obj[k];
+      if (k === "boundary" || k === "hub" || k === "composite" || k === "resources" ||
+          k === "system_estimate" || k === "diff_counts" || k === "estimate") return;
+      if (v && typeof v === "object" && !Array.isArray(v)) { out += rows(v, (prefix || "") + k + "."); return; }
+      out += "<tr><td>" + esc((prefix || "") + k) + "<\/td><td><code>" + esc(Array.isArray(v) ? JSON.stringify(v) : v) + "<\/code><\/td><\/tr>";
+    });
+    return out;
+  }
+  // Resources: a table of its own, the confidence coloured, the platform last.
+  var RES_ORDER = ["lut", "ff", "dsp", "bram", "uram", "srl", "est_clock_ns"];
+  function resTable(title, r) {
+    if (!r) return "";
+    var conf = r.confidence || "";
+    var h = "<div class='res'><div class='res-h'>" + esc(title) +
+            (conf ? " <span class='conf conf-" + esc(conf) + "'>" + esc(conf.replace(/_/g, " ")) + "<\/span>" : "") + "<\/div><table>";
+    var nums = RES_ORDER.filter(function (k) { return r[k] !== undefined; });
+    if (nums.length) {
+      h += "<tr>" + nums.map(function (k) { return "<td class='rk'>" + esc(k === "bram" ? "bram18" : k === "est_clock_ns" ? "clock ns" : k) + "<\/td>"; }).join("") + "<\/tr>";
+      h += "<tr>" + nums.map(function (k) { return "<td class='rv'>" + esc(r[k]) + "<\/td>"; }).join("") + "<\/tr>";
+    }
+    h += "<\/table><table>";
+    Object.keys(r).forEach(function (k) {
+      if (RES_ORDER.indexOf(k) >= 0 || k === "confidence" || k === "platform") return;
+      h += "<tr><td>" + esc(k) + "<\/td><td>" + esc(r[k]) + "<\/td><\/tr>";
+    });
+    if (r.platform) h += "<tr><td>platform<\/td><td class='plat'>" + esc(r.platform) + "<\/td><\/tr>";
+    return h + "<\/table><\/div>";
+  }
+  // An agent's estimate a record outranks: shown beside the record, to compare, never added in.
+  function agentTable(a) {
+    var r = a.resources || {}, est = a.estimate;
+    if (!est || r.confidence === "AGENT_ESTIMATE") return "";
+    var t = {confidence: "AGENT_ESTIMATE"};
+    Object.keys(est).forEach(function (k) { t[k] = est[k]; });
+    return resTable("Agent estimate (not used: a record prices this block)", t);
+  }
+  function nodeCard(c) {
+    var k = (KINDS.node || {})[c.kind] || (KINDS.edge || {})[c.kind] || {};
+    var sub = c.kind.replace(/_/g, " ") + " \u00b7 " + (ROLES[c.role] || c.role);
+    var extra = hasKids(c) ? "<tr><td>contains<\/td><td>" + c.children.length + " blocks, " +
+                (VIEWS[c.id] || []).length + " links<\/td><\/tr>" : "";
+    return "<h4>" + esc(c.name) + "<\/h4><div class='sub'>" + esc(sub) + "<\/div>" +
+           (k.description ? "<div class='desc'>" + esc(k.description) + "<\/div>" : "") +
+           (hasKids(c) && c.id !== current ? "<button type='button' class='wf-open' data-open='" + esc(c.id) +
+            "'>Open \u25b8<\/button>" : "") +
+           "<table><tr><td>id<\/td><td><code>" + esc(c.id) + "<\/code><\/td><\/tr>" + extra + rows(c.attrs) + "<\/table>" +
+           resTable("Resources", (c.attrs || {}).resources) +
+           agentTable(c.attrs || {}) +
+           resTable("System estimate", (c.attrs || {}).system_estimate);
+  }
+  function edgeCard(e, ve) {
+    var k = (KINDS.edge || {})[e.kind] || {};
+    var parts = (e.parts || []).map(function (p) {
+      return "<tr><td>part<\/td><td><code>" + esc(p.name) + "<\/code> (" + esc(p.kind) + ")<\/td><\/tr>";
+    }).join("");
+    return "<h4>" + esc(e.name) + "<\/h4><div class='sub'>" + esc(e.kind.replace(/_/g, " ")) + "<\/div>" +
+           (k.description ? "<div class='desc'>" + esc(k.description) + "<\/div>" : "") +
+           "<table><tr><td>from<\/td><td><code>" + esc(e.src) + "<\/code><\/td><\/tr>" +
+           "<tr><td>to<\/td><td><code>" + esc(e.dst) + "<\/code><\/td><\/tr>" + rows(e.attrs) + parts + "<\/table>" +
+           resTable("System estimate", (e.attrs || {}).system_estimate);
+  }
+  function narrow() { return window.matchMedia("(max-width: 700px)").matches; }
+  function placeCard(ev) {
+    var card = $("wf-card"), pad = 14;
+    if (narrow()) { card.style.left = ""; card.style.top = ""; return; }
+    var x = ev.clientX + pad, y = ev.clientY + pad;
+    var r = card.getBoundingClientRect();
+    if (x + r.width > window.innerWidth) x = ev.clientX - r.width - pad;
+    if (y + r.height > window.innerHeight) y = Math.max(4, window.innerHeight - r.height - 4);
+    card.style.left = x + "px";
+    card.style.top = y + "px";
+  }
+  function hover(g, html) {
+    g.addEventListener("mouseenter", function (ev) {
+      if (pinned) return;
+      var card = $("wf-card");
+      card.innerHTML = html();
+      card.hidden = false;
+      g.classList.add("on");
+      placeCard(ev);
+    });
+    g.addEventListener("mousemove", function (ev) { if (!pinned) placeCard(ev); });
+    g.addEventListener("mouseleave", function () {
+      g.classList.remove("on");
+      if (!pinned) $("wf-card").hidden = true;
+    });
+    g.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (dragMoved) return;
+      var card = $("wf-card");
+      var now = Date.now(), id = g.dataset.node;
+      if (id && lastTap.id === id && now - lastTap.t < 400 && hasKids(nodes[id]) && id !== current) {
+        lastTap = {id: null, t: 0};
+        open(id);
+        return;
+      }
+      lastTap = {id: id, t: now};
+      if (pinned === g) { unpin(); return; }
+      unpin();
+      card.innerHTML = html();
+      card.hidden = false;
+      card.classList.add("pinned");
+      pinned = g;
+      placeCard(ev);
+    });
+  }
+  function unpin() {
+    pinned = null;
+    var card = $("wf-card");
+    card.classList.remove("pinned");
+    card.hidden = true;
+  }
+
+  // -- pan and zoom --------------------------------------------------------------------------------
+  function applyView() {
+    var vp = $("wf-viewport");
+    if (vp) vp.setAttribute("transform", "translate(" + view.x + "," + view.y + ") scale(" + view.k + ")");
+  }
+  function fit() {
+    if (!laidOut) return;
+    var r = $("wf-stage").getBoundingClientRect();
+    var k = Math.min((r.width - 20) / laidOut.w, (r.height - 40) / laidOut.h, 1.4);
+    view.k = Math.max(k, 0.1);
+    view.x = (r.width - laidOut.w * view.k) / 2;
+    view.y = Math.max(10, (r.height - laidOut.h * view.k) / 2 - 10);
+    applyView();
+  }
+  var dragMoved = false, lastTap = {id: null, t: 0};
+  (function panZoom() {
+    var svg = $("wf-svg-root"), pts = {}, start = null;
+    function zoomAt(mx, my, k) {
+      k = Math.min(Math.max(k, 0.1), 6);
+      view.x = mx - (mx - view.x) * (k / view.k);
+      view.y = my - (my - view.y) * (k / view.k);
+      view.k = k;
+      applyView();
+    }
+    svg.addEventListener("wheel", function (ev) {
+      ev.preventDefault();
+      var r = svg.getBoundingClientRect();
+      zoomAt(ev.clientX - r.left, ev.clientY - r.top, view.k * Math.exp(-ev.deltaY * 0.0015));
+    }, {passive: false});
+    function snapshot() {
+      var ids = Object.keys(pts), r = svg.getBoundingClientRect();
+      if (!ids.length) { start = null; return; }
+      var a = pts[ids[0]], b = pts[ids[1]] || a;
+      start = {mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top,
+               d: Math.hypot(a.x - b.x, a.y - b.y), vx: view.x, vy: view.y, k: view.k, n: ids.length};
+    }
+    svg.addEventListener("pointerdown", function (ev) {
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      pts[ev.pointerId] = {x: ev.clientX, y: ev.clientY};
+      dragMoved = false;
+      snapshot();
+      svg.classList.add("dragging");
+    });
+    window.addEventListener("pointermove", function (ev) {
+      if (!pts[ev.pointerId] || !start) return;
+      pts[ev.pointerId] = {x: ev.clientX, y: ev.clientY};
+      var ids = Object.keys(pts), r = svg.getBoundingClientRect();
+      var a = pts[ids[0]], b = pts[ids[1]] || a;
+      var mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      if (Math.abs(mx - start.mx) + Math.abs(my - start.my) > 4 || ids.length > 1) dragMoved = true;
+      if (!dragMoved) return;
+      var k = start.k;
+      if (ids.length > 1 && start.d > 0) k = Math.min(Math.max(start.k * Math.hypot(a.x - b.x, a.y - b.y) / start.d, 0.1), 6);
+      // keep the point under the fingers (or the mouse) fixed while panning and zooming
+      view.k = k;
+      view.x = mx - (start.mx - start.vx) * (k / start.k);
+      view.y = my - (start.my - start.vy) * (k / start.k);
+      applyView();
+    });
+    function lift(ev) {
+      if (!pts[ev.pointerId]) return;
+      delete pts[ev.pointerId];
+      snapshot();
+      if (!start) svg.classList.remove("dragging");
+      setTimeout(function () { if (!start) dragMoved = false; }, 0);
+    }
+    window.addEventListener("pointerup", lift);
+    window.addEventListener("pointercancel", lift);
+    svg.addEventListener("click", function () { if (pinned && !dragMoved) unpin(); });
+  })();
+
+  // -- chrome: breadcrumb, legend, search ----------------------------------------------------------
+  function crumbs() {
+    var nav = $("wf-crumbs"), chain = [], id = current;
+    while (id !== null && id !== undefined) { chain.unshift(id); id = parentOf[id]; }
+    nav.innerHTML = "";
+    chain.forEach(function (cid, i) {
+      if (i) { var s = document.createElement("span"); s.className = "sep"; s.textContent = "\u203a"; nav.appendChild(s); }
+      var label = i === 0 ? (G.title || nodes[cid].name) : nodes[cid].name;
+      if (i === chain.length - 1) {
+        var here = document.createElement("span"); here.className = "here"; here.textContent = label; nav.appendChild(here);
+      } else {
+        var a = document.createElement("a"); a.textContent = label; a.dataset.id = cid;
+        a.addEventListener("click", function () { open(cid); });
+        nav.appendChild(a);
+      }
+    });
+  }
+  function diffClass(x) { return x.attrs && x.attrs.diff ? " diff-" + x.attrs.diff : ""; }
+  var DIFF_LABELS = {same: "same", renamed: "renamed", changed: "changed", added: "only in the build",
+                     removed: "only in the sketch"};
+  function legend(m) {
+    var box = $("wf-legend"), present = {};
+    Object.keys(nodes).forEach(function (id) { if (id !== G.root.id) present[nodes[id].role] = true; });
+    var h = "<h3>Roles<\/h3>";
+    Object.keys(ROLES).forEach(function (r) {
+      if (!present[r]) return;
+      h += "<label><input type='checkbox' data-role='" + r + "'" + (hiddenRoles[r] ? "" : " checked") + ">" +
+           "<span class='swatch' style='background:" + roleVar(r, true) + ";border-color:" + roleVar(r) + "'><\/span>" +
+           esc(ROLES[r]) + "<\/label>";
+    });
+    var kinds = {};
+    m.vedges.forEach(function (ve) { kinds[edges[ve.edge].kind] = true; });
+    if (Object.keys(kinds).length) {
+      h += "<h3>Links here<\/h3>";
+      Object.keys(kinds).sort().forEach(function (k) {
+        var d = ((KINDS.edge || {})[k] || {}).description || "";
+        var dash = {irq: "dotted", mm_view: "dotted", routed_credit: "dashed", rf_samples: "dashed"}[k] || "solid";
+        h += "<div class='row' title='" + esc(d) + "'><span class='line' style='border-top-style:" + dash +
+             ";border-color:var(--e-" + k + ", var(--edge))'><\/span>" + esc(k.replace(/_/g, " ")) + "<\/div>";
+      });
+    }
+    var dc = (G.root.attrs || {}).diff_counts;
+    if (dc) {
+      h += "<h3>Sketch vs build<\/h3>";
+      Object.keys(DIFF_LABELS).forEach(function (s) {
+        var nb = (dc.block || {})[s] || 0, nl = (dc.link || {})[s] || 0;
+        if (!nb && !nl) return;
+        h += "<div class='row'><span class='swatch diff-sw diff-" + s + "'><\/span>" + esc(DIFF_LABELS[s]) +
+             ": " + nb + " block" + (nb === 1 ? "" : "s") + ", " + nl + " link" + (nl === 1 ? "" : "s") + "<\/div>";
+      });
+    }
+    if ((G.warnings || []).length) {
+      h += "<h3>Warnings<\/h3>";
+      G.warnings.forEach(function (w) { h += "<div class='warn'>" + esc(w) + "<\/div>"; });
+    }
+    if ((G.unregistered || []).length) {
+      h += "<div class='note' title='" + esc(G.unregistered.join(", ")) + "'>" + G.unregistered.length +
+           " class(es) drawn as generic boxes (no kind registered)<\/div>";
+    }
+    box.innerHTML = h;
+    Array.prototype.forEach.call(box.querySelectorAll("input[data-role]"), function (cb) {
+      cb.addEventListener("change", function () {
+        if (cb.checked) delete hiddenRoles[cb.dataset.role]; else hiddenRoles[cb.dataset.role] = true;
+        render(false);
+      });
+    });
+  }
+  (function search() {
+    var dl = $("wf-names");
+    Object.keys(nodes).forEach(function (id) {
+      if (id === G.root.id) return;
+      var o = document.createElement("option"); o.value = id; dl.appendChild(o);
+    });
+    $("wf-search").addEventListener("change", function () {
+      var q = this.value.trim(), hit = nodes[q];
+      if (!hit) {
+        Object.keys(nodes).some(function (id) { if (nodes[id].name === q) { hit = nodes[id]; return true; } return false; });
+      }
+      if (!hit) return;
+      var level = parentOf[hit.id] !== null ? parentOf[hit.id] : hit.id;
+      open(level).then(function () {
+        var g = document.querySelector("[data-node='" + hit.id.replace(/'/g, "\\'") + "']");
+        if (g) { g.classList.add("hit"); setTimeout(function () { g.classList.remove("hit"); }, 2500); }
+      });
+    });
+  })();
+  $("wf-card").addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest("[data-open]") : null;
+    if (b) { ev.stopPropagation(); open(b.dataset.open); }
+  });
+  if (window.matchMedia("(pointer: coarse)").matches) {
+    $("wf-hint").textContent = "Tap a block for details. Double-tap, or tap Open, to go inside. Pinch to zoom.";
+  }
+  $("wf-fit").addEventListener("click", fit);
+  $("wf-svg").addEventListener("click", function () {
+    var btn = this;
+    if (window.self !== window.top && navigator.clipboard) {   // downloads are refused in a sandboxed frame
+      navigator.clipboard.writeText(svgText()).then(function () {
+        btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "SVG"; }, 1500);
+      }, function () { btn.textContent = "Can't copy"; setTimeout(function () { btn.textContent = "SVG"; }, 1500); });
+      return;
+    }
+    var blob = new Blob([svgText()], {type: "image/svg+xml"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = (nodes[current].name || "diagram") + ".svg";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  window.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") { if (pinned) unpin(); else up(); }
+  });
+  window.addEventListener("resize", fit);
+
+  function svgText() {
+    var src = $("wf-svg-root"), clone = src.cloneNode(true);
+    var vp = clone.querySelector("#wf-viewport");
+    if (vp) vp.removeAttribute("transform");
+    var w = laidOut ? laidOut.w : 400, h = laidOut ? laidOut.h : 300;
+    clone.setAttribute("viewBox", "0 0 " + w + " " + h);
+    clone.setAttribute("width", w);
+    clone.setAttribute("height", h);
+    var style = document.createElementNS(NS, "style");
+    style.textContent = $("wf-css").textContent;
+    clone.insertBefore(style, clone.firstChild);
+    var bg = document.createElementNS(NS, "rect");
+    bg.setAttribute("width", w); bg.setAttribute("height", h); bg.setAttribute("style", "fill:var(--surface)");
+    clone.insertBefore(bg, style.nextSibling);
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  // -- navigation ----------------------------------------------------------------------------------
+  function render(refit) {
+    var m = levelModel(current);
+    return elk.layout(elkGraph(m)).then(function (res) {
+      draw(res, m);
+      crumbs();
+      legend(m);
+      if (refit) fit();
+      renders += 1;
+      document.body.dataset.level = current;
+      document.body.dataset.renders = String(renders);
+    }).catch(function (e) { fail("Layout failed: " + (e && e.message ? e.message : e)); });
+  }
+  function open(id) {
+    if (!nodes[id]) return Promise.resolve();
+    if (!hasKids(nodes[id]) && id !== G.root.id) id = parentOf[id];
+    unpin();
+    current = id;
+    return render(true);
+  }
+  function up() {
+    if (parentOf[current] !== null && parentOf[current] !== undefined) return open(parentOf[current]);
+    return Promise.resolve();
+  }
+
+  window.wfDiagram = {
+    open: open, up: up, svgText: svgText,
+    state: function () { return {level: current, hidden: Object.keys(hiddenRoles), renders: renders}; }
+  };
+  document.title = document.title || G.title;
+  render(true);
+})();
+</script>
+</body>
+</html>

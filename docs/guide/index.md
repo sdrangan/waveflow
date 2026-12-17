@@ -1,13 +1,19 @@
 ---
-title: Guide
+title: Reference
 parent: Waveflow
-nav_order: 2
+nav_order: 4
 has_children: true
 summary: "How the guide is organized: the flow first. Four concept pages say what is built (Waveflow Architecture, Kernels, Devices and the DUT, Command-response; terms in the Glossary), then the Flow Overview walks one design through the whole flow, a page per step -- designing the DUT (with the stream patterns and the command-response protocol), simulating it in Python, simulating it at RTL, verifying it, calibrating its timing and resources, exploring the design space -- and the sections after it are the reference those pages link into, from the outside in (modules, interfaces, schemas, simulation, code generation, hooks, build), then the libraries, timing and resources, and the legacy flows last."
 ---
-# Guide
+# Reference
 
-Welcome to Waveflow.  This folder will have guides to use the Waveflow functionality as we develop it.
+{: .note }
+Written for agents and Waveflow developers. Your agent reads this; you rarely need to. To begin, see
+[Get started](../start/).
+
+This is Waveflow's reference: what is built, the design flow a step at a time, and every module, interface
+and library. An agent looks it up with `waveflow kb` (or the Waveflow MCP server), which is why it is
+detailed and why its pages link densely into one another.
 
 ## How this guide is organized
 
