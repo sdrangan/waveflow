@@ -60,6 +60,20 @@ exclude:
 # developer notes, not site content — keep every examples/*.md out of the nav tree
 # and search. (docs/examples/ is a different path and is unaffected.)
 defaults:
+  # Third-party licences and notices: served (they must be reachable) but not site pages, so never in
+  # the nav or search.  They carry no front matter, so without this GitHub Pages titles them from their
+  # first heading and lists them at the top of the sidebar.
+  - scope:
+      path: "docs/assets"
+    values:
+      nav_exclude: true
+      search_exclude: true
+  - scope:
+      path: "THIRD_PARTY_NOTICES.md"
+    values:
+      nav_exclude: true
+      search_exclude: true
+
   - scope:
       path: "examples"
     values:
