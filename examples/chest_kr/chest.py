@@ -19,10 +19,12 @@ the boundary, so a run shows when they arrive against when the estimate is out::
   word a subcarrier, the 4 antennas.  ``P`` complex multiply-accumulates a cycle (``macs_per_cycle``):
   a word every ``ceil(4 x 65 / P)`` cycles.  A table for another user is fatal (``BAD_TABLE``).
 
-**The timing is a plan, not a measurement.**  No RTL exists yet; each stage's phases are seeded from its
-body's structure (a word a cycle on the links, ``ceil(4 T / P)`` cycles a word in the FIR, a pipeline
-depth assumed) and labelled so (:data:`SEEDS`).  When the bodies are written, each stage is calibrated
-alone in its own harness and the seeds are replaced by records (``waveflow-performance``).
+**The timing.**  Each stage's phases were first seeded from its body's structure (a word a cycle on the
+links, ``ceil(4 T / P)`` cycles a word in the FIR, pipeline depths assumed: :data:`SEEDS`).  Since the HLS
+bodies exist (``src/``, step C6), each stage is calibrated alone at RTL in its calibration shell
+(``chest_build.py``, ``<stage>_calib_phases``) and its phases load the record filed in :data:`CALIB`
+under the stage's identity; a seed is only the fallback for a configuration with no record (a P other
+than 8).
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from functools import cache
 from math import ceil
+from pathlib import Path
 from typing import ClassVar
 
 import numpy as np
@@ -48,12 +51,17 @@ from waveflow.hw.interface import (
     StreamIFMaster,
     StreamIFSlave,
 )
+from waveflow.hw.mem_stream import KernelTask
 from waveflow.hw.timed_phase import TimedPhase
 from waveflow.utils import complexutils as cx
 from waveflow.utils.burst_io import StreamBurst
 
+HERE = Path(__file__).resolve().parent
 INCLUDE_DIR = "include"
 CLOCK_HZ = 250e6
+#: The stages' calibration store: each stage's timed phases, fitted alone at RTL in its calibration shell,
+#: one record under the stage's identity (``chest_build.py``, ``<stage>_calib_phases``).
+CALIB = HERE / "calib"
 
 # ---------------------------------------------------------------------------
 # 0. The numbers
@@ -64,7 +72,7 @@ N_SC, N_P, T = wl.N_SC, wl.PILOTS.size, g.T_WIENER
 #: The words: a subcarrier's 4 antennas in (the FFTs' output) and out (the estimate), a pilot's LS, the
 #: pilot signs 14 a word, the table's taps 5 a word (a row of 65 is 13 words).
 E_RE = EdgeType("re", g.Y_FMT, N_RX)          # 128 bits
-E_HP = EdgeType("hp", g.HP_FMT, N_RX)         # 152 bits
+E_HP = EdgeType("hp", g.HP_FMT, N_RX)         # 160 bits: <20,7>
 E_SIGN = EdgeType("sign", g.XQ_FMT, 14)       # 56 bits
 E_TAP = EdgeType("tap", g.W_FMT, 5)           # 180 bits
 E_H = EdgeType("h", g.H_FMT, N_RX)            # 128 bits
@@ -128,6 +136,11 @@ class Status(DataList):
     elements = {"tx_id":  {"schema": U16, "description": "the slot it reports on"},
                 "status": {"schema": StatusCodeField, "description": "OK or BAD_TABLE (fatal)"}}
 
+
+#: In dependency order, each with the word widths it travels at (the C++ the bodies read and write them by).
+SCHEMAS = [(StatusCodeField, [W_ST]), (SlotCmd, [E_RE.bitwidth]), (TableHdr, [E_TAP.bitwidth]),
+           (Tag, [W_TAG]), (Resp, [E_H.bitwidth]), (Status, [W_ST])]
+
 # ---------------------------------------------------------------------------
 # 2. Packing (the schemas' and the array utilities', never by hand)
 # ---------------------------------------------------------------------------
@@ -177,7 +190,12 @@ class Slot:
 
 
 #: The scenarios: an environment, an SNR, slots; ``bad_table`` loads its last slot with another user's table.
-SCENARIOS = {"test": ("street_canyon", 20, 2), "stream": ("munich", 10, 4), "bad_table": ("street_canyon", 20, 3)}
+#: ``calib`` is what each stage's timed phases are fitted on, alone at RTL: three slots, the last with
+#: another user's table (``BAD_TABLE``'s spans; fatal, so last), its inputs timed by :func:`calib_times`.
+SCENARIOS = {"test": ("street_canyon", 20, 2), "stream": ("munich", 10, 4), "bad_table": ("street_canyon", 20, 3),
+             "calib": ("street_canyon", 20, 3)}
+#: Slots whose last carries another user's table.
+BAD_LAST = ("bad_table", "calib")
 
 
 @cache
@@ -190,7 +208,7 @@ def scenario(kind: str = "test") -> tuple[Slot, ...]:
     slots = []
     for i in range(n):
         tu = s.users[i]
-        if kind == "bad_table" and i == n - 1:
+        if kind in BAD_LAST and i == n - 1:
             tu = s.users[0]                                             # another user's table
             assert tu != s.users[i]
         slots.append(Slot(i + 1, s.users[i], yq[i], xq[i], tables[i], tu))
@@ -257,6 +275,62 @@ def stim_table(kind: str) -> list[StreamBurst]:
     return _gapped(out, gaps)
 
 
+#: The calibration's input timing, in cycles: each stage alone needs only its own inputs, never late inside
+#: a span, and each of a phase's leads must hold its event back in some slot (the fit takes a lead's lower
+#: envelope: a lead that never binds is fitted to the gap it happened to see).  rx: a slot's command and
+#: signs, its first symbol ``CAL_RX_ENTER`` later (the signs read, the tag out), then the symbols
+#: ``CAL_RX_GAP`` apart -- not a symbol time: the body's loop waits on its input either way, and a short gap
+#: keeps the run short; in slot 1 the signs come ``CAL_RX_SIGNS_LATE`` after the command.  fir: a slot's tag
+#: and table, its pilots ``CAL_FIR_PILOTS`` later (the table read); in slot 1 the other way round, the
+#: pilots first and the table ``CAL_FIR_PILOTS`` later (the table's lead binds); the next slot
+#: ``CAL_FIR_SLOT`` later (the estimate out).
+CAL_RX_ENTER, CAL_RX_GAP, CAL_RX_SLOT, CAL_RX_SIGNS_LATE = 400, 64, 48_000, 200
+CAL_FIR_PILOTS, CAL_FIR_SLOT = 2_500, 115_000
+
+
+def _at(bursts: list[StreamBurst], times: list[int]) -> list[StreamBurst]:
+    """Each burst starting at its absolute cycle in *times*: the gaps the driver waits between them."""
+    out, end = [], 0
+    for b, t in zip(bursts, times):
+        out.append(replace(b, gap_before=max(int(t) - end, 0)))
+        end = max(int(t), end) + np.asarray(b.words).reshape(len(b.words), -1).shape[0]
+    return out
+
+
+def calib_rx(kind: str = "calib") -> dict[str, list[StreamBurst]]:
+    """``rx``'s calibration inputs: per slot the command and the signs at the slot's start (slot 1's signs
+    :data:`CAL_RX_SIGNS_LATE` later), then the 14 symbols (:data:`CAL_RX_ENTER`, :data:`CAL_RX_GAP`)."""
+    s_in, t_in, sg, t_sg = [], [], [], []
+    for i, sl in enumerate(scenario(kind)):
+        t0 = i * CAL_RX_SLOT
+        s_in.append(StreamBurst(hdr(SlotCmd(tx_id=sl.tx_id, user=sl.user), E_RE.bitwidth), True))
+        t_in.append(t0)
+        for sym in range(wl.N_SYM):
+            s_in.append(StreamBurst(pack(sl.yq[sym], E_RE), True))
+            t_in.append(t0 + CAL_RX_ENTER + sym * (N_SC + CAL_RX_GAP))
+        sg.append(StreamBurst(pack(sl.xq.reshape(-1, E_SIGN.R), E_SIGN), False))
+        t_sg.append(t0 + (CAL_RX_SIGNS_LATE if i == 1 else 0))
+    return {"s_in": _at(s_in, t_in), "s_sign": _at(sg, t_sg)}
+
+
+def calib_fir(kind: str = "calib") -> dict[str, list[StreamBurst]]:
+    """``fir``'s calibration inputs: per slot the tag and the table at the slot's start, the pilots
+    :data:`CAL_FIR_PILOTS` later -- slot 1 the other way round, its pilots first; slots :data:`CAL_FIR_SLOT`
+    apart."""
+    tag, t_tag, tab, t_tab, p, t_p = [], [], [], [], [], []
+    for i, s in enumerate(scenario(kind)):
+        t0 = i * CAL_FIR_SLOT
+        tag.append(StreamBurst(hdr(Tag(tx_id=s.tx_id, user=s.user), W_TAG), True))
+        t_tag.append(t0)
+        tab += [StreamBurst(hdr(TableHdr(user=s.table_user), E_TAP.bitwidth), True),
+                StreamBurst(pack(s.table.reshape(-1, E_TAP.R), E_TAP), True)]
+        t_late = 1 if i != 1 else CAL_FIR_PILOTS               # slot 1: the table after the pilots
+        t_tab += [t0 + t_late - 1, t0 + t_late]
+        p.append(StreamBurst(ls_words(s), False))
+        t_p.append(t0 + (CAL_FIR_PILOTS if i != 1 else 1))
+    return {"s_tag": _at(tag, t_tag), "s_table": _at(tab, t_tab), "s_p": _at(p, t_p)}
+
+
 def expected(kind: str) -> dict[str, list[np.ndarray]]:
     out, st = [], []
     for sl in answered(kind):
@@ -271,12 +345,25 @@ def expected(kind: str) -> dict[str, list[np.ndarray]]:
 # 4. The stages
 # ---------------------------------------------------------------------------
 
-#: The phases' seeds, before any RTL: from the bodies' structure, each one labelled.  Calibration in each
-#: stage's own harness replaces them (``waveflow-performance``); until then the timing is a plan.
+#: The phases' seeds: from the bodies' structure, each one labelled -- what a phase predicts when no record
+#: exists for its stage (``waveflow-performance``).  The records in :data:`CALIB` replace them.
 SEEDS = {
-    "rx.enter": 2,             # assumed: the command read, the symbol loop entered
+    "rx.tag": 2,               # assumed: the signs read, the tag out
+    "rx.lat": 2,               # assumed: a symbol's word in to its word out, the loop's depth
+    "fir.resp": 2,             # assumed: the last pilot in to the Resp out
     "fir.depth": 16,           # assumed: the MAC tree's and the table read's pipeline depth
+    "fir.status": 2,           # assumed: the estimate's last word to the Status
 }
+
+
+def _phase(mod, name: str, seed: float, **spans) -> TimedPhase:
+    """A timed phase of *mod* (``docs/guide/timing_model/timed_phases.md``): *spans* ``{span: (start,
+    end)}``, each an endpoint's ``.first`` or ``.last``; several ending at one event are leads, each a lower
+    bound.  Registered and returned; its numbers load from :data:`CALIB` when a record exists, else
+    *seed*."""
+    ph = TimedPhase(name, spans=spans, seed={s: {"intercept": float(seed)} for s in spans}, calib_dir=CALIB)
+    mod.add_timing_phase(ph)
+    return ph
 
 
 def _ep(cls, owner, name: str, bw: int):
@@ -308,7 +395,7 @@ def _rest(ep, bw: int, n: int, have=None):
 class DmrsLs(FreeRunMod):
     """The front: one firing a slot.  The command, the slot's pilot signs, the tag to ``fir``; then each
     symbol as it comes, cut through at the link's rate -- the DMRS symbol's pilots, LS'd, to ``fir`` (a
-    pilot every other word), the others to ``m_d``."""
+    pilot every other word), the others to ``m_d``.  Its body is ``src/dmrs_ls_task.h``."""
 
     cpp_kernel_name: ClassVar[str | None] = "dmrs_ls"
     endpoint_port_widths: ClassVar[bool] = True
@@ -322,36 +409,47 @@ class DmrsLs(FreeRunMod):
         _ep(FramedStreamIFMaster, self, "m_tag", W_TAG)
         _ep(StreamIFMaster, self, "m_p", E_HP.bitwidth)
         _ep(FramedStreamIFMaster, self, "m_d", E_RE.bitwidth)
-        #: The command to the first data word out: the loop entered.  After it a word a cycle -- the
-        #: link's own rate, nothing to fit.
-        self.enter_phase = TimedPhase("enter", spans={"cmd": (self.s_in.first, self.m_d.first)},
-                                      seed={"cmd": {"intercept": float(SEEDS["rx.enter"])}})
-        self.add_timing_phase(self.enter_phase)
+        #: The body's steps beyond its link's rate.  The tag waits for the command and the signs (two
+        #: leads); a symbol's first word out -- on ``m_d``, or on ``m_p`` for the DMRS symbol -- comes the
+        #: loop's depth after its first word in (``data``, ``pilots``); after it a word a cycle, as the
+        #: input comes -- the link's own rate, nothing to fit.
+        self.tag_phase = _phase(self, "tag", SEEDS["rx.tag"], cmd=(self.s_in.last, self.m_tag.first),
+                                signs=(self.s_sign.last, self.m_tag.first))
+        self.data_phase = _phase(self, "data", SEEDS["rx.lat"], lat=(self.s_in.first, self.m_d.first))
+        self.pilot_phase = _phase(self, "pilots", SEEDS["rx.lat"], lat=(self.s_in.first, self.m_p.first))
+
+    def kernel_task(self) -> KernelTask:
+        return KernelTask("dmrs_ls_task", "dmrs_ls_task.h", ("s_in", "s_sign", "m_tag", "m_p", "m_d"),
+                          framed=("s_in", "m_tag", "m_d"))
 
     def run_iter(self):
         cmd = yield from self.s_in.get_schema(SlotCmd)
         signs = yield from _rest(self.s_sign, E_SIGN.bitwidth, N_SIGN_W)
         xq = unpack(signs, E_SIGN).reshape(-1)
+        yield self.tag_phase.timeout()
         yield from self.m_tag.write(Tag(tx_id=cmd.tx_id, user=cmd.user))
-        yield self.enter_phase.timeout()
         per = self.clk.period
         for sym in range(wl.N_SYM):
+            # Cut through, as the body's WORDS loop: the symbol's words out the loop's depth after its first
+            # word in, then as they come -- on m_d a word a cycle, on m_p a pilot every other cycle, the last
+            # pilot (subcarrier PILOTS[-1]) a cycle before the symbol's last word.
             xin = yield from self.s_in.begin_read(pending_ok=True)
             words = np.asarray(xin.data, dtype=np.uint64).reshape(-1, _chunks(E_RE.bitwidth))
-            t0 = max(self.env.now, xin.first)
-            yield from _until(self, t0)
             if sym == wl.DMRS_SYM:
                 yq = unpack(words, E_RE)                                   # [k, rx]
-                w = yield from self.m_p.begin(pack(g.ls_fixed(yq[wl.PILOTS], xq[:, None]), E_HP))
-                out = self.m_p
+                out, data, span = self.m_p, pack(g.ls_fixed(yq[wl.PILOTS], xq[:, None]), E_HP), self.pilot_phase
+                fill = int(wl.PILOTS[-1] - wl.PILOTS[0])
             else:
-                w = yield from self.m_d.begin(words)
-                out = self.m_d
-            yield from _until(self, t0 + (words.shape[0] - 1) * per)
-            yield from out.end(w)
-            yield from self.s_in.end_read(xin, charge_beats=True)
+                out, data, span, fill = self.m_d, words, self.data_phase, words.shape[0] - 1
+            yield span.timeout()
+            w = yield from out.begin(data)
+            yield from self.s_in.end_read(xin, charge_beats=True)    # the input taken as it comes
+            yield from _until(self, w.first + fill * per)
+            yield from out.end(w)                                    # the output trails it
 
     def workload(self, kind: str = "test") -> dict:
+        if kind == "calib":
+            return calib_rx(kind)
         return {"s_in": stim_in(kind), "s_sign": stim_sign(kind)}
 
     def golden(self, kind: str = "test") -> dict:
@@ -364,7 +462,8 @@ class DmrsLs(FreeRunMod):
 @dataclass
 class WienerFir(FreeRunMod):
     """The back: one firing a slot.  The tag, the table, the pilots; then ``Resp``, ``H_hat`` a word every
-    ``ceil(4 T / P)`` cycles, and the ``Status``.  A table for another user: ``Resp``, ``BAD_TABLE``, stop."""
+    ``ceil(4 T / P)`` cycles, and the ``Status``.  A table for another user: ``Resp``, ``BAD_TABLE``, stop.
+    Its body is ``src/wiener_fir_task.h``, templated on P."""
 
     cpp_kernel_name: ClassVar[str | None] = "wiener_fir"
     endpoint_port_widths: ClassVar[bool] = True
@@ -388,15 +487,25 @@ class WienerFir(FreeRunMod):
         _ep(FramedStreamIFMaster, self, "m_status", W_ST)
         self.halted = False
         lat = float(self.ii + SEEDS["fir.depth"])
+        #: The Resp a span after the last pilot (the pilot loop drained).
+        self.resp_phase = _phase(self, "resp", SEEDS["fir.resp"], pilots=(self.s_p.last, self.m_out.first))
         #: Pattern 3 (produce): H's first word a subcarrier's MACs and the pipeline's depth after both the
-        #: pilots and the table are in (two leads), then a word every ``ii`` cycles.  Seeded, not measured.
+        #: pilots and the table are in (two leads), then a word every ``ii`` cycles (the fill).
         self.fir_phase = TimedPhase(
             "fir", spans={"pilots": (self.s_p.last, self.m_out.first),
                           "table": (self.s_table.last, self.m_out.first),
                           "fill": (self.m_out.first, self.m_out.last)},
             seed={"pilots": {"intercept": lat}, "table": {"intercept": lat},
-                  "fill": {"intercept": float((N_SC - 1) * self.ii)}})
+                  "fill": {"intercept": float((N_SC - 1) * self.ii)}}, calib_dir=CALIB)
         self.add_timing_phase(self.fir_phase)
+        #: The Status a span after the estimate's last word (the loop drained); for BAD_TABLE, after the Resp.
+        self.status_phase = _phase(self, "status", SEEDS["fir.status"], status=(self.m_out.last, self.m_status.first))
+        self.bad_phase = _phase(self, "bad", SEEDS["fir.status"], bad=(self.m_out.first, self.m_status.first))
+
+    def kernel_task(self) -> KernelTask:
+        """The body is templated on P (``template_args``): one body for every size."""
+        return KernelTask("wiener_fir_task", "wiener_fir_task.h", ("s_tag", "s_table", "s_p", "m_out", "m_status"),
+                          template_args=(self.macs_per_cycle,), framed=("s_tag", "s_table", "m_out", "m_status"))
 
     def run_iter(self):
         if self.halted:
@@ -405,17 +514,22 @@ class WienerFir(FreeRunMod):
         th = yield from self.s_table.get_schema(TableHdr)
         tab = yield from _rest(self.s_table, E_TAP.bitwidth, N_TAB_W)
         hp = yield from _rest(self.s_p, E_HP.bitwidth, N_P)
+        yield self.resp_phase.timeout()
         yield from self.m_out.write(Resp(tx_id=tag.tx_id, user=tag.user))
         if int(th.user) != int(tag.user):
+            yield self.bad_phase.timeout()
             yield from self.m_status.write(Status(tx_id=tag.tx_id, status=StatusCode.BAD_TABLE))
             self.halted = True
             yield self.event()               # fatal: only a reset brings it back
         table = unpack(tab, E_TAP).reshape(N_ROWS, T)
         h = g.fir_fixed(np.ascontiguousarray(unpack(hp, E_HP).T), g.window(), g.expand(table))
         yield from self.fir_phase.produce(self.m_out, pack(np.ascontiguousarray(h.T), E_H))
+        yield self.status_phase.timeout()
         yield from self.m_status.write(Status(tx_id=tag.tx_id, status=StatusCode.OK))
 
     def workload(self, kind: str = "test") -> dict:
+        if kind == "calib":
+            return calib_fir(kind)
         sl = scenario(kind)
         return {"s_tag": [StreamBurst(hdr(Tag(tx_id=s.tx_id, user=s.user), W_TAG), True) for s in sl],
                 "s_table": stim_table(kind),

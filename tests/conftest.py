@@ -370,7 +370,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 652 + 1 -> 653 on 2026-12-15 (plans/ssr_fft_platform_ledger.md Stage 10): the dispatcher re-measured in its
 #: calibration shell at 4 workers round-robin against the committed shell table (timing-fidelity row 9;
 #: tests/streams/test_stream_timing.py).
-WANT_XSI_GATES = 653
+#: 653 + 4 -> 657 on 2026-12-17 (plans/chest_kr_rtl.md, C6): the channel estimator at RTL on three scenarios,
+#: recordings equal to pysim's and a status per slot pinned, and the traced run's latency
+#: (tests/examples/test_chest_kr_xsi.py).
+WANT_XSI_GATES = 657
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

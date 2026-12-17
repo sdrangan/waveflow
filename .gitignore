@@ -443,6 +443,12 @@ examples/fft_corr/gen/
 examples/fft_corr/*_proj/
 examples/fft_corr/xsi_work/
 examples/fft_corr/logs/
+# examples/chest_kr (plans/chest_kr_rtl.md, C6): the bodies are src/; the rest is build output.
+examples/chest_kr/include/
+examples/chest_kr/gen/
+examples/chest_kr/*_proj/
+examples/chest_kr/xsi_work/
+examples/chest_kr/logs/
 # examples/cg_pool (plans/dse_matrix_sched.md 7a, E1): the bodies are src/; the rest is build output.
 examples/cg_pool/include/
 examples/cg_pool/gen/

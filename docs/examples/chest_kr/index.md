@@ -3,7 +3,7 @@ title: From a question to a timed model
 parent: Examples
 nav_order: 15.5
 example_dir: examples/chest_kr
-summary: "The Try-it page's question -- an OFDM channel estimator for 5G NR uplink DMRS pilots -- carried from the first answer to a timed simulation, a step at a time, as a wireless researcher would with an agent: a one-page brief that pins the parameters (100 MHz at 30 kHz, 3,276 subcarriers, 4 antennas, the xczu48dr at 250 MHz); a seeded workload on channels ray-traced with NVIDIA Sionna RT (a street canyon and central Munich); the golden in floating point and then bit-exact fixed point, judged by the SNDR loss of an MMSE equalizer, where the first answer's Gaussian kernel regression gave way to a profile-aware Wiener filter whose 65-tap table the host computes from each user's delay profile (0.13-0.30 dB of loss against 0.4-2.3 dB); and a timed pysim of the two stages, bit-exact with the golden, whose sweep over the FIR's size meets the one-slot latency with 8 complex MACs a cycle and shows the price: the equalizer must buffer a slot of data. The timing is a plan from the bodies' structure: no RTL yet."
+summary: "The Try-it page's question -- an OFDM channel estimator for 5G NR uplink DMRS pilots -- carried from the first answer to a timed simulation, a step at a time, as a wireless researcher would with an agent: a one-page brief that pins the parameters (100 MHz at 30 kHz, 3,276 subcarriers, 4 antennas, the xczu48dr at 250 MHz); a seeded workload on channels ray-traced with NVIDIA Sionna RT (a street canyon and central Munich); the golden in floating point and then bit-exact fixed point, judged by the SNDR loss of an MMSE equalizer, where the first answer's Gaussian kernel regression gave way to a profile-aware Wiener filter whose 65-tap table the host computes from each user's delay profile (0.13-0.30 dB of loss against 0.4-2.3 dB); and a timed pysim of the two stages, bit-exact with the golden, whose sweep over the FIR's size meets the one-slot latency with 8 complex MACs a cycle and shows the price: the equalizer must buffer a slot of data. Then the RTL: HLS bodies for the two stages, csynth (44 DSPs and 52 BRAM_18K at P = 8 on Vitis 2025.1), the estimator at RTL word for word equal to pysim on three scenarios, each stage calibrated alone in its shell, and pysim within 3 cycles of the RTL over a slot -- which, for a fixed-rate design like this, one RTL run would have shown alone."
 ---
 
 # From a question to a timed model
@@ -17,7 +17,7 @@ summary: "The Try-it page's question -- an OFDM channel estimator for 5G NR upli
 [Try it](../../gettingstarted/try.md) asks an assistant how to build a channel estimator for 5G NR uplink DMRS
 pilots, and gets back a first answer: least squares on the pilots, Gaussian kernel regression between
 them, a host that precomputes the weights, and the questions that decide the rest. This example takes that
-answer the next four steps, in the order a researcher would with an agent, each ending with what was
+answer the next five steps, in the order a researcher would with an agent, each ending with what was
 decided:
 
 | step | what | in `examples/chest_kr/` |
@@ -26,9 +26,10 @@ decided:
 | C2 | **the workload**: seeded scenarios on ray-traced channels | `workload.py`, `rt_channels.py`, `data/` |
 | C3 | **the golden**: floating point, then bit-exact fixed point, and the curves the algorithm is chosen on | `golden.py`, `curves.py` |
 | C4 | **the timed pysim**: the stages as kernels, timed, and a timeline of a run | `chest.py`, `timeline.py` |
+| C6 | **to RTL**: the HLS bodies, csynth, RTL against pysim, each stage calibrated | `src/`, `chest_build.py`, `calib/` |
 
-The brief records each decision and when it was made; read it first. RTL, calibration and a design-space
-study come after C4.
+The brief records each decision and when it was made; read it first. A design-space study would come
+between C4 and C6; this design needs none.
 
 ## C1: the brief
 
@@ -74,7 +75,7 @@ equalizer; `fir` applies the slot's table at P complex multiply-accumulates a cy
 
 The timing is **a plan**: each stage's phases are seeded from its body's structure (a word a cycle on the
 links, `ceil(4 x 65 / P)` cycles a subcarrier in the FIR), labelled so, and replaced by calibration once
-the bodies exist. A sweep over P:
+the bodies exist (C6). A sweep over P:
 
 | P | cycles a subcarrier | latency after the DMRS | |
 |---|---|---|---|
@@ -89,13 +90,72 @@ The run shows what the latency costs. The equalizer cannot start a slot until it
 holds every data symbol that comes first: at P = 8 a whole slot, about 5.9 Mbit. The DSPs saved are paid
 in memory. The [interactive timeline](timeline.html) zooms into any slot.
 
+## C6: to RTL
+
+Two hand-written HLS bodies, everything else generated (`chest_build.py`, a build DAG):
+`src/dmrs_ls_task.h` takes each symbol a word a cycle, multiplies the DMRS symbol's pilots by their
+conjugate sign and passes the data symbols on; `src/wiener_fir_task.h` stores the slot's table and pilots in
+banked memories, then runs one loop of 3,276 x 33 iterations at II = 1, `P / 4` taps for the 4 antennas a
+cycle, the sum exact and one rounding at the end. Both are the golden's arithmetic, call for call.
+
+**Resources.** csynth with Vitis HLS 2025.1 on the xczu48dr at 4 ns (250 MHz), every loop at II = 1, the
+clock estimated at 2.91 ns:
+
+| block | DSP | BRAM_18K | FF | LUT | interval (cycles a slot) |
+|---|---|---|---|---|---|
+| `rx` (LS) | 12 | 2 | 763 | 710 | 46,102; in a receiver it waits on the FFTs |
+| `fir`, P = 4 | 16 | 50 | 2,439 | 5,330 | 216,293: too slow |
+| **`fir`, P = 8** | **32** | **50** | **3,544** | **6,470** | **111,461** |
+| `fir`, P = 16 | 64 | 52 | 5,499 | 7,800 | 59,046 |
+| **the estimator, P = 8** | **44** (1.0%) | **52** (2.4%) | **4,344** | **7,286** (1.7%) | 111,461 of 124,996 |
+
+C4 assumed 24 to 32 DSPs: a complex MAC takes 4. Its memory estimate missed a buffer. The table takes 32
+BRAM_18K (16 memories of 1,058 x 18 bits, just over 1,024 deep). The slot's pilots take 18 more (1,638 x 160
+bits): the FIR reads a pilot every 33 cycles and they arrive every 2, so it must hold them all.
+
+**RTL against pysim.** At RTL the estimator's outputs equal pysim's word for word on three scenarios
+(two canyon slots, three with another user's table last, four Munich slots). Each stage was then
+calibrated alone, in its calibration shell on internal FIFOs as it sits in the estimator, and the fitted
+values replaced the seeds:
+
+| span | seed | fitted |
+|---|---|---|
+| `rx`: a pilot's word in to its LS out | 2 | 4 |
+| `rx`: a data word in to out | 2 | 0 |
+| `fir`: the last pilot in to the estimate's first word (33 MAC cycles and the pipeline) | 49 | 45 |
+| `fir`: the estimate, first word to last | 108,075 | 108,075 |
+| `fir`: the last pilot to the Resp; the estimate's last word to the status | 2, 2 | 1, 1 |
+
+From the last pilot to the estimate's last word: 108,124 cycles with the seeds, 108,120 calibrated, and
+108,122 at RTL. End to end the calibrated pysim is 3 cycles early, every slot. Each cycle is RTL that a
+pysim link does not carry: the register slices on `rx`'s input and `fir`'s output, and the pilot link's FIFO.
+
+![One slot, each pysim lane above its RTL twin: the symbols, the data, the pilots out of rx and into fir, the estimate, the status](timeline_rtl.svg)
+
+The [interactive timeline](timeline_rtl.html) has both runs, every word where it moved at RTL. The RTL
+also found two faults in the bodies that the C simulation passed. In the FIR, the spare tap past the 65th
+read a pilot word never written: its weight is zero, but at RTL an unknown times zero stays unknown, so the
+operand is now zeroed too. And the first `rx` ran one loop over the slot's 14 symbols. Its pipeline
+held each symbol's last words until the next symbol's first word pushed them out, so the DMRS symbol's
+last pilot left a symbol time late (5,644 cycles), and the estimate with it. A loop per symbol drains as
+it ends ([loop optimization](../../guide/vectorization/hls/loop_optimization.md), *Test, then read*). The model had the timing right.
+
+For this fixed-rate design the RTL confirms the plan's formula, a subcarrier every 33 cycles after a short
+lead, and one RTL run would have answered the question alone. The calibration earns its keep where the
+timing depends on the traffic ([Overview](../../overview/)).
+
 ## Running it
 
 ```bash
 python -m pytest tests/examples/test_chest_kr_workload.py tests/examples/test_chest_kr_golden.py tests/examples/test_chest_kr_pysim.py -m "not sionna"
 python -m examples.chest_kr.curves       # the SNDR curves (a few minutes)
-python -m examples.chest_kr.timeline     # the P sweep and the timeline
+python -m examples.chest_kr.timeline     # the P sweep and the timelines
 python -m examples.chest_kr.rt_channels  # retrace the channels (needs pip install -e ".[sionna]")
+# C6, with Vitis HLS / Vivado 2025.1:
+python -m examples.chest_kr.chest_build --through compare             # csynth, RTL, word for word against pysim
+python -m examples.chest_kr.chest_build --through fir_calib_phases    # a stage calibrated alone (rx_calib_phases too)
+python -m examples.chest_kr.chest_build --through trace_activity      # the traced run the RTL timeline reads
+python -m pytest tests/examples/test_chest_kr_xsi.py -m xsi
 ```
 
 ## Where next
