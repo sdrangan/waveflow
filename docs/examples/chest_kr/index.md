@@ -133,7 +133,9 @@ pysim link does not carry: the register slices on `rx`'s input and `fir`'s outpu
 ![One slot, each pysim lane above its RTL twin: the symbols, the data, the pilots out of rx and into fir, the estimate, the status](timeline_rtl.svg)
 
 The [interactive timeline](timeline_rtl.html) has both runs, every word where it moved at RTL. The RTL
-also found one fault, in the body. The first `rx` ran one loop over the slot's 14 symbols. Its pipeline
+also found two faults in the bodies that the C simulation passed. In the FIR, the spare tap past the 65th
+read a pilot word never written: its weight is zero, but at RTL an unknown times zero stays unknown, so the
+operand is now zeroed too. And the first `rx` ran one loop over the slot's 14 symbols. Its pipeline
 held each symbol's last words until the next symbol's first word pushed them out, so the DMRS symbol's
 last pilot left a symbol time late (5,644 cycles), and the estimate with it. A loop per symbol drains as
 it ends ([loop optimization](../../guide/vectorization/hls/loop_optimization.md), *Test, then read*). The model had the timing right.
