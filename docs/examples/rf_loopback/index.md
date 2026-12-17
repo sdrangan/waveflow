@@ -9,6 +9,8 @@ summary: "The worked example for designs that talk to an RF data converter. A so
 
 # RF loopback — a design with a data converter
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 This is the worked example for the [RF converter guide](../../guide/rf/). It is the smallest graph
 that has a converter in it:
 

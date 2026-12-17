@@ -9,6 +9,8 @@ summary: "One true-dual-port memory that lives OUTSIDE the Vitis kernel, as hand
 
 # A memory reached three ways
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 Sharing memory between concurrent tasks arises in a multitude of applications — capture buffers,
 scoreboards, and storage of intermediate values. As the [memory guide](../../guide/memory/) describes,
 there are three ways to share memory between hardware modules:

@@ -8,6 +8,8 @@ summary: "Waveflow's own SSR FFT (SsrFft): one RadixWord stream in and out -- fo
 ---
 # Waveflow's FFT, at full rate
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 A streaming FFT with four lanes should take a new frame every `L/R` cycles, forever: that is what
 its commutators are for. AMD's Vitis L1 FFT, as shipped, takes 7.5 to 10 times longer
 ([why](../../guide/vitis_l1/fft/index.md#why-vitisfft-is-far-below-the-architectures-rate)).

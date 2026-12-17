@@ -8,6 +8,8 @@ summary: "One kernel put on a bus: the free-running polynomial of the stream exa
 ---
 # The polynomial on a bus
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 The [free-running polynomial](../stream_kernel/index.md) answers commands on three streams. Here the
 same kernel -- the same class, [`PolyKernel`](../../../examples/stream_kernel/stream_kernel.py), and the
 same csynth'd RTL -- is put **on a bus**: behind memory-mapped queues on an AXI-MM crossbar, driven by a

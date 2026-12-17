@@ -9,6 +9,8 @@ summary: "Conjugate gradient on A X = B (multi-RHS, complex fixed point) as a pr
 
 # CG as a vector program
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 [The CG vector unit](../../guide/dsp/legacy/cg_vector.md) (now retired) is the vector half of fixed-point conjugate
 gradient built as hardware: the loop, the three passes per column group, the two guarded divides,
 all in its HLS body. This example runs the same arithmetic as a **program** on

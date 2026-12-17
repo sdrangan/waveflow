@@ -8,6 +8,8 @@ summary: "A multi-antenna receiver watches C channels for emitters that come and
 ---
 # Emitter detection and AoA
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 **Status: in progress.** The study's results are on [Results: ring and pool](site_study.md): the
 three-sector ray-traced site at $C = 12$, one ring and one pool, in pysim and at RTL. An earlier study at
 $C = 8$ (one sector, the ring only) is kept in its own section at the end.

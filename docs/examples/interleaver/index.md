@@ -8,6 +8,8 @@ summary: "A gather accelerator — Y[i] = X[P[i]], reordering one vector under a
 ---
 # Interleaver — a gather accelerator with a custom compute stage
 
+**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+
 This example builds on [`mem_copy`](../memcpy/). Where the data mover copies a buffer unchanged,
 `interleaver` computes a **gather** — `Y[i] = X[P[i]]`, reordering `X` under an index vector `P` — so it
 adds the two things a pure data mover never needs: a real **compute** stage, and **on-chip random
