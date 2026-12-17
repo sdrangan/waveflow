@@ -84,3 +84,50 @@ def test_the_time_domain_slot_returns_its_grid_through_cp_removal_and_an_fft() -
         f = np.fft.fft(t[pos:pos + wl.N_FFT]) / np.sqrt(wl.N_FFT)
         assert np.allclose(f[bins], grid[sym])
         pos += wl.N_FFT
+
+
+# -- the ray-traced environments (examples/chest_kr/rt_channels.py) -----------------------------------
+
+from examples.chest_kr import rt_channels as rtc  # noqa: E402
+
+
+@pytest.mark.parametrize("env", list(rtc.ENVIRONMENTS))
+def test_the_committed_channel_files_are_their_scenes_traces_and_every_user_is_heard(env) -> None:
+    ps = rtc.channel(env)                      # checks the spec hash; never traces
+    assert ps.a.shape[:2] == (4, rtc.N_UE)
+    assert ps.manifest["generator"]["name"] == "waveflow.rfenv.sionna_backend"
+    assert all(ps.valid[0, u].sum() >= 5 for u in range(rtc.N_UE))
+
+
+@pytest.mark.parametrize("env", list(rtc.ENVIRONMENTS))
+def test_a_traced_scenario_is_synchronized_power_controlled_and_seeded(env) -> None:
+    s = wl.make_scenario(env=env, n_slots=8, snr_db=10)
+    assert np.allclose(np.mean(np.abs(s.h) ** 2, axis=(1, 2)), 1.0)
+    assert np.array_equal(s.y, wl.make_scenario(env=env, n_slots=8, snr_db=10).y)
+    # Synchronized: the channel is smooth across subcarriers (no bulk delay of hundreds of ns, which
+    # would turn the phase by a full cycle every few subcarriers).
+    h = s.h.reshape(-1, wl.N_SC)
+    corr = abs(np.mean(h[:, 2:] * np.conj(h[:, :-2]))) / np.mean(np.abs(h) ** 2)
+    assert corr > 0.8
+    assert 5e-9 < s.delay_spread_s < 300e-9
+
+
+@pytest.mark.sionna
+def test_retracing_the_environments_gives_the_committed_channel_files(tmp_path) -> None:
+    """The committed files are Sionna RT's trace of their committed drops: retrace each into a scratch
+    folder and compare, path for path.  With diffraction on, the solver finds the same paths but not
+    always in the same order, so each user's paths are compared sorted by delay."""
+    from waveflow.rfenv.cache import load_or_trace
+
+    def by_delay(ps):
+        o = np.argsort(np.where(ps.valid, ps.tau, np.inf), axis=-1, kind="stable")
+        return np.take_along_axis(ps.a, o, -1), np.take_along_axis(ps.tau, o, -1)
+
+    for env in rtc.ENVIRONMENTS:
+        new = load_or_trace(rtc.spec(env), tmp_path / env, retrace="always")
+        old = rtc.channel(env)
+        assert new.manifest["spec_hash"] == old.manifest["spec_hash"]
+        assert np.array_equal(new.valid.sum(-1), old.valid.sum(-1))
+        (a_new, t_new), (a_old, t_old) = by_delay(new), by_delay(old)
+        assert np.allclose(t_new, t_old, rtol=1e-6)
+        assert np.allclose(a_new, a_old, rtol=1e-5, atol=1e-12)

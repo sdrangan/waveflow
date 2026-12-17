@@ -1,0 +1,249 @@
+{
+ "carrier_hz": 3500000000.0,
+ "channels": {
+  "rx": [
+   {
+    "antenna": 0,
+    "device": "gnb"
+   },
+   {
+    "antenna": 1,
+    "device": "gnb"
+   },
+   {
+    "antenna": 2,
+    "device": "gnb"
+   },
+   {
+    "antenna": 3,
+    "device": "gnb"
+   }
+  ],
+  "tx": [
+   {
+    "antenna": 0,
+    "device": "ue0"
+   },
+   {
+    "antenna": 0,
+    "device": "ue1"
+   },
+   {
+    "antenna": 0,
+    "device": "ue2"
+   },
+   {
+    "antenna": 0,
+    "device": "ue3"
+   },
+   {
+    "antenna": 0,
+    "device": "ue4"
+   },
+   {
+    "antenna": 0,
+    "device": "ue5"
+   },
+   {
+    "antenna": 0,
+    "device": "ue6"
+   },
+   {
+    "antenna": 0,
+    "device": "ue7"
+   }
+  ]
+ },
+ "created": "2026-12-17",
+ "delays": "absolute",
+ "generator": {
+  "name": "waveflow.rfenv.sionna_backend",
+  "variant": "llvm_ad_mono_polarized",
+  "versions": {
+   "drjit": "1.5.0",
+   "mitsuba": "3.9.1",
+   "numpy": "2.5.3",
+   "sionna-rt": "2.2.1"
+  }
+ },
+ "scene_path": "simple_street_canyon",
+ "schema_version": 1,
+ "spec": {
+  "frequency_hz": 3500000000.0,
+  "receivers": [
+   {
+    "look_at": [
+     -38.46,
+     67.69,
+     1.5
+    ],
+    "name": "gnb",
+    "orientation": null,
+    "position": [
+     -30.0,
+     0.0,
+     4.97
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "rx_array": {
+   "horizontal_spacing": 0.5,
+   "num_cols": 4,
+   "num_rows": 1,
+   "pattern": "iso",
+   "polarization": "V",
+   "vertical_spacing": 0.5
+  },
+  "scene": "simple_street_canyon",
+  "solver": {
+   "diffraction": true,
+   "diffraction_lit_region": true,
+   "diffuse_reflection": false,
+   "edge_diffraction": true,
+   "los": true,
+   "max_depth": 4,
+   "max_num_paths_per_src": 1000000,
+   "refraction": true,
+   "samples_per_src": 1000000,
+   "seed": 42,
+   "specular_reflection": true,
+   "synthetic_array": true
+  },
+  "transmitters": [
+   {
+    "look_at": null,
+    "name": "ue0",
+    "orientation": null,
+    "position": [
+     -38.46,
+     67.69,
+     1.5
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "look_at": null,
+    "name": "ue1",
+    "orientation": null,
+    "position": [
+     2.28,
+     3.36,
+     1.5
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "look_at": null,
+    "name": "ue2",
+    "orientation": null,
+    "position": [
+     37.25,
+     -41.06,
+     1.5
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "look_at": null,
+    "name": "ue3",
+    "orientation": null,
+    "position": [
+     -38.53,
+     -65.85,
+     1.5
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "look_at": null,
+    "name": "ue4",
+    "orientation": null,
+    "position": [
+     27.48,
+     -24.84,
+     1.5
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "look_at": null,
+    "name": "ue5",
+    "orientation": null,
+    "position": [
+     48.94,
+     1.36,
+     1.5
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "look_at": null,
+    "name": "ue6",
+    "orientation": null,
+    "position": [
+     3.22,
+     65.88,
+     1.5
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "look_at": null,
+    "name": "ue7",
+    "orientation": null,
+    "position": [
+     -109.03,
+     -21.07,
+     1.5
+    ],
+    "velocity": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "tx_array": {
+   "horizontal_spacing": 0.5,
+   "num_cols": 1,
+   "num_rows": 1,
+   "pattern": "iso",
+   "polarization": "V",
+   "vertical_spacing": 0.5
+  }
+ },
+ "spec_hash": "85b90688f892dc1cfdec64bb8970f3dcab352f61b087002399dd1caf545d6109"
+}

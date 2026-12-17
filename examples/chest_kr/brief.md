@@ -45,11 +45,15 @@ configuration. No exponential and no division reaches the hardware.
 
 ## The workload
 
-- **Channel:** a synthetic multipath channel in Waveflow's channel-file format (`waveflow.rfenv.PathSet`:
-  every path's amplitude, delay and Doppler, per antenna): 24 paths with an exponential power-delay
-  profile, independent Rayleigh amplitudes per antenna. **Delay spread** 30, 100 and 300 ns (short,
-  nominal, long). Doppler is zero: one DMRS symbol a slot means no interpolation in time. A ray-traced
-  channel (`waveflow.rfenv`, Sionna) drops in later in the same format.
+- **Channels, ray-traced with NVIDIA Sionna RT** (`rt_channels.py`): two of Sionna's scenes at 3.5 GHz,
+  a base station with a 4-element array above the roofs near the middle, 8 users dropped at street level
+  under open sky. **Street canyon** (a small cell; RMS delay spread 5-56 ns across the users) and
+  **central Munich** (a macro cell; 39-234 ns). Reflections to depth 4 and edge diffraction; the
+  receiver synchronized to each user's first path and its power controlled. Traced once and committed
+  in Waveflow's channel-file format (`waveflow.rfenv.PathSet`), so everything else needs only numpy.
+- **Channels, synthetic**, to sweep what the traces do not cover: 24 paths with an exponential
+  power-delay profile at a set RMS delay spread (30, 100, 300 ns), independent Rayleigh per antenna.
+- Doppler is zero in both: one DMRS symbol a slot means no interpolation in time.
 - **SNR** per resource element: -5 to 30 dB in 5 dB steps.
 - **Traffic:** a continuous uplink, every slot carrying a full allocation: the worst case for throughput.
 - **Seeded:** every scenario is reproducible from `(seed, delay spread, SNR, n_slots)`.

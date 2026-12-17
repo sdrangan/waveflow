@@ -408,7 +408,9 @@ WANT_GEM5_GATES = 21
 #: 22 -> 24 on 2026-11-29 (plans/aoa_sionna_workload.md): the emitter detector's ray-traced pool
 #: retraces bit for bit, and an emitter alone in an empty scene is the geometric model
 #: (tests/examples/test_aoa_rt_workload.py).
-WANT_SIONNA_GATES = 24
+#: 24 -> 25 on 2026-12-17 (plans/docs_and_first_answer.md C2): the channel estimator's two ray-traced
+#: environments retrace path for path (tests/examples/test_chest_kr_workload.py).
+WANT_SIONNA_GATES = 25
 
 #: Each gated marker, the floor its full session must collect, and how its messages name it.
 _GATES = {

@@ -4,12 +4,13 @@ One slot of a 5G NR uplink at 100 MHz and 30 kHz: a front-loaded DMRS symbol (ty
 on every other subcarrier) and 13 data symbols, received on ``n_rx`` antennas through a multipath
 channel with noise.  The golden (C3), the timed model (C4) and later the RTL all run on these.
 
-**The channel is a channel file.**  It is a :class:`waveflow.rfenv.PathSet` -- every path's amplitude,
-delay and Doppler, per antenna -- the format a ray-traced channel (Sionna, ``waveflow.rfenv``) comes in,
-so a traced street drops in for the synthetic one here.  The synthetic one is ``n_paths`` paths with an
-exponential power-delay profile of the given RMS delay spread, the first path at delay 0 (the receiver is
-synchronized to it) and the rest spread over six delay spreads, independent Rayleigh amplitudes per antenna, normalized to unit power per antenna,
-and no Doppler (one DMRS symbol a slot: nothing to interpolate in time).
+**The channel is a channel file**, a :class:`waveflow.rfenv.PathSet` -- every path's amplitude, delay
+and Doppler, per antenna.  Either **ray-traced** with Sionna RT (``env=``: a street canyon and central
+Munich, 8 users each, :mod:`examples.chest_kr.rt_channels`, committed under ``data/``) or **synthetic**:
+``n_paths`` paths with an exponential power-delay profile of the given RMS delay spread, the first at
+delay 0 (the receiver synchronized to it) and the rest over six delay spreads, independent Rayleigh
+amplitudes per antenna, unit power per antenna.  No Doppler in either: one DMRS symbol a slot leaves
+nothing to interpolate in time.
 
 **Seeded.**  A scenario is a pure function of ``(seed, delay spread, SNR, n_slots, ...)``.  The channel
 and the symbols do not depend on the SNR, so a curve against SNR sees the same channels at every point;
@@ -76,12 +77,32 @@ def synthetic_channel(delay_spread_s: float, *, n_rx: int = 4, n_paths: int = 24
                    valid=np.ones(shape, bool), manifest=manifest)
 
 
-def freq_response(ps: PathSet, subcarriers: np.ndarray = np.arange(N_SC)) -> np.ndarray:
-    """``H[rx, k]`` of the first transmit channel on *subcarriers*, frequencies taken from the carrier's
-    centre: ``sum over paths of a * exp(-j 2 pi f_k tau)``."""
+def freq_response(ps: PathSet, subcarriers: np.ndarray = np.arange(N_SC), *, tx: int = 0,
+                  synchronize: bool = False) -> np.ndarray:
+    """``H[rx, k]`` of transmit channel *tx* on *subcarriers*, frequencies taken from the carrier's
+    centre: ``sum over valid paths of a * exp(-j 2 pi f_k tau)``.  With *synchronize*, delays are taken
+    from the first path's (the receiver's timing locked to it) and the response is scaled to unit
+    average power (the user's power controlled): what a traced channel needs, its delays being absolute
+    and its gains path loss."""
     f = (np.asarray(subcarriers) - N_SC // 2) * SCS_HZ
-    a, tau = ps.a[:, 0, :], ps.tau[:, 0, :]
-    return np.einsum("rp,rpk->rk", a, np.exp(-2j * np.pi * tau[:, :, None] * f[None, None, :]))
+    v = ps.valid[:, tx, :]
+    a = np.where(v, ps.a[:, tx, :], 0)
+    tau = np.where(v, ps.tau[:, tx, :], 0.0)
+    if synchronize:
+        tau = np.where(v, tau - ps.tau[:, tx, :][v].min(), 0.0)
+    h = np.einsum("rp,rpk->rk", a, np.exp(-2j * np.pi * tau[:, :, None] * f[None, None, :]))
+    if synchronize:
+        h = h / np.sqrt(np.mean(np.abs(freq_response(ps, tx=tx)) ** 2))
+    return h
+
+
+def rms_delay_spread(ps: PathSet, tx: int = 0) -> float:
+    """The RMS delay spread of transmit channel *tx*, the powers summed over the receive antennas."""
+    v = ps.valid[0, tx]
+    p = np.sum(np.abs(ps.a[:, tx, v]) ** 2, axis=0)
+    p = p / p.sum()
+    t = ps.tau[0, tx, v]
+    return float(np.sqrt(np.sum(p * t**2) - np.sum(p * t) ** 2))
 
 
 @dataclass
@@ -115,20 +136,36 @@ class Scenario:
 
 
 def make_scenario(seed: int = 0, delay_spread_ns: float = 100, snr_db: float = 20, n_slots: int = 4, *,
-                  n_rx: int = 4, bits_per_sym: int = 2) -> Scenario:
-    """The scenario of *seed* at one delay spread and SNR: *n_slots* slots, a fresh channel each slot."""
+                  env: str | None = None, n_rx: int = 4, bits_per_sym: int = 2) -> Scenario:
+    """The scenario of *seed* at one SNR: *n_slots* slots, a fresh channel each slot.
+
+    The channel is synthetic, at *delay_spread_ns*, unless *env* names a ray-traced environment
+    (:data:`examples.chest_kr.rt_channels.ENVIRONMENTS`): then slot ``i`` is user ``i mod 8`` of its
+    committed channel file, synchronized and power-controlled, and *delay_spread_ns* is not used."""
     ds = delay_spread_ns * 1e-9
-    rng_ch = np.random.default_rng([seed, int(round(delay_spread_ns * 1000)), 1])
+    tag = int(round(delay_spread_ns * 1000)) if env is None else sum(env.encode()) + 10**9
+    rng_ch = np.random.default_rng([seed, tag, 1])
     rng_x = np.random.default_rng([seed, 2])
-    rng_n = np.random.default_rng([seed, int(round(delay_spread_ns * 1000)), int(round(snr_db * 100)) + 100_000, 3])
+    rng_n = np.random.default_rng([seed, tag, int(round(snr_db * 100)) + 100_000, 3])
 
     x = qam(bits_per_sym, rng_x.integers(0, 1 << bits_per_sym, (n_slots, N_SYM, N_SC)))
     # DMRS: QPSK of unit modulus on the pilots, nothing on the subcarriers between them (type 1, one port).
     x[:, DMRS_SYM, :] = 0
     x[:, DMRS_SYM, PILOTS] = qam(2, rng_x.integers(0, 4, (n_slots, PILOTS.size)))
 
-    channels = [synthetic_channel(ds, n_rx=n_rx, rng=rng_ch) for _ in range(n_slots)]
-    h = np.stack([freq_response(c) for c in channels])                       # [slot, rx, k]
+    if env is None:
+        channels = [synthetic_channel(ds, n_rx=n_rx, rng=rng_ch) for _ in range(n_slots)]
+        h = np.stack([freq_response(c) for c in channels])                   # [slot, rx, k]
+    else:
+        from examples.chest_kr.rt_channels import channel
+
+        ps = channel(env)
+        if ps.n_rx_ch != n_rx:
+            raise ValueError(f"{env} has {ps.n_rx_ch} receive antennas, not {n_rx}")
+        users = [i % ps.n_tx_ch for i in range(n_slots)]
+        channels = [ps] * n_slots
+        h = np.stack([freq_response(ps, tx=u, synchronize=True) for u in users])
+        ds = float(np.mean([rms_delay_spread(ps, u) for u in users]))
     noise_var = 10 ** (-snr_db / 10)
     noise = np.sqrt(noise_var / 2) * (rng_n.standard_normal((n_slots, n_rx, N_SYM, N_SC))
                                       + 1j * rng_n.standard_normal((n_slots, n_rx, N_SYM, N_SC)))
