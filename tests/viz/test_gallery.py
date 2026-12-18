@@ -10,13 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from waveflow.viz.gallery import load_spec, render_page
+from waveflow.viz.gallery import load_spec, render_page, render_sketch
 from waveflow.viz.render import _asset
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = ROOT / "docs" / "examples" / "diagrams.yaml"
 SPEC_OBJ = load_spec(SPEC)
 DRAWN = [e for e in SPEC_OBJ.entries if e.target]
+SKETCHED = [e for e in SPEC_OBJ.entries if e.sketch]
 
 
 @pytest.fixture(autouse=True)
@@ -40,6 +41,14 @@ def test_the_diagram_is_current_draws_with_no_warning_and_is_linked(entry) -> No
     assert dest.exists() and dest.read_text(encoding="utf-8") == page, (
         f"{dest.relative_to(ROOT)} is stale: redraw the gallery (see this module's docstring)")
     assert "](diagram.html)" in (SPEC_OBJ.page_dir(entry) / "index.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("entry", SKETCHED, ids=[e.page for e in SKETCHED])
+def test_the_sketch_is_current_and_shares_the_layout_engine(entry) -> None:
+    dest = SPEC_OBJ.page_dir(entry) / "sketch.html"
+    assert dest.exists() and dest.read_text(encoding="utf-8") == render_sketch(SPEC_OBJ, entry), (
+        f"{dest.relative_to(ROOT)} is stale: redraw the gallery (see this module's docstring)")
+    assert f'<script src="{SPEC_OBJ.elk}"></script>' in dest.read_text(encoding="utf-8")
 
 
 def test_pages_without_a_diagram_have_none_on_disk() -> None:

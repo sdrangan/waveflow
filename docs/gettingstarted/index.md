@@ -56,5 +56,5 @@ the page says so. Yours will differ in the details.
 
 Everything produced is in the repository: the code in
 [`examples/chest_kr/`](https://github.com/sdrangan/waveflow/tree/main/examples/chest_kr), the technical
-summary in [From a question to RTL](../examples/chest_kr/index.md), and the decisions in its
+summary in [A channel estimator for 5G NR uplink](../examples/chest_kr/index.md), and the decisions in its
 [brief](https://github.com/sdrangan/waveflow/blob/main/examples/chest_kr/brief.md).

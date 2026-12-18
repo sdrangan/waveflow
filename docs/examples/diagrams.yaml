@@ -6,7 +6,7 @@
 #     python -m waveflow.viz.gallery docs/examples/diagrams.yaml
 #
 # Each page names `target` (as `waveflow diagram` takes it, with optional `args`) or `none` (why there
-# is no diagram).
+# is no diagram), and optionally `sketch` (a sketch file: drawn, unpriced, to <page>/sketch.html).
 elk: ../../assets/diagram/elk.bundled.js     # relative to a page
 elk_dir: ../assets/diagram                   # relative to this file
 pages:
@@ -23,7 +23,7 @@ pages:
   markov: {target: "examples.markov.markov_build:system"}
   # Libraries, RF and systems
   fft_corr: {target: "examples.fft_corr.fft_corr:FftCorr"}
-  chest_kr: {target: "examples.chest_kr.chest:ChestEst"}
+  chest_kr: {target: "examples.chest_kr.chest:ChestEst", sketch: examples/chest_kr/chest_sketch.yaml}
   os_filterbank: {target: "examples.os_filterbank.os_filterbank:OsFilterBank"}
   ssr_fft: {target: "waveflow.dsp.ssr_fft.testbench:SsrFftTB"}
   rf_loopback: {target: "examples.rf_loopback.rf_loopback:rf_loopback_system"}

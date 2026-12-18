@@ -2,8 +2,9 @@
 
 A gallery spec (YAML) names, for each page folder, what to draw: a target as ``waveflow diagram`` takes
 it (``module.path:name``, called with the entry's ``args``), or ``none`` with the reason there is no
-diagram.  Each drawn page is ``<folder>/<page>/diagram.html``, priced on the default platform, and all of
-them load one copy of the layout engine (``elk:``, relative to a page; written by :func:`build` next to
+diagram.  Each drawn page is ``<folder>/<page>/diagram.html``, priced on the default platform.  An entry
+may also name a ``sketch`` (a sketch file, relative to the working directory): it is drawn, unpriced, to
+``<folder>/<page>/sketch.html``, the architecture as proposed beside the one built.  All the pages load one copy of the layout engine (``elk:``, relative to a page; written by :func:`build` next to
 the spec's ``elk_dir``).  The drawing is deterministic, so a test can redraw every page and compare.
 
 The repository's gallery is ``docs/examples/diagrams.yaml``; redraw it with::
@@ -28,6 +29,7 @@ class Entry:
     target: str | None = None
     args: dict[str, Any] = field(default_factory=dict)
     none: str | None = None
+    sketch: str | None = None
 
 
 @dataclass
@@ -55,7 +57,8 @@ def load_spec(path: str | Path) -> Spec:
     entries = []
     for page, v in (data.get("pages") or {}).items():
         v = v or {}
-        e = Entry(page=page, target=v.get("target"), args=dict(v.get("args") or {}), none=v.get("none"))
+        e = Entry(page=page, target=v.get("target"), args=dict(v.get("args") or {}), none=v.get("none"),
+                  sketch=v.get("sketch"))
         if (e.target is None) == (e.none is None):
             raise ValueError(f"{p}: page {page!r} needs exactly one of 'target' and 'none'")
         entries.append(e)
@@ -121,6 +124,14 @@ def render_page(spec: Spec, e: Entry) -> tuple[str, list[str]]:
     return render_html(g, title=_title(spec, e), elk_src=spec.elk), list(g.warnings)
 
 
+def render_sketch(spec: Spec, e: Entry) -> str:
+    """*e*'s sketch page: the sketch as drawn, unpriced."""
+    from waveflow.viz.render import render_html
+    from waveflow.viz.target import load_graph
+
+    return render_html(load_graph(e.sketch), elk_src=spec.elk)
+
+
 def build(spec_path: str | Path, *, check: bool = False) -> dict[str, list[str]]:
     """Draw every page of the gallery at *spec_path*.  With *check*, write nothing and return the pages
     that are missing or stale; otherwise write them (and the layout engine) and return each page's
@@ -148,6 +159,16 @@ def build(spec_path: str | Path, *, check: bool = False) -> dict[str, list[str]]
         else:
             dest.write_text(page, encoding="utf-8")
             out[e.page] = warnings
+    for e in spec.entries:
+        if e.sketch is None:
+            continue
+        page = render_sketch(spec, e)
+        dest = spec.page_dir(e) / "sketch.html"
+        if check:
+            if not dest.exists() or dest.read_text(encoding="utf-8") != page:
+                out.setdefault(e.page, []).append("sketch " + ("missing" if not dest.exists() else "stale"))
+        else:
+            dest.write_text(page, encoding="utf-8")
     return out
 
 

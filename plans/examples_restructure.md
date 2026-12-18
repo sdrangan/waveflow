@@ -314,6 +314,16 @@ What writing it corrected in this plan:
    Start with `chest_kr` (closest to the shape: map its Get started steps onto the pages) as the
    skill's first test; `aoa_detect` and `fft_corr` mostly need re-cutting; the single-page designs need
    writing. Timelines are new for all but `chest_kr` (`waveflow-timeline`).
+
+   Done: `chest_kr` (2026-12-18), the ten pages, awaiting review. What it showed:
+   - the gallery spec takes a `sketch:` per page, drawn unpriced to `sketch.html` and tested like the
+     diagrams;
+   - `waveflow diagram --against` compares at the top level, so a built composite kernel against a
+     sketch of a whole system matches nothing; chest_kr's architecture page maps the two by hand. An
+     option to compare against one device of a sketch is the extension;
+   - ten pages a design push the knowledge index's build past its 3 s budget in this container
+     (3.03-3.09 s; the base 2.9 s). The usage index's Python parse is half of it; stage 7's removals
+     cut that. Decide before more designs land: the budget, or a faster usage index.
 5. **Reference section.** The generated table, the cited-by counts, pages in the pattern and block
    shapes of the skill for the entries that have none (`state_toy`, `bram_ring`, `ring_stub`,
    `cg_pool`, `rf_blk_delay`); collapse the long walkthroughs (`interleaver`, `markov`, `firblock`,
