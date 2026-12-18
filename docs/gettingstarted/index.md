@@ -46,10 +46,11 @@ the page says so. Yours will differ in the details.
 
 ## What you need
 
-- **For the first two pages**, a chat: [claude.ai](https://claude.ai) with code execution on, or Claude
-  Code. Nothing to install yourself.
-- **From the brief on**, a coding agent on a folder of your own (Claude Code, or VS Code chat in Agent
-  mode) and Python 3.10 or newer. [The brief](brief.md) says how to set it up.
+- **To start**, either a chat ([claude.ai](https://claude.ai) with code execution on; fast, nothing to
+  install) or a coding agent on a project folder of your own (Claude Code, or VS Code chat in Agent mode,
+  with Python 3.10 or newer). [The first answer](initdesign.md#two-ways-to-start) gives the setup and the
+  first prompt for each.
+- **From the brief on**, the project folder: a chat is enough only for the first two pages.
 - **For the RTL and calibration**, Vitis HLS and Vivado 2025.1. Without them, read those two pages for what
   happened.
 

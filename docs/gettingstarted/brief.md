@@ -41,29 +41,10 @@ A markdown page beside the sketch,
 
 ## Moving to a coding agent
 
-The first two steps worked in a chat. From here on the work is files that persist, simulations that run
-for minutes and, at the end, the vendor tools, so use a coding agent on a folder of your own: Claude Code,
-or VS Code chat in Agent mode. You need Python 3.10 or newer.
-
-1. **Install Waveflow** in a virtual environment (it changes often, so take the latest):
-
-   ```bash
-   pip install git+https://github.com/sdrangan/waveflow
-   ```
-
-2. **Set up your project folder**:
-
-   ```bash
-   cd /path/to/my_project
-   waveflow init
-   ```
-
-   This gives any agent in that folder Waveflow's **skills**, its **MCP server** (search over the guide and
-   the examples, and a process per kind of design) and an `AGENTS.md` telling it how to look Waveflow up.
-   Details: [Installing the MCP server](../guide/ai_tooling/mcp_setup.md).
-
-3. **Open the folder in your agent** and carry on the conversation: paste the first answer, or ask the
-   question again.
+If you started in a project folder, carry on there. If you started in a chat, this is the point to move:
+from here on the work is files that persist, simulations that run for minutes and, at the end, the vendor
+tools. Set up a folder as in [Two ways to start](initdesign.md#two-ways-to-start), open it in your coding
+agent, and carry on the conversation: paste the brief and the first answer, or ask the question again.
 
 Waveflow is recent, so the agent does not know it from training: the setup tells it to look every name up.
 When Waveflow lacks something the right design needs, the agent is told to say so and propose the
