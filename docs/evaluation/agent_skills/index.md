@@ -63,6 +63,8 @@ these: a vague question in a student's words (*"how would I build an OFDM channe
 Gaussian kernel regression?"*) answered in about a minute with the design, what it depends on and the
 questions that decide it. Round 1 led to three changes to the architecture skill.
 [From a question to a timed model](question_to_model.md) tests the steps after it, to a timed pysim.
+[The same conversation without Waveflow](without_waveflow.md) replays Get started to an agent with no
+Waveflow, as a baseline.
 
 **Held-out problems are not in this repository.** Their specifications, rubrics, run transcripts and
 scores are kept in a separate, private evaluation repository (`sdrangan/waveflow-eval`), so that no agent working in this
