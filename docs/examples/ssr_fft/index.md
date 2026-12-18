@@ -77,6 +77,10 @@ The records are on the packaged platform
 runtime direction, the SOB reorder and the lanes boundary at some lengths
 ([the records](../../guide/dsp/ssr_fft/calibration.md)).
 
+<!-- records:begin -->
+**Records:** [`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules) (`ssr_fft-*`).
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 - **DSP** is exact: `12 (S - 1)` for `S = log4 L` radix-4 stages, one twiddle rotation a lane a stage boundary.

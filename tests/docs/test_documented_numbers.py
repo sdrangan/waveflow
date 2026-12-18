@@ -1238,18 +1238,25 @@ def _rt_sounder_phrases() -> list[str]:
     ]
 
 
+def _rt_sounder_pages() -> str:
+    """Every page of the sounder's showcase, joined: a number may live on any of them."""
+    _rfenv_page("examples/rt_sounder/index.md")
+    return "\n".join(re.sub(r"\A---\n.*?\n---\n", "", p.read_text(encoding="utf-8"), flags=re.DOTALL)
+                     for p in sorted((DOCS / "examples/rt_sounder").glob("*.md")))
+
+
 def test_rt_sounder_page_quotes_its_sources():
-    text = " ".join(_rfenv_page("examples/rt_sounder/index.md").split())
+    text = " ".join(_rt_sounder_pages().split())
     missing = [p for p in _rt_sounder_phrases() if p not in text]
-    assert not missing, "docs/examples/rt_sounder/index.md no longer states:\n  " + "\n  ".join(
+    assert not missing, "docs/examples/rt_sounder/ no longer states:\n  " + "\n  ".join(
         missing)
     assert re.search(r"cmp\.worst_db <= 0\.5", _src("tests/examples/test_rt_sounder.py"))
 
 
 def test_rt_sounder_page_states_no_untied_number():
-    text = _rfenv_page("examples/rt_sounder/index.md")
+    text = _rt_sounder_pages()
     tied = {n for p in _rt_sounder_phrases() for n in _prose_numbers(p)}
     untied = sorted(set(_prose_numbers(text)) - tied)
     assert not untied, (
-        f"docs/examples/rt_sounder/index.md states {untied}, which no phrase in "
+        f"docs/examples/rt_sounder/ states {untied}, which no phrase in "
         f"_rt_sounder_phrases() ties to a source")

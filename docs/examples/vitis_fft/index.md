@@ -73,6 +73,10 @@ rechecks the timing against the installed toolchain.
 
 The calibrated pysim reproduces the mean processing span and the interval to 0.0 cycles at every length.
 
+<!-- records:begin -->
+**Records:** [`waveflow/calib/platforms/rfsoc4x2_bfm_250mhz/modules/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/rfsoc4x2_bfm_250mhz/modules) (`vitis_fft-*`).
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 Do not: timing is a `LookupCalibModel`, exact where measured, and an unmeasured `L` or width is refused

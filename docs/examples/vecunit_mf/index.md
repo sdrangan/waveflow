@@ -4,97 +4,104 @@ parent: Examples
 nav_order: 6.5
 has_children: true
 example_dir: examples/vecunit_mf
-summary: "A multi-antenna matched filter, Y[i, j] = conj(X[i]) · R[i, j], as a program for the programmable vector unit (VecUnit): antennas on lanes, samples as elements strip-mined in chunks of VLMAX, the reference broadcast from member 0 and conjugated in the multiply. The same RTL template as CG at another build configuration (VLMAX 64, few groups), bit-exact with a NumPy golden at RTL. What it shows: how close a streaming program comes to its input floor -- a frame every 1,464 cycles against 1,152 input words (1.27x, Vitis 2025.1), the execute task binding just above the loader at VLMAX 64 -- and how to count the instructions a chunk so issue stays small."
+summary: "A multi-antenna matched filter, Y[i, j] = conj(X[i]) · R[i, j], written as a program for Waveflow's programmable vector unit (VecUnit) instead of as a kernel: antennas on lanes, samples as elements strip-mined in chunks of VLMAX, the reference broadcast from member 0 and conjugated in the multiply. The same RTL template as CG at another build configuration, bit-exact with a NumPy golden in the interpreter, in pysim and at RTL. What it measures is the price of programmability on a streaming kernel: at VLMAX 64 a frame takes 1,464 cycles against 1,152 input words (1.27x its input floor; 53 DSP, 40 BRAM_18K; Vitis 2025.1, xczu48dr, 4 ns), the execute task binding; a sweep over VLMAX, lanes and word width shows short chunks pay the execute task's fixed costs (3.08x at VLMAX 16) and long ones reach the loader (1.12x at VLMAX 256). pysim, timed by the unit's calibration on the CG build, is 3 to 6% long where the execute task binds and 11% short where the loader does: a model that does not transfer between builds, measured."
 ---
 
 # A matched filter as a vector program
 
-**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+A receiver with several antennas correlates what each antenna heard with a known reference, sample by
+sample in the frequency domain:
 
-The second application of [the vector unit](../../guide/dsp/vecunit/index.md), next to
-[CG](../vecunit_cg/index.md): a multi-antenna matched filter in the frequency domain,
+$$
+Y[i, j] = \overline{X[i]} \cdot R[i, j], \qquad i \text{ over the samples of a frame}, \; j < n_{rx} \text{ over the antennas}.
+$$
 
-```
-Y[i, j] = conj(X[i]) · R[i, j]      i over the samples of a frame, j < nrx over the receive antennas
-```
+Here it is not a kernel but a **program**: three short instruction streams for
+[Waveflow's vector unit](../../guide/dsp/vecunit/index.md), the same RTL template that runs
+[CG](../vecunit_cg/index.md), built with longer vectors.
 
-CG is compute with short vectors (`VL` = 8 rows); this is a stream with long ones. It exercises what CG
-does not: the conjugate and broadcast operand forms, `VLMAX` 64 (the same RTL template with other
-build parameters), and a program whose rate is set by its input.
+**Why it is worth reading.** A programmable unit trades cycles for not writing hardware. This example
+measures that trade on the case least kind to it, a stream with almost no arithmetic per word. For a
+**user**, it answers how close a program gets to the input's own rate (1.27 times at the default
+build) and which build parameter moves it. For an **agent**, it is the reference for mapping a
+streaming kernel onto the unit -- lanes, elements, strip-mining, the broadcast and conjugate operand
+forms -- for finding which of the unit's three tasks binds a frame from the program alone, and for
+checking a calibrated timing model on a build it was not fitted on.
 
-## Learning objectives
+The matched filter's timing **does not depend on the data**: a frame takes the same cycles whatever the
+samples. It depends on the frame's shape -- the antennas and the chunk length -- and on the build, and
+those are what its workloads and its sweep vary.
 
-1. Map a streaming kernel onto a vector unit: **antennas on lanes, samples as elements**, a frame
-   strip-mined in chunks of `VLMAX`.
-2. Use the **broadcast and conjugate** operand forms to reuse one reference vector across every
-   lane.
-3. Count a program's **instructions a chunk** and choose `VLMAX` so instruction issue never binds.
-4. Measure a frame against its **input floor**, and find which task binds.
+## What you will learn
 
-## The program
+1. **Write a streaming kernel as a vector program**: antennas on lanes, samples as elements, a frame
+   strip-mined in chunks of `VLMAX`, one reference reused across every lane by the broadcast and
+   conjugate forms -- bit-exact with the golden ([architecture](architecture.md#the-program);
+   `test_matched_filter_is_bit_exact`, `test_pysim_unit_equals_the_interpreter`).
+2. **Find which task binds a frame from its program**: the input floor, the loader, the store and the
+   execute task's bound, checked against the RTL ([RTL](rtl.md#which-task-binds); `test_job_bounds`,
+   `test_xsi_matched_filter_unit`).
+3. **Choose a build from a sweep at RTL**: `VLMAX` sets whether the execute task's fixed costs or the
+   loader bind, lanes and word width what they cost ([timing at RTL](timing.md);
+   `python -m examples.vecunit_mf.mf_measure`).
+4. **Check a calibrated model on a build it was not fitted on**: pysim, timed by the CG build's
+   calibration, is 3 to 6% long where the execute task binds and 11% short where the loader does
+   ([calibration](calibration.md)).
 
-| Matched filter | Unit |
+## Results
+
+| metric | value | part, clock | tool |
+|---|---|---|---|
+| exactness | bit-exact with the golden: interpreter, pysim, RTL (64- and 128-bit words) | xczu48dr, 250 MHz | xsim, Vitis 2025.1 |
+| a frame of 256 samples at 8 antennas, `VLMAX 64`, `L 4` | 1,464 cycles, 1.27× the 1,152-word input floor; the execute task binds | xczu48dr, 250 MHz | xsim, Vitis 2025.1 |
+| the same, `VLMAX 16` / `VLMAX 256` / `L 8` | 3.08× / 1.12× / 1.15× the floor | xczu48dr, 250 MHz | xsim, Vitis 2025.1 |
+| resources, `VLMAX 64`, `L 4` | 53 DSP, 40 BRAM_18K, 45,053 FF, 71,809 LUT; estimated clock 3.12 ns | xczu48dr, 4 ns | csynth, Vitis HLS 2025.1 |
+| pysim against RTL, a frame | 1,509 against 1,464 cycles (+3.1%); +3.1 to +5.6% where the execute task binds, −10.6 to −10.8% where the loader does | xczu48dr, 250 MHz | pysim, xsim 2025.1 |
+
+Every number with its source is on [Results](results.md).
+
+## The design
+
+The unit's three tasks -- load, execute, store -- run concurrently, joined by queues of blocks; the
+host sends each a program and the loader the data. The [block diagram](diagram.html) is drawn from
+`MfVecUnit`; the [timeline](timeline.html) is a pysim run of four frames, a lane per stream and queue.
+
+## The pages
+
+| page | answers |
 |---|---|
-| antenna `j` | a group member, one lane an antenna; `nrx > L` takes `ceil(nrx / L)` column groups, and `L` need not divide `nrx` |
-| sample `i` | an element; a chunk of `VL ≤ VLMAX` samples at a time |
-| `R` (samples × `nrx`) | an input block per chunk, `k` = the chunk, `n` = `nrx` |
-| `X` (samples) | a single-column input block (`k × 1`), read into member 0 |
-| `Y` | an output block per chunk, the layout of `R` |
+| [Theory](theory.md) | the matched filter, how it maps onto lanes and elements, the parameters |
+| [Workload](workload.md) | the frames each workload runs and what each exercises |
+| [Golden](golden.md) | the golden on stored integers, the formats, saturation |
+| [Architecture](architecture.md) | the unit's three tasks, the three programs, the build |
+| [Interfaces](interfaces.md) | the unit's streams, one frame as one job |
+| [pysim](pysim.md) | the unit in its harness against the interpreter, a run's timeline |
+| [RTL](rtl.md) | the generated HLS, synthesis, RTL against pysim, the input floor and which task binds |
+| [Timing at RTL](timing.md) | the sweep over antennas, `VLMAX`, lanes and word width |
+| [Calibration](calibration.md) | where the unit's timing comes from, and how far it carries to this build |
+| [Results](results.md) | every number with its part, clock and tool version; what is open |
 
-Per chunk the execute program reads `X` once into `v0` -- member 0 holds it, the other lanes are
-the block's zero padding -- then runs one chained pass per column group: read `R`'s group into `v1`,
-`v2 = conj(v0[member 0]) · v1`, and write `v2` straight to the output block:
+## Run it
 
+```bash
+pytest tests/examples/test_vecunit_mf.py                                  # the program and pysim, bit for bit
+python -m examples.vecunit_mf.harness --root /tmp/vu_mf --through golden  # pysim in its harness
+python -m examples.vecunit_mf.mf_timeline                                 # the pysim timeline
 ```
-wf.setvl k
-wf.vlse v0, qi0, 0, 1 ; wf.qpop qi0
-for g:  wf.vlse.c v1, qi1, g, G ; wf.vmulc.vb.c v2, v0, v1 ; wf.vsse qo0, v2, g, G
-wf.qpop qi1 ; wf.qpush qo0
-```
 
-That is `5 + 3·ceil(nrx / L)` instructions a chunk (`mf_program.instructions_per_chunk`), 11 at eight
-antennas on four lanes, against `VL · ceil(nrx / L)` = 128 elements: at `VLMAX` 64 the instruction
-words are a few percent of the chunk. The load program alternates `wf.ld` of `X` and of `R` per chunk;
-the store program is one `wf.st` per chunk, tagged with the chunk's index.
-
-The formats are the example's: `X` 16 bits with 2 integer, `R` 16 with 3, both rounding; `Y` 16 with
-3, truncating -- so the unit's union datapath carries both rounding modes. The golden
-(`mf_golden.py`) is NumPy on stored integers: the exact complex product, one quantization to `Y`.
-
-## Running it
+With Vitis HLS and Vivado 2025.1:
 
 ```bash
 python -m examples.vecunit_mf.harness --root /tmp/vu_mf --through compare --workload steady
-python -m waveflow.vecunit.report /tmp/vu_mf
-pytest tests/examples/test_vecunit_mf.py              # the program against the golden, bit for bit
-pytest -m xsi tests/vecunit/test_unit_xsi.py          # the RTL gates
-python -m examples.vecunit_mf.mf_runtime --rtl --root /tmp/vu_mf_rt   # untimed vs pysim vs RTL, by size
+python -m waveflow.vecunit.report /tmp/vu_mf                              # cycles, bounds, resources
+pytest -m xsi tests/vecunit/test_unit_xsi.py                              # the RTL gates
+python -m examples.vecunit_mf.mf_measure --root /tmp/vu_mf_m              # the sweep: 12 runs, 5 builds
 ```
 
-What a frame costs to simulate, against the untimed models and the RTL, from 256 to 16,384 samples,
-is measured in [Evaluation: the matched filter on the vector unit](../../evaluation/sim_speed/vecunit_mf.md);
-the RTL across antenna counts, chunk lengths, word widths and lanes, against each frame's bounds, in
-[Timing at RTL](timing.md).
+## Where next
 
-| Workload | Frames |
-|---|---|
-| `test` | every antenna-count shape -- below, at and above `L` -- with whole and short last chunks |
-| `steady` | four frames of four 64-sample chunks at eight antennas |
-
-## The input floor
-
-A frame of 256 samples at eight antennas moves, per chunk, `X` (64 values, 32 words at two 32-bit
-complex values a 64-bit word) and `R` (512 values, 256 words): **1,152 input words a frame**, the
-fewest cycles a frame can take at one word a cycle. Vitis HLS / Vivado xsim 2025.1, `xczu48dr` at
-4 ns, the `steady` workload: **1,464 cycles a frame, 1.27x the floor**
-(`examples/vecunit_mf/measured.json`).
-
-The gap is the cost of programmability for a streaming kernel: each chunk pays the execute task's
-decode and the two runs' pipeline fill, which a dedicated kernel would not. The execute task binds, at
-about 366 cycles a chunk; the loader needs about 320 -- 288 words, but `X`'s single-column block
-lands a value a cycle (`L` does not divide `n` = 1), 64 cycles for its 32 words.
-
-pysim gives this frame 1,509 cycles, 3.1 % over the RTL: its timing was calibrated on the CG
-configuration, whose execute task schedules a pass's reductions differently (csynth: II 3, depth 7
-against II 1, depth 3 in this build) -- see
-[the guide](../../guide/dsp/vecunit/timing.md#the-calibrated-models).
+- [CG as a vector program](../vecunit_cg/index.md): the same unit on an iterative solver, short vectors
+  and compute-bound.
+- [The vector unit](../../guide/dsp/vecunit/index.md): its ISA, architecture and timing.
+- [Simulation speed: the matched filter](../../evaluation/sim_speed/vecunit_mf.md): a frame run four
+  ways, from the golden to the RTL.

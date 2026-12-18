@@ -116,6 +116,10 @@ Timing: the calibrated `VecTiming` against the RTL (xsim 2025.1) on 72 jobs is 2
 14.84% worst (the matched filter's); 0.40% mean on the CG configuration. The toy unit itself is checked
 at RTL for exactness (`test_xsi_toy_unit`), not measured for cost.
 
+<!-- records:begin -->
+**Records:** [`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models) (`vecunit_*`).
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 The models are filed on the packaged platform

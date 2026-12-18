@@ -75,6 +75,10 @@ do not name the tool version):
 Each cell is LUT / FF / DSP / BRAM_18K. At `vlen = 512`, `LW = 16` the banks are too shallow for a block
 and land in LUTRAM (BRAM 0).
 
+<!-- records:begin -->
+**Records:** [`examples/vecmult/calib/platforms/zynq7020_vecmult/`](https://github.com/sdrangan/waveflow/tree/main/examples/vecmult/calib/platforms/zynq7020_vecmult).
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 `elaborate(VecMult, {...})`, then `top.add_rm(platform)` and `compose(top)`:

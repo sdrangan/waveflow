@@ -323,6 +323,15 @@ What writing it corrected in this plan:
    - ten pages a design push the knowledge index's build past its 3 s budget in this container
      (3.03-3.09 s; the base 2.9 s). The usage index's Python parse is half of it; stage 7's removals
      cut that. Decide before more designs land: the budget, or a faster usage index.
+
+   Done (2026-12-18): `aoa_detect` and `fft_corr` re-cut (each with a `history.md`), then
+   `os_filterbank`, `rt_sounder`, `vecunit_cg` and `vecunit_mf` written to the shape. New timelines:
+   `os_filterbank` (`examples/os_filterbank/timeline.py`, calibrated pysim, now its gallery card) and
+   `vecunit_mf` (`examples/vecunit_mf/mf_timeline.py`); `vecunit_cg`'s is open. `rt_sounder` has no
+   interfaces or calibration page (no kernel of its own), and its documented-numbers test now reads
+   all its pages. No page has *How it was built* except `chest_kr`: the prompts were not recorded.
+   Open from these pages: cycle counts that only `measured.json` holds (`vecunit_cg`, `vecunit_mf`) have
+   no gate; tool versions not recorded for `rt_sounder`'s RTL replay.
 5. **Reference section.** Every pattern and block page opens with *Learning objectives* (the skill, 2026-12-18). The generated table, the cited-by counts, pages in the pattern and block
    shapes of the skill for the entries that have none (`state_toy`, `bram_ring`, `ring_stub`,
    `cg_pool`, `rf_blk_delay`); collapse the long walkthroughs (`interleaver`, `markov`, `firblock`,
@@ -341,6 +350,14 @@ What writing it corrected in this plan:
    collision) and is corrected.
 6. **`library.md` wiring.** Each block row links its block example; each block example links its
    ledger records; templates listed under *What no block covers*.
+
+   Done (2026-12-18): `library.md`'s table has an *example* column (each block's harness, and the
+   showcase designs that use it), and two new rows: the RF shot buffers (`RfShotTx`, `RfShotRx`) and the
+   AXI crossbar (measured on `xczu7ev`, the part the no-cost Vivado synthesizes; no records committed).
+   Each block page carries a *Records* line generated from its catalog entry's `records`
+   (`python -m examples.catalog_index`, checked by `test_a_block_page_links_its_records`); a block with
+   none says so. The template (`vecmult`) is listed under *What no block covers*, and the worked designs
+   point at the reference index. `StreamFramer` has no example.
 7. **Moves out.** Snippets, gates, studies, evaluation; delete the retired folders. Each move updates
    the imports in `tests/`, the guide's links and `docs/examples/diagrams.yaml`. The guide's
    `regmap` links (48) go to `stream_inband` (the host-activated path) or the guide's own pages;

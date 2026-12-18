@@ -106,6 +106,10 @@ The `-m xsi` gates (`tests/examples/test_rf_shot_tx_xsi.py`), `depth = 64`, `blk
 
 Resources are not measured on these pages, and the block has no records in the platform ledger.
 
+<!-- records:begin -->
+**Records:** none in the ledger yet: the numbers above are on these pages only, and an estimate starts from them.
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 The verdict latency is the header, a grant that costs one poll period of the DAC-paced player

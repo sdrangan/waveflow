@@ -223,3 +223,14 @@ def test_the_reference_index_is_generated_from_the_catalog() -> None:
     for e in ENTRIES:
         if e["kind"] in ("pattern", "block") and e["page"]:
             assert f"../{e['page'][len('docs/'):]}" in page, e["name"]
+
+
+@pytest.mark.parametrize("entry", [e for e in ENTRIES if e["kind"] == "block" and e["page"]],
+                         ids=lambda e: e["name"])
+def test_a_block_page_links_its_records(entry) -> None:
+    """Each block page names where its measurements are filed, from the entry's ``records``, current."""
+    from examples import catalog_index
+
+    text = (REPO / entry["page"]).read_text(encoding="utf-8")
+    assert catalog_index.render_records(entry) in text, \
+        f"{entry['page']}: stale or missing Records line: run python -m examples.catalog_index"

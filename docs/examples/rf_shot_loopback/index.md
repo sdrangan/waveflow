@@ -109,6 +109,10 @@ There is no RTL rung: both buffers are synthesized and RTL-gated at `absolute_in
 examples, and closing the loop at RTL would need a second locked memory in one kernel and a C++ twin of
 the path's delay. A fractional delay is not modelled.
 
+<!-- records:begin -->
+**Records:** none in the ledger yet: the numbers above are on these pages only, and an estimate starts from them.
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 The reading is `(path + loop latency) mod (depth × samp_per_word)`, where the loop latency is what the

@@ -59,6 +59,10 @@ one `MemoryMod` arena both bundles share, and cuts the kernel out as the DUT
 
 Resources are not measured on these pages.
 
+<!-- records:begin -->
+**Records:** none in the ledger yet: the numbers above are on these pages only, and an estimate starts from them.
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 The period is set by one direction, `max(read, write)`, not their sum; here the writer. Run pysim with

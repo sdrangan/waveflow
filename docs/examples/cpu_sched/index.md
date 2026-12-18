@@ -87,6 +87,10 @@ to back pays less per call: a documented limit of the shipped platform
 gem5, with a marker around every operation, 657 s
 ([what each fidelity costs](../../evaluation/sim_speed/cpu.md)).
 
+<!-- records:begin -->
+**Records:** [`waveflow/calib/platforms/a53_hpi_1200mhz_gem5v25_1_vitis2025_1/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/a53_hpi_1200mhz_gem5v25_1_vitis2025_1) (`*`).
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 Every price comes from the platform's models, which report their own range: a call priced inside the

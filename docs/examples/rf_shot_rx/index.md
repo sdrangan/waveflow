@@ -85,6 +85,10 @@ true-dual-port memory doing its job, and by construction never inside one region
 see collisions on a handover. Resources are not measured on these pages, and the block has no records in
 the platform ledger.
 
+<!-- records:begin -->
+**Records:** none in the ledger yet: the numbers above are on these pages only, and an estimate starts from them.
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 Nothing is lost while the reader drains a region faster than the converter fills the other: a region is

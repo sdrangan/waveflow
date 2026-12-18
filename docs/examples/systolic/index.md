@@ -71,6 +71,10 @@ Fifteen more configurations (`R`, `C`, `L`, `Pmax`, `Mmax`, `Nmax` varied, 8 to 
 [Resources](resource.md#across-configurations). The calibrated pysim ends 5% to 11% before the RTL's last
 output ([timing](timing.md#pysim-against-the-rtl)).
 
+<!-- records:begin -->
+**Records:** [`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models) (`systolic_engine_*`); [`examples/systolic/measured.json`](https://github.com/sdrangan/waveflow/blob/main/examples/systolic/measured.json).
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 The resource model is fitted per task on 21 csynth points and filed on the platform

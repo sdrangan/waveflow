@@ -151,6 +151,10 @@ Vivado times its register-to-register paths and leaves the port-to-register ones
 slack here says the crossbar's own logic closes at 250 MHz; whether a system closes depends on what
 sits on either side of it.
 
+<!-- records:begin -->
+**Records:** none in the ledger yet: the numbers above are on these pages only, and an estimate starts from them.
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 **Every configuration closes at 250 MHz, with room to spare.** The tightest is the 64-bit 4x4 SAMD

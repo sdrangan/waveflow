@@ -93,7 +93,7 @@ LUT and 45.1k FF here, 83.0k and 61.3k there). The raw times are in
 
 **The input floor.** A chunk moves 288 input words (`X`, 32; `R`, 256), so the frame's floor is
 `4.5·nsamp` words. The RTL takes 1.62 times it for one frame of 4 chunks, falling to **1.27** at 256
-chunks (365 cycles a chunk, the [steady figure](../../examples/vecunit_mf/index.md#the-input-floor)
+chunks (365 cycles a chunk, the [steady figure](../../examples/vecunit_mf/rtl.md#which-task-binds)
 of 1,464 cycles a 4-chunk frame).
 
 ## Faster, with no result changed

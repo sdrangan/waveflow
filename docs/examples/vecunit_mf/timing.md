@@ -1,7 +1,7 @@
 ---
 title: The matched filter on the vector unit, timing at RTL
 parent: A matched filter as a vector program
-nav_order: 1
+nav_order: 8
 summary: "What the RTL measured (Vitis HLS / Vivado xsim 2025.1, xczu48dr, 4 ns) for the matched filter on the vector unit, across antenna counts, chunk lengths (VLMAX 16, 64, 256), word widths and lanes: the execute task binds at short chunks (3.1 times the input floor at VLMAX 16, 1.27 at 64), the loader at long ones (1.12 at VLMAX 256) and at L 8 (1.15); 128-bit words change nothing while the execute task binds. What a trace shows, and pysim's known miss: 3 to 6% over where the execute task binds, 11% under where the loader does."
 ---
 
@@ -73,14 +73,10 @@ csynth's estimate of the whole unit (Vitis HLS 2025.1):
 
 ## pysim against the RTL
 
-pysim's frames, charged from the timing filed at 2025.1, run **3.1 to 5.6% long** where the execute
-task binds (1,509 cycles against 1,464 at `VLMAX 64`, 938 against 888 at `VLMAX 16`) and **10.6 to
-10.8% short** where the loader binds (1,187 against 1,327 at `L 8`, 4,608 against 5,167 at `VLMAX
+pysim's frames, charged from the vector unit's calibrated timing, run **3.1 to 5.6% long** where the
+execute task binds (1,509 cycles against 1,464 at `VLMAX 64`, 938 against 888 at `VLMAX 16`) and **10.6
+to 10.8% short** where the loader binds (1,187 against 1,327 at `L 8`, 4,608 against 5,167 at `VLMAX
 256`) -- under the loader's bound in the table above. The timing was calibrated on the CG build, whose
 execute task is scheduled differently: the decode loop (`RUNG`) is the same, II 14 and depth 24, but
-`DELIVER` runs at II 3, depth 7 there against II 1, depth 3 here (csynth 2025.1). Stage 9d fitted a
-timing that takes each build's loop schedule from csynth and scored it on held-out runs (at the
-earlier tool version): it did worse on these frames, because the matched filter's frames, close to
-the loader's bound, were not in its fit. pysim keeps Stage 7's form; the guide's
-[calibration section](../../guide/dsp/vecunit/timing.md#the-calibrated-models) has both scores and the next
-step.
+`DELIVER` runs at II 3, depth 7 there against II 1, depth 3 here (csynth 2025.1). Why, and what to
+trust, is on [Calibration](calibration.md).

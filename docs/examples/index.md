@@ -39,14 +39,14 @@ Waveflow suits, see [Ideas](ideas.md).
 </div>
 
 <div class="wf-card">
-  <a class="wf-pic" href="os_filterbank/"><img src="cards/os_filterbank.svg" alt="Block diagram: three channel fronts, an arbiter, one FFT, a post stage and demuxes routing results back"></a>
+  <a class="wf-pic" href="os_filterbank/"><img src="os_filterbank/images/timeline.svg" alt="Timeline of the filter bank in calibrated pysim: three channels taking turns on one FFT, forward and inverse"></a>
   <div class="wf-body">
     <h3><a href="os_filterbank/">One FFT shared by every channel</a></h3>
     <p>A three-channel overlap-save filter bank on one FFT, used forward and then inverse for every block:
     an arbiter, a tag beside the FFT, credits on the loop, results routed back by channel.</p>
-    <p class="wf-result">Bit-exact end to end and within 0.5% of <code>np.convolve</code>, pysim and RTL
-    recordings equal; without the credit it deadlocks and the run still returns.</p>
-    <p class="wf-links"><a href="os_filterbank/diagram.html">diagram</a></p>
+    <p class="wf-result">Bit-exact; one shared FFT costs about a quarter of the LUT of six fixed ones
+    (Vivado 2025.1, routed); pysim within 0.93% of the RTL.</p>
+    <p class="wf-links"><a href="os_filterbank/diagram.html">diagram</a> · <a href="os_filterbank/timeline.html">timeline</a></p>
   </div>
 </div>
 
@@ -82,7 +82,7 @@ Waveflow suits, see [Ideas](ideas.md).
     vector unit, against dedicated hardware.</p>
     <p class="wf-result">CG: a steady 8×32 solve in 3,447 cycles against the dedicated kernel's 3,581,
     at about four times its LUTs. The matched filter: 1.27× its input floor (Vitis 2025.1).</p>
-    <p class="wf-links"><a href="vecunit_cg/">CG</a> · <a href="vecunit_mf/">matched filter</a> · <a href="vecunit_cg/diagram.html">diagram</a></p>
+    <p class="wf-links"><a href="vecunit_cg/">CG</a> · <a href="vecunit_mf/">matched filter</a> · <a href="vecunit_cg/diagram.html">diagram</a> · <a href="vecunit_mf/timeline.html">timeline</a></p>
   </div>
 </div>
 

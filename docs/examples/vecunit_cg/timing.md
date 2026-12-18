@@ -1,7 +1,7 @@
 ---
 title: CG on the vector unit, timing at RTL
 parent: CG as a vector program
-nav_order: 1
+nav_order: 8
 summary: "What the RTL measured (Vitis HLS / Vivado xsim 2025.1, xczu48dr, 4 ns) for CG on the vector unit, across workloads, word widths and lane counts: every job execute-bound, the loader and the store idle most of the time; 3,447 cycles an 8×32 solve of three iterations at L 4, 6,854 at L 2, 2,191 at L 8; 128-bit words change nothing. Where a job's time goes inside the execute task (44% decoding passes), what a trace shows, and how close pysim is (0.0 to 0.4% a job)."
 ---
 
@@ -20,8 +20,7 @@ python -m examples.vecunit_cg.cg_measure --root /tmp/vu_cg_m     # -> measured.j
 A job's time is set by whichever of the unit's three tasks is slowest: the loader landing its input
 blocks, the execute task running its program, or the store sending its outputs (consecutive jobs
 overlap through the queues' two blocks). `waveflow.vecunit.report.job_bounds` gives each from the
-program: the loader and the store at a word a cycle, the execute task from its calibrated timing
-(filed at 2025.1).
+program: the loader and the store at a word a cycle, the execute task from its calibrated timing.
 Four solves a workload, each row the interval between consecutive statuses:
 
 | Workload | Build | RTL, cycles a job | loader | store | execute | binds |
@@ -47,7 +46,7 @@ run, and the execute task's firings run back to back, 3,446 cycles each.
 
 ## Where the execute task's time goes
 
-The execute task's time, split by the calibrated timing (`VecTiming`, Stage 7's form fitted at 2025.1):
+The execute task's time, split by the calibrated timing (`VecTiming`):
 
 | Workload | decoding passes | runs (fill, drain) | elements | scalar runs | control | total |
 |---|---|---|---|---|---|---|
@@ -60,7 +59,7 @@ The execute task's time, split by the calibrated timing (`VecTiming`, Stage 7's 
 decode loop (`RUNG`) runs at II 14 a pass, and delivering a pass's reductions (`DELIVER`) at II 3.
 Shorter vectors cut only the elements -- `k` 2 saves 528 of 3,447 cycles -- and a solve with one
 column group is mostly runs of a single pass, each paying the run's fill and drain. A decode stage that
-runs ahead of execution (Stage 6 recorded it, not built) is where the next cycles are.
+runs ahead of execution, not built, is where the next cycles are.
 
 **Lanes.** Halving `L` doubles the column groups and so the passes: 6,854 cycles at `L 2`. Doubling it
 gains less, 2,191 at `L 8` (1.57×), because the runs, the scalar runs and the control do not shrink
@@ -79,13 +78,7 @@ csynth's estimate of the whole unit (Vitis HLS 2025.1):
 
 ## pysim against the RTL
 
-pysim's job intervals, charged from the timing filed at 2025.1, are within **0.0 to 0.4%** of the
-RTL's on every workload and build here (the held-out record in
-`models/vecunit_timing/params.json`). Since Stage 9d a run's first job starts where the RTL's does too,
-within 4 cycles on the `L 4` builds and 23 on `L 2`: the execute task starts a job when its program's
-first word arrives -- the RTL decodes instructions as they stream in -- and keeps that lead through a
-queue block it takes at once. Before, the first job of a long program started up to a program's length
-late. On the `L 8` build the first job is still 131 cycles late, not yet explained.
-
-The [guide](../../guide/dsp/vecunit/timing.md#the-calibrated-models) has the timing's calibration, and the
-fit by phase and configuration that Stage 9d tried and did not keep.
+pysim's job intervals, charged from the unit's calibrated timing, are within **0.0 to 0.4%** of the
+RTL's on every workload and build here. A run's first job lands within 4 cycles of the RTL's on the
+`L 4` builds and 23 on `L 2`; on `L 8` it is 131 cycles late, not yet explained. The fit and its
+held-out scores are on [Calibration](calibration.md).

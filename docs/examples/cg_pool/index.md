@@ -70,6 +70,10 @@ The records are filed in `waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/m
 (`stream_dispatch-*`, `stream_arbiter-*`): 2 and 4 ports, 32, 64 and 128 bits, 1- and 2-burst frames,
 both policies.
 
+<!-- records:begin -->
+**Records:** [`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules) (`stream_dispatch-*`); [`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules) (`stream_arbiter-*`).
+<!-- records:end -->
+
 ## Estimating a configuration not measured
 
 The blocks have no DSP or BRAM. The dispatcher's LUTs grow about one a bit a worker (each output has its
