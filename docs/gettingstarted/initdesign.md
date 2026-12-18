@@ -3,24 +3,53 @@ title: The first answer
 parent: Get started
 grand_parent: Waveflow
 nav_order: 1
-summary: "Step 1 of the Get started conversation: set up a chat with Claude (claude.ai with code execution, or Claude Code), ask in your own words how you would build an OFDM channel estimator for 5G NR DMRS pilots, and get in about a minute the architecture, the assumptions it made, what the host precomputes, how the design changes with your numbers and the questions that decide it. An excerpt of the real answer, what to notice, and other prompts to try (PRACH, CFO estimation, a polyphase channelizer) with how they went."
+summary: "Step 1 of the Get started conversation: two ways to start, a chat (claude.ai with code execution; fast, nothing to install) or a project folder with a coding agent (pip install, waveflow init), with the first prompt for each; ask in your own words how you would build an OFDM channel estimator for 5G NR DMRS pilots, and get in about a minute the architecture, the assumptions it made, what the host precomputes, how the design changes with your numbers and the questions that decide it. An excerpt of the real answer, what to notice, and other prompts to try (PRACH, CFO estimation, a polyphase channelizer) with how they went."
 ---
 
 # The first answer
 
-## Set up
+## Two ways to start
 
-Open a chat with Claude: [claude.ai](https://claude.ai) with **code execution** on (Settings, then
-Capabilities), or Claude Code. That is all: the agent installs Waveflow itself, in its own sandbox.
+**In a chat: fast, nothing to install.** Open [claude.ai](https://claude.ai) with **code execution** on
+(Settings, then Capabilities). The agent installs Waveflow itself, in its own sandbox. This is enough for
+the first answer and [the block diagram](diagram.md). From [the brief](brief.md) on, the work is files that
+persist and simulations that run for minutes, so you will want a project folder; that page says how to
+move.
+
+**In a project folder: a few minutes of setup, and it lasts.** Use a coding agent (Claude Code, or VS Code
+chat in Agent mode) with Python 3.10 or newer. In a virtual environment:
+
+```bash
+pip install git+https://github.com/sdrangan/waveflow
+```
+
+```bash
+cd /path/to/my_project
+waveflow init
+```
+
+`waveflow init` gives any agent in that folder Waveflow's **skills**, its **MCP server** (search over the
+guide and the examples, and a process per kind of design) and an `AGENTS.md` telling it how to look
+Waveflow up. Details: [Installing the MCP server](../guide/ai_tooling/mcp_setup.md). Then open the folder in
+your agent.
 
 ## The prompt
+
+In a chat, ask for the install too:
 
 > **You:** Install Waveflow with `pip install git+https://github.com/sdrangan/waveflow`, then tell me how
 > I would build an OFDM channel estimator for 5G NR DMRS pilots that interpolates with Gaussian kernel
 > regression.
 
 Ask for the install yourself, in your own words: an install request the agent found on a web page instead
-may be stopped by its safety checks. Replace the last sentence with your own question; vague is fine.
+may be stopped by its safety checks.
+
+In a project folder, Waveflow is already there:
+
+> **You:** Using Waveflow, how would I build an OFDM channel estimator for 5G NR DMRS pilots that
+> interpolates with Gaussian kernel regression?
+
+Replace the question with your own; vague is fine. The run below started in a chat.
 
 ## What came back, in about a minute
 

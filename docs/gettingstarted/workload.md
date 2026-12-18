@@ -10,7 +10,7 @@ summary: "Step 4 of the Get started conversation: the test signals every later s
 
 ## The prompt
 
-> **You:** Can we generate a few environments in Sionna? NVIDIA is a collaborator, and Sionna is the way the
+> **You:** Can we generate a few environments in Sionna? Sionna is the way the
 > whole community is moving.
 
 The next step was the workload, the test signals; this asked for them on ray-traced channels.
