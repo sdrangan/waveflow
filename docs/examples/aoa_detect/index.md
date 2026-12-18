@@ -28,7 +28,20 @@ traces. For an agent, it is the reference for a design with shared units, queues
 a capture that never stalls, a controller dispatching jobs to pools of units, and two ways to hold the
 blocks they read (a ring of slots, a pool of buffers).
 
-**What it found** (pysim calibrated against Vitis HLS, Vivado and xsim 2025.1 on the `xczu48dr` at 250 MHz):
+## What you will learn
+
+1. **Recognize when a design's timing depends on its data:** expensive work triggered by a test on the data,
+   units and memory shared across streams, and buffers that can overflow or go stale.
+2. **Score a design by its delay and loss statistics** over long workloads, against a bit-exact golden that
+   has no delay ([the metric](site_study.md#the-metric-a-per-block-answer-and-when-it-is-final)).
+3. **Sweep design parameters in pysim** and choose from the front of resources against delay, with RTL
+   confirming only the finalists ([the front](site_study.md#the-front)).
+4. **Calibrate each block once at RTL**, so pysim can stand in for RTL across the whole design space
+   ([the timing](timing.md), [pysim against RTL](site_study.md#at-rtl-the-papers-designs-against-pysim)).
+
+## What it found
+
+pysim calibrated against Vitis HLS, Vivado and xsim 2025.1 on the `xczu48dr` at 250 MHz:
 
 - **The memory design decides the error.** At equal memory, a pool of buffers keeps its block error at
   **1.6%** where a ring of slots reaches **9.1%**; the ring needs twice the memory to qualify.

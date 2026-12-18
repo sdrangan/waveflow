@@ -323,7 +323,7 @@ What writing it corrected in this plan:
    - ten pages a design push the knowledge index's build past its 3 s budget in this container
      (3.03-3.09 s; the base 2.9 s). The usage index's Python parse is half of it; stage 7's removals
      cut that. Decide before more designs land: the budget, or a faster usage index.
-5. **Reference section.** The generated table, the cited-by counts, pages in the pattern and block
+5. **Reference section.** Every pattern and block page opens with *Learning objectives* (the skill, 2026-12-18). The generated table, the cited-by counts, pages in the pattern and block
    shapes of the skill for the entries that have none (`state_toy`, `bram_ring`, `ring_stub`,
    `cg_pool`, `rf_blk_delay`); collapse the long walkthroughs (`interleaver`, `markov`, `firblock`,
    `memcpy`) to those shapes; move pages, with redirects.

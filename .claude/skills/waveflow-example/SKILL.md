@@ -68,11 +68,22 @@ A design without Vitis stops after 3f and says so in its results; its RTL pages 
 
 ## 4. Write the pages in the shape for the kind
 
+**Who reads which.** A reference example (a pattern or a block) is written for an agent: the construct and
+the Waveflow names it shows up front, the files to copy, the trap, the tests. A showcase is written for a
+person and an agent both: why the design matters first, then the detail an agent needs to reuse it.
+
+**Learning objectives**, on every example's first page (its `index`): two to four clear, testable skills -- each
+something the reader can do afterwards, and where it can, the test, gate or number that shows it was done
+("hold state across firings, so a block's tail carries into the next: `test_firblock_state`"). A
+showcase's objectives are what is particular to the design or to the evaluation of the full system, not
+what every example teaches. They also carry the words an agent searches for.
+
+
 ### A showcase: these pages, these sections
 
 | page | sections | figure |
 |---|---|---|
-| **index.md** | front matter (`title`, `parent: Examples`, `nav_order`, `has_children: true`, `example_dir`, `summary`); a lead that says **why the example matters**, for a user (what it shows a designer can do) and for an agent (what it is the reference for), and what it computes; whether its timing depends on the data -- say so plainly when it does not; *Results* (a table: metric, value, part, clock, tool version); *The design* (the picture); *The pages* (a table: page, what it answers); *Run it* (the commands); *How it was built* (the prompts, quoted as typed, and what came back) | the card picture |
+| **index.md** | front matter (`title`, `parent: Examples`, `nav_order`, `has_children: true`, `example_dir`, `summary`); a lead that says **why the example matters** (its significance), for a user (what it shows a designer can do) and for an agent (what it is the reference for), and what it computes; *What you will learn* (the learning objectives, after the lead); whether its timing depends on the data -- say so plainly when it does not; *Results* (a table: metric, value, part, clock, tool version); *The design* (the picture); *The pages* (a table: page, what it answers); *Run it* (the commands); *How it was built* (the prompts, quoted as typed, and what came back) | the card picture |
 | **theory.md** | *The algorithm* (the math); *The brief* (the parameter table from brief.md, the metric and its target, what the host computes); *Assumptions* | |
 | **workload.md** | *Scenarios* (what each tests, its seed); *Where the data comes from* (and how to regenerate it); *What a scenario exercises* (the error cases among them) | the channels or the traffic |
 | **golden.md** | *Floating point*; *The metric* (the curves the algorithm is chosen on, and what they changed); *Fixed point* (the formats table, the loss against floating point) | the metric's curves |
@@ -102,13 +113,13 @@ generated: redraw them, never edit them.
 
 ### A pattern: one page
 
-*What it shows* (the construct, in two sentences); *The files* (a table: file, what to copy from it);
+*Learning objectives* (first); *What it shows* (the construct, in two sentences); *The files* (a table: file, what to copy from it);
 *The trap* (what goes wrong without the pattern, and the test that catches it); *Checked by* (the tests
 and the gates, with the tool version).
 
 ### A block: one page
 
-*What it computes* (and its parameters); *Driving it* (the harness: how to configure it and feed it);
+*Learning objectives* (first); *What it computes* (and its parameters); *Driving it* (the harness: how to configure it and feed it);
 *Measured* (a table of points: parameters, resources, II or latency, part, clock, tool version, source --
 csynth, synthesis or implementation); *Estimating a configuration not measured* (the model, the formula
 or the scaling rule, and its range); *Using it* ("import `X`" for a library block; for a template, "copy
