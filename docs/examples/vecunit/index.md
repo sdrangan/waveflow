@@ -7,30 +7,33 @@ example_dir: examples/vecunit
 snippets: run
 summary: "Three toy kernels for the programmable vector unit (VecUnit), each a few instructions and each introducing one idea: double (Y = X + X) is a whole job in one chained pass; cmul (Z = conj(X)·Y) chains three slots with the conjugate form and strip-mines a long matrix in chunks of VLMAX; gain (r = y − a·x, a = Re(xᴴy)/|x|² per column) uses reductions, the scalar file, the divide and a scalar-times-vector update. Each passes the assembler and is bit-exact with a NumPy golden on the interpreter and in pysim. The guide's pages excerpt them."
 ---
-
 # Toy vector programs
 
-**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
-
-The smallest programs for [the vector unit](../../guide/dsp/vecunit/index.md), meant to be read
-before [CG](../vecunit_cg/index.md) and [the matched filter](../vecunit_mf/index.md). One small unit
-runs three kernels, and each kernel introduces one idea. The guide's pages excerpt them:
+[The vector unit](../../guide/dsp/vecunit/index.md) (`VecUnit`) with three toy programs, each a few
+instructions and each one idea, meant to be read before [CG](../vecunit_cg/index.md) and
+[the matched filter](../vecunit_mf/index.md). The guide's pages excerpt them:
 [How a vector processor works](../../guide/dsp/vecunit/theory.md),
 [the architecture](../../guide/dsp/vecunit/architecture.md) and
 [programming the unit](../../guide/dsp/vecunit/programming.md).
 
 ## Learning objectives
 
-1. Write a job's **three programs** (load, execute, store) for a decoupled vector unit, and check
-   them with the assembler.
-2. **Chain** instructions into a pass that fits the unit's slots, and split one that does not.
-3. **Strip-mine** a matrix longer than `VLMAX` into chunks.
-4. Compute a per-column **reduction** into the scalar file, divide, and use the result to update a
-   vector.
-5. Verify a program **bit for bit** against a NumPy golden on stored integers, on the interpreter and
-   in pysim.
+1. **Write a job's three programs** (load, execute, store) for the decoupled unit, chained into passes
+   that fit its slots, and check them with the assembler (`check`; `test_double`, `test_a_fourth_slot_is_refused`).
+2. **Strip-mine** a matrix longer than `VLMAX` into chunks (`cmul`; `test_cmul`).
+3. **Reduce into the scalar file, divide, and update a vector** with the result (`gain`; `test_gain`,
+   `test_gain_guards_a_zero_x`).
+4. **Verify a program bit for bit** against a NumPy golden on stored integers, on the interpreter and in
+   the pysim unit (`test_pysim_unit_equals_the_interpreter`), and at RTL (`test_xsi_toy_unit`).
 
-## The unit and the kernels
+## What it computes
+
+`VecUnit` is a programmable complex fixed-point vector unit: an RVV-style ISA (`Xwfvec`, one 64-bit word an
+instruction), a format per register, chained passes and fused runs, and decoupled load, execute and store
+tasks on queues of blocks. What it computes is the program it is given. Its parameters are a
+`VecUnitConfig`: lanes `L`, vector groups `NG`, slots `S` (and which multiply), `VLMAX`, queues, the formats.
+
+## Driving it
 
 `toy.toy_config()`: four vector groups, three scalars, two input queues and one output queue, four
 lanes, `VLMAX` 16, blocks of up to `16 × 4`, three slots. Every vector and queue is 16 bits with 3
@@ -96,7 +99,47 @@ print("largest |Re(x^H r)|:", np.abs(np.sum(np.real(np.conj(x) * res), axis=0)).
 largest |Re(x^H r)|: 0.001
 ```
 
-## Running it
+The [block diagram](diagram.html) is `ToyVecUnit` in its harness (`examples/vecunit/harness.py`).
+
+## Measured
+
+csynth estimates (Vitis HLS 2025.1, `xczu48dr`, 4 ns) of three configurations held out from the
+resource model, each with the model's error ([the guide's timing and resources](../../guide/dsp/vecunit/timing.md)):
+
+| `L`, `NG`, `S`, slots that multiply, formats | LUT | FF | DSP | BRAM_18K |
+|---|---|---|---|---|
+| 8, 8, 3, all, matched filter | 117,686 (0.8%) | 76,718 (3.5%) | 101 | 77 |
+| 2, 32, 2, slot 0 only, CG | 40,199 (4.0%) | 24,269 (29.5%) | 13 | 20 |
+| 4, 64, 2, all, CG | 61,913 (0.8%) | 45,203 (0.2%) | 37 | 48 |
+
+Timing: the calibrated `VecTiming` against the RTL (xsim 2025.1) on 72 jobs is 2.58% mean,
+14.84% worst (the matched filter's); 0.40% mean on the CG configuration. The toy unit itself is checked
+at RTL for exactness (`test_xsi_toy_unit`), not measured for cost.
+
+## Estimating a configuration not measured
+
+The models are filed on the packaged platform
+(`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/vecunit_timing`, `vecunit_resources`) and
+read by pysim and `estimate_system`:
+
+- **DSP** `4 n_mul L + 5` and **BRAM** (counted from the memories as they bind): exact.
+- **LUT** within 4% on the held-out points; **FF** within 3.5% except the narrowest build (29.5%).
+- **Cycles** from the counts of a program (`decode`, `run`, `elem` at II 1, `srun`, `sop`, `divide`,
+  `control`), each with a fitted cost.
+- Outside the models: a format set other than the CG's and the matched filter's.
+
+## Using it
+
+```python
+from waveflow.vecunit.config import VecUnitConfig
+from waveflow.vecunit.unit import VecUnit
+```
+
+Copy the shape of `examples/vecunit/toy.py` (a configuration, the programs, the goldens) and
+`toy_unit.py` (the unit with its workloads); [programming the unit](../../guide/dsp/vecunit/programming.md)
+has the instruction forms.
+
+## Run it
 
 ```bash
 pytest tests/examples/test_vecunit_toy.py                                     # every kernel, bit for bit

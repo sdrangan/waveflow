@@ -207,7 +207,7 @@ entries:
   - name: state_toy
     kind: pattern
     dir: examples/state_toy
-    page: null
+    page: docs/examples/state_toy/index.md
     patterns: [state]
     uses: [HwState, FreeRunMod, KernelTask]
     tests: [tests/examples/test_state_toy.py]
@@ -229,7 +229,7 @@ entries:
   - name: bram_ring
     kind: pattern
     dir: examples/bram_ring
-    page: null
+    page: docs/examples/bram_ring/index.md
     patterns: [bram-port, bus-slave, memory-master]
     uses: [BramWindow, BramIFMaster, RegBank, MemRStream, AXIMMCrossBarIF]
     tests: [tests/examples/test_bram_ring_xsi.py, tests/examples/test_wide_ring.py,
@@ -261,7 +261,7 @@ entries:
   - name: rf_blk_delay
     kind: pattern
     dir: examples/rf_blk_delay
-    page: null
+    page: docs/examples/rf_blk_delay/index.md
     patterns: [rf-converter, rf-buffer]
     uses: [Rfdc, RfSampBufRx, RfSampBufTx, RFSampIF]
     tests: [tests/examples/test_rf_blk_delay.py, tests/examples/test_rf_blk_delay_xsi.py]
@@ -272,7 +272,7 @@ entries:
   - name: ring_stub
     kind: pattern
     dir: examples/ring_stub
-    page: null
+    page: docs/examples/ring_stub/index.md
     patterns: [feedback-cycle, credit-stream, shared-kernel]
     uses: [FreeRunMod, KernelTask, FramedStreamIFMaster]
     tests: [tests/examples/test_ring_stub.py]
@@ -361,7 +361,7 @@ entries:
     kind: block
     source: library
     dir: examples/cg_pool
-    page: null
+    page: docs/examples/cg_pool/index.md
     patterns: [worker-pool, shared-kernel]
     uses: [StreamDispatch, StreamArbiter]
     tests: [tests/examples/test_cg_pool.py]

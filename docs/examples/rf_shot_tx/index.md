@@ -5,81 +5,71 @@ nav_order: 17
 has_children: true
 audience: python
 example_dir: examples/rf_shot_tx
-summary: "The worked example for RfShotTx: one transmitter, two command streams, and the same RTL answering both. A driver pushes in-band frames — a header then samples, TLAST at the end — the design loads them into a BRAM behind a lock, and a real Rfdc plays them out at the converter's grid. The finite stream plays three passes and goes quiet; the infinite one is preempted mid-play and switches waveform. Every verdict the protocol has is exercised across the two, and the playout is byte-identical between pysim and RTL."
+summary: "RfShotTx, the transmit half of the RF shot buffers, in a harness: a stored waveform played out of a BRAM at the converter's rate. A driver pushes in-band frames (a ShotTxHdr, then samples, TLAST at the end); the design loads them behind a lock, a real Rfdc plays them at 256 MSa/s, and filler fills the grid when there is nothing to play. One design, two command bundles: a finite SHOT_LOAD plays three passes and goes quiet, an infinite SHOT_LOOP is preempted mid-play and switches waveform. Every verdict is exercised, the DAC is never starved, every loop reaches II = 1, and pysim's playout agrees with the RTL's sample for sample after each backend's own leading transient."
 ---
 
 # Playing a stored waveform
 
-**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
-
-`examples/rf_shot_tx` is the worked example for [`RfShotTx`](../../guide/rf/rfshotbuf/tx.md) — the
-transmit half of the finite sample buffer. A host hands it a waveform once; it holds it in a BRAM and
-plays it at the converter's own rate, answering every command with exactly one verdict.
-
-**This page is about the example.** What the design *is* — the protocol, the two play modes, the five
-verdicts, the lock underneath — is [the guide's](../../guide/rf/rfshotbuf/), and this page links
-rather than restates.
-
-```
-StreamDriver --[ShotTxHdr | dense words … TLAST]--> RfShotTx.s_in
-RfShotTx.resp_out --> StreamSink            (one ShotTxResp per header)
-RfShotTx.samp_out --> Rfdc.tx_streams[0] | Rfdc.tx_rf --RFSampIF--> RfDataSink
-```
-
 ## Learning objectives
 
-What this adds to [RF loopback](../rf_loopback/index.md#learning-objectives), in the order the page
-teaches it:
+1. **Drive `RfShotTx` with in-band frames**: a `ShotTxHdr`, the samples, TLAST, one `ShotTxResp` verdict
+   per header, filler written whenever there is nothing to play ([What it computes](#what-it-computes);
+   `test_a_finite_shot_plays_n_passes_and_then_goes_quiet`,
+   `test_an_infinite_shot_switches_waveform_mid_play_with_filler_between`).
+2. **Exercise every verdict with one design and two command bundles**, and say why one stream cannot
+   do it ([Driving it](#driving-it); `test_all_four_verdicts_and_the_fence_appear_across_the_two_streams`,
+   `test_shot_busy_answers_a_finite_shot_and_only_a_finite_shot`).
+3. **Compare a loosely-timed playout with the RTL's**: align each on its own playout log and name the
+   leading transient where the model differs ([Driving it](#driving-it);
+   `test_the_two_backends_agree_after_their_own_transients`,
+   `test_the_lt_lead_sits_under_the_bound_the_declared_depths_derive`).
+4. **Gate a BRAM design on its own pins**: the writer touches exactly `0..depth-1`, the player sweeps
+   the whole buffer and wraps, the DAC is never starved ([Taking it to RTL](rtl.md);
+   `test_the_write_addresses_reach_the_last_element_and_no_further`,
+   `test_the_player_sweeps_the_whole_buffer_and_wraps`, `test_the_dac_is_never_starved_on_either_path`).
 
-1. Load a waveform from **in-band frames** -- a header, then samples, TLAST at the end -- into a BRAM
-   behind a lock, and play it at the converter's grid, writing filler when there is nothing to play.
-2. Drive **one design with two command bundles** (a finite `SHOT_LOAD`, an infinite `SHOT_LOOP`)
-   through two XSI mains, and exercise every verdict the protocol has across the two.
-3. Compare pysim's playout with the RTL's after aligning each on its own playout log, and name the
-   leading transient where the loosely-timed model differs.
-4. Gate the address arithmetic: the writer touches exactly `0..depth-1`, and the player sweeps the
-   whole buffer and wraps.
+## What it computes
 
-## What it plays
+[`RfShotTx`](../../guide/rf/rfshotbuf/tx.md) (`waveflow/hw/rf_shot_tx.py`) holds one waveform in a BRAM
+and plays it at the converter's own rate, answering every command with exactly one verdict. The
+protocol, the two play modes, the verdicts and the lock underneath are
+[the guide's](../../guide/rf/rfshotbuf/); this page is about driving it.
+
+```mermaid
+flowchart LR
+  drv(["StreamDriver"]) -- "ShotTxHdr | samples ... TLAST" --> tx["RfShotTx"]
+  tx -- "ShotTxResp, one a header" --> sink(["StreamSink"])
+  tx -- "samp_out" --> rfdc["Rfdc (DAC)"]
+  rfdc -- "RFSampIF" --> rf(["RfDataSink"])
+```
+
+| parameter | value here | what it is |
+|---|---|---|
+| `depth` | 64 words | the memory, and therefore one shot: 256 samples at 4 samples a word |
+| `blk_words` | 16 | words a chunk: the lock's poll period |
+| `samp_rate` | 256 MSa/s | the converter's grid |
+
+The shot *is* the buffer: the loader writes `mem[i]`, the player reads `mem[i]`, and the wrap at
+`depth` is a mask. The [block diagram](diagram.html) is drawn from the example's system.
+
+## Driving it
 
 ![The two playouts](./images/playout.svg)
 
-The shaded runs are **filler** — the value the design writes when it has nothing to play. They are
-not gaps: a converter comes due on a fixed grid, and a design that stopped writing would starve it.
-Reading the figure top to bottom is reading the whole design:
+The shaded runs are **filler**: a converter comes due on a fixed grid, and a design that stopped writing
+would starve it.
 
-* **Above, the finite path.** A `SHOT_LOAD` for three passes. The waveform repeats exactly three
-  times and then the design **goes quiet** — it stopped on purpose rather than running out of
-  stream. Everything arriving behind it is answered `SHOT_BUSY`.
-* **Below, the infinite path.** A `SHOT_LOOP` starts playing; a second load arrives mid-play and
-  **preempts** it. The gap between the two waveforms is the handover — how long the converter plays
-  filler while the memory changes hands, because this design holds
-  [one region](../../guide/rf/rfshotbuf/tx_internal.md#finding-tx-holds-one-region-rx-holds-two).
-  The long tail is a `SHOT_SHORT` load that is stored and then never played.
+- **Above, the finite path.** A `SHOT_LOAD` for three passes. The waveform repeats exactly three times
+  and the design **goes quiet**. Everything arriving behind it is answered `SHOT_BUSY`.
+- **Below, the infinite path.** A `SHOT_LOOP` plays; a second load arrives mid-play and **preempts** it.
+  The gap between the waveforms is the handover, filler while the memory changes hands, because the
+  design holds [one region](../../guide/rf/rfshotbuf/tx_internal.md#finding-tx-holds-one-region-rx-holds-two).
+  The long tail is a `SHOT_SHORT` load that is stored and never played.
 
-The figure is rendered from the **pysim** run and regenerates with no toolchain; it is a picture of
-the RTL because `test_the_two_backends_agree_after_their_own_transients` asserts every played sample
-agrees once the two captures are aligned on their own playout logs.
-
-**The leading shaded run is longer here than it is at RTL, and that is the model rather than the
-design.** Since [`plans/lt_transient.md`](../../guide/rf/rfshotbuf/tx_options.md#loosely-timed-vs-matched-timing)
-S2 the pysim player carries no metronome: it is paced by back-pressure alone, which controls how fast
-it may go and not how far *ahead of the data* it may get. While it owns nothing to play it writes
-filler, so a shot loaded later queues behind whatever filler is already in flight — 448 samples of
-it, the sum of the declared depths along the path. Everything after that first transition is
-sample-for-sample what the RTL does.
-
-## Two scenarios, and they cannot be one
-
-The example drives **one design** with **two command bundles** — `vectors/cmd` and
-`vectors/cmd_loop` — through two hand-written XSI mains that differ only in three bundle names. That
-the RTL is the same in both is the claim; a second testbench *graph* would be a second model of one
-design.
-
-They cannot be a single stream, and the reason is the design rather than the harness. A file-driven
-driver never reads a verdict, so a stream that opens with a **finite** shot has every later frame
-answered `SHOT_BUSY` — that *is* what `SHOT_BUSY` is — and a stream that opens with an **infinite**
-one can never demonstrate a refusal. One scenario per opcode is the minimum.
+**Two command bundles, one design.** `vectors/cmd` and `vectors/cmd_loop` drive the same RTL through two
+XSI mains that differ only in bundle names. They cannot be one stream: a file-driven driver never reads a
+verdict, so a stream that opens with a finite shot has every later frame answered `SHOT_BUSY`, and one
+that opens with an infinite shot can never show a refusal.
 
 | | `vectors/cmd` | `vectors/cmd_loop` |
 |---|---|---|
@@ -87,40 +77,64 @@ one can never demonstrate a refusal. One scenario per opcode is the minimum.
 | verdicts produced | `LOADED`, `BUSY`, `BAD_OPCODE`, `BAD_OPCODE`, `END`→`LOADED` | `LOADED`, `BAD_OPCODE`, `BAD_OPCODE`, `LOADED`, `SHORT`, `END`→`LOADED` |
 | what it proves | a finite shot is not truncated | a load mid-play preempts, and a short shot never plays |
 
-Between them every legal verdict is exercised — asserted by
-`test_all_five_verdicts_and_the_fence_appear_across_the_two_streams`.
+**pysim against RTL.** The figure is drawn from the pysim run. Its leading shaded run is longer than at
+RTL, and that is the model: the pysim player is paced by back-pressure alone, so while it has nothing to
+play it writes filler, and a shot loaded later queues behind the filler already in flight -- 448 samples,
+the sum of the declared depths along the path
+([loosely-timed against matched timing](../../guide/rf/rfshotbuf/tx_options.md#loosely-timed-vs-matched-timing)).
+After that first transition every played sample is the RTL's.
 
-## The geometry
+The system is `rf_shot_tx_system(dut_cls, scenario)` in `examples/rf_shot_tx/rf_shot_tx.py`, an
+`HwSystem(sim, dut)` built from `wire_rf_shot_tx(sim, ...)`; the DUT is the wrapper `rf_shot_tx_top`, the
+kernel and its `bram_t2p` memory ([Running it](run.md)).
 
-| | value | what it is |
-|---|---|---|
-| `depth` | 64 words | the memory, **and therefore one shot** — 256 samples at 4 samples/word |
-| `blk_words` | 16 | words per chunk: the lock poll period |
-| `samp_rate` | 256 MSa/s | the converter's grid |
+## Measured
 
-**Two numbers, and it was four.** `nword` (64 words, one shot) and `base` (192, placing the region at
-the top of the memory) are gone — [PR #194](https://github.com/sdrangan/waveflow/pull/194) made the shot *be* the buffer, so
-`depth` is the length as well as the size and there is nowhere else a shot could sit. `depth` is 64
-rather than a rounder 256 deliberately: it is what `nword` was, so the played length is unchanged and
-every recorded number on these pages stayed comparable across the change.
+The `-m xsi` gates (`tests/examples/test_rf_shot_tx_xsi.py`), `depth = 64`, `blk_words = 16`, a
+256 MSa/s DAC; Vitis HLS and xsim 2025.1. Each number is an exact gate.
 
-**The addressing bug class went with `base`, rather than going untested.** `base + offset` was the
-shape of the byte-versus-word bug that had every BRAM design in this repo mis-addressed while a
-smaller example stayed green, and the region sat at the very top so the arithmetic was exercised.
-Without `base` there is no addition: the loader writes `mem[i]`, the player reads `mem[i]`, and the
-wrap at `depth` is a mask. So `test_the_write_addresses_reach_the_last_element_and_no_further` now
-asserts the writer touches exactly `0..63` — which is what says the counted load pass *fills* the
-buffer — and `test_the_player_sweeps_the_whole_buffer_and_wraps` covers the one piece of arithmetic
-that still exists.
+| measurement | `cmd` | `cmd_loop` | asserted by |
+|---|---|---|---|
+| last verdict at cycle | 273 | 502 | `test_the_scenario_was_consumed_and_the_last_verdict_landed_on_the_recorded_cycle` |
+| DAC words taken | 359 | 359 | `test_the_dac_is_never_starved_on_either_path` |
+| blocks the converter's grid zero-filled | 0 | 0 | *same* |
+| underruns | 1, at cycle 4 | 1, at cycle 4 | *same* |
+| write addresses touched | `0..63` | `0..63` | `test_the_write_addresses_reach_the_last_element_and_no_further` |
+| both memory ports live on the region | 18 cycles | 55 cycles | `test_the_handover_leaves_a_speculative_read_that_the_design_discards` |
+| read-during-write collisions | 0 | 0 | *same* |
+| II of the five pipelined loops | 1 | 1 | `test_every_pipelined_loop_reaches_ii_1` (achieved, from csynth) |
 
-## Pages
+Resources are not measured on these pages, and the block has no records in the platform ledger.
 
-- [**Running it**](./run.md) — the build rungs, and what each produces.
-- [**Taking it to RTL**](./rtl.md) — the RTL run and every measured number, with the gate that
-  asserts it.
+## Estimating a configuration not measured
 
-## Related
+The verdict latency is the header, a grant that costs one poll period of the DAC-paced player
+(`blk_words` words), and the payload at a word a cycle: `cmd`'s 273 is one accepted load of 64 words plus
+three refusals, two of which drain a full payload; `cmd_loop` accepts three of its six frames and pays the
+grant wait each time. Playout runs at the converter's rate whatever the configuration; a handover costs
+filler of about one poll period. The memory is `depth` words of the sample bus.
 
-- [`RfShotTx`](../../guide/rf/rfshotbuf/tx.md) — the design: ports, messages, verdicts, the rules.
-- [Internals](../../guide/rf/rfshotbuf/tx_internal.md) — the tasks, the lock protocol, the findings.
-- [`examples/rf_shot_rx`](../rf_shot_rx/) — the receive half of the same family.
+## Using it
+
+`from waveflow.hw.rf_shot_tx import RfShotTx`, then copy `wire_rf_shot_tx` for the harness: the driver,
+the response sink, the `Rfdc` and its data sink. The receive half is
+[capturing without losing anything](../rf_shot_rx/index.md); the two together are
+[measuring a delay with an address](../rf_shot_loopback/index.md).
+
+## The pages
+
+| page | answers |
+|---|---|
+| [Running it](run.md) | the build rungs, the system flow, the pysim rung as the golden for both streams |
+| [Taking it to RTL](rtl.md) | the XSI gates, what each would catch, the grant wait that must stay a loop |
+
+## Run it
+
+```bash
+cd examples/rf_shot_tx
+python rf_shot_tx_build.py --through pysim       # no toolchain needed
+python rf_shot_tx_build.py                       # through csynth
+cd ../..
+python -m examples.rf_shot_tx.rf_shot_tx_system_build [--abs] [--loop]
+pytest -m xsi tests/examples/test_rf_shot_tx_xsi.py tests/examples/test_rf_shot_tx_abs_xsi.py
+```

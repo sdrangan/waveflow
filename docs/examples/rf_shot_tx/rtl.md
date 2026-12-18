@@ -27,13 +27,13 @@ cycles.
 | measurement | `cmd` | `cmd_loop` | asserted by |
 |---|---|---|---|
 | playout, converter blocks | `(F,3) (P,12) (F,7)` | `(F,3) (P,1) (F,2) (P,1) (F,15)` | `test_the_playout_has_the_recorded_block_shape` |
-| last verdict at cycle | **269** | **500** | `test_the_scenario_was_consumed_and_the_last_verdict_landed_on_the_recorded_cycle` |
+| last verdict at cycle | **273** | **502** | `test_the_scenario_was_consumed_and_the_last_verdict_landed_on_the_recorded_cycle` |
 | DAC words taken | 359 | 359 | `test_the_dac_is_never_starved_on_either_path` |
 | blocks the grid zero-filled | **0** | **0** | *same* |
 | underruns | 1, at cycle 4 | 1, at cycle 4 | *same* |
-| write addresses touched | `192..255` | `192..255` | `test_the_write_addresses_reach_the_last_element_and_no_further` |
+| write addresses touched | `0..63` | `0..63` | `test_the_write_addresses_reach_the_last_element_and_no_further` |
 | both memory ports live on the region | 18 cycles | 55 cycles | `test_the_handover_leaves_a_speculative_read_that_the_design_discards` |
-| read-during-write collisions | **0** | **2** | *same* |
+| read-during-write collisions | **0** | **0** | *same* |
 
 Plus, at `csynth`: **II = 1** on all five pipelined loops — the loader's `take_shot`, `drain_tail`
 and `await_grant`, the player's `play_chunk`, and the re-layout — asserted by
@@ -47,19 +47,19 @@ back-pressures the converter through a handover; the finite path's is a player t
 writing when its passes run out — a failure mode the loop-only predecessor never had to survive,
 because it never stops. Either way the grid fills the gap and this counter says so.
 
-**The last verdict's cycle is a result, not the run's loop bound.** 269 for the finite stream is one
+**The last verdict's cycle is a result, not the run's loop bound.** 273 for the finite stream is one
 accepted load — a one-word header, a grant costing one poll period of the DAC-paced player, and 64
 payload words at one per cycle — plus four refusals, two carrying a full payload to drain. The loop
-stream's 500 is longer because it *accepts* three of its six frames and each acceptance pays the
+stream's 502 is longer because it *accepts* three of its six frames and each acceptance pays the
 grant wait again.
 
-**The two collisions are recorded, not asserted away.** `bram_t2p.v`'s own predicate — same address,
-same cycle, one port writing and the other reading — finds **0** on the finite path and **2** on the
-loop path. They are benign, and the evidence is a *different* test: pysim raises on any read of a
+**The collisions are recorded, not asserted away.** `bram_t2p.v`'s own predicate — same address,
+same cycle, one port writing and the other reading — finds **0** on both paths, but the read port is
+still live on the region through a handover (18 and 55 cycles), so a collision is possible and would be
+benign. The evidence is a *different* test: pysim raises on any read of a
 yielded region, and `test_the_two_backends_agree_after_their_own_transients` shows every played
-sample agrees, so the word is fetched and thrown away. The gate **pins both counts** rather than
-asserting zero, because asserting zero here would be a green bought by choosing a scenario that never
-preempts. Why they happen at all is
+sample agrees, so the word is fetched and thrown away. The gate pins the overlap, the number that carries the claim, and watches the collision count; a
+count of zero does not mean a design that cannot collide. Why they happen at all is
 [in the guide](../../guide/rf/rfshotbuf/tx_internal.md#finding-tx-holds-one-region-rx-holds-two).
 
 ## What the gates would catch

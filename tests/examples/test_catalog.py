@@ -212,3 +212,14 @@ def test_every_example_folder_accounted_for():
     assert not missing, f"folders neither catalogued nor in NOT_CATALOGUED: {sorted(missing)}"
     stale = set(NOT_CATALOGUED) - folders
     assert not stale, f"NOT_CATALOGUED names folders that no longer exist: {sorted(stale)}"
+
+
+def test_the_reference_index_is_generated_from_the_catalog() -> None:
+    """``docs/refexamples/index.md``'s tables are the catalog's pattern and block entries, current."""
+    from examples import catalog_index
+
+    page = catalog_index.PAGE.read_text(encoding="utf-8")
+    assert catalog_index.update(page) == page, "stale: run python -m examples.catalog_index"
+    for e in ENTRIES:
+        if e["kind"] in ("pattern", "block") and e["page"]:
+            assert f"../{e['page'][len('docs/'):]}" in page, e["name"]

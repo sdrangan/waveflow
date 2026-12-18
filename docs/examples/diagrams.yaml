@@ -21,6 +21,11 @@ pages:
   bram_access: {target: "examples.bram_access.bram_access:bram_access_system"}
   mm_fir: {target: "examples.mm_fir.mm_fir_build:system", args: {topology: per_view}}
   markov: {target: "examples.markov.markov_build:system"}
+  state_toy: {target: "examples.state_toy.state_toy:StateAccumSystem", args: {nvec: 5}}
+  bram_ring: {target: "examples.bram_ring.bram_ring:ring_system", args: {n_banks: 4}}
+  ring_stub: {target: "examples.ring_stub.ring_stub:RingStub"}
+  rf_blk_delay: {target: "examples.rf_blk_delay.rf_blk_delay:RfBlkDelaySystem"}
+  cg_pool: {target: "examples.cg_pool.cg_pool:CgPool"}
   # Libraries, RF and systems
   fft_corr: {target: "examples.fft_corr.fft_corr:FftCorr"}
   chest_kr: {target: "examples.chest_kr.chest:ChestEst", sketch: examples/chest_kr/chest_sketch.yaml}

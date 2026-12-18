@@ -27,6 +27,11 @@ from waveflow.mcp.knowledge.roots import repo_root
 #: and so the count in the plan stays honest.
 TOC_EXAMPLES = {
     "aoa_detect",
+    "bram_ring",
+    "cg_pool",
+    "rf_blk_delay",
+    "ring_stub",
+    "state_toy",
     "basic_vec",
     "block_eq",
     "bram_access",
@@ -125,16 +130,16 @@ def test_non_toc_example_directories_are_out_of_the_corpus(index) -> None:
     older directories here are not that.
     """
     listed = {c.example_dir for c in index.cards.values()}
-    excluded = {"examples/toy", "examples/state_toy", "examples/block_scale", "examples/vmac"}
+    excluded = {"examples/toy", "examples/block_scale", "examples/vmac"}
     assert not (listed & excluded)
 
-    for name in ("toy", "state_toy", "block_scale", "vmac"):
+    for name in ("toy", "block_scale", "vmac"):
         result = waveflow_get_example(name)
         assert "error" in result
 
     indexed = {c.path.split("/")[1] for c in index.chunks if c.path.startswith("examples/")}
     # vmac: AXIMMQueue's example, retired from the docs (2026-10-02) so it is not offered as a pattern.
-    for stray in ("toy", "state_toy", "block_scale", "vmac"):
+    for stray in ("toy", "block_scale", "vmac"):
         assert stray not in indexed, f"examples/{stray} leaked into the index"
 
 

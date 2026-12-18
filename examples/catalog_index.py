@@ -1,0 +1,77 @@
+"""The reference examples' lists in ``docs/refexamples/index.md``, generated from ``examples/catalog.yaml``.
+
+The page keeps its prose; the tables between the ``<!-- catalog:begin -->`` and ``<!-- catalog:end -->``
+markers are written here, one row an entry, so the page cannot drift from the catalog.
+``tests/examples/test_catalog.py`` checks the page is current.  Regenerate with
+
+    python -m examples.catalog_index
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+CATALOG = REPO / "examples" / "catalog.yaml"
+PAGE = REPO / "docs" / "refexamples" / "index.md"
+BEGIN, END = "<!-- catalog:begin -->", "<!-- catalog:end -->"
+
+
+def _title(page: str) -> str:
+    text = (REPO / page).read_text(encoding="utf-8")
+    m = re.search(r"^title:\s*(.+)$", text, re.M)
+    return m.group(1).strip().strip('"') if m else Path(page).parent.name
+
+
+def _cell(s: str) -> str:
+    return s.replace("|", "\\|").strip()
+
+
+def _table(entries: list[dict], *, uses: bool) -> list[str]:
+    head = "| example | what it shows | patterns | checked |" if not uses else \
+           "| example | what it shows | drives | checked |"
+    rows = [head, "|---|---|---|---|"]
+    for e in entries:
+        link = f"[{_title(e['page'])}](../{Path(e['page']).relative_to('docs').as_posix()})"
+        third = ", ".join(f"`{u}`" for u in e["uses"]) if uses else ", ".join(e["patterns"])
+        rows.append(f"| {link} | {_cell(e['summary'])} | {third} | {', '.join(e['checked'])} |")
+    return rows
+
+
+def render() -> str:
+    """The generated part of the page, markers included."""
+    entries = [e for e in yaml.safe_load(CATALOG.read_text(encoding="utf-8"))["entries"] if e.get("page")]
+    pats = [e for e in entries if e["kind"] == "pattern"]
+    # The legacy host-launched path last: new designs do not start from it.
+    pats.sort(key=lambda e: "host-launched" in e["patterns"])
+    lib = [e for e in entries if e["kind"] == "block" and e.get("source") == "library"]
+    tpl = [e for e in entries if e["kind"] == "block" and e.get("source") == "template"]
+    out = [BEGIN, "", "## Patterns", "",
+           "How to write your own kernel or device: the smallest checked design for each construct.", ""]
+    out += _table(pats, uses=False)
+    out += ["", "## Blocks", "", "A library block in a harness: how to drive it and what it costs.", ""]
+    out += _table(lib, uses=True)
+    out += ["", "## Templates", "",
+            "A one-off datapath with no library block, measured so a similar block can be estimated: "
+            "copy it and change it rather than import it.", ""]
+    out += _table(tpl, uses=True)
+    out += ["", END]
+    return "\n".join(out)
+
+
+def update(text: str) -> str:
+    i, j = text.index(BEGIN), text.index(END) + len(END)
+    return text[:i] + render() + text[j:]
+
+
+def main() -> int:
+    PAGE.write_text(update(PAGE.read_text(encoding="utf-8")), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -5,206 +5,135 @@ nav_order: 19
 has_children: true
 audience: python
 example_dir: examples/rf_shot_loopback
-summary: "The worked example for the RfShotTx / RfShotRx pair with absolute indexing on: one converter carrying both directions, a path with a bulk delay between them, and both buffers indexing absolutely. The channel delay is then a difference of memory addresses — read off a window header and one sample value, with no timestamps and no correlator. Covers why the reading aliases at one buffer, why an address cannot tell a path delay from an epoch offset, and why the two loads are spaced more than a pass apart."
+summary: "The RfShotTx / RfShotRx pair closed through one converter with absolute indexing on, a bulk delay (RfSampDelay) on a node between them: the channel delay is a difference of memory addresses, read off a window header and one sample value, with no timestamps and no correlator. A sample sent from mem[j] arrives at mem[(j + D) mod depth]. Every one of 4576 captured samples reads 160 = the 96-sample path plus the 64-sample declared loop latency. Covers why the reading aliases at one buffer, why an address cannot tell a path delay from an epoch offset, and why two loads must be spaced more than a pass apart. pysim only: each buffer is RTL-gated in its own example."
 ---
 
 # Measuring a delay with an address
 
-**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+## Learning objectives
 
-`examples/rf_shot_loopback` closes [`RfShotTx`](../../guide/rf/rfshotbuf/tx.md) and
-[`RfShotRx`](../../guide/rf/rfshotbuf/rx.md) through one converter, with a path between them that
-delays the samples, and both buffers built with
-[`absolute_index = 1`](../../guide/rf/rfshotbuf/tx_options.md#absolute-indexing--absolute_index).
+1. **Read a channel delay as a difference of memory addresses**: both shot buffers built with
+   `absolute_index = 1` on one converter, and the declared loop latency subtracted
+   ([Driving it](#driving-it); `test_the_channel_delay_is_an_address_difference`,
+   `test_the_loop_latency_is_declared_rather_than_fitted`).
+2. **Choose the buffer against the delay measured**: the reading is known only modulo one buffer
+   ([Estimating](#estimating-a-configuration-not-measured); `test_the_reading_aliases_at_one_buffer`,
+   `test_the_geometry_is_chosen_against_the_delay_being_shown`).
+3. **Tell a path delay from an epoch offset**, which an address cannot: tie both epochs to one converter
+   (`test_an_epoch_offset_moves_the_reading_exactly_as_a_path_delay_does`,
+   `test_the_epochs_are_tied_by_the_converter_and_not_by_the_testbench`).
+4. **Space two loads more than a pass apart** under absolute indexing, or the first waveform never plays
+   while both are answered `SHOT_LOADED` (`test_the_first_waveform_is_lost_when_the_loads_are_too_close`,
+   `test_both_waveforms_reach_the_air_because_the_loads_are_spaced`).
 
-**The result it exists for:**
+## What it computes
 
-> A sample sent from `mem[j]` arrives at `mem[(j + D) mod depth]`. **The channel delay is a
-> difference of memory addresses** — read off a window header and one sample value, with no
-> timestamps, no correlator and no cross-spectrum.
+[`RfShotTx`](../../guide/rf/rfshotbuf/tx.md) and [`RfShotRx`](../../guide/rf/rfshotbuf/rx.md), both built
+with [`absolute_index = 1`](../../guide/rf/rfshotbuf/tx_options.md#absolute-indexing--absolute_index),
+closed through one `Rfdc` carrying both directions, with a bulk delay between them:
+
+```mermaid
+flowchart LR
+  tx["RfShotTx (absolute)"] --> rfdc_tx["Rfdc.tx_rf"]
+  rfdc_tx -- "RFSampIF" --> dly["RfSampDelay (96 samples)"]
+  dly -- "RFSampIF" --> rfdc_rx["Rfdc.rx_rf"]
+  rfdc_rx --> rx["RfShotRx (absolute)"]
+```
+
+A sample sent from `mem[j]` arrives at `mem[(j + D) mod depth]`: **the channel delay is a difference of
+memory addresses.** The figure has no time axis; both panels are one address axis, one buffer wide, and
+the waveform sits at `a` on top and `a + 160` below.
 
 ![The transmitter's memory and the receiver's memory, on one address axis](./images/address_delay.svg)
 
-There is no time axis on that figure, and that is the point. Both panels are the *same* address axis,
-one buffer wide: the waveform sits at address `a` on top and at `a + 160` on the bottom, and the
-`160` is what the gate reads.
+| parameter | value | why |
+|---|---|---|
+| one buffer | 64 words = 256 samples | larger than the delay measured: the reading aliases at one buffer |
+| the path, `RfSampDelay.delay_samp` | 96 samples | not a multiple of the 64-sample block nor of the 128-sample window, so a right reading cannot come from a block or window index; a multiple of `samp_per_word`, since an address is a word |
+| the waveform | a ramp of 256 codes from 1000 | `code - base` is the address it was sent from; a non-zero start, because `FILLER` is zero |
 
-## Learning objectives
+The [block diagram](diagram.html) is drawn from the example's testbench, `RfShotLoopbackTB`.
 
-What this adds to [Playing a stored waveform](../rf_shot_tx/index.md#learning-objectives) and
-[Capturing without losing anything](../rf_shot_rx/index.md#learning-objectives), in the order the page
-teaches it:
+## Driving it
 
-1. Close a transmit and a receive buffer through **one converter carrying both directions**, with a
-   bulk delay on a node between them, both buffers indexing absolutely.
-2. Read the channel delay as a **difference of memory addresses**, from a window header and one sample
-   value, and subtract the loop's declared latency from it.
-3. Show that the reading **aliases at one buffer**, and pick the geometry against the delay measured.
-4. Show that an **epoch offset** moves the reading exactly as a path delay does.
-5. Space two loads more than a pass apart, and show that loads too close lose the first waveform while
-   both are answered `SHOT_LOADED`.
+1. **Send.** The transmitter is loaded with the ramp and told `SHOT_LOOP`. Built absolute, sample *j* is
+   written at `mem[j]` and played there: the read pointer counts every word emitted since reset.
+2. **Close the loop.** `Rfdc.tx_rf` → `RfSampDelay` → `Rfdc.rx_rf`. The delay is on a **node**, never on
+   an edge: an edge only records a quantity, and a path delay must stay a different thing from an epoch
+   offset. It is a bulk delay in whole samples, no interpolation.
+3. **Capture and read.** The receiver writes what arrives at `mem[k mod depth]`. Each window carries its
+   `base_addr`, and
+   [`window_abs_index()`](../../guide/rf/rfshotbuf/rx.md#absolute_index--when-a-drop-is-a-hole-rather-than-a-shift)
+   turns it into an absolute position. For every captured sample, the sent address is its code minus the
+   base, the arrival address is `window_abs_index(...) × samp_per_word + offset`, and the delay is the
+   difference modulo one buffer.
 
-## Read this first: it aliases at `depth`
+**One converter carries both directions.** `Rfdc` holds `n_rx` and `n_tx` in one module because the TX
+and RX sample counters must hold a fixed relation; two converters would be two epochs, and a difference
+of addresses on two unrelated counters would mean nothing. One node sets `t0` on every interface it
+binds; `RFSampIF.set_t0` refuses a second, different owner.
 
-The reading is a difference of *addresses*, so it is only ever known **modulo one buffer**. A path
-delay of `D` and one of `D + depth × samp_per_word` produce **the same number**, and there is nothing
-in the capture that could warn you.
-
-So the geometry is chosen against the delay being measured. Here one buffer is 64 words = **256
-samples** and the demonstrated delay is **96 samples**, comfortably inside it.
-`test_the_reading_aliases_at_one_buffer` drives a path of `96 + 256 = 352` and asserts it reads 96 —
-the rule's other half, gated rather than left as a caveat.
-
-What the two runs *do* differ in is how much silence arrives before the first sample: a longer path
-holds more of it. That is exactly the information an address discards and a timestamp keeps, and the
-same gate asserts it, so that the aliasing claim is not comparing a run with itself.
-
-## Why one converter carries both directions
-
-`Rfdc` holds `n_rx` and `n_tx` in one module because *"the TX and RX sample counters must hold a
-fixed relation, and that is a property of the converter."* **This is the first thing in the repo to
-exercise that.** Two converters would be two epochs, and a difference between addresses on two
-unrelated counters would mean nothing at all.
-
-One node sets `t0` on every interface it binds, so the two grids share an origin *structurally* —
-not because two testbench fields happen to agree. `RFSampIF.set_t0` refuses a second, different
-owner outright.
-
-## The three steps
-
-### 1. Send a waveform and look at what comes out of the converter
-
-The transmitter is loaded with a ramp of exactly one buffer — 256 distinguishable codes — and told
-`SHOT_LOOP`, so it plays forever. Because it is built absolute, sample *j* of that waveform is
-written at `mem[j]` **and played there**: the read pointer counts every word the design has emitted
-since reset, so it is a timestamp rather than a position inside the current shot.
-
-**The waveform starts at a non-zero code (1000), and that is load-bearing.**
-[`FILLER`](../../guide/rf/rfshotbuf/tx.md) is zero, so a waveform whose first sample were zero would
-make the filler-to-signal transition ambiguous — in the playout log, in the figure, and in the
-measurement itself, which skips filler because filler was never sent from an address.
-
-What validates this step is the **playout log**, not a wall-clock: `examples/rf_shot_tx`'s gates
-align on each backend's own filler→play transitions rather than demanding the two agree about when
-playing started. That is what makes the loosely-timed model usable here — the two backends disagree
-about *which pass* a shot lands in and agree exactly about *phase within the pass*, and phase is what
-this measurement uses.
-
-### 2. Close the loop with a path that has a delay in it
-
-`Rfdc.tx_rf` → `RFSampIF` → **`RfSampDelay`** → `RFSampIF` → `Rfdc.rx_rf`.
-
-The delay is on a **node**, never on either edge. `rf_sample_if`'s own rule is *"if the edge can only
-record a quantity and never apply it, it does not belong on the edge"*, and the reason it matters
-here is the next section: a reader has to be able to tell a path delay from an epoch offset, which is
-only possible if they are two different things.
-
-It is a **bulk** delay, in whole samples, with no interpolation — a fractional delay is a filter, and
-a filter would be a second signal-processing implementation nobody cross-checks. The demonstrated 96
-is deliberately awkward: not a multiple of the 64-sample converter block and not a multiple of the
-128-sample window, so a reading that came out right could not have come from a block index or a
-window index. It *is* a multiple of `samp_per_word`, because an address is a word.
-
-### 3. Capture it, and read the delay off the addresses
-
-The receiver is absolute too, so it writes what arrives at `mem[k mod depth]` where *k* counts every
-sample the converter has handed it since reset. Each announced window carries its `base_addr`, and
-[`window_abs_index()`](../../guide/rf/rfshotbuf/rx.md#absolute_index--when-a-drop-is-a-hole-rather-than-a-shift)
-turns that into the window's absolute position. Then, for every captured sample:
-
-| question | answered by |
-|---|---|
-| which address was it **sent** from? | its code — the waveform is a ramp filling one buffer, so `code - base` *is* the address |
-| which address did it **arrive** at? | `window_abs_index(...) × samp_per_word + offset`, from the header |
-| the delay | the difference of the two, modulo one buffer |
-
-**Every one of 4576 captured samples returns the same difference.** Unanimity is the assertion, not a
-side effect: a transmitter that slipped a pass, a receiver that mis-addressed one window, or a block
-lost anywhere on the loop each produce a capture that still looks like a waveform and still passes
-every counter — and each puts a second value in that histogram.
-
-## The number has two terms, and only one is the path
-
-The raw reading is **160**, and the path was configured with **96**. The difference is not a fudge:
+**The two terms of the reading.** The raw difference is the path plus the loop's latency:
 
 | term | samples | what it is |
 |---|---|---|
-| the path | 96 | `RfSampDelay.delay_samp` — what this example is measuring |
-| the loop | 64 | one converter block, **declared** by the graph |
-| raw address difference | **160** | what the capture carries |
+| the path | 96 | `RfSampDelay.delay_samp`: what is measured |
+| the loop | 64 | one converter block, **declared** by the graph (`RfShotLoopbackTB.loop_blk_latency`): a block is collected at its grid tick and sent across the following period |
+| raw address difference | 160 | what the capture carries |
 
-A converter cannot emit samples it has not yet collected, so a block exists at its grid tick and is
-transmitted across the *following* period. `RfShotLoopbackTB.loop_blk_latency` sums that hop with
-what the nodes on the path declare — exactly as `examples/rf_loopback` does — and the measurement
-subtracts it. It is **declared, not fitted**, and
-`test_the_loop_latency_is_declared_rather_than_fitted` shows so by driving the path at zero: the
-reading is then exactly 64.
+**An epoch offset reads as a path delay.** Starting the transmit tile one block late, path untouched,
+moves the reading 160 → 224, as a longer path would. Multi-tile synchronization pins `t0_tx ≡ t0_rx` so
+that what is left is the path; the example sets both epochs explicitly. The gate moves `t0_tx`: a later
+receive tile only cancels latency the loop already has, then a block waits in a queue.
 
-## An address cannot tell you *why* it moved
+**Space the loads.** Under absolute indexing a playout is deferred to the next buffer boundary, and a
+load arriving inside that window cancels the arm outright yet is still answered `SHOT_LOADED`; only the
+capture shows it. The two loads here are separated by eight refused frames whose payloads must drain:
+four is the threshold at this geometry.
 
-An RX address offset has two causes:
+## Measured
 
-* a **path** delay — *this path delivers later*;
-* an **epoch** offset — `t0` on the converter, *this tile's counter started later*.
+pysim only (`tests/examples/test_rf_shot_loopback.py`; no toolchain). The build's `pysim` rung files
+what it measured in `results/rf_shot_loopback_pysim.json`.
 
-`test_an_epoch_offset_moves_the_reading_exactly_as_a_path_delay_does` starts the transmit tile one
-block late with the path untouched, and the reading moves by exactly one block: 160 → 224. **The same
-move a longer path would have made.**
+| measurement | value | asserted by |
+|---|---|---|
+| the address difference, every captured sample | 160 on all 4576 samples | `test_the_channel_delay_is_an_address_difference` |
+| the same with the path at zero | 64: the loop latency alone | `test_the_loop_latency_is_declared_rather_than_fitted` |
+| a path of 96 + 256 = 352 samples | reads 96: aliased at one buffer | `test_the_reading_aliases_at_one_buffer` |
+| the transmit tile one block late | 160 → 224 | `test_an_epoch_offset_moves_the_reading_exactly_as_a_path_delay_does` |
+| loads separated by zero or two refused frames | the first waveform never reaches the air | `test_the_first_waveform_is_lost_when_the_loads_are_too_close` |
+| words lost anywhere on the loop | 0 | `test_the_run_loses_nothing_anywhere_on_the_loop` |
 
-That is what MTS buys you. `t0_tx ≡ t0_rx` pins the epoch to zero so that what is left in the address
-is the path — and `Rfdc` models a non-zero value as *"a tile deliberately started late, or a measured
-MTS residual"*. This example sets both epochs explicitly rather than inheriting a default: an
-assumption you cannot see in the graph is one you will forget you made.
+There is no RTL rung: both buffers are synthesized and RTL-gated at `absolute_index = 1` in their own
+examples, and closing the loop at RTL would need a second locked memory in one kernel and a C++ twin of
+the path's delay. A fractional delay is not modelled.
 
-{: .note }
-The gate moves `t0_tx` and not `t0_rx`, and the asymmetry is a property of the model rather than a
-preference. Starting the *receive* tile later can only cancel structural latency the loop already
-has; past that a block simply waits in a queue. A gate that swept `t0_rx` would be asserting a
-saturation curve rather than a correspondence.
+## Estimating a configuration not measured
 
-## Why the two loads are spaced
+The reading is `(path + loop latency) mod (depth × samp_per_word)`, where the loop latency is what the
+graph declares (one converter block here, plus whatever the nodes on the path declare). Choose `depth` so
+that one buffer is longer than the largest path delay plus the loop latency; the delay resolves to a
+word, `samp_per_word` samples. Space consecutive loads by more than one pass of the buffer.
 
-Under absolute indexing a playout is deferred to the next buffer boundary, and **a load arriving
-inside that window cancels the arm outright** — and is still answered `SHOT_LOADED`. Nothing on the
-command path can tell you; only the capture can.
+## Using it
 
-`examples/rf_shot_tx`'s `cmd_loop` scenario is the demonstration: at `absolute_index = 1` it plays
-*nothing at all*. So this example separates its two loads with **eight** refused frames whose full
-payloads have to drain, which is what buys the transmitter a whole pass of airtime in between. Four
-is the measured threshold at this geometry; `test_the_first_waveform_is_lost_when_the_loads_are_too_close`
-runs it at zero and two and asserts the first waveform never reaches the air while both commands are
-still answered `SHOT_LOADED`.
+Copy `examples/rf_shot_loopback/rf_shot_loopback.py`'s testbench (`RfShotLoopbackTB`): import
+`RfShotTx` from `waveflow.hw.rf_shot_tx`, `RfShotRx` from `waveflow.hw.rf_shot_rx`, `RfSampDelay` from `waveflow.simulation.rf_tb`, one `Rfdc`
+with `n_rx = n_tx = 1`, both buffers with `absolute_index = 1`. A loopback cannot isolate a TX defect from
+an RX one, so keep [`rf_shot_tx`](../rf_shot_tx/index.md) and [`rf_shot_rx`](../rf_shot_rx/index.md) as
+the per-design contracts (`test_the_two_standalone_examples_are_untouched`).
 
-Both waveforms then play, and the reading is unanimous across *both* of them — which is the part a
-single waveform could not show: the correspondence is a property of the addressing, not of one
-payload.
+## The pages
 
-## A third example, not a replacement
+| page | answers |
+|---|---|
+| [Running it](run.md) | the build rungs, what `pysim` files and why, why there is no codegen rung, the gates |
 
-`examples/rf_shot_tx` and `examples/rf_shot_rx` stay, with their gate sets untouched. **A loopback
-cannot isolate a TX defect from an RX one** — a wrong address here could be either end — so those two
-remain the per-design contracts and this one adds only the pair's claims:
+## Run it
 
-* the address difference, and that it equals the configured delay;
-* that it aliases at one buffer;
-* that the two ends agree on one phase;
-* that an epoch offset is indistinguishable from a path delay.
-
-## What is not built
-
-**There is no RTL rung.** Both designs in this graph are synthesized and RTL-gated by their own
-examples at this very `absolute_index = 1` — 17 gates for the transmitter, 12 for the receiver.
-Closing the loop at RTL would need a second locked memory inside one kernel and a C++ twin for the
-path's delay, and would re-derive a number two green gate sets already stand behind. The decision and
-what it would take to change it are recorded in [PR #202](https://github.com/sdrangan/waveflow/pull/202).
-
-**And a fractional delay is not modelled.** The path shifts by whole samples. Interpolation is signal
-processing, and this example is about what an address means.
-
-## Next
-
-- [Running it](./run.md) — the build rungs and what each produces.
-- [Options and what is not built](../../guide/rf/rfshotbuf/tx_options.md) — the design space this
-  example sits at one point of.
-- [Transmit — `RfShotTx`](../../guide/rf/rfshotbuf/tx.md) and
-  [Receive — `RfShotRx`](../../guide/rf/rfshotbuf/rx.md) — the two halves.
+```bash
+cd examples/rf_shot_loopback
+python rf_shot_loopback_build.py --through pysim      # the measurement
+python rf_shot_loopback_build.py                      # through the figure
+```

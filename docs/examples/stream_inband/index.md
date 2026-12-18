@@ -1,61 +1,41 @@
 ---
 title: Streaming polynomial
 parent: Reference examples
-grand_parent: Examples
 nav_order: 9
 has_children: true
 example_dir: examples/stream_inband
 summary: "The command-response contract between a host and a streaming kernel, taught on a polynomial accelerator. Commands and their configuration travel on the input stream -- each DATA header carries its own coefficients -- responses on the output stream, and AXI-Lite carries only ap_start/ap_done and a halted/error/tx_id status. On an error the kernel closes its output burst with TLAST and returns; the host resets and starts again. Seven numbered rules, the reason for each, the alternatives and why they are worse, then the build: a pure bit-exact model, pysim, a hand-written C++ body behind a generated boundary, csim and cosim at 32 and 64 bits, all checked against expected responses computed from intent."
 ---
 
-# Streaming polynomial: the command-response contract
-
-{: .note }
-> Start with [Free-running polynomial](../stream_kernel/index.md): the same arithmetic as a free-running
-> kernel, the shape most accelerators take and the one the docs now teach first. This page is the
-> host-activated form, with `ap_start`, `ap_done` and a status register.
+# Streaming polynomial: the host-launched command-response contract
 
 ## Learning objectives
 
-What this adds to [Register mapped simple function](../regmap/index.md#learning-objectives), in the
-order the pages teach it:
+1. **State a host-launched streaming kernel's contract as numbered rules** -- commands and their
+   configuration in-band, AXI-Lite for control and status only, nothing carried over, the status cleared at
+   every activation -- and check a design against them ([the contract](#the-contract);
+   `test_the_coefficients_do_not_carry_over`, `test_the_header_carries_the_coefficients`).
+2. **On an error, set the status, close the output burst with TLAST and return**; on the host, reset before
+   the next `ap_start` ([the error path](error_path.md);
+   `test_the_error_scenarios_halt_and_close_the_output_burst`).
+3. **Write the body by hand behind a generated boundary** and check it in csim and cosim at 32 and 64 bits
+   against responses computed from intent ([code generation](02_hls_codegen.md),
+   [C simulation](03_csim_verification.md); `test_the_committed_body_is_used_not_a_stub`,
+   `test_vitis_csim_cosim_and_timing`).
 
-1. State a host-activated streaming kernel's **contract** as numbered rules -- commands and their
-   configuration in-band, AXI-Lite for control and status only, nothing carried over between commands,
-   the status cleared at every activation -- and check a design against them.
-2. On an error, set the status, close the output burst with TLAST and return; on the host, reset the
-   accelerator and its stream path before the next `ap_start`.
-3. Read a failing command off a co-simulation waveform.
-4. Write the kernel body by hand behind a generated boundary, and check it in csim and cosim at 32 and
-   64 bits against expected responses computed from intent.
+## What it shows
 
-What is the contract between a host and a command-driven streaming kernel?  This example
-answers it with a small accelerator that evaluates a polynomial
+**The legacy host-launched path**, kept as its one example: `ap_start`, `ap_done`, a status register map
+over AXI-Lite, a sequential testbench, csim and cosim. New designs are free-running: start from
+[Free-running polynomial](../stream_kernel/index.md), the same arithmetic as a `FreeRunMod`.
 
-$$
-y = c_0 + c_1 x + c_2 x^2 + c_3 x^3
-$$
-
-on bursts of float32 samples.  The arithmetic is deliberately trivial so that everything here is
-about the **protocol**: what crosses each interface, who is responsible for what, and what happens
-when something goes wrong.  The same contract fits most streaming accelerators you will build.
-
-## The protocol
+A polynomial $y = c_0 + c_1 x + c_2 x^2 + c_3 x^3$ on bursts of float32 samples, as a `HostActivated`
+kernel. Control travels **in-band**: each command is a header ahead of its samples on `in_stream`, and the
+kernel runs one loop over the commands until an `END` command (or an error) ends the run; `out_stream`
+carries a response header and the results for each `DATA` command; AXI-Lite carries only `ap_start`,
+`ap_done` and the status registers `halted`, `error` and `tx_id`.
 
 ![The host sends commands on in_stream and receives responses on out_stream; AXI-Lite carries only ap_start, ap_done and the status registers](images/protocol.svg)
-
-Control travels **in-band**: each command is a header ahead of its samples on the same stream, and
-the kernel runs one loop over the commands until an `END` command (or an error) ends the run.  The
-kernel has three interfaces:
-
-- **`in_stream`** (AXI4-Stream, host → kernel) carries **commands**.  A `DATA` command is a header
-  -- its `tx_id`, the sample count `nsamp`, and the four coefficients -- followed by a burst of
-  `nsamp` samples.  An `END` command is a header alone.
-- **`out_stream`** (AXI4-Stream, kernel → host) carries **responses**: for each `DATA`, a response
-  header echoing its `tx_id`, then the `nsamp` results.
-- **AXI-Lite** carries **control and status only**: the host starts the kernel with `ap_start`, the
-  kernel signals `ap_done` when it returns, and the host then reads three status registers --
-  `halted`, `error` and `tx_id`.
 
 ## The contract
 
@@ -109,54 +89,7 @@ network function -- is a different design: a free-running kernel that resynchron
 That is the free-running flow (`FreeRunMod`; see [the shapes a design takes](../../guide/systems/command_response.md#the-shape)),
 not this one.
 
-## Reading this example
-
-The first pages are about the contract; the later ones follow the build.
-
-1. [Protocol and interfaces](./protocol.md) -- what crosses each interface, word by word, at
-   32 and 64 bits; when to add a footer.
-2. [Why this contract](./why_not.md) -- the alternatives, and what goes wrong with each.
-3. [The error path](./error_path.md) -- a failing command on the wire, from a co-simulation
-   waveform.
-4. [Decisions your spec must make](./decisions.md) -- a checklist for adapting the pattern to
-   your own accelerator.
-5. [Python model](./01_python_golden_model.md) -- how we know the Python model is right.
-6. [Code generation](./02_hls_codegen.md) -- what Waveflow writes and what you write.
-7. [C simulation](./03_csim_verification.md) -- how C simulation checks the error paths.
-8. [C synthesis](./04_csynth_resources.md) -- what was built, and whether every loop reaches II = 1.
-9. [RTL co-simulation timing](./05_cosim_timing.md) -- what co-simulation tells us that C
-   simulation cannot.
-
-A supplementary page covers [reading the protocol off a waveform](./poly_axi_stream.md).
-
-## The build
-
-[`poly_build.py`](https://github.com/sdrangan/waveflow/blob/main/examples/stream_inband/poly_build.py)
-runs the whole flow as one build graph, at both stream widths:
-
-```
-   Python model               →  scenarios, py_model, check_model,
-                                 py_sim, check_pysim, extract_py_timing_w32/_w64
-        │
-        ▼
-   Code generation            →  gen_include, sources, gen_kernel
-        │
-        ▼
-   C simulation               →  csim, check_csim
-        │
-        ▼
-   C synthesis                →  csynth_w32/_w64, inspect_synth_w32/_w64
-        │
-        ▼
-   RTL co-simulation          →  check_cosim, extract_cosim_timing_w32/_w64,
-                                 validate_timing_w32/_w64, error_vcd, summary
-```
-
-Every stage -- the pure model, pysim, C simulation, co-simulation -- is checked against the same
-**expected responses**, computed from what each scenario *intends* rather than from any
-implementation, so two implementations cannot agree by sharing a mistake.
-
-## Files
+## The files
 
 | File | What it holds | Written by |
 | --- | --- | --- |
@@ -172,6 +105,38 @@ implementation, so two implementations cannot agree by sharing a mistake.
 `gen/`, `include/`, `data/`, `results/` and the Vitis projects are build output and are not
 committed.
 
+## The trap
+
+**An error path that leaves the output burst open, or a host that does not reset, hangs the next run.** A
+DMA receiving the output waits for a TLAST that never comes, and commands queued behind the failed one are
+still in the input FIFO. Rule 6 closes the burst and returns; rule 7 resets. The error scenarios are
+checked in the model, in pysim and in csim and cosim at both widths
+(`test_the_error_scenarios_halt_and_close_the_output_burst`, `test_vitis_csim_cosim_and_timing`), and
+`test_the_checker_rejects_wrong_answers` checks that the checker can fail.
+
+## Checked by
+
+- Python: `tests/examples/test_poly_demo.py` (the model, pysim, the error scenarios at 32 and 64 bits, the
+  timing model) and `tests/examples/test_poly_codegen.py` (the generated boundary and the committed body).
+- csim and cosim (`-m vitis`): `test_vitis_csim_cosim_and_timing`, Vitis HLS 2025.1, `xc7z020`.
+
+## The pages
+
+| page | answers |
+|---|---|
+| [Protocol and interfaces](protocol.md) | what crosses each interface, word by word, at 32 and 64 bits; the register map; when to add a footer |
+| [Why this contract](why_not.md) | the alternatives, and what goes wrong with each |
+| [The error path](error_path.md) | a failing command on the wire, from a co-simulation waveform |
+| [Decisions your spec must make](decisions.md) | a checklist for adapting the pattern |
+| [Python model](01_python_golden_model.md) | how the Python model is known to be right |
+| [Code generation](02_hls_codegen.md) | what Waveflow writes and what you write |
+| [C simulation](03_csim_verification.md) | how csim checks the error paths |
+| [C synthesis](04_csynth_resources.md) | what was built, and whether every loop reaches II = 1 |
+| [RTL co-simulation timing](05_cosim_timing.md) | what cosim tells that csim cannot |
+| [Reading the protocol off a waveform](poly_axi_stream.md) | the bursts on the AXI-Stream signals |
+
+## Run it
+
 ```bash
 python examples/stream_inband/poly_build.py --through check_pysim   # Python only
 python examples/stream_inband/poly_build.py --through summary       # everything, with Vitis
@@ -185,7 +150,3 @@ python examples/stream_inband/poly_build.py --through summary       # everything
 2. Why does the kernel clear its status at the start of a run, rather than leaving it to the host?
 3. Two consecutive `DATA` commands carry different coefficients.  Which coefficients does each use,
    and which rule guarantees it?
-
----
-
-Next: [Protocol and interfaces →](./protocol.md)

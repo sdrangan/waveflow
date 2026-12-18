@@ -4,93 +4,90 @@ parent: Reference examples
 nav_order: 5
 has_children: true
 example_dir: examples/fir_block
-summary: "The first design in the tree whose firings are not independent. A block FIR has to carry two things from one firing to the next, with different lifetimes — the coefficients, loaded once, and the tail of the previous block — so both are storage the module itself owns and declares with add_state. In fixed point, as a four-module composite, RTL-gated and resource-modelled: the advanced counterpart to the vector multiply."
+summary: "State across firings, the pattern: a block FIR that carries two things from one firing to the next with different lifetimes -- the coefficients, loaded once by LOAD_TAPS, and the tail of the previous block -- both declared with add_state and a reset path. In fixed point with a derived accumulator, as a four-module composite, with two hand-written HLS bodies (serial and lane-unrolled) for one specification, a stateless golden with falsification tests, the RTL gate under XSI, and a resource model fitted from a 24-point sweep."
 ---
-# Block FIR — a stateful accelerator, in fixed point, built two ways
+# Block FIR with state
 
-**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+## Learning objectives
 
-This example builds on [`interleaver`](../interleaver/). That one added a real **compute** stage to a
-data mover; every firing of it was still *independent* — a gather reads its inputs, writes its outputs,
-and remembers nothing. `fir_block` is the first design in the tree where that stops being true.
+1. **Give a module memory between firings with `add_state`**: state loaded once and held (the taps),
+   state carried to the next firing (the tail), each with a declared reset path, and check that it
+   survives at RTL ([cross-firing state](state.md), [RTL simulation](rtlsim.md);
+   `test_carry_is_the_previous_block_tail`, `test_rtl_matches_golden_across_reload_and_carry`).
+2. **Prove a stateful gate can fail**: a stateless golden over the whole signal, and one falsification
+   test per kind of state that breaks it on purpose ([testbench](testbench.md);
+   `test_broken_carry_fails_the_gate`, `test_broken_tap_reload_fails_the_gate`).
+3. **Write two HLS bodies for one specification** -- one output an iteration, or a lane an iteration --
+   selected by a compile-time parameter and held to one golden ([the two kernels](kernels.md);
+   `test_both_realizations_share_one_golden`, `test_realization_selects_the_task_body_and_its_throughput`).
+4. **Keep every stage's token path uniform across opcodes**, so a command with no output still issues a
+   zero-length transfer and completes ([module overview](firblock.md);
+   `test_load_taps_writes_nothing_but_still_completes`).
 
-A block FIR filters a signal `y[i] = Σₖ h[k]·x[i−k]` one **block** at a time. Two things therefore have
-to survive from one firing to the next:
+## What it shows
 
-1. the **coefficients** `h`, loaded once by a `LOAD_TAPS` command and read by every `FILTER` after it;
-2. the **tail** of the previous block — the last `T−1` samples — because `y[0]` of a block needs samples
-   that arrived in the *previous* one.
+A block FIR, `y[i] = sum_k h[k] x[i-k]`, filtered one block a command. `LOAD_TAPS` loads the
+coefficients; each `FILTER` needs the previous block's last `T-1` samples. Both are storage the module
+owns, declared with [`add_state`](../../guide/memory/hwstate.md), in one fixed-point format with the
+accumulator derived from the [format algebra](../../guide/schema/python/fixpoint.md). Four modules in a
+composite ([block diagram](diagram.html)); the compute stage has a serial and an unrolled body.
 
-Neither is a buffer passed between components, and neither is memory on the far side of a bus. Both are
-storage the module *owns*, declared with [`add_state`](../../guide/memory/hwstate.md). That is the
-headline of this example, and it is why the design is a filter rather than something smaller: it needs
-**two flavours of state with different lifetimes in one module**, so no single-flavour toy can stand in
-for it.
+## The files
 
-Two other things come with the territory. A filter is arithmetic, so this is the example where the
-[fixed-point](../../guide/schema/python/fixpoint.md) story is told end to end — one format for samples,
-coefficients and output, and an accumulator that is **derived** rather than hand-sized. And a filter is
-a *loop*, so it is the natural place to show that the same specification can be realized more than one
-way: `fir_block` ships **two hand-written kernels** computing bit-identical results, selected by one
-parameter, and measures what each costs.
+| file | what to copy from it |
+|---|---|
+| `examples/fir_block/fir_block.py` | `add_state` for the taps and the tail, the derived accumulator format, the four-module composite, `unroll_lane` choosing the body |
+| `examples/fir_block/fir_compute_serial_task.h` | the serial body: a delay line seeded from the tail, one output an iteration |
+| `examples/fir_block/fir_compute_unroll_task.h` | the lane-unrolled body: a whole lane of outputs an iteration |
+| `examples/fir_block/fir_cmd_rx_task.h` | the command split into a descriptor per opcode |
+| `examples/fir_block/fir_block_sim.py` | the scenario writer and the stateless golden |
+| `examples/fir_block/fir_block_build.py`, `fir_block_system_build.py` | the build DAG: pysim, codegen, csynth, the RTL run |
+| `examples/fir_block/fir_block_resource.py`, `fir_block_sweep.py`, `fir_block_corpus.py` | the resource model, the sweep and its committed results |
 
-## On the word "firing"
+## The trap
 
-This example needs two words that are easy to conflate, so they are used strictly throughout:
+**The seed of the delay line.** Each iteration shifts before it accumulates, so the seed is the state at
+the top of the first iteration, one index off the invariant at multiply time (`dline[j] = carry[NTAP-2-j]`,
+not `carry[NTAP-1-j]`). The wrong seed synthesizes and passes the first block, which starts from zeros;
+only the second block's first samples are wrong ([the two kernels](kernels.md#the-seeding-rule)).
+`test_carry_is_the_previous_block_tail` in pysim and `test_rtl_matches_golden_across_reload_and_carry` at
+RTL catch it.
 
-- A **firing** is one execution of a task body — one job, one command. State persists *across firings*.
-- An **iteration** is one trip of a *loop inside* a body. The two kernels here differ in what happens
-  *per iteration* of the filter loop.
+**A firing with no output.** `LOAD_TAPS` writes nothing. If the write side skips it, the completion
+never lands and the pipeline wedges, which from outside looks like a run that ended.
+`test_load_taps_writes_nothing_but_still_completes` catches it.
 
-They are independent axes: `unroll_lane` changes the iteration structure and does not change what a
-firing is, while `add_state` changes what survives a firing and does not change any loop. Every other
-page in the guide uses the words this way — see
-[free-running codegen](../../guide/comp_codegen/freerunning.md), where a task body is defined as *one
-firing rather than a loop*.
+## Checked by
 
-## Learning Objectives
+- pysim: `tests/examples/test_fir_block.py` -- the global convolution across reloads and carries, both
+  realizations against one golden, sample widths, and the two falsification tests.
+- RTL: `tests/examples/test_fir_block_xsi.py` (`-m xsi`) -- csynth, the RTL under XSI against the golden
+  and word for word against pysim (`test_rtl_recordings_match_pysim`).
+- Resources: `tests/examples/test_fir_block_resource_fit.py` -- the DSP prior reproduces every measured
+  point with nothing fitted; the LUT and FF fit held out (9.8% and 7.1% mean leave-one-out error), from a
+  24-point sweep on the zynq7020 at 100 MHz ([the sweep](resource_fit.md)).
 
-What this adds to [Composite kernel interleaver](../interleaver/index.md#learning-objectives), in the
-order the pages teach it:
+## The pages
 
-1. Give a module **memory between firings** with [`add_state`](../../guide/memory/hwstate.md): state
-   loaded once and held (the taps), state carried from one firing to the next (the tail), and a
-   **declared reset path**.
-2. Compute a filter in **fixed point** with one declared format, and **derive** the full-precision
-   accumulator from the [format algebra](../../guide/schema/python/fixpoint.md) instead of sizing it by
-   hand.
-3. Write **two kernel bodies** for one specification -- one output per iteration, or a whole lane per
-   iteration -- and select between them with a compile-time parameter.
-4. Verify stateful hardware against a deliberately **stateless golden**, and write falsification tests
-   that break each kind of state in turn.
-5. Keep every stage's **token count uniform across opcodes**, so a command with no output still issues
-   a (zero-length) transfer and lands its completion, and the pipeline cannot wedge.
-6. **Sweep the bitwidth parameters** and build a **resource model** from the results: a DSP prior from
-   the DSP48's geometry with nothing fitted, a fit only for the counters no closed form reaches, and a
-   whole-design estimate that reports its confidence.
+| page | answers |
+|---|---|
+| [Module overview](firblock.md) | the filter, the four stages, one leaf with two opcodes, the uniform token path |
+| [Cross-firing state](state.md) | the two flavours, `add_state`, where the `static` lands, the reset path |
+| [Fixed point](fixedpoint.md) | one format, the derived accumulator, `fixed_sum` for the window |
+| [Python](python.md) | the command and descriptor split, samples against words, the composite |
+| [Testbench (Python)](testbench.md) | the stateless golden and the falsification tests |
+| [The two kernels](kernels.md) | the serial and unrolled bodies, the delay line, the seeding rule |
+| [DUT codegen](codegen_dut.md) | the composite top, how `unroll_lane` selects a body, storage from `add_state` |
+| [RTL simulation](rtlsim.md) | the generated harness, both realizations at RTL against one golden |
+| [Resource models](resource_model.md) | the DSP prior, the BRAM prior, the LUT and FF fit, composing the estimate |
+| [The sweep and its results](resource_fit.md) | 24 syntheses, where each model held |
 
-## In this example
+## Run it
 
-The pages build the design up from Python, parallel to [`interleaver`](../interleaver/):
-
-- [Module overview](./firblock.md) — the filter, the four stages, one leaf dispatching two opcodes, and
-  why the tap load deliberately does *not* overlap the compute.
-- [Cross-firing state](./state.md) — the two flavours, `add_state`, where the `static` lands in a
-  free-running task, the declared reset path, and the evidence that it survives in real RTL.
-- [Fixed point](./fixedpoint.md) — one format for everything, the derived accumulator, why the window
-  reduction is `fixed_sum` and never a loop of `add`, and the width ceiling that lives in Python.
-- [Python](./python.md) — building the design: the command/descriptor split, samples versus words, and
-  the composite.
-- [Testbench (Python)](./testbench.md) — the stateless golden, and the falsification tests that prove
-  the gate can fail.
-- [The two kernels](./kernels.md) — the serial and unrolled task bodies, the shared delay line, and the
-  seeding rule that has bitten this kernel twice.
-- [DUT codegen](./codegen_dut.md) — the composite top, how `unroll_lane` selects a body, and the
-  storage declarations generated straight from `add_state`.
-- [RTL simulation](./rtlsim.md) — the generated BFM harness, the run, and bit-exactness for *both*
-  realizations against one golden.
-- [Resource models](./resource_model.md) — what the design *asserts* about its own area: a
-  zero-parameter DSP prior from the DSP48E1's geometry, a BRAM prior that asserts zero, a LUT/FF fit
-  over structural features, and the one method per class that installs them.
-- [The sweep and its results](./resource_fit.md) — what 24 syntheses in 20 minutes actually showed, and
-  a composed whole-design estimate checked against totals that trained none of it.
+```bash
+python -m examples.fir_block.fir_block_build --through pysim
+pytest tests/examples/test_fir_block.py
+python -m examples.fir_block.fir_block_system_build            # csynth and the RTL (Vitis, Vivado)
+pytest -m xsi tests/examples/test_fir_block_xsi.py
+python -m examples.fir_block.fir_block_sweep --dry-run         # the resource sweep's grid, no Vitis
+```

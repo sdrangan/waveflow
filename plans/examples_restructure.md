@@ -327,6 +327,18 @@ What writing it corrected in this plan:
    shapes of the skill for the entries that have none (`state_toy`, `bram_ring`, `ring_stub`,
    `cg_pool`, `rf_blk_delay`); collapse the long walkthroughs (`interleaver`, `markov`, `firblock`,
    `memcpy`) to those shapes; move pages, with redirects.
+
+   Done (2026-12-18): every pattern and block index (20) rewritten in its shape, learning objectives
+   first, each citing its page and a test that exists; five new pages (`state_toy`, `bram_ring`,
+   `ring_stub`, `rf_blk_delay`, `cg_pool`) with their diagrams, catalog `page:` entries and
+   `TOC_EXAMPLES` (state_toy no longer kept out of the corpus); the reference index's tables generated
+   from the catalog (`python -m examples.catalog_index`, checked by
+   `test_the_reference_index_is_generated_from_the_catalog`). The long walkthroughs were not collapsed:
+   their index is the one page in the shape, and the sub-pages stay as the detail behind it, so no page
+   moved and no redirect was needed. Not done: the cited-by counts. Pages that name no tool version
+   (mm_fir, firblock's resource sweep, vitis_fft's and vecmult's records) say so rather than assume
+   2025.1. rf_shot_tx's `rtl.md` was stale against its test constants (273 / 502, writes `0..63`, no
+   collision) and is corrected.
 6. **`library.md` wiring.** Each block row links its block example; each block example links its
    ledger records; templates listed under *What no block covers*.
 7. **Moves out.** Snippets, gates, studies, evaluation; delete the retired folders. Each move updates
