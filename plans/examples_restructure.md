@@ -91,7 +91,7 @@ block example links back to its ledger records.
 | a register bank and queues, a config ordered against its data | `mm_fir` | `mm_fir/` |
 | a credit stream across the crossbar, several bus masters | `markov` | `markov/` |
 | RF: a sample buffer at each end of the user's logic (the default pattern) | `rf_blk_delay` | none: write one; fold `rf_loopback` in as the counterexample (pattern A, the 72 dropped words) |
-| load-compute-store hooks on a resident block | `block_scale` | none: write one (today it backs `docs/guide/custom_hooks/block.md`) |
+| the smallest cycle: one unit used twice a job, its output fed back, a tag beside it, credit on the loop | `ring_stub` | none: write one |
 
 ### Reference examples: blocks
 
@@ -103,7 +103,6 @@ block example links back to its ledger records.
 | `VitisFft` (wrapping vendor IP) | `vitis_fft` | library | `vitis_fft/` |
 | `MemRStream` / `MemWStream` (also the pattern for a kernel that masters memory) | `mem_copy` | library | `memcpy/` |
 | the AXI crossbar (a census of vendor IP) | `xbar_profile` | library | `xbar_profile/` |
-| `StreamArbiter` / `StreamDemux` around a cycle with credits (also the shared-kernel pattern) | `ring_stub` | library | none: write one |
 | `StreamDispatch`, a pool of workers | `cg_pool` | library | none: write one |
 | the RF shot buffers: play, capture, a delay read as an address | `rf_shot_tx`, `rf_shot_rx`, `rf_shot_loopback` | library | three pages |
 | `Processor` running `SwFunction`s | `cpu_sched` | library | `cpu_sched/` |
@@ -117,7 +116,7 @@ Showcase designs can also contribute template records as a by-product: `chest_kr
 
 | what | folders | to |
 |---|---|---|
-| code the guide quotes | `toy`, `interface`, `memory`, `schemas`, `timing` | `examples/snippets/` (or `docs/_src/`), no catalog entry |
+| code the guide quotes | `toy`, `interface`, `memory`, `schemas`, `timing`, `block_scale` (a host-activated hook, `SeqTB`; backs `docs/guide/custom_hooks/block.md`) | `examples/snippets/` (or `docs/_src/`), no catalog entry |
 | RTL gates from plans | `rf_samp_buf_rx`, `rf_samp_buf_tx`, `rf_repeat_play`, `rf_relayout` | next to their tests (e.g. `tests/gates/`) |
 | research studies | `dse_cg`, `ltbf_cg_mem_dse`, `mimo_cg` (until ready), `data/` | `studies/` |
 | blind-test specs | `mcp_test` | `evaluation/` |
@@ -253,12 +252,32 @@ pages get a redirect (`jekyll-redirect-from`, if the site's Jekyll setup allows 
 
 ## Stages
 
+**Stage 1 done (2026-12-18).** `examples/catalog.yaml` (31 entries: 7 showcase, 12 pattern, 12 block)
+and `tests/examples/test_catalog.py`. The test checks each entry's shape and tags, that its paths exist
+and its record globs match, that every `uses` symbol is defined in `waveflow/` and appears in the
+entry's code, that every level in `checked` beyond pysim has a listed test carrying the marker, and that
+every folder in `examples/` is catalogued or named in the test's `NOT_CATALOGUED` with its reason.
+What writing it corrected in this plan:
+
+- `ring_stub` is a **pattern**, not a library block example: it builds its own mux and post stage and
+  uses no `StreamArbiter` / `StreamDemux`. The library example for those two is `os_filterbank`
+  (showcase); for `StreamDispatch` and `StreamArbiter`, `cg_pool`.
+- `block_scale` is a host-activated hook (`SeqTB`, `MemoryMod`), so it is a **guide snippet**, not a
+  pattern.
+- `stream_inband` is checked to csim and cosim (`-m vitis`), not by an XSI gate.
+- Gaps the catalog now shows: `xbar_profile` has **no test** (and its `results/` is git-ignored, though
+  the course's crossbar demo reads `results/7z020_xbar_100mhz/xbar_profile.json`); `memcpy`, `xbar_profile`
+  and the three `rf_shot_*` blocks have **no records** in the ledger (`records: []`); `vecunit_cg`,
+  `vecunit_mf`, `rf_shot_loopback`, `cpu_sched` and `vecmult` are checked by pysim tests only in the
+  files listed.
+
+
 1. **Catalog.** Write `examples/catalog.yaml` for every folder that stays, with its kind, patterns
    and `uses`; a test that every `uses` symbol appears in the code and every `dir` exists. No moves.
 2. **Showcase.** Rewrite `docs/examples/index.md` as the gallery (cards, pictures, one-line results);
    add Ideas; fix `rt_sounder`'s missing entry; nav orders.
 3. **Reference section.** The generated table, the cited-by counts, pages for the entries that have
-   none (`state_toy`, `bram_ring`, `ring_stub`, `cg_pool`, `rf_blk_delay`, `block_scale`); collapse
+   none (`state_toy`, `bram_ring`, `ring_stub`, `cg_pool`, `rf_blk_delay`); collapse
    the long walkthroughs (`interleaver`, `markov`, `firblock`, `memcpy`) to the
    pattern or block shape; move pages, with redirects.
 4. **`library.md` wiring.** Each block row links its block example; each block example links its
@@ -271,7 +290,7 @@ pages get a redirect (`jekyll-redirect-from`, if the site's Jekyll setup allows 
    `tests/hw/test_extract_vmac.py` (the extractor test needs another fixture),
    `docs/guide/comp_codegen/templating.md` and `tests/mcp/test_knowledge_corpus.py`.
 6. **kb and skills.** `waveflow kb examples --pattern / --uses` and the MCP equivalent, reading the
-   catalog. `tests/mcp/test_knowledge_corpus.py` today keeps `state_toy` and `block_scale` *out* of the
+   catalog. `tests/mcp/test_knowledge_corpus.py` today keeps `state_toy` *out* of the
    examples list on purpose; they become catalog entries, so that test changes. Each `waveflow-*` skill
    names its entries; `waveflow-start`'s *find the reference* step; the `waveflow-example` skill,
    shipped by `waveflow init`.

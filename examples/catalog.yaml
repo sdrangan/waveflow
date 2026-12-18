@@ -1,0 +1,433 @@
+# The catalog of Waveflow's examples: the one source of truth for what each kept example is for.
+# Plan: plans/examples_restructure.md (stage 1).  tests/examples/test_catalog.py checks it.
+#
+# Three kinds:
+#   showcase  a design someone would want to build: the gallery on the Examples page (for users).
+#   pattern   how to write your own kernel or device: the smallest checked design that shows one
+#             construct, and the trap it guards against (for agents).
+#   block     a block in a harness: how to configure and drive it, what it costs, how that was measured
+#             (for agents).  source: library (import it; its costs are in the package ledger) or
+#             template (copy and change it; its costs are a record in its own folder).
+#
+# An entry's fields:
+#   name      unique; the page's folder name where there is a page
+#   kind      showcase | pattern | block
+#   source    block only: library | template
+#   dir       the code, repo-relative
+#   file      optional: the file in dir to start from, when dir holds more than one entry
+#   page      the docs page, repo-relative, or null when there is none yet
+#   patterns  tags from the vocabulary below
+#   uses      Waveflow symbols the entry shows; each appears in the entry's code
+#   tests     the test files that check it
+#   checked   what the tests reach: pysim, csim, csynth, cosim, xsi, sionna, gem5
+#   records   block only: where its measured costs are (repo-relative paths or globs)
+#   summary   one line
+#   trap      optional: what goes wrong without the pattern
+#
+# Not catalogued: guide snippets, RTL gates of plans, studies, the retired examples (the plan's
+# "Out of examples/" table).
+
+version: 1
+
+patterns:
+  command-response: a command carrying n and a tx_id, results headed by a Resp, a Status per command
+  host-launched: a kernel the host starts with ap_start over an s_axilite map (the legacy path)
+  composite: child kernels running concurrently, wired by internal streams
+  broadcast: one stream copied to several stages (StreamBroadcast)
+  memory-master: a kernel that reads or writes buffers in memory through MemRStream / MemWStream
+  on-chip-blocks: blocks of BRAM handed between stages, random access inside a block
+  state: state kept across firings
+  fixed-point: a bit-exact fixed-point datapath and its golden
+  rtl-module: hand-written Verilog joined to generated HLS by a wrapper
+  bram-port: a BRAM shared by address, between tasks or through a bus window
+  bus-slave: registers and queues a host reaches over the AXI bus (a slave adaptor)
+  software-host: a host program on the bus, with its C++ twin for RTL
+  credit-stream: credits that bound what is in flight
+  multi-master: several bus masters on one crossbar
+  shared-kernel: one unit used by several clients (an arbiter, a tag, results routed back)
+  feedback-cycle: a kernel's output fed back to its own input
+  worker-pool: jobs spread over identical workers, each to one that is free (StreamDispatch)
+  rf-converter: the RF data converter boundary (Rfdc)
+  rf-buffer: samples played out of or captured into memory at the converter's rate
+  ray-traced-channel: channels traced with Sionna RT
+  fft: the library FFT
+  matrix-product: the systolic matrix product
+  vector-program: a program for the programmable vector unit
+  vendor-ip: a vendor block wrapped as a module
+  timing-model: a stage's timing model fitted or calibrated against RTL
+  resource-model: resources swept and fitted into a model
+  cpu-software: software on a calibrated processor beside the hardware
+  dse: design points compared on a workload
+  timeline: a run's activity drawn as a timeline
+
+entries:
+
+  # ---- showcase ------------------------------------------------------------------------------
+
+  - name: aoa_detect
+    kind: showcase
+    dir: examples/aoa_detect
+    page: docs/examples/aoa_detect/index.md
+    patterns: [shared-kernel, worker-pool, ray-traced-channel, dse, bram-port, memory-master, timeline]
+    uses: [DutTop, BramWindow, AXIMMCrossBarIF, FramedStreamIFMaster]
+    tests: [tests/examples/test_aoa_detect.py, tests/examples/test_aoa_system.py,
+            tests/examples/test_aoa_dut_xsi.py, tests/examples/test_aoa_rt_workload.py,
+            tests/examples/test_aoa_study.py]
+    checked: [pysim, csynth, xsi, sionna]
+    summary: "emitters on C channels, searched and tracked on shared units, where the detection delay depends on queueing"
+
+  - name: chest_kr
+    kind: showcase
+    dir: examples/chest_kr
+    page: docs/examples/chest_kr/index.md
+    patterns: [fixed-point, ray-traced-channel, composite, timeline, timing-model]
+    uses: [FreeRunMod, KernelTask, PathSet, ActivityTrace, ModuleStore]
+    tests: [tests/examples/test_chest_kr_golden.py, tests/examples/test_chest_kr_pysim.py,
+            tests/examples/test_chest_kr_workload.py, tests/examples/test_chest_kr_xsi.py]
+    checked: [pysim, csynth, xsi, sionna]
+    summary: "an OFDM channel estimator from a chat to calibrated RTL: brief, ray-traced workload, golden, timed pysim, RTL"
+
+  - name: os_filterbank
+    kind: showcase
+    dir: examples/os_filterbank
+    page: docs/examples/os_filterbank/index.md
+    patterns: [shared-kernel, feedback-cycle, credit-stream, fft]
+    uses: [SsrFft, StreamArbiter, StreamDemux]
+    tests: [tests/examples/test_os_filterbank.py]
+    checked: [pysim, csynth, xsi]
+    summary: "a three-channel overlap-save filter bank on one FFT, used forward and inverse, frames fed back to it"
+    trap: "a deadlock on a cycle looks like success: assert the counts"
+
+  - name: fft_corr
+    kind: showcase
+    dir: examples/fft_corr
+    page: docs/examples/fft_corr/index.md
+    patterns: [fft, composite]
+    uses: [SsrFft, FreeRunMod]
+    tests: [tests/examples/test_fft_corr.py]
+    checked: [pysim, csynth, xsi]
+    summary: "a circular cross-correlation from three library FFTs, the link's width choosing the architecture"
+
+  - name: rt_sounder
+    kind: showcase
+    dir: examples/rt_sounder
+    page: docs/examples/rt_sounder/index.md
+    patterns: [ray-traced-channel, rf-converter]
+    uses: [Rfdc, RtChannel, RtSignalSource, RFSampIF]
+    tests: [tests/examples/test_rt_sounder.py, tests/examples/test_rt_sounder_xsi.py]
+    checked: [pysim, xsi]
+    summary: "a channel sounder: a Zadoff-Chu sequence through a converter and a street traced with Sionna RT"
+
+  - name: vecunit_cg
+    kind: showcase
+    dir: examples/vecunit_cg
+    page: docs/examples/vecunit_cg/index.md
+    patterns: [vector-program, fixed-point]
+    uses: [VecUnit, VecUnitConfig]
+    tests: [tests/examples/test_vecunit_cg.py]
+    checked: [pysim]
+    summary: "conjugate gradient as three programs for the vector unit, bit-exact, against a dedicated kernel"
+
+  - name: vecunit_mf
+    kind: showcase
+    dir: examples/vecunit_mf
+    page: docs/examples/vecunit_mf/index.md
+    patterns: [vector-program, fixed-point]
+    uses: [VecUnit, VecUnitConfig]
+    tests: [tests/examples/test_vecunit_mf.py]
+    checked: [pysim]
+    summary: "a multi-antenna matched filter as a vector program, measured against its input floor"
+
+  # ---- patterns ------------------------------------------------------------------------------
+
+  - name: stream_kernel
+    kind: pattern
+    dir: examples/stream_kernel
+    page: docs/examples/stream_kernel/index.md
+    patterns: [command-response, timing-model]
+    uses: [FreeRunMod, KernelTask, FramedStreamIFMaster, FramedStreamIFSlave, HwSystem]
+    tests: [tests/examples/test_stream_kernel.py]
+    checked: [pysim, csynth, xsi]
+    summary: "one free-running kernel on streams: the command-response protocol, its HLS body, its harness, the system flow"
+    trap: "an error is fatal: close the output, report, stop taking input"
+
+  - name: stream_inband
+    kind: pattern
+    dir: examples/stream_inband
+    page: docs/examples/stream_inband/index.md
+    patterns: [host-launched, command-response]
+    uses: [HostActivated, VitisRegMap]
+    tests: [tests/examples/test_poly_demo.py, tests/examples/test_poly_codegen.py]
+    checked: [pysim, csim, cosim]
+    summary: "the legacy example: the polynomial host-launched (ap_start, s_axilite, a sequential testbench, csim and cosim); new designs use stream_kernel"
+
+  - name: stream_kernel_mm
+    kind: pattern
+    dir: examples/stream_kernel
+    file: examples/stream_kernel/stream_kernel_mm.py
+    page: docs/examples/stream_kernel_mm/index.md
+    patterns: [bus-slave, software-host, command-response]
+    uses: [QueueIn, QueueOut, BoundMemSlaveAdaptor, SwHost, IrqIF, AXIMMCrossBarIF]
+    tests: [tests/examples/test_stream_kernel_mm.py]
+    checked: [pysim, csynth, xsi]
+    summary: "the polynomial kernel behind memory-mapped queues on a crossbar, a two-thread software host on interrupts"
+
+  - name: block_eq
+    kind: pattern
+    dir: examples/block_eq
+    page: docs/examples/block_eq/index.md
+    patterns: [composite, broadcast, command-response]
+    uses: [StreamBroadcast, KernelTask, FreeRunMod]
+    tests: [tests/examples/test_block_eq.py]
+    checked: [pysim, csynth, xsi]
+    summary: "stages at different rates, a StreamBroadcast, internal links, each stage in its harness and then the composite"
+    trap: "drain your own copy of a broadcast before waiting on a sibling"
+
+  - name: interleaver
+    kind: pattern
+    dir: examples/interleaver
+    page: docs/examples/interleaver/index.md
+    patterns: [on-chip-blocks, memory-master, timing-model]
+    uses: [MemRStream, MemWStream, DutTop, HwSystem]
+    tests: [tests/examples/test_interleaver_inband.py, tests/examples/test_interleaver_inband_xsi.py]
+    checked: [pysim, csynth, xsi]
+    summary: "a gather Y[i] = X[P[i]] on blocks of BRAM between load, compute and store, with its own fitted timing model"
+
+  - name: firblock
+    kind: pattern
+    dir: examples/fir_block
+    page: docs/examples/firblock/index.md
+    patterns: [state, fixed-point, composite, resource-model]
+    uses: [FixedField, FreeRunMod, KernelTask, HwSystem]
+    tests: [tests/examples/test_fir_block.py, tests/examples/test_fir_block_xsi.py,
+            tests/examples/test_fir_block_resource_fit.py]
+    checked: [pysim, csynth, xsi]
+    summary: "a block FIR with coefficients loaded once and a tail carried between blocks; two bodies for one specification"
+
+  - name: state_toy
+    kind: pattern
+    dir: examples/state_toy
+    page: null
+    patterns: [state]
+    uses: [HwState, FreeRunMod, KernelTask]
+    tests: [tests/examples/test_state_toy.py]
+    checked: [pysim, csynth, xsi]
+    summary: "the smallest design that needs state across firings, checked at RTL"
+    trap: "an initialized static swept by ap_rst still csynths: only RTL shows the state survives"
+
+  - name: bram_access
+    kind: pattern
+    dir: examples/bram_access
+    page: docs/examples/bram_access/index.md
+    patterns: [rtl-module, bram-port]
+    uses: [BramIF, BramIFMaster, HwSystem]
+    tests: [tests/examples/test_bram_access.py, tests/examples/test_bram_access_system.py,
+            tests/examples/test_bram_access_xsi.py]
+    checked: [pysim, csynth, xsi]
+    summary: "a memory outside the kernel: hand-written Verilog joined by a generated wrapper, a true dual-port BRAM shared by two tasks"
+
+  - name: bram_ring
+    kind: pattern
+    dir: examples/bram_ring
+    page: null
+    patterns: [bram-port, bus-slave, memory-master]
+    uses: [BramWindow, BramIFMaster, RegBank, MemRStream, AXIMMCrossBarIF]
+    tests: [tests/examples/test_bram_ring_xsi.py, tests/examples/test_wide_ring.py,
+            tests/examples/test_wide_ring_xsi.py]
+    checked: [pysim, csynth, xsi]
+    summary: "a kernel writes a banked ring through BRAM windows' port B; the blocks are read back over the crossbar"
+
+  - name: mm_fir
+    kind: pattern
+    dir: examples/mm_fir
+    page: docs/examples/mm_fir/index.md
+    patterns: [bus-slave, software-host, command-response]
+    uses: [RegBank, QueueIn, QueueOut, BoundMemSlaveAdaptor, LatestValueIF]
+    tests: [tests/examples/test_mm_fir.py, tests/examples/test_mm_fir_xsi.py]
+    checked: [pysim, csynth, xsi]
+    summary: "a FIR a host reaches over the bus: a register bank and queues, a config ordered against its data by an id"
+
+  - name: markov
+    kind: pattern
+    dir: examples/markov
+    page: docs/examples/markov/index.md
+    patterns: [credit-stream, multi-master, software-host, memory-master]
+    uses: [CreditIn, CreditStreamIF, AXIMMCrossBarIF, IrqIF, HwSystem]
+    tests: [tests/examples/test_markov.py, tests/examples/test_markov_xsi.py,
+            tests/examples/test_markov_units.py]
+    checked: [pysim, csynth, xsi]
+    summary: "two kernels on a bus: a credit stream across the crossbar, a shared memory, several bus masters, interrupts"
+
+  - name: rf_blk_delay
+    kind: pattern
+    dir: examples/rf_blk_delay
+    page: null
+    patterns: [rf-converter, rf-buffer]
+    uses: [Rfdc, RfSampBufRx, RfSampBufTx, RFSampIF]
+    tests: [tests/examples/test_rf_blk_delay.py, tests/examples/test_rf_blk_delay_xsi.py]
+    checked: [pysim, csynth, xsi]
+    summary: "the default RF pattern: the user's logic reaches each converter through a sample buffer"
+    trap: "logic touching the converter boundary directly drops samples (rf_loopback's 72 words)"
+
+  - name: ring_stub
+    kind: pattern
+    dir: examples/ring_stub
+    page: null
+    patterns: [feedback-cycle, credit-stream, shared-kernel]
+    uses: [FreeRunMod, KernelTask, FramedStreamIFMaster]
+    tests: [tests/examples/test_ring_stub.py]
+    checked: [pysim, csynth, xsi]
+    summary: "the smallest cycle: one unit used twice per job, its output fed back, a tag beside it and credit on the loop"
+    trap: "a deadlock on a cycle looks like success: assert the counts"
+
+  # ---- blocks: library -----------------------------------------------------------------------
+
+  - name: ssr_fft
+    kind: block
+    source: library
+    dir: examples/ssr_fft
+    page: docs/examples/ssr_fft/index.md
+    patterns: [fft]
+    uses: [SsrFftTB]
+    tests: [tests/examples/test_ssr_fft.py, tests/dsp/ssr_fft/test_xsi.py]
+    checked: [pysim, csynth, xsi]
+    records: ["waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/ssr_fft-*"]
+    summary: "SsrFft, a full-rate streaming FFT, in its harness: tests, timing and resources at five lengths"
+
+  - name: systolic
+    kind: block
+    source: library
+    dir: examples/systolic
+    page: docs/examples/systolic/index.md
+    patterns: [matrix-product, resource-model, timing-model]
+    uses: [SystolicEngine, SystolicEngineMem]
+    tests: [tests/examples/test_systolic.py, tests/examples/test_systolic_scale.py,
+            tests/linalg/test_systolic_engine.py]
+    checked: [pysim, csynth, xsi]
+    records: ["waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/systolic_engine_*",
+              "examples/systolic/measured.json"]
+    summary: "SystolicEngine in its harness, measured at RTL against its three bounds, the binding stage found from a trace"
+
+  - name: vecunit
+    kind: block
+    source: library
+    dir: examples/vecunit
+    page: docs/examples/vecunit/index.md
+    patterns: [vector-program]
+    uses: [VecUnit, VecUnitConfig]
+    tests: [tests/examples/test_vecunit_toy.py, tests/vecunit/test_unit_xsi.py]
+    checked: [pysim, csynth, xsi]
+    records: ["waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/vecunit_*"]
+    summary: "three toy programs for the programmable vector unit, checked by the assembler and bit-exact with NumPy"
+
+  - name: vitis_fft
+    kind: block
+    source: library
+    dir: examples/vitis_fft
+    page: docs/examples/vitis_fft/index.md
+    patterns: [vendor-ip, fft]
+    uses: [VitisFftFixture]
+    tests: [tests/examples/test_vitis_fft.py, tests/examples/test_vitis_fft_xsi.py]
+    checked: [pysim, csynth, xsi]
+    records: ["waveflow/calib/platforms/rfsoc4x2_bfm_250mhz/modules/vitis_fft-*"]
+    summary: "AMD's FFT wrapped as a module and calibrated as a black box (a reference: use SsrFft)"
+
+  - name: memcpy
+    kind: block
+    source: library
+    dir: examples/mem_copy
+    page: docs/examples/memcpy/index.md
+    patterns: [memory-master, timing-model]
+    uses: [MemRStream, MemWStream, HwSystem, DutTop]
+    tests: [tests/examples/test_mem_copy.py, tests/examples/test_mem_copy_unit_xsi.py,
+            tests/examples/test_mem_copy_system_xsi.py, tests/examples/test_mem_copy_timing.py]
+    checked: [pysim, csynth, xsi]
+    records: []
+    summary: "MemRStream and MemWStream, the memory adaptors, in a copy kernel: also the pattern for a kernel that masters memory"
+
+  - name: xbar_profile
+    kind: block
+    source: library
+    dir: examples/xbar_profile
+    page: docs/examples/xbar_profile/index.md
+    patterns: [vendor-ip, resource-model]
+    uses: [AxiXbarConfig, SweepRunner]
+    tests: []
+    checked: []
+    records: []
+    summary: "the AXI crossbar measured into a platform's record store: a census by shape, mode and width, not a design"
+
+  - name: cg_pool
+    kind: block
+    source: library
+    dir: examples/cg_pool
+    page: null
+    patterns: [worker-pool, shared-kernel]
+    uses: [StreamDispatch, StreamArbiter]
+    tests: [tests/examples/test_cg_pool.py]
+    checked: [pysim, csynth, xsi]
+    records: ["waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/stream_dispatch-*",
+              "waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/stream_arbiter-*"]
+    summary: "a pool of M CG workers: StreamDispatch sends each job to a free worker, StreamArbiter merges the results"
+
+  - name: rf_shot_tx
+    kind: block
+    source: library
+    dir: examples/rf_shot_tx
+    page: docs/examples/rf_shot_tx/index.md
+    patterns: [rf-buffer, rf-converter]
+    uses: [RfShotTx, Rfdc]
+    tests: [tests/examples/test_rf_shot_tx_xsi.py, tests/hw/test_rf_shot_tx.py]
+    checked: [pysim, csynth, xsi]
+    records: []
+    summary: "RfShotTx: a stored waveform played out of memory at the converter's rate"
+
+  - name: rf_shot_rx
+    kind: block
+    source: library
+    dir: examples/rf_shot_rx
+    page: docs/examples/rf_shot_rx/index.md
+    patterns: [rf-buffer, rf-converter]
+    uses: [RfShotRx, Rfdc]
+    tests: [tests/examples/test_rf_shot_rx_xsi.py]
+    checked: [pysim, csynth, xsi]
+    records: []
+    summary: "RfShotRx: a capture into two memory regions, every loss reported"
+
+  - name: rf_shot_loopback
+    kind: block
+    source: library
+    dir: examples/rf_shot_loopback
+    page: docs/examples/rf_shot_loopback/index.md
+    patterns: [rf-buffer, rf-converter]
+    uses: [RfShotTx, RfShotRx, RfSampDelay]
+    tests: [tests/examples/test_rf_shot_loopback.py]
+    checked: [pysim]
+    records: []
+    summary: "the two shot buffers closed through one converter, a delay read as an address difference"
+
+  - name: cpu_sched
+    kind: block
+    source: library
+    dir: examples/cpu_sched
+    page: docs/examples/cpu_sched/index.md
+    patterns: [cpu-software]
+    uses: [Processor, SwFunction, CpuPlatform, CpuReport]
+    tests: [tests/examples/test_cpu_sched.py, tests/examples/test_cpu_sched_outcomes.py]
+    checked: [pysim]
+    records: ["waveflow/calib/platforms/a53_hpi_1200mhz_gem5v25_1_vitis2025_1/*"]
+    summary: "a micro-scheduler as software on the calibrated Cortex-A53 beside the hardware"
+
+  # ---- blocks: template ----------------------------------------------------------------------
+
+  - name: vecmult
+    kind: block
+    source: template
+    dir: examples/vecmult
+    page: docs/examples/vecmult/index.md
+    patterns: [resource-model]
+    uses: [ParamGrid, ModuleStore, KernelTask]
+    tests: [tests/examples/test_vecmult.py]
+    checked: [pysim]
+    records: ["examples/vecmult/calib/platforms/zynq7020_vecmult"]
+    summary: "a vector multiply swept over two parameters and a resource model fitted from the sweep"
