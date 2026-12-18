@@ -1,6 +1,6 @@
 """
 tests/utils/test_timing.py - unit tests for waveflow.utils.timing and the
-canonical example in examples/timing/basic_timing_diagram.py.
+canonical example in examples/snippets/timing/basic_timing_diagram.py.
 """
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ import pytest
 # ---------------------------------------------------------------------------
 
 def _load_example_module(name="basic_timing_diagram"):
-    """Dynamically import an examples/timing/<name>.py module."""
+    """Dynamically import an examples/snippets/timing/<name>.py module."""
     example_path = (
         Path(__file__).parent.parent.parent
-        / "examples" / "timing" / f"{name}.py"
+        / "examples" / "snippets" / "timing" / f"{name}.py"
     )
     spec = importlib.util.spec_from_file_location(name, example_path)
     mod = importlib.util.module_from_spec(spec)

@@ -28,7 +28,7 @@ y = a * b + c
 | **fixed** | `quantize(a*b + c, Q)` | `ap_fixed<8,4> y = a*b + c;` | full precision, then quantize-on-assign |
 
 This is the **teaching** counterpart to the rigorous all-modes/all-widths sweep in
-`examples/schemas/fixedpoint` — the two share the same conformance machinery (`BuildDag` +
+`examples/snippets/schemas/fixedpoint` — the two share the same conformance machinery (`BuildDag` +
 `run_dag_cli` + gen→csim→compare-bits). The *concepts* (operators, the two paths, growth
 rules) live in the [vectorization guide](../../guide/vectorization/); this walkthrough shows
 them end-to-end on one example.

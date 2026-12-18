@@ -9,7 +9,7 @@ per-type word widths, and that round-trip is the identity / conj ignores ``in_b`
 
 The end-to-end **bit-exact** Vitis conformance lives in ``test_complex_conformance.py``.
 """
-from examples.schemas.complex.kernels import render_kernel
+from examples.snippets.schemas.complex.kernels import render_kernel
 
 
 def _k(op, *, in_cpp="std::complex<ap_fixed<8, 4, AP_TRN, AP_WRAP>>",

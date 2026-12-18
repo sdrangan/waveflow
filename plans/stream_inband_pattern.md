@@ -374,7 +374,7 @@ schemas; each moves to the frozen copy or the new schemas, depending on what the
 Comments and docstrings in `waveflow/` and in other examples that only name poly are reworded where
 they become false (for example `hwgen.py:2211`).  None of them is functional.
 
-`examples/timing/dump_poly.vcd` stays.  It is used only by `examples/timing/poly_timing.ipynb`, as a
+`examples/snippets/timing/dump_poly.vcd` stays.  It is used only by `examples/snippets/timing/poly_timing.ipynb`, as a
 generic VCD-parsing demo, and no test reads it.  `examples/stream_inband/vcd/dump.vcd` and
 `view_timing.ipynb` are regenerated from the new cosim.
 

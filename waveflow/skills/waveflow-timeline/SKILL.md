@@ -73,7 +73,7 @@ names under their parent. `tr.lane("fft.s_in")` finds a lane by a unique suffix.
   rtl = ActivityTrace.from_rtl_rows([kernel], rows, clock_hz=tr.clock_hz, beats=beats).aligned_to(tr)
   ```
 
-  (`examples/timing/activity_overlay.py` is this on a committed waveform, no toolchain.)
+  (`examples/snippets/timing/activity_overlay.py` is this on a committed waveform, no toolchain.)
 - **By hand**, from a bound manifest (`load_trace`, the trace steps of `timing/trace_steps.md`):
   `ActivityTrace.from_bound_trace(bt, transfers={path: source}, firings={path: task_inst})`.
 

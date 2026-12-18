@@ -199,7 +199,7 @@ bit-reinterpret) differs.
 ## Bit-exactness — the conformance harness
 
 The contract is proven empirically. The harness under
-[`examples/schemas/fixedpoint/`](../../../../examples/schemas/fixedpoint/fixedpoint_build.py)
+[`examples/snippets/schemas/fixedpoint/`](../../../../examples/snippets/schemas/fixedpoint/fixedpoint_build.py)
 quantizes a sweep of edge values (exact-representable, rounding midpoints, min/max
 overflow, negatives, unsigned-negative inputs) in Vitis C-sim and asserts the emitted
 bits equal the Python `fixputils` bits **exactly**, across the curated configs × every

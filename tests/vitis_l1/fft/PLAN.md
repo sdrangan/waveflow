@@ -147,7 +147,7 @@ this plan says such errors hide.
 **Nothing here reimplements quantization.**  `cquantize` splits re/im, calls
 `fixputils.quantize` — the same function `fixpoint.quantize` uses, already conformance-tested
 against real Vitis across all four `QMode` x `OMode` combinations by
-`examples/schemas/fixedpoint` — and recombines, in the shape of `complexfield.csum`.
+`examples/snippets/schemas/fixedpoint` — and recombines, in the shape of `complexfield.csum`.
 
 **`cmult` + one `cquantize` is the WRONG recipe.**  `complexMultiply`
 (`hls_ssr_fft_complex_multiplier.hpp:29-45`) stores every partial product into `T_op1`, the
@@ -249,7 +249,7 @@ that *looks* like one.  Settle it before debugging any value.
 — the first lossy complex operation the library has.  It adds **no quantization logic**: it
 splits re/im, calls `fixputils.quantize`, recombines, in the same shape as `csum`.
 
-**Validated against Vitis, not asserted.**  `examples/schemas/complex` gained four `cquantize_*`
+**Validated against Vitis, not asserted.**  `examples/snippets/schemas/complex` gained four `cquantize_*`
 cases covering both `QMode` x both `OMode` on a wide->narrow conversion (`ap_fixed<24,8>` ->
 `ap_fixed<12,4>`) — the direction the FFT butterfly needs.  The C++ side is the assignment
 itself, `y[i] = a[i]` with differing declared in/out types, which is how a real design narrows a

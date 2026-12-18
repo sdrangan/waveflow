@@ -178,7 +178,7 @@ numpy FMA semantics remain available via `.val` when you want them; `cadd` / `cs
 ## Bit-exactness — the conformance harness
 
 The contract is proven empirically. The harness under
-[`examples/schemas/complex/`](../../../../examples/schemas/complex/complex_build.py)
+[`examples/snippets/schemas/complex/`](../../../../examples/snippets/schemas/complex/complex_build.py)
 generates a complex kernel per case, runs it in Vitis C-sim, and asserts the emitted
 stored bits equal the Python `DataArray[ComplexField]` bits **exactly** — for round-trip
 *and* `cmult` / `cadd` / `csub` / `conj`, per inner:

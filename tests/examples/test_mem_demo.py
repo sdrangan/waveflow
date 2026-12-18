@@ -1,7 +1,7 @@
 """Test that the mem_demo harness runs and self-checks."""
 from __future__ import annotations
 
-from examples.memory.mem_demo import MemCrossbarDemo, MemDemo, run_and_check
+from examples.snippets.memory.mem_demo import MemCrossbarDemo, MemDemo, run_and_check
 
 
 def test_mem_demo_direct_passes():

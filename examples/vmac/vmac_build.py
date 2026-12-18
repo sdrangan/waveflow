@@ -10,7 +10,7 @@ disagrees, fix the kernel, never loosen the compare.
 Three element-wise ops (``scalar_mult`` = ``alpha[i]·A``, ``inner_prod`` = ``A·conj(B)``,
 ``sum`` = ``A+B``), each with an optional row reduction ``Y[j] = Σ_i R[i, j]``.
 
-Structure (mirrors :mod:`examples.schemas.complex.complex_build`):
+Structure (mirrors :mod:`examples.snippets.schemas.complex.complex_build`):
 
 - **Structural config** = the synthesis-time widths the kernel is templated on
   (``data_bw`` / ``int_bits`` / ``acc_bw`` / ``out_bw`` / ``q_rnd`` / ``o_sat`` / ``mem_dwidth``).

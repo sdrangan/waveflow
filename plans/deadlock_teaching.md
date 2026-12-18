@@ -93,7 +93,7 @@ both" demonstrated rather than asserted. Worth doing, not worth blocking the pag
 ## Scope note
 
 Keep the modules tiny — two stages, one word per job, no schemas beyond a bare word. The subject is the
-*wiring*, and every line spent on payload is a line the student has to discount. `examples/toy` is the
+*wiring*, and every line spent on payload is a line the student has to discount. `examples/snippets/toy` is the
 size to aim for.
 
 ## Related

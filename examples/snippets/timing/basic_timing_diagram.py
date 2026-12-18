@@ -8,11 +8,11 @@ Usage
 -----
 Run from the repository root to regenerate the docs assets::
 
-    python examples/timing/basic_timing_diagram.py
+    python examples/snippets/timing/basic_timing_diagram.py
 
 Or specify a custom output directory::
 
-    python examples/timing/basic_timing_diagram.py --output /path/to/dir
+    python examples/snippets/timing/basic_timing_diagram.py --output /path/to/dir
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from pathlib import Path
 
 # Default destination keeps generated figures next to the docs page that
 # references them.
-_DEFAULT_OUTPUT_DIR = Path(__file__).parent.parent.parent / "docs" / "guide" / "_static" / "timing"
+_DEFAULT_OUTPUT_DIR = Path(__file__).parents[3] / "docs" / "guide" / "_static" / "timing"
 
 
 def save_timing_figures(output_dir: str | Path) -> list[Path]:

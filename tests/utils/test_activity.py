@@ -245,7 +245,7 @@ def test_pysim_beside_a_real_rtl_waveform(tmp_path):
     messages framed as pysim logged them, each with its real beats, and the declared phases timed by
     the RTL -- the durations calibration measures (tests/calib/test_phases.py)."""
     pytest.importorskip("vcdvcd")
-    from examples.timing.activity_overlay import poly_traces
+    from examples.snippets.timing.activity_overlay import poly_traces
 
     py, rtl = poly_traces(tmp_path)
     for path in ("poly_accel.s_in", "poly_accel.m_out"):

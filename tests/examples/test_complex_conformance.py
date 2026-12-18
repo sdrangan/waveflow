@@ -9,7 +9,7 @@ multiply is the empirically-confirmed edge.
 """
 import pytest
 
-from examples.schemas.complex.complex_build import build_cases, conformance_for_case
+from examples.snippets.schemas.complex.complex_build import build_cases, conformance_for_case
 from waveflow.toolchain import toolchain
 
 CASES = build_cases()

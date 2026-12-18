@@ -7,7 +7,7 @@ Python operators — and writes the result bits. Uniform argv ``(in_a, in_b, in_
 out)``. The Python golden produces identical bits.
 
 These are deliberately minimal and readable (the docs pull from them); the rigorous
-all-modes/widths sweep lives in examples/schemas/fixedpoint.
+all-modes/widths sweep lives in examples/snippets/schemas/fixedpoint.
 """
 from __future__ import annotations
 

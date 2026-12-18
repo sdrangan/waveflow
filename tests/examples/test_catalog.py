@@ -41,9 +41,8 @@ LEVEL_MARKERS = {
 #: The folders of ``examples/`` that are not catalogued, and why (the plan's "Out of examples/" table).
 #: A new folder must land in the catalog or here.
 NOT_CATALOGUED = {
-    # guide snippets: code the guide quotes, to move to examples/snippets/
-    "toy": "snippet", "interface": "snippet", "memory": "snippet", "schemas": "snippet",
-    "timing": "snippet", "block_scale": "snippet (legacy host-activated hook page)",
+    # guide snippets: code the guide quotes (toy, interface, memory, schemas, timing, block_scale)
+    "snippets": "the code the guide quotes, not examples",
     # RTL gates of plans, to move next to their tests
     "rf_samp_buf_rx": "gate", "rf_samp_buf_tx": "gate", "rf_repeat_play": "gate",
     "rf_relayout": "gate",

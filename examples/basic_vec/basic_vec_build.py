@@ -8,7 +8,7 @@ two ways and assert the raw bits match:
 * **Vitis kernel** — the corresponding vectorized C++ (`kernels.py`), run in C-sim.
 
 This is the minimal, teaching version of the conformance idea (the rigorous
-all-modes/widths sweep is `examples/schemas/fixedpoint`); it shares the machinery —
+all-modes/widths sweep is `examples/snippets/schemas/fixedpoint`); it shares the machinery —
 the `BuildDag` + :func:`run_dag_cli` + gen→csim→compare-bits pattern.
 
 CLI::

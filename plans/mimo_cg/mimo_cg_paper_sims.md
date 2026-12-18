@@ -122,7 +122,7 @@ then rebuild this example on them. Waveflow gains only what those two components
 | Link simulator, detectors, bit-exact CG golden, build DAG, sweeps, figure scripts | Python | `examples/mimo_cg/` | co-authors, reviewers |
 | C++ reference of the CG detector (conformance) and, later, the hardware blocks | C++ (HLS) | `examples/mimo_cg/cpp/` (**not** `hls/`, which the root `.gitignore` swallows) | conformance tests, Vitis |
 | Fixed-point division or reciprocal | Python (+ C++ side if needed) | `waveflow/hw/fixpoint.py`, `waveflow/utils/fixputils.py` | framework users |
-| Division conformance, added to the existing fixed-point harness | Python + generated C++ | `examples/schemas/fixedpoint/` (`render_binop` already takes the operator), `tests/hw/test_fixpoint.py`, `tests/hw/test_fixpoint_vitis.py` | CI |
+| Division conformance, added to the existing fixed-point harness | Python + generated C++ | `examples/snippets/schemas/fixedpoint/` (`render_binop` already takes the operator), `tests/hw/test_fixpoint.py`, `tests/hw/test_fixpoint_vitis.py` | CI |
 | New tests | pytest | `tests/examples/test_mimo_cg_*.py` | CI, reviewers |
 | Paper data (committed) | CSV (never JSON, never a name containing `summary`, both gitignored) | `examples/mimo_cg/paper_data/` | co-authors |
 | Paper figures (committed) | SVG | `docs/examples/mimo_cg/images/` | co-authors |
@@ -229,7 +229,7 @@ Wilson intervals with seeds fixed in the test file (Rules 4).
 | `docs/repo_docs/` | Generated repo overview (architecture, data flow, module map) | read (untracked) | 2026-09-27; its toolchain page describes a Windows laptop, the architecture pages apply here |
 | `examples/vmac/` | Complex fixed-point vector engine: `scalar_mult`, `inner_prod`, `sum` over an AXI-MM command ring, with cycle calibration | read | last code change 2026-07-27; docs say it is "due a rebuild on the interleaver's foundation" |
 | `examples/fir_block/` | The methodology template: sweep → `InspectSynthStep` → resource model with held-out validation | read | DSP/BRAM exact on 24/24 points on xc7z020 |
-| `examples/schemas/fixedpoint/` (`kernels.py::render_binop`, `fixedpoint_build.py`) with `tests/hw/test_fixpoint_vitis.py`; `examples/schemas/complex/` with `tests/examples/test_complex_conformance.py` | The bit-exact conformance harness that division joins | read | proven on 2025.1 elsewhere; re-checked on 2024.1 in step 0.3 |
+| `examples/snippets/schemas/fixedpoint/` (`kernels.py::render_binop`, `fixedpoint_build.py`) with `tests/hw/test_fixpoint_vitis.py`; `examples/snippets/schemas/complex/` with `tests/examples/test_complex_conformance.py` | The bit-exact conformance harness that division joins | read | proven on 2025.1 elsewhere; re-checked on 2024.1 in step 0.3 |
 | AMD UG1399, Vitis HLS 2024.1 user guide | `ap_fixed` semantics (division, quantization, overflow), pragmas, DSP inference | https://docs.amd.com (web access approved 2026-09-29) | 2024.1 edition |
 | K. Cho and D. Yoon, "On the general BER expression of one- and two-dimensional amplitude modulations," *IEEE Trans. Commun.* 50(7):1074–1080, 2002 | Exact Gray square-QAM BER used in AC1.1 | web or library | standard result |
 | MRC BER with L i.i.d. Rayleigh branches (e.g. Proakis, *Digital Communications*, diversity chapter); ZF post-processing SNR ~ ρ·Gamma(M−K+1, 1) | The AC1.2(a) closed form | textbook or web; cite in the test docstring | standard result |
@@ -281,13 +281,13 @@ Wilson intervals with seeds fixed in the test file (Rules 4).
 - **Reuse:**
   - Fixed-point: `from_real`, `to_real`, `mult`, `add`, `sub`, `shift`, `fixed_sum`, `quantize` in `waveflow/hw/fixpoint.py` (functions from line 141); `FixedField` → `ap_fixed` codegen in `waveflow/build/hwgen.py`.
   - Complex: `cadd`, `csub`, `cmult`, `conj`, `csum`, `cquantize` in `waveflow/hw/complexfield.py` (from line 328); C++ side in `waveflow/build/complex_utils.hpp` and `wf_cint.h`.
-  - Conformance harness: `examples/schemas/fixedpoint/kernels.py::render_binop(op, …)` is already driven for `*` and `+` in `examples/schemas/fixedpoint/fixedpoint_build.py`, and division joins it there. `tests/hw/test_fixpoint_vitis.py` runs that harness. The complex harness is `examples/schemas/complex/` with `tests/examples/test_complex_conformance.py`.
+  - Conformance harness: `examples/snippets/schemas/fixedpoint/kernels.py::render_binop(op, …)` is already driven for `*` and `+` in `examples/snippets/schemas/fixedpoint/fixedpoint_build.py`, and division joins it there. `tests/hw/test_fixpoint_vitis.py` runs that harness. The complex harness is `examples/snippets/schemas/complex/` with `tests/examples/test_complex_conformance.py`.
   - Build DAG: `BuildDag`/`BuildStep` in `waveflow/build/build.py`, `run_dag_cli` in `waveflow/build/cli.py`; pattern in `examples/regmap/simp_fun_build.py`.
   - Sweeps: `ParamGrid`, `Stage` (with `when`), `SweepRunner`, `sweep_cli` in `waveflow/build/sweep.py`; pattern in `examples/fir_block/fir_block_sweep.py`.
   - Resource model: `InspectSynthStep` (`waveflow/build/resource_steps.py`); `waveflow/calib/device_rules.py`, which already has DSP48E2 geometry for UltraScale+; `VitisResourceModel` (`waveflow/calib/vitis_model.py`); `compose` (`waveflow/calib/resource_model.py`); confidence levels (`waveflow/calib/confidence.py`).
   - Cycle model: `TimingModel` (`waveflow/calib/timing_model.py`), `LinCalibModel` (`waveflow/calib/calib.py`), `CollectTimingStep`/`FitTimingStep` (`waveflow/build/calib_steps.py`); `waveflow_calib list|new|show|publish`.
   - Vector unit candidate: `examples/vmac/` (`OpCode.scalar_mult`, `inner_prod`, `sum` in `vmac_datatypes.py`; cycle fit in `vmac_calibrate.py`). It lacks per-column α and an AXPY op.
-  - Shared memory and queue: `AXIMMQueue` (`waveflow/hw/aximm_queue.py`), `MemoryMod` (`waveflow/hw/memory.py`); demo in `examples/interface/aximm_queue_demo.py`.
+  - Shared memory and queue: `AXIMMQueue` (`waveflow/hw/aximm_queue.py`), `MemoryMod` (`waveflow/hw/memory.py`); demo in `examples/snippets/interface/aximm_queue_demo.py`.
   - RF part constants: `RFSOC4X2_PART` and the 4 ns clock in `waveflow/build/composite_gen.py`.
   - Matrix-multiply option: `waveflow.vitis_l1.gemv` (real only).
   - Example-level ignore pattern: `examples/stream_inband/.gitignore`.
@@ -573,9 +573,9 @@ identity, with the trailer (Rules 9).
 | # | Step | Inputs | Exit condition (verifiable) | Verify with | Checkpoint | Status |
 |---|---|---|---|---|---|---|
 | 2.1 👁 | Decision gate: division method and zero-divisor guard (§9 b); CG variant for hardware (`B = HᴴY` vs `B = I`; recurrence vs explicit residual; multi-RHS vs true block-CG); A normalization; per-variable formats from 1.3; wide formats with ≥ 24 fraction bits that respect `FixedField`'s 64-bit cap | 1.3, 1.4, UG1399 | AC2.1 | user approval | commit | ☑ |
-| 2.2 | Implement the chosen real-valued division or reciprocal in `waveflow/hw/fixpoint.py` / `waveflow/utils/fixputils.py`, matching `ap_fixed` semantics (read UG1399 2024.1 first). Add it to the existing harness (`render_binop("/", …)` in `examples/schemas/fixedpoint/fixedpoint_build.py`) and tests (`tests/hw/test_fixpoint.py`, `tests/hw/test_fixpoint_vitis.py`), including the zero-divisor case; document it in `docs/guide/schema/python/fixpoint.md`. Only real division is needed: `ps` and `rnorm` are real | 2.1 | AC2.2; AC-R lint rule for the changed files | `pytest tests/hw/test_fixpoint.py`; `pytest -m vitis -rs tests/hw/test_fixpoint_vitis.py`; ruff counts vs step 0.5 | commit 👁 (framework change) | ☑ |
+| 2.2 | Implement the chosen real-valued division or reciprocal in `waveflow/hw/fixpoint.py` / `waveflow/utils/fixputils.py`, matching `ap_fixed` semantics (read UG1399 2024.1 first). Add it to the existing harness (`render_binop("/", …)` in `examples/snippets/schemas/fixedpoint/fixedpoint_build.py`) and tests (`tests/hw/test_fixpoint.py`, `tests/hw/test_fixpoint_vitis.py`), including the zero-divisor case; document it in `docs/guide/schema/python/fixpoint.md`. Only real division is needed: `ps` and `rnorm` are real | 2.1 | AC2.2; AC-R lint rule for the changed files | `pytest tests/hw/test_fixpoint.py`; `pytest -m vitis -rs tests/hw/test_fixpoint_vitis.py`; ruff counts vs step 0.5 | commit 👁 (framework change) | ☑ |
 | 2.3 | `examples/mimo_cg/mimo_cg_fixed.py`: the chosen CG on `DataArray[ComplexField]` with a formats dataclass and the zero guard; returns stored integers and real views | 2.1, 2.2 | First half of AC2.4: X within relative 1e-4 of float CG at every `nit` ≤ K, M = 64, K = 8, ≥ 20 seeds | `pytest tests/examples/test_mimo_cg_fixed.py -k tracks_float` | commit | ☑ |
-| 2.4 | `examples/mimo_cg/cpp/`: C++ reference of the same CG (`ap_fixed`, `std::complex`, the repo's C++ utils), driven by a conformance harness mirroring `examples/schemas/fixedpoint/fixedpoint_build.py` (read how it produces its C++ side before writing any); part `xczu48dr-ffvg1517-2-e`; cases include a zero-residual column | 2.3 | AC2.3 | `pytest -m vitis -rs tests/examples/test_mimo_cg_conformance.py` | commit | ☑ |
+| 2.4 | `examples/mimo_cg/cpp/`: C++ reference of the same CG (`ap_fixed`, `std::complex`, the repo's C++ utils), driven by a conformance harness mirroring `examples/snippets/schemas/fixedpoint/fixedpoint_build.py` (read how it produces its C++ side before writing any); part `xczu48dr-ffvg1517-2-e`; cases include a zero-residual column | 2.3 | AC2.3 | `pytest -m vitis -rs tests/examples/test_mimo_cg_conformance.py` | commit | ☑ |
 | 2.5 | Plug the bit-exact detector into the link simulator | 2.3 | Second half of AC2.4 (paired on identical samples: decision mismatches ≤ max(5, 1% of float errors), error counts within max(3, 1%)) | `pytest tests/examples/test_mimo_cg_fixed.py` | commit | ☑ |
 | 2.6 👁 | M2 review | 2.1–2.5 | User approves | — | commit, pause | ☑ |
 
@@ -897,7 +897,7 @@ decision set re-scored into new tables.
 - **Version control:** branch `paper/mimo-cg` from `main`, one commit per step. Commits are the user's (`ali-rasteh <ali.rasteh1@gmail.com>`) and carry the `Co-Authored-By:` trailer (Rules 9).
 - **Diff review by the user:**
   - framework changes under `waveflow/` (`fixpoint.py`, `fixputils.py`, `device_rules.py`);
-  - the shared conformance harness (`examples/schemas/fixedpoint/`, `tests/hw/test_fixpoint*.py`);
+  - the shared conformance harness (`examples/snippets/schemas/fixedpoint/`, `tests/hw/test_fixpoint*.py`);
   - any `pyproject.toml` or dependency change;
   - edits to other plans (`plans/cg.md`, `plans/paper_cg_dse_vision.md`);
   - the docs index;

@@ -1,7 +1,7 @@
 """Test that the poll_demo harness runs and self-checks each polling-cost scenario."""
 from __future__ import annotations
 
-from examples.interface.poll_demo import (
+from examples.snippets.interface.poll_demo import (
     run_and_check,
     scenario_bandwidth,
     scenario_discovery,

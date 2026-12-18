@@ -161,7 +161,7 @@ to_real(y)                         # array([1.15625])   == numpy dot, exactly
 The accumulator is sized (`fixed_sum` grows the integer bits by `ceil(log2 N)`) so the
 sum is exact; the matching Vitis kernel declares an `ap_fixed<34, 18>` accumulator so
 `acc += taps[i] * samples[i]` never rounds either. The
-[conformance harness](../../../../examples/schemas/fixedpoint/fixedpoint_build.py) runs
+[conformance harness](../../../../examples/snippets/schemas/fixedpoint/fixedpoint_build.py) runs
 exactly this `s24_12` sum-of-products (plus `mult`/`add`/`quantize`) in Vitis C-sim and
 asserts the bits match the Python ops — run `pytest -m vitis -k fixedpoint`.
 

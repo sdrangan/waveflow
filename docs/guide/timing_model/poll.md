@@ -113,7 +113,7 @@ self.slave_ep = MMIFSlave(
 
 ## Worked example
 
-`examples/interface/poll_demo.py` isolates each cost in its own scenario over one shared FULL slave:
+`examples/snippets/interface/poll_demo.py` isolates each cost in its own scenario over one shared FULL slave:
 
 ```
   Producer  (master_0) ──┐
@@ -145,7 +145,7 @@ The per-word term stretches by `1/(1-0.25) = 1.333×` (64 → 85.33 words of tim
 Run it:
 
 ```bash
-python examples/interface/poll_demo.py
+python examples/snippets/interface/poll_demo.py
 ```
 
 ---

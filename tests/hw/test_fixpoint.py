@@ -157,7 +157,7 @@ def test_codegen_array_uses_ap_fixed_bit_helpers():
 
 
 def test_arith_kernel_renderers():
-    from examples.schemas.fixedpoint.kernels import render_binop, render_dot, render_requant
+    from examples.snippets.schemas.fixedpoint.kernels import render_binop, render_dot, render_requant
     binop = render_binop("*", "ap_fixed<8, 4, AP_TRN, AP_WRAP>", 8,
                          "ap_fixed<8, 4, AP_TRN, AP_WRAP>", 8,
                          "ap_fixed<16, 8, AP_RND, AP_SAT>", 16)

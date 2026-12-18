@@ -26,7 +26,7 @@ serializing on the one memory.
 
 Run standalone::
 
-    python -m examples.memory.mem_demo
+    python -m examples.snippets.memory.mem_demo
 """
 from __future__ import annotations
 

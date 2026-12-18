@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from examples.memory import hwstate_demo, memmgr_demo
+from examples.snippets.memory import hwstate_demo, memmgr_demo
 
 
 def test_memmgr_demo_runs():

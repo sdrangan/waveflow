@@ -109,7 +109,7 @@ def test_add_state_rejects_a_bare_schema():
 
 def test_a_component_with_no_state_costs_nothing():
     """discover_state is empty and the declaration block is empty for a stateless module."""
-    from examples.toy.toy import Square
+    from examples.snippets.toy.toy import Square
 
     comp = Square(name="s", sim=Simulation())
     assert discover_state(comp) == {}

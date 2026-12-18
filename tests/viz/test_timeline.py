@@ -26,7 +26,7 @@ def _trace(source: str, shift: float = 0.0) -> ActivityTrace:
 
 @pytest.fixture(scope="module")
 def poly(tmp_path_factory):
-    from examples.timing.activity_overlay import poly_traces
+    from examples.snippets.timing.activity_overlay import poly_traces
 
     return poly_traces(tmp_path_factory.mktemp("poly"))
 

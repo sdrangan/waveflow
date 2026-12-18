@@ -150,5 +150,5 @@ how an endpoint becomes an HLS port (`m_axi`, `axis`, `s_axilite`) is
 [Array serialization](../vectorization/hls/arrayutils.md).
 
 Runnable toys for `HwState`, `MemMgr` and `MemoryMod` live in
-[`examples/memory/`](https://github.com/sdrangan/pysilicon/tree/main/examples/memory) and are
+[`examples/snippets/memory/`](https://github.com/sdrangan/pysilicon/tree/main/examples/snippets/memory) and are
 executed by `tests/examples/test_memory_demos.py`, so the code on these pages cannot silently rot.

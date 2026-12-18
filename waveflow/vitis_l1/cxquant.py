@@ -12,7 +12,7 @@ which is far narrower than the full-precision ``(2W+1, 2I+1)`` ``cmult`` returns
 
 **This adds no quantization logic.**  It splits re/im, calls ``fixputils.quantize`` -- the same
 function ``fixpoint.quantize`` uses, already conformance-tested against real Vitis kernels
-across all four ``QMode`` x ``OMode`` combinations by ``examples/schemas/fixedpoint`` -- and
+across all four ``QMode`` x ``OMode`` combinations by ``examples/snippets/schemas/fixedpoint`` -- and
 recombines.  The shape is exactly ``complexfield.csum``'s.
 
 Kept local to ``fft_bitexact/`` deliberately: promoting it into ``waveflow/hw/complexfield.py``

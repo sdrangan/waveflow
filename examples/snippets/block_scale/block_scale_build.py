@@ -32,7 +32,7 @@ from waveflow.hw.dataschema import DataSchemaStep
 from waveflow.toolchain import toolchain
 
 try:
-    from examples.block_scale.block_scale import (
+    from examples.snippets.block_scale.block_scale import (
         A, B, DEFAULT_N, INCLUDE_DIR, BlockCmd, BlockScale, BlockScaleTBHls,
         Int32, SCHEMA_CLASSES, block_affine, run_sim,
     )

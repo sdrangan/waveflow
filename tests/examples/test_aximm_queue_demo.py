@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from examples.interface.aximm_queue_demo import AXIMMQueueDemo, run_and_check
+from examples.snippets.interface.aximm_queue_demo import AXIMMQueueDemo, run_and_check
 
 
 def test_aximm_queue_demo_passes():

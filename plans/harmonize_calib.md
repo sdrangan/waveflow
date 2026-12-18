@@ -481,7 +481,7 @@ belong there; the rest move out.  Proposed disposition:
 `tests/docs/` stayed green.  `test_anchors_point_at_headings_that_exist` skips a target it cannot
 resolve, commented "the file link itself is covered elsewhere" — and it was not.  Added
 `test_relative_links_resolve`, which immediately found ten *pre-existing* dead links, three of them in
-reader-facing pages (`examples/toy/README.md` pointed at a `guide/components/` section that no longer
+reader-facing pages (`examples/snippets/toy/README.md` pointed at a `guide/components/` section that no longer
 exists).  Scoped to `docs/` and live example READMEs; `plans/`, `examples/_archive/` and
 `mcp/corpus/` are exempt for stated reasons.
 

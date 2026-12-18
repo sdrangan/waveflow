@@ -1281,7 +1281,7 @@ def _admit_blocking(ep: "QueuedTransferIFSlave", nwords: int) -> "ProcessGen[Non
     rather than as a word-granular FIFO — the honest reading of a model whose data moves in bursts.
 
     **``capacity`` may be infinite.**  A `CrossBarIF` endpoint declares no ``queue_size``
-    (``examples/interface/crossbar_demo.py``), and an unbounded container can never block.
+    (``examples/snippets/interface/crossbar_demo.py``), and an unbounded container can never block.
     ``min(nwords, inf)`` is ``nwords``, so that case needs no branch — but it does need ``int()``,
     because ``put()`` on a float amount is not the same object and the guard below keeps it honest.
     """

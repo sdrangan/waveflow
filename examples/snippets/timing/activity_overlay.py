@@ -14,14 +14,14 @@ Usage
 -----
 Run from the repository root to regenerate the docs asset::
 
-    python examples/timing/activity_overlay.py
+    python examples/snippets/timing/activity_overlay.py
 """
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 EX = ROOT / "examples" / "stream_inband"
 VCD = EX / "vcd" / "error_path.vcd"
 SCOPE = "apatb_poly_top.AESL_inst_poly"

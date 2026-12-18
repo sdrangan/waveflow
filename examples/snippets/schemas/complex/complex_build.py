@@ -50,7 +50,7 @@ from waveflow.utils import complexutils as cx
 from waveflow.utils.fixputils import OMode, QMode, quantize_real
 
 try:
-    from examples.schemas.complex.kernels import render_kernel
+    from examples.snippets.schemas.complex.kernels import render_kernel
 except ModuleNotFoundError:  # direct execution from the example dir
     from kernels import render_kernel  # type: ignore[no-redef]
 

@@ -15,8 +15,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from examples.schemas.fixedpoint.fixedpoint_build import conformance_for_case, div_cases
-from examples.schemas.fixedpoint.kernels import render_binop
+from examples.snippets.schemas.fixedpoint.fixedpoint_build import conformance_for_case, div_cases
+from examples.snippets.schemas.fixedpoint.kernels import render_binop
 from waveflow.build.build import BuildConfig
 from waveflow.build.streamutils import StreamUtilsStep
 from waveflow.hw.arrayutils import gen_array_utils, read_array, write_array
@@ -26,7 +26,7 @@ from waveflow.utils.fixputils import OMode, QMode
 from waveflow.toolchain import toolchain
 
 RESOURCE_DIR = Path(__file__).parent / "resources"
-FIXEDPOINT_DIR = Path(__file__).resolve().parents[2] / "examples" / "schemas" / "fixedpoint"
+FIXEDPOINT_DIR = Path(__file__).resolve().parents[2] / "examples" / "snippets" / "schemas" / "fixedpoint"
 
 
 def _run_tcl(tcl_path: Path, work_dir: Path, prefix: str) -> None:
@@ -131,7 +131,7 @@ def test_ap_fixed_abs_kernel_csim_bit_exact(tmp_path):
     """``fixpoint.abs`` (then a saturating quantize) == the C++ in its docstring, every value."""
     if not toolchain.find_vitis_path():
         pytest.skip("Vitis not found.")
-    from examples.schemas.fixedpoint.kernels import render_abs
+    from examples.snippets.schemas.fixedpoint.kernels import render_abs
     from waveflow.hw.fixpoint import abs as fabs
     A = FixedField.specialize(8, 4)
     target = FixedField.specialize(8, 4, o_mode=OMode.AP_SAT)

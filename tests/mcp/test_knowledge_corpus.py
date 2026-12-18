@@ -130,7 +130,7 @@ def test_non_toc_example_directories_are_out_of_the_corpus(index) -> None:
     older directories here are not that.
     """
     listed = {c.example_dir for c in index.cards.values()}
-    excluded = {"examples/toy", "examples/block_scale", "examples/vmac"}
+    excluded = {"examples/snippets/toy", "examples/snippets/block_scale", "examples/vmac"}
     assert not (listed & excluded)
 
     for name in ("toy", "block_scale", "vmac"):
@@ -150,8 +150,8 @@ def test_files_linked_from_a_toc_page_come_along(index) -> None:
     still finds the one that exists today.
     """
     paths = {c.path for c in index.chunks}
-    assert any(p.startswith("examples/schemas/fixedpoint/") for p in paths), (
-        "basic_vec names examples/schemas/fixedpoint as its counterpart"
+    assert any(p.startswith("examples/snippets/schemas/fixedpoint/") for p in paths), (
+        "basic_vec names examples/snippets/schemas/fixedpoint as its counterpart"
     )
 
 

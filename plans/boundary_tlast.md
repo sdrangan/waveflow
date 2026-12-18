@@ -27,7 +27,7 @@ believing it produces the wrong plan.
 > `control_driven_kernel` emits today.**
 
 So **host-activated kernels have carried TLAST at the boundary the whole time.**
-`examples/block_scale` is the visible proof: its top takes
+`examples/snippets/block_scale` is the visible proof: its top takes
 `hls::stream<streamutils::axi4s_word<32>>& s_in`. Anyone whose mental model is *"every boundary
 stream is AXI4 with TLAST"* formed that model correctly, from the flow they were working in.
 

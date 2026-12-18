@@ -478,7 +478,7 @@ def _linked_example_paths(root: Path, doc_paths: list[Path], own_dir: str) -> li
 
     D5 keeps everything else under ``examples/`` out of the corpus, but a page
     that tells the reader to go and look at a file has, by that act, curated it.
-    Today that is ``examples/schemas/fixedpoint/`` (from ``basic_vec``); deriving
+    Today that is ``examples/snippets/schemas/fixedpoint/`` (from ``basic_vec``); deriving
     the list from the pages means the next one costs nothing.
     """
     found: set[str] = set()

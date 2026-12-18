@@ -125,7 +125,7 @@ the packing factor.
 
 ## Worked example
 
-`examples/schemas/complex` is the bit-exact conformance: it lays operands out with `arrayutils.write_array`,
+`examples/snippets/schemas/complex` is the bit-exact conformance: it lays operands out with `arrayutils.write_array`,
 runs `cmult` / `cmult3` / `cmult_sign` / `cadd` / `csub` / `conj` kernels built from the `<type>_array_utils` serialization helpers +
 `complex_utils.hpp`, and checks the C++ words against the Python `DataArray[ComplexField]` model —
 bit-for-bit, on real Vitis.

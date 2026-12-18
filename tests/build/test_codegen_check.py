@@ -41,11 +41,11 @@ from waveflow.hw.synth import synthesizable
 from waveflow.simulation.simobj import ProcessGen
 from waveflow.simulation.simulation import Simulation
 
-from examples.block_scale.block_scale import BlockScaleTBHls
+from examples.snippets.block_scale.block_scale import BlockScaleTBHls
 from examples.regmap.simp_fun import SimpFun, SimpFunTBHls
 from examples.shared_mem.hist import HistAccel, HistTBHls
 from tests.fixtures.poly_extracted.poly_extracted import PolyTBHls
-from examples.toy.toy import ScaledSquare, Square
+from examples.snippets.toy.toy import ScaledSquare, Square
 
 Int32 = IntField.specialize(bitwidth=32, signed=True)
 
@@ -351,7 +351,7 @@ def test_unmigrated_plain_hwcomponent_says_so_and_does_not_send_you_in_a_circle(
     learns nothing.  The message must instead name the migration, and must not claim the component
     won't generate (the caller can watch it generate).
     """
-    from examples.block_scale.block_scale import BlockScale
+    from examples.snippets.block_scale.block_scale import BlockScale
 
     for target in (None, CONTROL_DRIVEN_KERNEL, COMPOSITE_KERNEL):
         ok, msg = check(BlockScale, target)
@@ -662,7 +662,7 @@ def test_no_real_kernel_or_tb_trips_the_sequential_gate():
     gate 2 — it would never reach gate 4, so a `check`-level assertion would prove nothing about
     it.  `extract_*` is what `generate` runs, so this covers all four for real.
     """
-    from examples.block_scale.block_scale import BlockScale
+    from examples.snippets.block_scale.block_scale import BlockScale
     from tests.fixtures.poly_extracted.poly_extracted import PolyAccel
     from waveflow.build.hwcodegen import extract_kernel, extract_testbench
 

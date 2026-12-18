@@ -21,7 +21,7 @@ Read end-to-end before writing code:
 
 - [docs/guide/interface/regmap.md](../docs/guide/interface/regmap.md) — register-map API (`VitisRegMap`, `VitisRegMapMMIFSlave`, `on_start` contract, hooks, access modes).
 - [pysilicon/hw/regmap.py](../pysilicon/hw/regmap.py) — actual implementation. When the doc and the code disagree, the code wins.
-- [examples/interface/regmap_demo.py](../examples/interface/regmap_demo.py) — small working example of `VitisRegMapMMIFSlave` + `on_start`.
+- [examples/snippets/interface/regmap_demo.py](../examples/snippets/interface/regmap_demo.py) — small working example of `VitisRegMapMMIFSlave` + `on_start`.
 - [examples/poly/poly.py](../examples/poly/poly.py) — current poly Python source (pre-migration).
 - [examples/poly/poly.cpp](../examples/poly/poly.cpp) — current poly C++ kernel (pre-migration).
 - [examples/poly/poly_tb.cpp](../examples/poly/poly_tb.cpp) — current C++ testbench (pre-migration).

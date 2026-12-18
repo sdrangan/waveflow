@@ -71,7 +71,7 @@ The PNG above is produced by the canonical example script.  Run the following
 command from the repository root to regenerate it:
 
 ```bash
-python examples/timing/basic_timing_diagram.py
+python examples/snippets/timing/basic_timing_diagram.py
 ```
 
 The script accepts an optional `--output` argument to write the figure(s) to a
@@ -80,9 +80,9 @@ different directory.
 ## Full runnable example
 
 See
-[`examples/timing/basic_timing_diagram.py`](https://github.com/sdrangan/waveflow/blob/main/examples/timing/basic_timing_diagram.py)
+[`examples/snippets/timing/basic_timing_diagram.py`](https://github.com/sdrangan/waveflow/blob/main/examples/snippets/timing/basic_timing_diagram.py)
 for the complete, annotated source.
 
 The companion Jupyter notebook
-[`examples/timing/timing_ex.ipynb`](https://github.com/sdrangan/waveflow/blob/main/examples/timing/timing_ex.ipynb)
+[`examples/snippets/timing/timing_ex.ipynb`](https://github.com/sdrangan/waveflow/blob/main/examples/snippets/timing/timing_ex.ipynb)
 provides an interactive walkthrough of the same material.

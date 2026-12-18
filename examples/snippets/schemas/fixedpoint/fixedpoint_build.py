@@ -43,7 +43,7 @@ from waveflow.toolchain import toolchain
 from waveflow.utils.fixputils import OMode, QMode, to_bits
 
 try:
-    from examples.schemas.fixedpoint.kernels import (
+    from examples.snippets.schemas.fixedpoint.kernels import (
         render_binop, render_div, render_dot, render_quantize_real, render_requant,
     )
 except ModuleNotFoundError:  # direct execution from the example dir

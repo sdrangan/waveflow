@@ -1265,7 +1265,7 @@ def resolved_namespace(comp_class) -> str | None:
     ``fir_impl``), and the components that *do* take the default (e.g. the now-retired
     interleaver-canon tiles) emit no
     hooks, so no ``namespace`` block is ever written for them and nothing collides.  The
-    default was safe only by accident.  ``examples/toy``'s ``Square`` was the first
+    default was safe only by accident.  ``examples/snippets/toy``'s ``Square`` was the first
     component to take it *with* a hook, which is how this surfaced.
 
     Appending ``_impl`` makes the common case correct by construction and matches what

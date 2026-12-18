@@ -1,7 +1,7 @@
 """mimo_cg_conformance.py — the Python golden CG vs its C++ reference, bit for bit, in Vitis C-sim.
 
 Step 2.4 of ``plans/mimo_cg/mimo_cg_paper_sims.md`` (AC2.3).  Mirrors the fixed-point harness
-in ``examples/schemas/fixedpoint/fixedpoint_build.py``: generate → C-sim → compare every bit.
+in ``examples/snippets/schemas/fixedpoint/fixedpoint_build.py``: generate → C-sim → compare every bit.
 
 * **Generate.**  For each case set, Python writes ``main.cpp``: a traits struct of
   ``ap_fixed`` typedefs derived from :class:`~examples.mimo_cg.mimo_cg_fixed.CgFormats`

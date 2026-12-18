@@ -119,7 +119,7 @@ the panel visually belongs to the lane that fills the FIFO.
 The PNG above is produced by the canonical example script. Run it from the repository root:
 
 ```bash
-python examples/timing/basic_activity_diagram.py
+python examples/snippets/timing/basic_activity_diagram.py
 ```
 
 It accepts an optional `--output` argument to write the figure to a different directory.
@@ -127,6 +127,6 @@ It accepts an optional `--output` argument to write the figure to a different di
 ## Full runnable example
 
 See
-[`examples/timing/basic_activity_diagram.py`](https://github.com/sdrangan/waveflow/blob/main/examples/timing/basic_activity_diagram.py)
+[`examples/snippets/timing/basic_activity_diagram.py`](https://github.com/sdrangan/waveflow/blob/main/examples/snippets/timing/basic_activity_diagram.py)
 for the complete, annotated source. For building the lanes from a real traced run rather than by
 hand, see [memcpy timing](../../examples/memcpy/timing.md), which uses `ActivityDiagram.from_trace`.

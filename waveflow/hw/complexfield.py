@@ -570,8 +570,8 @@ def cquantize(a: DataArray, target: type["ComplexField"]) -> DataArray:
 
     No quantization logic lives here: rounding (``QMode``) and overflow (``OMode``) are handled
     by ``fixputils.quantize``.  Both it and this wrapper are proven bit-exact against Vitis --
-    ``examples/schemas/fixedpoint`` for the real op across all four mode combinations, and the
-    ``cquantize_*`` cases in ``examples/schemas/complex`` for this one.
+    ``examples/snippets/schemas/fixedpoint`` for the real op across all four mode combinations, and the
+    ``cquantize_*`` cases in ``examples/snippets/schemas/complex`` for this one.
 
     ``target`` is a ``ComplexField`` subclass with a fixed/int inner type.  Float inners have
     nothing to quantize and raise.

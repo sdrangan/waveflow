@@ -147,14 +147,14 @@ markdown links and inline-code `examples/...` paths off every page under
 `docs/examples/<doc>/`. Today that finds exactly the two the plan names, and a
 test asserts both are present:
 
-- `examples/schemas/fixedpoint/` — from `basic_vec`
-- `examples/interface/aximm_queue_demo.py` — from `mmqueue`
+- `examples/snippets/schemas/fixedpoint/` — from `basic_vec`
+- `examples/snippets/interface/aximm_queue_demo.py` — from `mmqueue`
 
 **Excluded** — not searchable, not listed, not fetchable: `_archive`,
 `block_scale`, `bram_toy`, `dse_fir`, `memory`, `rf_blk_delay`, `rf_relayout`,
 `rf_repeat_play`, `rf_samp_buf_rx`, `rf_samp_buf_tx`, `state_toy`, `test`,
-`timing`, `toy`, `vecunit`, `vscode`, plus the parts of `examples/interface/`
-and `examples/schemas/` no TOC page links to. A test asserts a sample of these
+`timing`, `toy`, `vecunit`, `vscode`, plus the parts of `examples/snippets/interface/`
+and `examples/snippets/schemas/` no TOC page links to. A test asserts a sample of these
 never reach the index.
 
 ## Decisions needed

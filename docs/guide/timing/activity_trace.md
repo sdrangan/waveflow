@@ -122,7 +122,7 @@ With no spec, `lanes_for()` draws every lane, labelled by path.  `pair_lanes(pys
 traces, a colour per pair.
 
 The polynomial accelerator of `examples/stream_inband`, its pysim run beside its committed cosim
-waveform (`python examples/timing/activity_overlay.py`):
+waveform (`python examples/snippets/timing/activity_overlay.py`):
 
 ![poly: pysim above RTL](../_static/timing/activity_overlay.png)
 

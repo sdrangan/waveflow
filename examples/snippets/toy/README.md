@@ -1,19 +1,19 @@
-# `examples/toy` — minimal components
+# `examples/snippets/toy` — minimal components
 
-Minimal components used by [`docs/guide/comp_codegen`](../../docs/guide/comp_codegen/) and by the infra
-tests. **See [`examples/regmap`](../regmap/) for a real end-to-end example** (build DAG, Vitis
-C-simulation and co-simulation, its own docs pages).
+Minimal components used by [`docs/guide/comp_codegen`](../../../docs/guide/comp_codegen/) and by the infra
+tests. **See [`examples/stream_kernel`](../../stream_kernel/) for a real end-to-end example** (build DAG, Vitis
+csynth, the RTL under XSI, its own docs pages).
 
 This is a **toy**, not a teaching walkthrough or a reference design: no build DAG, no Vitis flow, no
 docs pages of its own. It exists so the guide's component pages quote code that is actually executed:
 
 | kind | component | quoted by |
 |---|---|---|
-| `FreeRunMod` | `Square` — `y = x²` over a 4-vector, one firing | [`freerunning.md`](../../docs/guide/comp_codegen/freerunning.md) |
-| `FreeRunMod` | `Double` — `z = x + x` | [`freerunning_composite.md`](../../docs/guide/comp_codegen/freerunning_composite.md) |
-| `CompositeComp` | `ScaledSquare` — `x → double → z → square → y` | [`freerunning_composite.md`](../../docs/guide/comp_codegen/freerunning_composite.md) |
+| `FreeRunMod` | `Square` — `y = x²` over a 4-vector, one firing | [`freerunning.md`](../../../docs/guide/comp_codegen/freerunning.md) |
+| `FreeRunMod` | `Double` — `z = x + x` | [`freerunning_composite.md`](../../../docs/guide/comp_codegen/freerunning_composite.md) |
+| `CompositeComp` | `ScaledSquare` — `x → double → z → square → y` | [`freerunning_composite.md`](../../../docs/guide/comp_codegen/freerunning_composite.md) |
 
-Backed by [`tests/examples/test_toy.py`](../../tests/examples/test_toy.py).
+Backed by [`tests/examples/test_toy.py`](../../../tests/examples/test_toy.py).
 
 ## What this code claims
 

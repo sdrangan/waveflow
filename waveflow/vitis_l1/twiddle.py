@@ -20,7 +20,7 @@ Two things that are easy to get wrong, and the reason S1 exists:
   ``double`` *before* quantization.
 
 Built from the same primitives as the rest of Waveflow's fixed-point models
-(``examples/schemas/complex`` is the reference): ``fixputils.quantize_real`` to load reals,
+(``examples/snippets/schemas/complex`` is the reference): ``fixputils.quantize_real`` to load reals,
 ``complexutils.make_complex`` to assemble, ``DataArray[ComplexField]`` as the carrier, and
 ``fixputils.to_bits`` for the stored-bit view.  Nothing here reimplements quantization.
 """

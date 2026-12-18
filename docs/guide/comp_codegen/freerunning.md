@@ -21,7 +21,7 @@ same generator walks both. This page takes the leaf;
 ## The example
 
 `Square` — one 4-lane vector of floats in, its element-wise square out. One firing consumes one
-vector. ([`examples/toy/toy.py`](../../../examples/toy/toy.py).)
+vector. ([`examples/snippets/toy/toy.py`](../../../examples/snippets/toy/toy.py).)
 
 ```python
 class Vec(DataArray):

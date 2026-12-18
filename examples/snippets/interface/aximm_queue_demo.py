@@ -32,7 +32,7 @@ Scenario
 
 Run standalone::
 
-    python -m examples.interface.aximm_queue_demo
+    python -m examples.snippets.interface.aximm_queue_demo
 """
 from __future__ import annotations
 

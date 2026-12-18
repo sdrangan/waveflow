@@ -3,7 +3,7 @@
 Stage 1 of ``plans/vmac_mm_queue_timing.md``: wire a non-synthesized :class:`VmacHost` and the
 timed :class:`VmacAccel` SimPy model as two masters on an :class:`AXIMMCrossBarIF`, sharing one
 :class:`MemoryMod` that holds the command ring (an :class:`AXIMMQueueLayout`) plus the A / B /
-Y data regions (non-overlapping).  Topology mirrors ``examples/interface/aximm_queue_demo.py``::
+Y data regions (non-overlapping).  Topology mirrors ``examples/snippets/interface/aximm_queue_demo.py``::
 
     Host (master_0)  ──┐
                        ├── AXIMMCrossBarIF ──── MemoryMod (s_mm): ring + A/B/Y

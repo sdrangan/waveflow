@@ -9,7 +9,7 @@
 | where | how | used by |
 |---|---|---|
 | `BoundRegMap.poll_end` (`waveflow/hw/regmap.py`) | reads a register-map field until it reaches a value (`ap_done`) | the host-activated examples' hosts: `regmap` (`simp_fun.py`), `shared_mem` (`hist.py`), `stream_inband` (`poly.py`), `interface/regmap_demo.py` |
-| `examples/interface/poll_demo.py` | `MMIFMaster.poll_until` | a demo **of the polling cost model** -- about polling, not an example that teaches it; keep, and say so in its docstring |
+| `examples/snippets/interface/poll_demo.py` | `MMIFMaster.poll_until` | a demo **of the polling cost model** -- about polling, not an example that teaches it; keep, and say so in its docstring |
 
 ## Part A -- `ap_done` as an interrupt
 

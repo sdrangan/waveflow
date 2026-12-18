@@ -2,13 +2,13 @@
 title: Confirming the match
 parent: Basic vector arithmetic
 nav_order: 3
-summary: "Comparing the Python golden against the Vitis kernels bit for bit, through a small build DAG — the same gen, csim and compare machinery the fuller examples/schemas/fixedpoint conformance sweep uses. gen writes the kernels, the input vectors and the expected bits; run invokes Vitis csim and compares."
+summary: "Comparing the Python golden against the Vitis kernels bit for bit, through a small build DAG — the same gen, csim and compare machinery the fuller examples/snippets/schemas/fixedpoint conformance sweep uses. gen writes the kernels, the input vectors and the expected bits; run invokes Vitis csim and compares."
 ---
 # Confirming the match
 
 The [Python golden](./python.md) and the [Vitis kernels](./vitis.md) are compared
 **bit-for-bit** by a small build DAG — the same `gen → csim → compare` machinery the rigorous
-`examples/schemas/fixedpoint` conformance uses.
+`examples/snippets/schemas/fixedpoint` conformance uses.
 
 ## The build DAG
 
@@ -51,4 +51,4 @@ predicts the hardware exactly. The same contract runs as a test in
 
 - [Vectorization guide](../../guide/vectorization/) — the concepts this example embodies (the
   two paths, growth rules, why vectorized sim is fast *and* bit-exact).
-- `examples/schemas/fixedpoint` — the rigorous all-modes/all-widths conformance sweep.
+- `examples/snippets/schemas/fixedpoint` — the rigorous all-modes/all-widths conformance sweep.

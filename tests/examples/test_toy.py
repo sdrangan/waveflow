@@ -1,4 +1,4 @@
-"""Tests for the toy components the guide quotes (``examples/toy/toy.py``).
+"""Tests for the toy components the guide quotes (``examples/snippets/toy/toy.py``).
 
 These back ``docs/guide/components/freerun.md`` (``Square``) and
 ``docs/guide/components/composite.md`` (``Double`` -> ``Square`` inside ``ScaledSquare``): the pages
@@ -22,7 +22,7 @@ from waveflow.hw.interface import StreamIF, StreamIFMaster, StreamIFSlave
 from waveflow.simulation.simobj import ProcessGen
 from waveflow.simulation.simulation import Simulation
 
-from examples.toy.toy import Double, ScaledSquare, Square, Vec
+from examples.snippets.toy.toy import Double, ScaledSquare, Square, Vec
 
 XS = [
     np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32),
@@ -308,7 +308,7 @@ def test_scaled_square_declares_no_codegen_descriptors():
         composite_top_spec(dut, width=32)
 
 # NOTE: `test_doc_python_blocks_are_verbatim_from_toy` was removed here — it pinned that the
-# Python blocks on docs/guide/components/{freerun,composite}.md were verbatim from examples/toy,
+# Python blocks on docs/guide/components/{freerun,composite}.md were verbatim from examples/snippets/toy,
 # but that section was deleted in the flows-guide restructure (the taxonomy folded into
 # flows/components.md, which walks a different example). No doc quotes the toy verbatim now, so the
 # guard has no target. If a page quotes the toy again, restore a verbatim check against it.
