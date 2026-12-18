@@ -50,8 +50,9 @@ which:
   interpolator is a guess from its multiplies, and should say so.
 
 For this design the agent's estimate, at [the timed model](pysim.md), was 24 to 32 DSPs for the filter;
-[the RTL](rtl.md) measured 32 for the filter and 44 for the whole estimator. Waveflow's skills tell the agent to leave resources out until asked, and
-then to mark its own numbers.
+[the RTL](rtl.md) measured 32 for the filter and 44 for the whole estimator, then 24 for both once the
+filter's products took 3 multiplies and least squares none. Waveflow's skills tell the agent to leave
+resources out until asked, and then to mark its own numbers.
 
 ## Later: the built design
 

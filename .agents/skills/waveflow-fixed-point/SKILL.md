@@ -18,20 +18,21 @@ streams and `run_iter` are the `waveflow-kernel` skill; its loops and pragmas `w
   `fp.Format(W, I, signed=True, q_mode=fp.QMode.AP_TRN, o_mode=fp.OMode.AP_WRAP)`; every op takes and
   returns `(stored, Format)`: `fp.mult`, `fp.add`, `fp.sub`, `fp.shift(s, f, n)`, `fp.fixed_sum`,
   `fp.quantize(s, src, target)`. Complex values are a structured array (`cx.make_complex(re, im, f)`,
-  `cx.re_of`, `cx.im_of`): `cx.cmult`, `cx.cmult3`, `cx.conj`, `cx.cadd`, `cx.csub`, `cx.cshift(v, f, n)`,
-  and each op's `*_format` (`cx.cmult_format(a, b)`) to name a format without computing.
+  `cx.re_of`, `cx.im_of`): `cx.cmult`, `cx.cmult3`, `cx.cmult_sign`, `cx.conj`, `cx.cadd`, `cx.csub`,
+  `cx.cshift(v, f, n)`, and each op's `*_format` (`cx.cmult_format(a, b)`) to name a format without
+  computing.
 - **`DataArray` operators** (the same arithmetic on the schema types): for `DataArray`s of a
   `FixedField` or a `ComplexField` of one, `a * b`, `a + b`, `a - b` grow to full precision;
   `waveflow.hw.fixpoint` has `shift`, `quantize(a, Target)`, `fixed_sum`, `from_real`, `to_real`;
-  `waveflow.hw.complexfield` has `conj`, `cshift(a, n)`, `csum`, `cquantize(a, CxTarget)`, and
-  `from_complex(values, CxType)` / `to_complex(a)` (complex `from_real` / `to_real`: `from_complex`
-  quantizes in the inner type's modes). Wrap stored integers with `array(Elem, data)`
+  `waveflow.hw.complexfield` has `conj`, `cmult_sign(a, s)`, `cshift(a, n)`, `csum`,
+  `cquantize(a, CxTarget)`, and `from_complex(values, CxType)` / `to_complex(a)` (complex `from_real` /
+  `to_real`: `from_complex` quantizes in the inner type's modes). Wrap stored integers with `array(Elem, data)`
   (`waveflow.hw.arrayutils`). A scalar operand is not taken: put it in a one-element array.
 - **The C++**, copied into the design's include directory by a build step,
   `ArithUtilsStep(output_dir="include")` (`waveflow.build.streamutils`; add a `StreamUtilsStep` to the
   same directory, which the headers include; `headers=("complex_utils", "wf_cint")` copies only those):
-  `complex_utils.hpp` has `complex_utils::cmult`, `cmult3`, `conj`, `cadd`, `csub`, `cshift<N>`,
-  `cx_requantize<CXO, REQ>`, `cwiden<ACC>`, `cx_from_codes<CXT>` (on `wf_cint.h`); `fixed_utils.hpp`
+  `complex_utils.hpp` has `complex_utils::cmult`, `cmult3`, `cmult_sign`, `conj`, `cadd`, `csub`,
+  `cshift<N>`, `cx_requantize<CXO, REQ>`, `cwiden<ACC>`, `cx_from_codes<CXT>` (on `wf_cint.h`); `fixed_utils.hpp`
   has `fixed_utils::shift<N>(x)` for a real `ap_fixed` / `ap_ufixed`. Real values are otherwise plain
   `ap_fixed`, whose operators already grow at full precision.
 
@@ -88,14 +89,21 @@ streams and `run_iter` are the `waveflow-kernel` skill; its loops and pragmas `w
 6. **Choose the cheap form of each multiply in the golden**, because rule 5 carries it to the
    hardware unchanged and HLS cannot see what the values will be.
    - **A product by a sign is not a multiply.** A pilot, a QPSK symbol or a twiddle that is only
-     ever `+-1 +- j` (or `+-1`, `+-j`) only negates and swaps parts, which adders do. Through `cmult`
-     as an `ap_fixed<2,2>` it costs multipliers, because a `<2,2>` also holds -2 and 0 and HLS keeps
-     them: in `examples/chest_kr` this cost 12 DSPs. The toolkit has no product by sign bits yet:
-     propose it (`waveflow-start`'s rule on gaps) rather than pay the DSPs or hand-roll it.
+     ever `+-1 +- j` only negates and adds parts, which adders do. Through `cmult` as an
+     `ap_fixed<2,2>` it costs multipliers, because a `<2,2>` also holds -2 and 0 and HLS keeps them:
+     in `examples/chest_kr` this cost 12 DSPs. Use `cx.cmult_sign(va, a, vs, s)` /
+     `complex_utils::cmult_sign(a, s)`: the C++ reads only the sign bits of `s`, and the result is
+     `(W+2, I+2)` (`cx.cmult_sign_format(a)`: two bits, since `-min - min` is `2^I`), narrower than
+     `cmult`'s, which also narrows every later product. The Python checks each part of `s` is `+1`
+     or `-1`.
    - **A complex product on DSPs is `cmult3`**: the same bits as `cmult` with three multiplies
      instead of four (a quarter of the DSPs), the pre-add landing in the DSP's pre-adder. Use
      `cmult` when the operands are narrow enough for fabric, or the extra adder's width costs more
-     than the multiply it saves; say which.
+     than the multiply it saves; say which. **Pass first the operand shared across lanes** (a weight
+     applied to every antenna): `cmult3(a, b)` sums `ar + ai`, which is then made once outside the
+     DSPs. In `examples/chest_kr` the other order put a pre-add per antenna in a DSP of its own, and
+     HLS chained it with the multiply in one cycle (3.39 ns against 2.92 ns at 4 ns, Vitis 2025.1).
+     The golden passes them in the same order (rule 5); the bits do not change.
 
 ## Float first, and the metric that chooses
 
@@ -126,6 +134,7 @@ profile-aware Wiener filter on the SNDR curves.
 | `fp.shift(s, f, n)` / `fixpoint.shift(a, n)` | `fixed_utils::shift<N>(x)` (`fixed_utils.hpp`): the bits kept, the type `ap_fixed<W, I + N>` in the same modes |
 | `cx.cmult` / `a * b` (complex) | `complex_utils::cmult(a, b)` (never `std::complex` `operator*`) |
 | `cx.cmult3` | `complex_utils::cmult3(a, b)`: the same bits, three multiplies |
+| `cx.cmult_sign(va, a, vs, s)` / `complexfield.cmult_sign(a, s)` (`s` only `+-1 +- j`) | `complex_utils::cmult_sign(a, s)`: negations and adds, `(W+2, I+2)` |
 | `cx.conj` / `complexfield.conj(a)` | `complex_utils::conj(a)` |
 | `cx.cadd`, `cx.csub` / `a + b`, `a - b` (complex) | `complex_utils::cadd(a, b)`, `complex_utils::csub(a, b)` |
 | `cx.cshift(v, f, n)` / `complexfield.cshift(a, n)` | `complex_utils::cshift<N>(z)` |
@@ -186,5 +195,5 @@ With `waveflow_get_doc` (MCP) or `waveflow kb --text doc <path>`; look every API
 - [ ] A test compares the golden with floating point against a stated error bound.
 - [ ] The HLS body is the golden's calls, one for one, from the table; its types come from the
       generated headers, its scale from a named constant.
-- [ ] No multiply by a value that is only a sign; each complex product on DSPs is `cmult3`, or the
-      reason for `cmult` is stated.
+- [ ] No multiply by a value that is only a sign (`cmult_sign`); each complex product on DSPs is
+      `cmult3`, or the reason for `cmult` is stated.

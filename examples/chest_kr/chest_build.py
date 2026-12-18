@@ -76,7 +76,7 @@ CONFIG_H = "chest_config.h"
 STAGES = {"rx": (ch.DmrsLs, "dmrs_ls_shell_top"), "fir": (ch.WienerFir, "wiener_fir_shell_top")}
 #: The calibration runs' bound: rx's three slots take about 143,000 cycles, fir's about 234,000.
 STAGE_N_CYCLES = 3 * ch.SLOT_CYCLES
-#: The package's complex toolkit (conj, cmult, cx_requantize), which both stages compute with.
+#: The package's complex toolkit (conj, cmult_sign, cmult3, cx_requantize), which both stages compute with.
 COMPLEX_HEADERS = ("complex_utils", "wf_cint")
 #: The sample formats the bodies touch, each at the word width it travels at.
 EDGES = (ch.E_RE, ch.E_HP, ch.E_SIGN, ch.E_TAP, ch.E_H)
@@ -97,9 +97,9 @@ def check_layout() -> None:
 
 def fir_formats() -> tuple[fp.Format, fp.Format]:
     """The FIR's two exact formats, as the golden computes them (``golden.fir_fixed``): a tap's product
-    ``cmult(Hp, w)`` and the sum over the ``T`` taps (``fixed_sum``'s growth).  The body asserts that its
-    C++ ``cmult`` widens to the first, and accumulates in the second."""
-    prod = cx.cmult_format(g.HP_FMT, g.W_FMT)
+    ``cmult3(w, Hp)`` (``cmult``'s format) and the sum over the ``T`` taps (``fixed_sum``'s growth).  The
+    body asserts that its C++ ``cmult3`` widens to the first, and accumulates in the second."""
+    prod = cx.cmult_format(g.W_FMT, g.HP_FMT)
     _, acc = fp.fixed_sum(np.zeros((1, ch.T), dtype=np.int64), prod, axis=-1)
     return prod, acc
 
@@ -123,8 +123,8 @@ def render_config() -> str:
     lines += [f"#define {k} {v}" for k, v in consts.items()]
     lines += [
         "// The generated lane routines of the sample formats the bodies touch: the FFTs' output and the",
-        "// estimate (complex ap_fixed<16,3>, 4 antennas a 128-bit word), LS on a pilot (<20,7>, 4 a",
-        "// 160-bit word), the pilot signs (<2,2>, 14 a 56-bit word), the table's taps (<18,1>, 5 a 180-bit",
+        "// estimate (complex ap_fixed<16,3>, 4 antennas a 128-bit word), LS on a pilot (<18,5>, 4 a",
+        "// 144-bit word), the pilot signs (<2,2>, 14 a 56-bit word), the table's taps (<18,1>, 5 a 180-bit",
         "// word).",
         f"namespace chest_cx_re = {_array_utils_namespace(ch.E_RE.elem)};",
         f"namespace chest_cx_hp = {_array_utils_namespace(ch.E_HP.elem)};",

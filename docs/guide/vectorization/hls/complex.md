@@ -5,8 +5,8 @@ grand_parent: Vectorization
 nav_order: 3
 audience: hls
 applies_to: [ComplexField]
-api: [read_array_lane, read_array_slice, cmult, conj, cshift, cx_requantize]
-summary: "Vectorized complex arrays in Vitis — the std::complex / wf_cint element storage and the lane loop over complex values, building on the raw-array pattern; complex_utils.hpp's full-precision cmult / cadd / csub / conj, cshift (a scale by 2^N as a move of the binary point) and cx_requantize (the one lossy step, e.g. saturating into the next block's input format)."
+api: [read_array_lane, read_array_slice, cmult, cmult3, cmult_sign, conj, cshift, cx_requantize]
+summary: "Vectorized complex arrays in Vitis — the std::complex / wf_cint element storage and the lane loop over complex values, building on the raw-array pattern; complex_utils.hpp's full-precision cmult (cmult3 in three multiplies, cmult_sign by a sign +-1 +- j with no multiplier) / cadd / csub / conj, cshift (a scale by 2^N as a move of the binary point) and cx_requantize (the one lossy step, e.g. saturating into the next block's input format)."
 ---
 
 # Vectorized arrays in Vitis — complex
@@ -87,7 +87,19 @@ for (int i = 0; i < N; ++i) {
 au::write_array_slice<WORD_BW>(y, y_words, 0, N);
 ```
 
-`conj` / `cadd` / `csub` follow the same shape (`complex_utils::conj(a[i])`, etc.). Call them **qualified**
+`conj` / `cadd` / `csub` follow the same shape (`complex_utils::conj(a[i])`, etc.). Two cheaper forms of the
+product compute the same values:
+
+- **`complex_utils::cmult3(a, b)`**: `cmult`'s bits and result type in three multiplies instead of four (the
+  Gauss form, `k1 = br(ar + ai)`, `k2 = ar(bi - br)`, `k3 = ai(br + bi)`), each sum landing in a DSP's
+  pre-adder: a quarter fewer DSPs. Python twin `complexutils.cmult3`.
+- **`complex_utils::cmult_sign(a, s)`**: `a` times a sign, `s` only ever `+-1 +- j` (a pilot, a QPSK
+  symbol). It reads only the sign bits of `s`, so it is negations and adds, no multiplier, and its result
+  is `(W+2, I+2)` -- narrower than `cmult`'s `(2W+1, 2I+1)`. Python twin `complexutils.cmult_sign`, which
+  checks that `s` is a sign. Through `cmult`, an `ap_fixed<2,2>` sign costs multipliers: HLS cannot know it
+  never holds -2 or 0.
+
+Call them **qualified**
 (`complex_utils::conj`): an unqualified `conj` on a `std::complex` argument resolves to `std::conj` via ADL,
 which is not the full-precision Waveflow operator.
 
@@ -114,7 +126,7 @@ the packing factor.
 ## Worked example
 
 `examples/schemas/complex` is the bit-exact conformance: it lays operands out with `arrayutils.write_array`,
-runs `cmult` / `cadd` / `csub` / `conj` kernels built from the `<type>_array_utils` serialization helpers +
+runs `cmult` / `cmult3` / `cmult_sign` / `cadd` / `csub` / `conj` kernels built from the `<type>_array_utils` serialization helpers +
 `complex_utils.hpp`, and checks the C++ words against the Python `DataArray[ComplexField]` model —
 bit-for-bit, on real Vitis.
 

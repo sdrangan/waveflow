@@ -25,6 +25,10 @@ def test_cases_cover_every_inner_and_op():
     assert "cmult_u8_4" not in names                     # cmult is signed-inner only
     # cmult3 (the three-multiply form): fixed and int, never float (it rounds differently there)
     assert "cmult3_s8_4" in names and "cmult3_i8" in names and "cmult3_f32" not in names
+    # cmult_sign (by +-1 +- j): fixed and int where the format holds +1 (<8,0> does not), never float
+    assert {"cmult_sign_s4_2", "cmult_sign_s8_4", "cmult_sign_s16_8", "cmult_sign_s8_8"} <= names
+    assert {"cmult_sign_i8", "cmult_sign_i16"} <= names
+    assert "cmult_sign_s8_0" not in names and "cmult_sign_f32" not in names
     # cadd / csub / conj coverage
     assert {"cadd_s8_4", "csub_s8_4", "conj_s8_4", "cadd_u8_4"} <= names
     assert {"cadd_i16", "csub_i16", "conj_i16"} <= names

@@ -30,7 +30,7 @@ than 8).
 
 | delay | assumed | measured |
 |---|---|---|
-| `rx`: a pilot's word in to its least squares out | 2 | 4 |
+| `rx`: a pilot's word in to its least squares out | 2 | 1 (4 before least squares lost its multipliers, [The RTL](rtl.md)) |
 | `rx`: a data word in to out | 2 | 0 |
 | `fir`: the last pilot in to the estimate's first word | 49 | 45 |
 | `fir`: the estimate, first word to last | 108,075 | 108,075 |

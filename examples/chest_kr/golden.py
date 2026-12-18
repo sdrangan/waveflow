@@ -32,12 +32,14 @@ value                       format                     why
 ``Xq`` the pilot's sign     complex ``<2, 2>``          ``+-1 +-j``: the QPSK pilot times sqrt(2); its
                                                        ``1/sqrt(2)`` is folded into the weights, so the LS
                                                        product is adds and subtracts in hardware
-``Hp = Y conj(Xq)``         complex ``<20, 7>``         the complex product, at full precision (the
-                                                       conjugate's sign is a bit wider: ``-(-2)``)
+``Hp = Y conj(Xq)``         complex ``<18, 5>``         a product by a sign (``cx.cmult_sign``): each part
+                                                       ``+-yr +- yi``, exact; two bits, not one, since
+                                                       ``-(-4) - (-4) = 8``
 ``w`` a weight              complex ``<18, 1>``         ``w / sqrt(2)``: every component under 0.75 / sqrt(2)
                                                        on the traced channels; step ``2^-17``
-``w Hp`` a tap              complex ``<39, 9>``         the complex product, at full precision
-``sum over T taps``         complex ``<39+c, 9+c>``     ``c = ceil(log2 T)``, 7 for T = 65: ``<46, 16>``
+``w Hp`` a tap              complex ``<37, 7>``         the complex product, at full precision
+                                                       (``cx.cmult3``: three multiplies, ``cmult``'s bits)
+``sum over T taps``         complex ``<37+c, 7+c>``     ``c = ceil(log2 T)``, 7 for T = 65: ``<44, 14>``
 ``H_hat``                   complex ``<16, 3>``         ONE quantization: round half up, saturate
 ==========================  =========================  =================================================
 """
@@ -57,7 +59,7 @@ Y_FMT = Format(16, 3, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT)        #: the FF
 XQ_FMT = Format(2, 2)                                                   #: +-1 per component
 W_FMT = Format(18, 1, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT)        #: a host-loaded weight
 H_FMT = Format(16, 3, q_mode=QMode.AP_RND, o_mode=OMode.AP_SAT)        #: the estimate out
-HP_FMT = cx.cmult_format(Y_FMT, cx.conj_format(XQ_FMT))                 #: LS on a pilot, <20, 7>
+HP_FMT = cx.cmult_sign_format(Y_FMT)                                    #: LS on a pilot, <18, 5>
 
 #: The menu of kernel widths, in subcarriers (chosen from the curves, ``curves.py``): the host picks one a
 #: slot for each user -- wide for a short delay spread or a low SNR, narrow for a long spread at a high SNR.
@@ -315,18 +317,20 @@ def quantize_weights(sigma: float = SIGMA) -> tuple[np.ndarray, np.ndarray]:
 
 
 def ls_fixed(yq_p: np.ndarray, xq_p: np.ndarray) -> np.ndarray:
-    """``rx``'s arithmetic: ``Hp = Y conj(Xq)``, complex :data:`HP_FMT` at full precision (adds and
-    subtracts: ``Xq`` is ``+-1 +-j``).  *xq_p* broadcastable to *yq_p*."""
-    hp, f = cx.cmult(yq_p, Y_FMT, cx.conj(xq_p, XQ_FMT)[0], cx.conj_format(XQ_FMT))
+    """``rx``'s arithmetic: ``Hp = Y conj(Xq)``, complex :data:`HP_FMT` at full precision.  ``Xq`` is
+    ``+-1 +-j``, so the product is a product by a sign (``cx.cmult_sign``): negations and adds, no
+    multiplier.  *xq_p* broadcastable to *yq_p*."""
+    hp, f = cx.cmult_sign(yq_p, Y_FMT, *cx.conj(xq_p, XQ_FMT))
     assert f == HP_FMT, f
     return hp
 
 
 def fir_fixed(hp: np.ndarray, idx: np.ndarray, wq: np.ndarray) -> np.ndarray:
     """``fir``'s arithmetic: ``H_hat[..., k] = sum_t wq[k, t] hp[..., idx[k, t]]``, each product at full
-    precision, the sum grown by ``ceil(log2 T)``, then ONE quantization to complex :data:`H_FMT`."""
-    prod, f = cx.cmult(hp[..., idx], HP_FMT, wq, W_FMT)                  # <39, 9>
-    re, acc = fp.fixed_sum(cx.re_of(prod), f, axis=-1)                     # <39 + c, 9 + c>
+    precision (``cx.cmult3``: three multiplies, ``cmult``'s bits; the weight first, as the body has it),
+    the sum grown by ``ceil(log2 T)``, then ONE quantization to complex :data:`H_FMT`."""
+    prod, f = cx.cmult3(wq, W_FMT, hp[..., idx], HP_FMT)                 # <37, 7>
+    re, acc = fp.fixed_sum(cx.re_of(prod), f, axis=-1)                     # <37 + c, 7 + c>
     im, _ = fp.fixed_sum(cx.im_of(prod), f, axis=-1)
     return cx.make_complex(fp.quantize(re, acc, H_FMT), fp.quantize(im, acc, H_FMT), H_FMT)
 

@@ -64,6 +64,21 @@ def test_the_hardware_estimate_is_the_c3_golden() -> None:
         np.testing.assert_array_equal(got, want[i])
 
 
+#: The digest of each scenario's ``m_out`` words (Resp and H_hat), as C6 computed them with ``cmult`` in
+#: both stages.  C6b moved LS to ``cmult_sign`` and the FIR to ``cmult3``, both exact: the same bits.
+M_OUT_SHA256 = {"test": "caf3743b173ea53a", "bad_table": "ce3a885b2292dc4f", "stream": "72bd5867fdcdd4e0"}
+
+
+@pytest.mark.parametrize("kind", list(M_OUT_SHA256))
+def test_the_estimate_is_the_bits_c6_computed(kind) -> None:
+    import hashlib
+
+    h = hashlib.sha256()
+    for w in ch.expected(kind)["m_out"]:
+        h.update(np.ascontiguousarray(w, dtype=np.uint64).tobytes())
+    assert h.hexdigest()[:16] == M_OUT_SHA256[kind]
+
+
 def test_the_estimate_is_out_within_a_slot_at_p8() -> None:
     """The brief's latency, one slot after the DMRS symbol, at P = 8: the last pilot's lead (a subcarrier's
     33 MAC cycles and the pipeline, fitted: 45) then a subcarrier every 33 cycles, 3,275 x 33 -- 108,120
@@ -116,9 +131,10 @@ def test_each_stage_is_timed_by_its_own_calibration(cls) -> None:
 
 
 #: The fitted values (Vitis HLS / xsim 2025.1), each against its seed: the FIR's pipeline was assumed 16
-#: deep and is 12 (``fir.pilots`` 45, not 49); the LS's product takes 4 cycles, not 2.
+#: deep and is 12 (``fir.pilots`` 45, not 49); LS, a product by the pilot's sign (``cmult_sign``), takes 1
+#: cycle, not 2 (C6's ``cmult`` took 4).
 FITTED = {("rx", "tag", "cmd"): 119, ("rx", "tag", "signs"): 1, ("rx", "data", "lat"): 0,
-          ("rx", "pilots", "lat"): 4, ("fir", "resp", "pilots"): 1, ("fir", "fir", "pilots"): 45,
+          ("rx", "pilots", "lat"): 1, ("fir", "resp", "pilots"): 1, ("fir", "fir", "pilots"): 45,
           ("fir", "fir", "table"): 1686, ("fir", "fir", "fill"): 108_075, ("fir", "status", "status"): 1,
           ("fir", "bad", "bad"): 0}
 

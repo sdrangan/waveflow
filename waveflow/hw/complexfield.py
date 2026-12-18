@@ -503,6 +503,17 @@ def cmult(a: DataArray, b: DataArray) -> DataArray:
     return _wrap_complex(out, _result_inner(kind, r))
 
 
+def cmult_sign(a: DataArray, s: DataArray) -> DataArray:
+    """``a * s`` where every component of *s* is ``+1`` or ``-1`` (a sign ``+-1 +- j``): negations
+    and adds only, result ``(W+2, I+2, signed)`` (:func:`complexutils.cmult_sign`)."""
+    kind = _check_same_complex_kind(a, s, "sign multiply")
+    if kind == "float":
+        raise TypeError("cmult_sign is for fixed / int inners.")
+    out, r = cx.cmult_sign(np.asarray(a.val), a.element_type.inner_format(),
+                           np.asarray(s.val), s.element_type.inner_format())
+    return _wrap_complex(out, _result_inner(kind, r))
+
+
 def conj(a: DataArray) -> DataArray:
     """``conj(a)`` -- imag negated; result ``(W+1, I+1, signed)`` (signed inner only)."""
     ea = a.element_type
