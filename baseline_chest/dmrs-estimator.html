@@ -1,0 +1,211 @@
+<title>DMRS kernel estimator</title>
+<meta name="claude:search" content="Block diagram of a hardware channel estimator for 5G NR DMRS pilots that interpolates with a Gaussian kernel (Nadaraya–Watson) filter. Shows the streaming pipeline from FFT output to the equalizer, the side estimators, and a detailed folded polyphase FIR datapath with its coefficient ROM. Looks like an engineering datasheet with a blue title strip and schematic drawings.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#e8ebf5);--mute:light-dark(#4a5068,#9aa3bf);--zone:light-dark(#eef2ff,#141a30);--blue:light-dark(#1240e0,#5b7cff);--line:light-dark(#0b0d14,#c9d0e6);--hot:light-dark(#1240e0,#3a5cf0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4.4vw,48px)}h2{font-size:24px;margin-bottom:6px}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.top{background:#1240e0;color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.4rem)}
+.top p{max-width:68ch;margin:12px 0 0;color:#dfe6ff}
+.wrap{max-width:1240px;margin:0 auto}
+.fig{overflow-x:auto;background:var(--zone);border-radius:10px;padding:14px;margin-top:14px}
+.fig svg{display:block;width:100%;min-width:760px;height:auto}
+.lead{color:var(--mute);max-width:70ch;margin:0}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px;margin-top:22px}
+.notes div{border-top:2px solid var(--ink);padding-top:8px}
+.notes b{font-family:"Space Grotesk",Inter,sans-serif;display:block;font-size:17px}
+.notes span{color:var(--mute);font-size:15px}
+svg text{font-family:Inter,system-ui,sans-serif;fill:var(--ink)}
+svg .t{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;font-size:17px}
+svg .s{font-size:13px;fill:var(--mute)}
+svg .w{fill:#fff}svg .ws{fill:#dfe6ff;font-size:13px}
+svg .b{fill:var(--bg);stroke:var(--line);stroke-width:1.6}
+svg .h{fill:var(--hot);stroke:var(--hot)}
+svg .side{fill:var(--bg);stroke:var(--blue);stroke-width:1.6;stroke-dasharray:6 4}
+svg .ln{fill:none;stroke:var(--line);stroke-width:1.8}
+svg .dl{fill:none;stroke:var(--blue);stroke-width:1.6;stroke-dasharray:6 4}
+svg .lab{font-size:13px;fill:var(--blue);font-weight:600}
+svg .op{fill:var(--bg);stroke:var(--line);stroke-width:1.6}
+svg .opt{font-size:20px;font-weight:600}
+</style>
+
+<header class="band top"><div class="wrap">
+<h1>Gaussian kernel DMRS channel estimator</h1>
+<p>On a regular pilot comb, Nadaraya–Watson interpolation reduces to a fixed polyphase FIR filter. All exp() and divide operations move offline into a coefficient ROM, so the runtime datapath only needs sign flips, adders and folded MACs.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<h2>Streaming pipeline</h2>
+<p class="lead">Solid boxes are the per-RE datapath, the blue box is the kernel filter, and dashed boxes are side estimators and control.</p>
+<div class="fig"><svg viewBox="0 0 1200 640" role="img" aria-label="Pipeline block diagram">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--line)"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue)"/></marker>
+</defs>
+
+<!-- side: gold seq -->
+<rect class="side" x="490" y="20" width="190" height="74" rx="8"/>
+<text x="585" y="50" text-anchor="middle" class="t">Gold seq. gen</text>
+<text x="585" y="72" text-anchor="middle" class="s">2× LFSR31 + jump-ahead</text>
+<path class="dl" d="M585 94V148" marker-end="url(#ab)"/>
+<text x="595" y="126" class="lab">X* (QPSK)</text>
+
+<!-- side: delay estimator -->
+<rect class="side" x="960" y="20" width="190" height="74" rx="8"/>
+<text x="1055" y="50" text-anchor="middle" class="t">Delay estimator</text>
+<text x="1055" y="72" text-anchor="middle" class="s">R(1)=ΣĤᵢ₊₁Ĥᵢ* → atan2</text>
+<path class="dl" d="M937 185V57H958" marker-end="url(#ab)"/>
+<path class="dl" d="M1055 94V148" marker-end="url(#ab)"/>
+<text x="1065" y="126" class="lab">−θ·k</text>
+
+<!-- row A -->
+<rect class="b" x="20" y="150" width="190" height="70" rx="8"/>
+<text x="115" y="180" text-anchor="middle" class="t">FFT output</text>
+<text x="115" y="202" text-anchor="middle" class="s">16-bit I/Q per RE</text>
+<rect class="b" x="255" y="150" width="190" height="70" rx="8"/>
+<text x="350" y="180" text-anchor="middle" class="t">RE demapper</text>
+<text x="350" y="202" text-anchor="middle" class="s">extract DMRS REs</text>
+<rect class="b" x="490" y="150" width="190" height="70" rx="8"/>
+<text x="585" y="180" text-anchor="middle" class="t">LS: Y · X*</text>
+<text x="585" y="202" text-anchor="middle" class="s">sign flips / swaps only</text>
+<rect class="b" x="725" y="150" width="190" height="70" rx="8"/>
+<text x="820" y="180" text-anchor="middle" class="t">CDM despread</text>
+<text x="820" y="202" text-anchor="middle" class="s">FD-OCC ± / TD-OCC</text>
+<rect class="b" x="960" y="150" width="190" height="70" rx="8"/>
+<text x="1055" y="180" text-anchor="middle" class="t">Derotate</text>
+<text x="1055" y="202" text-anchor="middle" class="s">NCO + CORDIC</text>
+<path class="ln" d="M210 185H253" marker-end="url(#a)"/>
+<path class="ln" d="M445 185H488" marker-end="url(#a)"/>
+<path class="ln" d="M680 185H723" marker-end="url(#a)"/>
+<path class="ln" d="M915 185H958" marker-end="url(#a)"/>
+
+<!-- wrap -->
+<path class="ln" d="M1055 220V290H115V378" marker-end="url(#a)"/>
+<text x="600" y="282" text-anchor="middle" class="s">pilot-rate stream Ĥ_LS(kᵢ), one per port × Rx antenna</text>
+
+<!-- phase back to re-rotate -->
+<path class="dl" d="M1150 57H1185V330H350V378" marker-end="url(#ab)"/>
+<text x="760" y="322" text-anchor="middle" class="lab">+θ·k (restore phase ramp)</text>
+
+<!-- row B -->
+<rect class="h" x="20" y="380" width="190" height="80" rx="8"/>
+<text x="115" y="410" text-anchor="middle" class="t w">Gaussian FIR</text>
+<text x="115" y="430" text-anchor="middle" class="ws">folded polyphase,</text>
+<text x="115" y="447" text-anchor="middle" class="ws">L ≈ 7–13 taps</text>
+<rect class="b" x="255" y="385" width="190" height="70" rx="8"/>
+<text x="350" y="415" text-anchor="middle" class="t">Re-rotate</text>
+<text x="350" y="437" text-anchor="middle" class="s">every subcarrier k</text>
+<rect class="b" x="490" y="385" width="190" height="70" rx="8"/>
+<text x="585" y="415" text-anchor="middle" class="t">H buffer</text>
+<text x="585" y="437" text-anchor="middle" class="s">per DMRS sym · URAM</text>
+<rect class="b" x="725" y="385" width="190" height="70" rx="8"/>
+<text x="820" y="415" text-anchor="middle" class="t">Time interp.</text>
+<text x="820" y="437" text-anchor="middle" class="s">14 × N_DMRS weight LUT</text>
+<rect class="b" x="960" y="385" width="190" height="70" rx="8"/>
+<text x="1055" y="415" text-anchor="middle" class="t">MMSE equalizer</text>
+<text x="1055" y="437" text-anchor="middle" class="s">Ĥ(k,l), σ²ₙ</text>
+<path class="ln" d="M210 420H253" marker-end="url(#a)"/>
+<path class="ln" d="M445 420H488" marker-end="url(#a)"/>
+<path class="ln" d="M680 420H723" marker-end="url(#a)"/>
+<path class="ln" d="M915 420H958" marker-end="url(#a)"/>
+
+<!-- row C: control / side -->
+<rect class="side" x="20" y="520" width="190" height="74" rx="8"/>
+<text x="115" y="550" text-anchor="middle" class="t">Coefficient ROM</text>
+<text x="115" y="572" text-anchor="middle" class="s">normalized w, Q1.17</text>
+<path class="dl" d="M115 518V462" marker-end="url(#ab)"/>
+<rect class="side" x="255" y="520" width="190" height="74" rx="8"/>
+<text x="350" y="550" text-anchor="middle" class="t">Address FSM</text>
+<text x="350" y="572" text-anchor="middle" class="s">σ bank · phase · d_L · d_R</text>
+<path class="dl" d="M255 557H212" marker-end="url(#ab)"/>
+
+<rect class="side" x="725" y="520" width="190" height="74" rx="8"/>
+<text x="820" y="550" text-anchor="middle" class="t">CFO / Doppler</text>
+<text x="820" y="572" text-anchor="middle" class="s">across DMRS symbols</text>
+<path class="dl" d="M820 518V457" marker-end="url(#ab)"/>
+<text x="830" y="494" class="lab">σ_t, CFO</text>
+
+<rect class="side" x="960" y="520" width="190" height="74" rx="8"/>
+<text x="1055" y="550" text-anchor="middle" class="t">Noise variance</text>
+<text x="1055" y="572" text-anchor="middle" class="s">(Ĥ_LS − Ĥ)² / (1−w₀)²</text>
+<path class="dl" d="M1055 518V457" marker-end="url(#ab)"/>
+<text x="1065" y="494" class="lab">σ²ₙ</text>
+<path class="dl" d="M467 420V614H1055V596" marker-end="url(#ab)"/>
+<text x="760" y="630" text-anchor="middle" class="lab">residual at pilot REs</text>
+</svg></div>
+<div class="notes">
+<div><b>No runtime exp() or divide</b><span>The pilot grid is regular, so the kernel weights are shift-invariant away from the edges. Pre-normalized taps per edge case are stored in ROM.</span></div>
+<div><b>Derotate first</b><span>A real Gaussian smoother attenuates a linear phase ramp from timing offset. Remove the ramp before the filter and restore it afterwards.</span></div>
+<div><b>PRG = hard edge</b><span>Precoding can change at PRG boundaries, so the address FSM treats them like band edges and the kernel never spans one.</span></div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--zone)"><div class="wrap">
+<h2>Inside the Gaussian FIR</h2>
+<p class="lead">This is a folded delay line. Taps are symmetric, so mirrored pilots are pre-added before the multiply, which halves the multipliers. The ROM changes the taps per output phase and near edges.</p>
+<div class="fig" style="background:var(--bg)"><svg viewBox="0 0 960 400" role="img" aria-label="Folded FIR datapath">
+<defs>
+<marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--line)"/></marker>
+<marker id="cb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue)"/></marker>
+</defs>
+<text x="20" y="49" class="s">in →</text>
+<path class="ln" d="M50 45H58" marker-end="url(#c)"/>
+<g id="taps"></g>
+<!-- ROM -->
+<rect class="side" x="760" y="150" width="180" height="86" rx="8"/>
+<text x="850" y="182" text-anchor="middle" class="t">Coef ROM</text>
+<text x="850" y="204" text-anchor="middle" class="s">c₀ … c₃ for this</text>
+<text x="850" y="222" text-anchor="middle" class="s">phase / edge state</text>
+<path class="dl" d="M760 193H730V270" />
+<text x="850" y="96" text-anchor="middle" class="lab">σ · phase · d_L · d_R</text>
+<path class="dl" d="M850 106V148" marker-end="url(#cb)"/>
+<!-- sum -->
+<path class="ln" d="M110 352H630"/>
+<circle class="op" cx="680" cy="352" r="22"/><text x="680" y="359" text-anchor="middle" class="opt">Σ</text>
+<path class="ln" d="M630 352H656" marker-end="url(#c)"/>
+<path class="ln" d="M702 352H780" marker-end="url(#c)"/>
+<text x="790" y="348" class="t">Ĥ(k)</text>
+<text x="790" y="368" class="s">round → 16 bit</text>
+</svg></div>
+<div class="notes">
+<div><b>Multipliers</b><span>Real × complex costs 2 DSP slices per folded tap, using the DSP48 pre-adder for the fold.</span></div>
+<div><b>Phases</b><span>Type 1 (comb-2) needs 2 tap sets: on-pilot smoothing and between-pilot interpolation. Type 2 needs one per position in the 6-subcarrier period.</span></div>
+<div><b>ROM size</b><span>About banks × phases × (L/2+1)² × L words, which is a few kB.</span></div>
+</div>
+</div></section>
+
+<script>{
+const g=document.getElementById('taps');
+const X=[110,270,430,590],T=45,B=135,W=110,H=44;
+const box=(x,y,l)=>`<rect class="b" x="${x-W/2}" y="${y-H/2}" width="${W}" height="${H}" rx="6"/><text x="${x}" y="${y+6}" text-anchor="middle" font-size="15">${l}</text>`;
+let s='';
+['Ĥ(kᵢ₋₃)','Ĥ(kᵢ₋₂)','Ĥ(kᵢ₋₁)','Ĥ(kᵢ)'].forEach((l,i)=>s+=box(X[i],T,l));
+['Ĥ(kᵢ₊₃)','Ĥ(kᵢ₊₂)','Ĥ(kᵢ₊₁)'].forEach((l,i)=>s+=box(X[i],B,l));
+for(let i=0;i<3;i++)s+=`<path class="ln" d="M${X[i]+W/2} ${T}H${X[i+1]-W/2-2}" marker-end="url(#c)"/>`;
+s+=`<path class="ln" d="M${X[3]} ${T+H/2}V${B}H${X[2]+W/2+2}" marker-end="url(#c)"/>`;
+for(let i=2;i>0;i--)s+=`<path class="ln" d="M${X[i]-W/2} ${B}H${X[i-1]+W/2+2}" marker-end="url(#c)"/>`;
+const PA=212,MU=280,c=['c₃','c₂','c₁','c₀'];
+for(let i=0;i<3;i++){
+ const x=X[i];
+ s+=`<path class="ln" d="M${x-30} ${T+H/2}V${PA-30}L${x-10} ${PA-19}" marker-end="url(#c)"/>`;
+ s+=`<path class="ln" d="M${x} ${B+H/2}V${PA-24}" marker-end="url(#c)"/>`;
+ s+=`<circle class="op" cx="${x}" cy="${PA}" r="20"/><text x="${x}" y="${PA+7}" text-anchor="middle" class="opt">+</text>`;
+ s+=`<path class="ln" d="M${x} ${PA+20}V${MU-24}" marker-end="url(#c)"/>`;
+}
+s+=`<path class="ln" d="M${X[3]} ${B}V${MU-24}" marker-end="url(#c)"/>`;
+s+=`<path class="dl" d="M730 ${MU}H${X[3]+24}" marker-end="url(#cb)"/>`;
+X.forEach((x,i)=>{
+ s+=`<circle class="op" cx="${x}" cy="${MU}" r="20"/><text x="${x}" y="${MU+7}" text-anchor="middle" class="opt">×</text>`;
+ s+=`<text x="${x+26}" y="${MU-12}" class="lab">${c[i]}</text>`;
+ s+=`<path class="ln" d="M${x} ${MU+20}V352"/>`;
+ if(i<3)s+=`<path class="dl" d="M${X[i+1]-24} ${MU}H${x+22}" marker-end="url(#cb)"/>`;
+});
+s+=`<text x="${X[0]-55}" y="${PA+6}" text-anchor="end" class="s">pre-add</text>`;
+g.innerHTML=s;
+}</script>
