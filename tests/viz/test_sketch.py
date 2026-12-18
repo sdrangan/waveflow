@@ -181,7 +181,7 @@ TRY_DIR = Path(__file__).resolve().parents[2] / "docs" / "gettingstarted" / "try
 
 
 def test_the_try_it_pages_diagram_is_current_and_draws_with_no_warning() -> None:
-    """docs/gettingstarted/try.md shows chest_diagram.html, drawn from chest_sketch.yaml beside it.  The page is
+    """docs/gettingstarted/diagram.md shows chest_diagram.html, drawn from chest_sketch.yaml beside it.  The page is
     committed so github.io can serve it; redraw it after changing the sketch or the renderer with
     ``waveflow diagram docs/gettingstarted/try/chest_sketch.yaml --no-price -o docs/gettingstarted/try/chest_diagram.html``."""
     from waveflow.viz.render import render_html

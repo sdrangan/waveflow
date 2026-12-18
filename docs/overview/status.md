@@ -75,7 +75,7 @@ These exist and are tested, but their value has not been measured. We state them
 - **The whole radio in one simulation.** pysim runs the hardware beside a ray-traced channel, a host program
   and a calibrated [processor model](../guide/cpu/index.md) (a Cortex-A53 measured on gem5).
 - **AI tooling.** An [MCP server](../guide/ai_tooling/index.md), skills and a process per kind of design
-  ([Build with an agent](../gettingstarted/agents.md)).
+  ([Get started](../gettingstarted/)).
 
 ## What is next
 

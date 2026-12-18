@@ -81,4 +81,4 @@ Today this works for designs set up like the study's examples: the design's para
 adaptor that builds and measures any point, and a description of the problem for the agent
 ([the DSE problem](../guide/dse/problem.md), [the service for a user](../guide/dse/service.md#the-service-for-a-user)).
 Taking a design from a first answer to one an agent can explore, without that setup by hand, is the part
-being worked on now ([Build with an agent](../gettingstarted/agents.md)).
+being worked on now ([Get started](../gettingstarted/)).
