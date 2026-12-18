@@ -288,7 +288,12 @@ What writing it corrected in this plan:
    `test_retrieval_eval::test_generated_code_is_excluded_by_default`,
    `test_usage_index::test_generated_files_are_excluded_from_usage_by_default`,
    `test_gallery[chest_kr]` (a stale diagram).
-3. **The `waveflow-example` skill.** Written before any page is rewritten, so every rewrite follows it:
+3. **The `waveflow-example` skill. Done (2026-12-18).** `waveflow/skills/waveflow-example/SKILL.md`,
+   with its copies in `.claude/skills/` and `.agents/skills/` (so `waveflow skills install` and
+   `waveflow init` ship it), a row in `docs/guide/ai_tooling/skills.md` and a mention in `AGENTS.md`. The
+   showcase shape it fixes: index (problem, results, design, pages, run it, how it was built), theory,
+   workload, golden, architecture (sketch and built diagrams), interfaces, pysim (a pysim timeline), rtl,
+   calibration (pysim and RTL timelines), results. Written before any page is rewritten, so every rewrite follows it:
    the kinds, the folder layout, the page shape for each kind (made concrete: the section headings of
    each page, which pages carry the block diagram and which a timeline), the steps and the skills each
    loads, registration, checks. Shipped by `waveflow init`.

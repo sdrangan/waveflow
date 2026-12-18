@@ -40,8 +40,8 @@ simulation and code generation need neither.
   (looking Waveflow up, beginning a design), then one per piece: the architecture, data schemas,
   kernels, fixed-point arithmetic (`waveflow-fixed-point`), HLS kernel bodies, devices, pipelines,
   shared kernels, systems, timing and resources (`waveflow-performance`), diagrams of a design,
-  proposed or built (`waveflow-diagram`), and what a run did over time, from pysim or RTL
-  (`waveflow-timeline`). Load the matching one before that step. They are copies: the source is
+  proposed or built (`waveflow-diagram`), what a run did over time, from pysim or RTL
+  (`waveflow-timeline`), and writing an example and its pages (`waveflow-example`). Load the matching one before that step. They are copies: the source is
   `waveflow/skills/`.
 
 ## Rules
