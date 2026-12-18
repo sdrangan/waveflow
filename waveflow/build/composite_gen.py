@@ -3244,11 +3244,11 @@ def render_tcl(top_name: str, extra_sources: tuple[str, ...] = (), *,
     the pipeline registers a looped body keeps its state in included.  ``#pragma HLS reset`` in
     the body resets only the statics it names (it does take, Vitis 2025.1: csynth's "power-on
     initialization" warning is printed whether or not it did); whether that alone closes the
-    trap in ``examples/rf_repeat_play`` was never measured.
+    trap in ``tests/gates/rf_repeat_play`` was never measured.
 
     **Opt-in, and deliberately not the default.**  Turning it on globally would add reset logic to
     every generated top, and several of those are gated on exact RTL cycle counts — so the safe
-    change is the one a build asks for.  See ``examples/rf_repeat_play``.
+    change is the one a build asks for.  See ``tests/gates/rf_repeat_play``.
 
     *extra_sources* are additional ``.cpp`` paths (relative to the example root) to add to the
     project.  A self-contained hand-written task body needs none; a **generated** body whose

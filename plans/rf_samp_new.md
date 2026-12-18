@@ -1271,7 +1271,7 @@ Plus the `can_write_frame()` → `write_frame()` contract asserted rather than t
 > stream, only two FIFOs — via an endpoint that declares its own physical expansion
 > (`physical_endpoints()`), so no walker has to know which kind it is holding.
 
-**`examples/rf_repeat_play`.** The host loads a waveform of `nsamp` samples and replays it forever on
+**`tests/gates/rf_repeat_play`.** The host loads a waveform of `nsamp` samples and replays it forever on
 a fixed period. TX path only, so nothing in the RX half can confuse a diagnosis.
 
 **How the host learns "now": `start_now` on the first play, and nothing else.** The player assigns
@@ -1302,7 +1302,7 @@ survives a gap.
 
 > #### What Stage 1 measured, and the four things it changed  (2026-08-20)
 >
-> `waveflow/hw/rf_tx_stream.py` + `examples/rf_repeat_play`. All three assertions fire; the two
+> `waveflow/hw/rf_tx_stream.py` + `tests/gates/rf_repeat_play`. All three assertions fire; the two
 > hand-written bodies are csynth-clean at 250 MHz on the RFSoC 4x2 part. **There is no RTL gate** —
 > see *What is still blocked* below.
 >

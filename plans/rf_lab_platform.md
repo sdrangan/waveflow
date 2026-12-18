@@ -129,7 +129,7 @@ that is a finding about the platform, not a parameter to design around.
 
 ## What this changes about `rf_samp_new.md`'s stages
 
-- **Stage 1's circular player becomes framework**, not `examples/rf_repeat_play` — the same move
+- **Stage 1's circular player becomes framework**, not `tests/gates/rf_repeat_play` — the same move
   `RfSampBuf` made. Stable interface, documented, versioned.
 - **Runtime `nsamp` moves onto the critical path.** A student changing waveform length is the normal
   case. Build-time `MAX_NSAMP`, runtime `nsamp`, refusal above it — the pattern `RxCmd.nsamp` already

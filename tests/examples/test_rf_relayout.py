@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.rf_relayout.rf_relayout import (
+from tests.gates.rf_relayout.rf_relayout import (
     NWORD,
     WORD,
     captured_words,

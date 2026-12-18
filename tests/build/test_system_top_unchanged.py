@@ -42,10 +42,10 @@ EXAMPLE_DAGS = [
     ("examples.rf_blk_delay.rf_blk_delay_system_build", {}),
     ("examples.rf_loopback.rf_dut_system_build", {}),
     ("examples.rf_loopback.rf_loopback_system_build", {}),
-    ("examples.rf_relayout.rf_relayout_system_build", {}),
-    ("examples.rf_repeat_play.rf_repeat_play_system_build", {}),
-    ("examples.rf_samp_buf_rx.rf_samp_buf_rx_system_build", {}),
-    ("examples.rf_samp_buf_tx.rf_samp_buf_tx_system_build", {}),
+    ("tests.gates.rf_relayout.rf_relayout_system_build", {}),
+    ("tests.gates.rf_repeat_play.rf_repeat_play_system_build", {}),
+    ("tests.gates.rf_samp_buf_rx.rf_samp_buf_rx_system_build", {}),
+    ("tests.gates.rf_samp_buf_tx.rf_samp_buf_tx_system_build", {}),
     ("examples.rf_shot_rx.rf_shot_rx_system_build", {}),
     ("examples.rf_shot_tx.rf_shot_tx_system_build", {}),
     ("examples.ring_stub.ring_stub_build", {}),
@@ -81,7 +81,7 @@ def _fixture_dags():
 def _dags():
     out = {}
     for mod, kw in EXAMPLE_DAGS:
-        key = mod.split(".", 1)[1] + "".join(f"/{k}={v}" for k, v in sorted(kw.items()))
+        key = ".".join(mod.split(".")[-2:]) + "".join(f"/{k}={v}" for k, v in sorted(kw.items()))
         out[key] = importlib.import_module(mod).build_dag(**kw)
     out.update(_fixture_dags())
     return out

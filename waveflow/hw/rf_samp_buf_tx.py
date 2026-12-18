@@ -178,7 +178,7 @@ class RfSampBufLoader(FreeRunMod):
     #:
     #: So the wait was hoisted above the loop: it asks about the whole FRAME ("is there room for all
     #: of it?"), which looks like a question that can be asked once.  **csynth agreed -- the payload
-    #: loop reached II=1 -- and the RTL was wrong.**  ``examples/rf_samp_buf_tx``'s gate played 0xFFFF
+    #: loop reached II=1 -- and the RTL was wrong.**  ``tests/gates/rf_samp_buf_tx``'s gate played 0xFFFF
     #: for all 9984 samples: the loader reported placing every command (``CMD_SENT == CMD_TOTAL``, all
     #: four answered, completion 4.8x faster at 1084 cycles) while the memory read back all ones.
     #: Reverting *only* this body restored the gate exactly, so the attribution is not a guess.

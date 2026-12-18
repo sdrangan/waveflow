@@ -22,7 +22,7 @@
 //
 // When bits_per_samp == bits_per_samp_pack the whole conversion is the identity, which is every
 // configuration in this repo except the RFSoC 4x2 preset -- so this path was UNEXERCISED and
-// "shift and mask per slot holds II=1" was a guess.  examples/rf_relayout csynths it at 14-in-16 and
+// "shift and mask per slot holds II=1" was a guess.  tests/gates/rf_relayout csynths it at 14-in-16 and
 // records the achieved PipelineII, and an XSI run checks the bits, because csynth reporting II=1 on
 // a body that is wrong at RTL is a thing that has happened here (commit a2f93e0: 0xFFFF for 9984
 // samples with every counter green).

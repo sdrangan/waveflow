@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import pytest
 
-from examples.rf_samp_buf_tx.rf_samp_buf_tx import (
+from tests.gates.rf_samp_buf_tx.rf_samp_buf_tx import (
     RF_SAMP_BUF_TOO_LATE,
     XSI_BLKSIZE,
     RfSampBufTxTB,

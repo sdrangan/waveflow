@@ -42,7 +42,7 @@ from waveflow.build.streamutils import (  # noqa: E402
 from waveflow.hw.dataschema import DataSchemaStep  # noqa: E402
 from waveflow.toolchain import toolchain  # noqa: E402
 
-from examples.rf_samp_buf_rx.rf_samp_buf_rx import (  # noqa: E402
+from tests.gates.rf_samp_buf_rx.rf_samp_buf_rx import (  # noqa: E402
     BUF_DEPTH,
     HORIZON_MARGIN,
     SCHEMA_CLASSES,
@@ -135,7 +135,7 @@ class PySimStep(BuildStep):
 
         import numpy as np
 
-        from examples.rf_samp_buf_rx.rf_samp_buf_rx import (captured_words, expected_capture,
+        from tests.gates.rf_samp_buf_rx.rf_samp_buf_rx import (captured_words, expected_capture,
                                                             responses, run_pysim)
 
         tb = run_pysim()

@@ -18,7 +18,7 @@ And :func:`test_the_gated_build_is_not_the_identity` guards the premise: with
 above would be meaningless while still being green.
 
 No wrapper here — the re-layout holds no state and reaches no memory.  The run goes through the
-system flow (``examples/rf_relayout/rf_relayout_system_build.py``): the two conversions are the DUT,
+system flow (``tests/gates/rf_relayout/rf_relayout_system_build.py``): the two conversions are the DUT,
 the driver and the sink answer through their own models.
 """
 from __future__ import annotations
@@ -27,12 +27,12 @@ from pathlib import Path
 
 import pytest
 
-from examples.rf_relayout.rf_relayout import WORD
-from examples.rf_relayout.rf_relayout_build import TOP
-from examples.rf_relayout import rf_relayout_system_build as sysb
+from tests.gates.rf_relayout.rf_relayout import WORD
+from tests.gates.rf_relayout.rf_relayout_build import TOP
+from tests.gates.rf_relayout import rf_relayout_system_build as sysb
 from tests.examples._system_run import WORK, compared_clean, recorded_names, system_run
 
-ROOT = Path(__file__).resolve().parents[2] / "examples" / "rf_relayout"
+ROOT = Path(__file__).resolve().parents[2] / "tests" / "gates" / "rf_relayout"
 VERILOG = ROOT / f"{TOP}_proj" / "solution1" / "syn" / "verilog"
 REPORT = ROOT / f"{TOP}_proj" / "solution1" / "syn" / "report"
 

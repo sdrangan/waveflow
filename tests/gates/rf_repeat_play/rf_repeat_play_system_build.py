@@ -7,13 +7,13 @@
 sink's recording is the example's to check -- the kernel gate's claims (the ``start_now`` window
 bit-exact, two zero runs, then 15143 slots fed without a gap) on the RTL's capture.
 
-    python -m examples.rf_repeat_play.rf_repeat_play_system_build --synth check     # the whole flow
+    python -m tests.gates.rf_repeat_play.rf_repeat_play_system_build --synth check     # the whole flow
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from examples.rf_repeat_play.rf_repeat_play import RfCircPlaySystem
+from tests.gates.rf_repeat_play.rf_repeat_play import RfCircPlaySystem
 from waveflow.build.build import BuildDag
 from waveflow.build.system_dag import add_system_steps
 

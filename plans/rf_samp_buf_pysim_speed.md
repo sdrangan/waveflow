@@ -8,7 +8,7 @@ than by pysim's design. Line numbers below are at `main` `00eafcac`.
 
 ## 1. What was measured
 
-L1 timed the design `examples/rf_samp_buf_rx` (the RX sample buffer fed by the RFDC model) in XSI
+L1 timed the design `tests/gates/rf_samp_buf_rx` (the RX sample buffer fed by the RFDC model) in XSI
 and in pysim, over the same long scenario:
 
 - the converter delivers **256-sample blocks**, **one 16-bit sample per AXI-Stream word**

@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.rf_repeat_play.rf_repeat_play import (
+from tests.gates.rf_repeat_play.rf_repeat_play import (
     BLK_SAMP,
     LEAD,
     NSAMP,

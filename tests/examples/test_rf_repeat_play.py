@@ -1,4 +1,4 @@
-"""``examples/rf_repeat_play`` — Stage 1 of ``plans/rf_samp_new.md``, in pysim.
+"""``tests/gates/rf_repeat_play`` — Stage 1 of ``plans/rf_samp_new.md``, in pysim.
 
 **An all-green repeat test proves very little**, so three assertions carry this example and all three
 are made to fire:
@@ -24,7 +24,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.rf_repeat_play.rf_repeat_play import (
+from tests.gates.rf_repeat_play.rf_repeat_play import (
     BLK_SAMP,
     FIRST_PLAY_BLK,
     N_BLK,

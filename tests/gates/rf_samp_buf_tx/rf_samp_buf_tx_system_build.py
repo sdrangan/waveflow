@@ -6,7 +6,7 @@
 ``scenario`` / ``pysim`` -> ``system_xsi`` -> ``compare``.  The responses are compared RTL against
 pysim; the RF capture and the DAC model's counter recording are the example's to check.
 
-    python -m examples.rf_samp_buf_tx.rf_samp_buf_tx_system_build --synth check     # the whole flow
+    python -m tests.gates.rf_samp_buf_tx.rf_samp_buf_tx_system_build --synth check     # the whole flow
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.rf_samp_buf_tx.rf_samp_buf_tx import SAMP_BW, RfSampBufTxSystem
+from tests.gates.rf_samp_buf_tx.rf_samp_buf_tx import SAMP_BW, RfSampBufTxSystem
 from waveflow.build.build import BuildDag
 from waveflow.build.system_dag import add_system_steps
 

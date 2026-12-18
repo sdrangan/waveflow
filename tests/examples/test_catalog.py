@@ -43,9 +43,6 @@ LEVEL_MARKERS = {
 NOT_CATALOGUED = {
     # guide snippets: code the guide quotes (toy, interface, memory, schemas, timing, block_scale)
     "snippets": "the code the guide quotes, not examples",
-    # RTL gates of plans, to move next to their tests
-    "rf_samp_buf_rx": "gate", "rf_samp_buf_tx": "gate", "rf_repeat_play": "gate",
-    "rf_relayout": "gate",
     # studies, to move to studies/
     "dse_cg": "study", "ltbf_cg_mem_dse": "study", "mimo_cg": "study (until ready)", "data": "study data",
     # blind-test specs, to move to evaluation/

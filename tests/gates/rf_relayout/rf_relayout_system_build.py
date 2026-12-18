@@ -6,13 +6,13 @@ are top ports) -> ``scenario`` / ``pysim`` -> ``system_xsi`` -> ``compare``.  Th
 compared RTL against pysim; the golden -- every converter word back unchanged, the 64th landing at
 cycle **68** -- is the kernel flow's own check (``check_xsi_outputs``), run by :func:`check_xsi`.
 
-    python -m examples.rf_relayout.rf_relayout_system_build --synth check     # the whole flow
+    python -m tests.gates.rf_relayout.rf_relayout_system_build --synth check     # the whole flow
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from examples.rf_relayout.rf_relayout import NWORD, RfRelayoutSystem, check_xsi_outputs
+from tests.gates.rf_relayout.rf_relayout import NWORD, RfRelayoutSystem, check_xsi_outputs
 from waveflow.build.build import BuildDag
 from waveflow.build.system_dag import add_system_steps
 

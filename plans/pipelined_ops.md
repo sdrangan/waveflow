@@ -635,7 +635,7 @@ What works instead is one line: **charge the firing cost.** `yield self.timeout(
 threshold lands exactly on `samp_per_word * f_axis / fire_cycles` — the same number `check_rate`
 refuses against — and the static check and the simulation now agree.
 
-Measured on `examples/rf_samp_buf_rx` at 256 MSa/s, one sample per word (the configuration whose
+Measured on `tests/gates/rf_samp_buf_rx` at 256 MSa/s, one sample per word (the configuration whose
 first RTL run lost 1695 of 4096):
 
 | twin                             | pysim `dropped`      |

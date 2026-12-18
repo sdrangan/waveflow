@@ -97,7 +97,7 @@
 //
 // AND `while (1)` DOES NOT MAKE THAT WORSE -- measured, because plans/witness/task_loop/ left
 // "`while (1)` under reset" as an open question and this is the first body in a position to answer
-// it.  See examples/rf_repeat_play/rf_repeat_play_build.py for the numbers.  The shape of the
+// it.  See tests/gates/rf_repeat_play/rf_repeat_play_build.py for the numbers.  The shape of the
 // question does change: a per-firing body re-enters its FSM every firing, so its state advances once
 // per firing during reset, whereas a looped body enters once and its state lives in pipeline
 // registers.  What closes it is the same thing either way.

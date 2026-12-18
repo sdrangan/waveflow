@@ -6,7 +6,7 @@
 ``scenario`` / ``pysim`` -> ``system_xsi`` -> ``compare``.  The two sinks' recordings are compared RTL
 against pysim; the kernel gate's counters come from the ADC model's own counter recording.
 
-    python -m examples.rf_samp_buf_rx.rf_samp_buf_rx_system_build --synth check     # the whole flow
+    python -m tests.gates.rf_samp_buf_rx.rf_samp_buf_rx_system_build --synth check     # the whole flow
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.rf_samp_buf_rx.rf_samp_buf_rx import RfSampBufRxSystem
+from tests.gates.rf_samp_buf_rx.rf_samp_buf_rx import RfSampBufRxSystem
 from waveflow.build.build import BuildDag
 from waveflow.build.system_dag import add_system_steps
 

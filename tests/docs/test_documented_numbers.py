@@ -582,7 +582,7 @@ def test_the_pysim_loss_the_rf_pages_now_quote_is_recomputed():
     Both pages are checked, because a claim that pysim can now see something is exactly the kind that
     rots the moment the model changes back — and a reader who trusts it stops looking.
     """
-    from examples.rf_samp_buf_rx.rf_samp_buf_rx import RfSampBufRxTB, run_pysim
+    from tests.gates.rf_samp_buf_rx.rf_samp_buf_rx import RfSampBufRxTB, run_pysim
     from waveflow.hw.rf_samp_buf import RfSampBufRx
     from waveflow.simulation.simulation import Simulation
 
@@ -695,7 +695,7 @@ def test_the_rf_guide_names_the_part_its_examples_target():
     """The page names a part; the reports say what was built. They must agree."""
     from waveflow.utils.csynthparse import synth_target
 
-    rep = REPO / "examples" / "rf_samp_buf_rx" / "rf_samp_buf_rx_proj" / "solution1" / "syn" / "report"
+    rep = REPO / "tests" / "gates" / "rf_samp_buf_rx" / "rf_samp_buf_rx_proj" / "solution1" / "syn" / "report"
     if not rep.is_dir():
         pytest.skip("rf_samp_buf_rx is not built here — run its build --through csynth")
     got = synth_target(rep)

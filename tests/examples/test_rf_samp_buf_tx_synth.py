@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from examples.rf_samp_buf_tx.rf_samp_buf_tx_build import (
+from tests.gates.rf_samp_buf_tx.rf_samp_buf_tx_build import (
     TOP,
     XSI_SAMP_PER_WORD,
     build_rf_samp_buf_tx_dag,
@@ -23,7 +23,7 @@ from examples.rf_samp_buf_tx.rf_samp_buf_tx_build import (
 )
 from waveflow.build.build import BuildConfig
 
-ROOT = Path(__file__).resolve().parents[2] / "examples" / "rf_samp_buf_tx"
+ROOT = Path(__file__).resolve().parents[2] / "tests" / "gates" / "rf_samp_buf_tx"
 PROJ = ROOT / f"{TOP}_proj" / "solution1" / "syn" / "verilog"
 
 

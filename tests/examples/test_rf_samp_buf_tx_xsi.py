@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from examples.rf_samp_buf_tx.rf_samp_buf_tx import (
+from tests.gates.rf_samp_buf_tx.rf_samp_buf_tx import (
     GATE_COMMANDS,
     PRIMED_AT,
     SAMP_BW,
@@ -36,7 +36,7 @@ from examples.rf_samp_buf_tx.rf_samp_buf_tx import (
     expected_responses,
     find_loaded_run,
 )
-from examples.rf_samp_buf_tx import rf_samp_buf_tx_system_build as sysb
+from tests.gates.rf_samp_buf_tx import rf_samp_buf_tx_system_build as sysb
 from tests.examples._system_run import WORK, compared_clean, recorded_names, system_run
 
 #: Where the system run's testbench read and recorded (``tests/examples/_system_run.py``).
@@ -67,7 +67,7 @@ WANT_MIN_LOADED_RUN = 256
 @pytest.fixture(scope="module")
 def run() -> tuple[dict[str, int], str]:
     """One RTL run, shared by the assertions below: the system run
-    (``examples/rf_samp_buf_tx/rf_samp_buf_tx_system_build.py``) -- the buffer is the DUT (its wrapper: the kernel and
+    (``tests/gates/rf_samp_buf_tx/rf_samp_buf_tx_system_build.py``) -- the buffer is the DUT (its wrapper: the kernel and
     its ``bram_t2p``), the RFDC's converter model spans the cut.  The counters are the ones the
     converter model writes as a recording (``vectors/counters/``), read under the names the old
     hand-written main printed; the text is the run's report."""

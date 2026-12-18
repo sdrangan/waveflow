@@ -15,7 +15,7 @@ wiring a fake DAC in would add a metronome nothing feeds.
 
 **There is no command stream, and that is the design rather than an omission.**  A capture is asked
 nothing — it is told *when a region is ready* by the design itself, and it answers on every window
-with a header a host can act on.  Compare ``examples/rf_samp_buf_rx``, whose whole middle is a
+with a header a host can act on.  Compare ``tests/gates/rf_samp_buf_rx``, whose whole middle is a
 command layer, because *its* reader has to say which window it wants.
 
 The scenario is a ramp, and that is the gate

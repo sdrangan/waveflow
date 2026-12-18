@@ -3,7 +3,7 @@
 ``plans/adc_model.md`` staging item 3 (RX).  The values here are not transcriptions of a run: a
 captured sample is ``SAMP_BASE + idx`` whatever the timing did, so the whole expected output follows
 from the commands.  What timing decides is *which case* each command exercised, and that is pinned
-down by the ORDER rather than by the clock — see :data:`~examples.rf_samp_buf_rx.rf_samp_buf_rx.GATE_COMMANDS`
+down by the ORDER rather than by the clock — see :data:`~tests.gates.rf_samp_buf_rx.rf_samp_buf_rx.GATE_COMMANDS`
 for the argument, command by command.
 
 Two gates here are about the design rather than the data:
@@ -19,7 +19,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.rf_samp_buf_rx.rf_samp_buf_rx import (
+from tests.gates.rf_samp_buf_rx.rf_samp_buf_rx import (
     BUF_DEPTH,
     GATE_COMMANDS,
     HORIZON_MARGIN,

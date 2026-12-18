@@ -27,7 +27,7 @@ loopback cannot see (a pair of wrong-but-inverse conversions round-trips perfect
 **Why the ramp steps by 4.**  A left-justified 14-in-16 slot has two low bits the converter never
 sets, so ``to_slots(to_dense(x)) == x`` holds only for slot values that respect that.  Building the
 stimulus from *codes* through :func:`~waveflow.hw.rfdc_samp_word.pack` makes that automatic — the
-same reason ``examples/rf_samp_buf_rx`` has a ``SAMP_STEP``.
+same reason ``tests/gates/rf_samp_buf_rx`` has a ``SAMP_STEP``.
 """
 from __future__ import annotations
 

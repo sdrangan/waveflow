@@ -311,7 +311,7 @@ class RfSampBufTxTB(FreeRunMod):
         # a queue bound cannot pace the player.  The metronome is handed to it directly instead --
         # see RfSampBufPlayer.dac_word_rate, where the measurement is recorded.
         # The player hands the converter a whole block at once; deep enough for it plus slack, so
-        # the handover is not itself the pacing.  Same reasoning as examples/rf_repeat_play.
+        # the handover is not itself the pacing.  Same reasoning as tests/gates/rf_repeat_play.
         self.dac_axis = StreamIF(name=f"{self.name}_dac_axis", sim=self.sim, clk=self.axis_clk,
                                  bitwidth=w, depth=2 * int(self.blksize))
         self.dac_axis.bind("master", self.dut.s_out)

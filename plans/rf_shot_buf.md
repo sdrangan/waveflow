@@ -185,7 +185,7 @@ carries `blk_words`.
 
 ### The caveat, and it is a Stage A gate — **MEASURED 2026-08-24: II = 1, both directions**
 
-`examples/rf_relayout` csynths and XSI-runs the pair at 14-in-16 (shift 2). Both bodies reach an
+`tests/gates/rf_relayout` csynths and XSI-runs the pair at 14-in-16 (shift 2). Both bodies reach an
 achieved `PipelineII` of **1**, and the RTL is bit-exact and gapless at one word per cycle. The
 paragraph below is kept because it is why the gate exists, and because the identity trap it names is
 still live for any *other* configuration.

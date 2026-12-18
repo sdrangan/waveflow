@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.rf_samp_buf_rx.rf_samp_buf_rx import (
+from tests.gates.rf_samp_buf_rx.rf_samp_buf_rx import (
     captured_samples,
     ramp_samples,
     responses,

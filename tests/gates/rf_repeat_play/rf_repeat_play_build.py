@@ -11,7 +11,7 @@ Two rungs, in the order a failure is cheapest to diagnose::
 rather than a new edge kind — see :meth:`~waveflow.hw.interface.Interface.physical_interfaces`. The
 top and its tcl are derived from the elaborated graph, so nothing here restates the design.
 
-The RTL rung is the **system** flow, ``python -m examples.rf_repeat_play.rf_repeat_play_system_build``,
+The RTL rung is the **system** flow, ``python -m tests.gates.rf_repeat_play.rf_repeat_play_system_build``,
 which builds its own XSI workspace from this csynth project.
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ from waveflow.hw.dataschema import DataSchemaStep  # noqa: E402
 from waveflow.hw.rf_tx_stream import RfRepeatPlay  # noqa: E402
 from waveflow.toolchain import toolchain  # noqa: E402
 
-from examples.rf_repeat_play.rf_repeat_play import (  # noqa: E402
+from tests.gates.rf_repeat_play.rf_repeat_play import (  # noqa: E402
     BLK_SAMP,
     MAX_IN_FLIGHT,
     NSAMP,
@@ -136,7 +136,7 @@ class PySimStep(BuildStep):
     def run(self, config: BuildConfig, **_) -> dict:
         import json
 
-        from examples.rf_repeat_play.rf_repeat_play import responses, run_pysim
+        from tests.gates.rf_repeat_play.rf_repeat_play import responses, run_pysim
 
         tb = run_pysim()
         c = dict(tb.dut.counters)

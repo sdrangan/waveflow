@@ -23,13 +23,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from examples.rf_repeat_play.rf_repeat_play import (
+from tests.gates.rf_repeat_play.rf_repeat_play import (
     LEAD,
     NSAMP,
     SAMP_BW,
     waveform,
 )
-from examples.rf_repeat_play import rf_repeat_play_system_build as sysb
+from tests.gates.rf_repeat_play import rf_repeat_play_system_build as sysb
 from tests.examples._system_run import WORK, compared_clean, recorded_names, system_run
 
 #: Samples the DAC pulled over the run — 60000 fabric cycles at 0.256 samples/cycle.  A result of the
@@ -109,7 +109,7 @@ def _zero_runs(a: np.ndarray) -> list[tuple[int, int]]:
 @pytest.fixture(scope="module")
 def played() -> np.ndarray:
     """One RTL run, shared by the assertions below: the system run
-    (``examples/rf_repeat_play/rf_repeat_play_system_build.py``) -- the transmitter is the DUT, the
+    (``tests/gates/rf_repeat_play/rf_repeat_play_system_build.py``) -- the transmitter is the DUT, the
     RFDC's DAC model spans the cut, the waveform driver and the RF sink are its testbench.  The RF
     sink's capture is the example's to check (pysim runs to a time horizon), so nothing else in the
     run is compared exactly and the compare must come back clean."""

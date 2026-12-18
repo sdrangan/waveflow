@@ -132,7 +132,7 @@ def test_negative_samples_survive_the_arithmetic_shift():
 def test_a_flat_word_makes_the_conversion_the_identity():
     """The measurement hazard, named: with equal widths there is nothing to measure.
 
-    This is not a defect of the design — it is the reason ``examples/rf_relayout`` is built on the
+    This is not a defect of the design — it is the reason ``tests/gates/rf_relayout`` is built on the
     4x2 preset and refuses to elaborate at ``shift == 0``.
     """
     words = _words(W_FLAT, np.arange(4, dtype=np.int64))

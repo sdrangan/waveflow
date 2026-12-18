@@ -8,7 +8,7 @@
     csynth      -> Vitis HLS.  **This is the rung the plan asks for**: the achieved PipelineII of the
                    two re-layout bodies, at a geometry where the conversion is not the identity.
 
-The RTL rung is the **system** flow, ``python -m examples.rf_relayout.rf_relayout_system_build``, which
+The RTL rung is the **system** flow, ``python -m tests.gates.rf_relayout.rf_relayout_system_build``, which
 builds its own XSI workspace from this csynth project.
 
 **No wrapper and no memory here** — the re-layout holds no state, so the thing xsim elaborates is the
@@ -51,7 +51,7 @@ from waveflow.hw.rf_relayout import (  # noqa: E402
 )
 from waveflow.toolchain import toolchain  # noqa: E402
 
-from examples.rf_relayout.rf_relayout import NWORD, WORD  # noqa: E402
+from tests.gates.rf_relayout.rf_relayout import NWORD, WORD  # noqa: E402
 
 TOP = "rf_relayout"
 INCLUDE_DIR = "include"
@@ -121,7 +121,7 @@ class PySimStep(BuildStep):
 
         import numpy as np
 
-        from examples.rf_relayout.rf_relayout import (captured_words, check_outputs, dense_golden,
+        from tests.gates.rf_relayout.rf_relayout import (captured_words, check_outputs, dense_golden,
                                                       run_pysim, stim_words)
 
         tb = run_pysim()

@@ -20,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.rf_samp_buf_tx.rf_samp_buf_tx import (
+from tests.gates.rf_samp_buf_tx.rf_samp_buf_tx import (
     GATE_COMMANDS,
     LATE_TIDS,
     PRIMED_AT,

@@ -29,14 +29,14 @@ configuration in this repo except the RFSoC 4x2 preset.  The path is therefore u
 "shift and mask per slot holds II=1" was a *prediction*.  ``plans/adc_model.md`` is explicit that it
 must be gated on a csynth before anything is designed around it, and names why: the loader-hoist
 reversal (commit ``a2f93e0``), where csynth reported II=1 and **the RTL played 0xFFFF for 9984
-samples while every counter reported success.**  ``examples/rf_relayout`` is that gate — a csynth for
+samples while every counter reported success.**  ``tests/gates/rf_relayout`` is that gate — a csynth for
 the II and an XSI run for the bits.
 
 Round trips, and which one is exact
 -----------------------------------
 ``to_slots(to_dense(x)) == x`` **only when each slot's low ``justify_shift()`` bits are zero**, which
 is exactly what a left-justified converter guarantees and what a hand-built test vector must
-therefore respect (``examples/rf_samp_buf_rx`` calls the same quantity ``SAMP_STEP``).  The other
+therefore respect (``tests/gates/rf_samp_buf_rx`` calls the same quantity ``SAMP_STEP``).  The other
 order — ``to_dense(to_slots(d)) == d`` — is exact unconditionally, because nothing is discarded
 going out to the wider slot.  A gate that used a step-by-one ramp would be measuring the
 justification rather than the design.

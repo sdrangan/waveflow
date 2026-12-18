@@ -39,7 +39,7 @@ def _report_file(stem: str) -> Path:
 def _require_dir() -> None:
     if not REPORT.is_dir():
         pytest.skip(f"no csynth report dir at {REPORT} — run "
-                    f"examples/rf_repeat_play/rf_repeat_play_build.py --through csynth")
+                    f"tests/gates/rf_repeat_play/rf_repeat_play_build.py --through csynth")
 
 
 def _sole_loop_ii(module: str) -> int | None:
@@ -226,7 +226,7 @@ class TestCsynthOkIsNotEvidence:
     def test_csynth_produces_both_tasks_and_both_channels(self):
         from waveflow.build.build import BuildConfig
 
-        from examples.rf_repeat_play.rf_repeat_play_build import (
+        from tests.gates.rf_repeat_play.rf_repeat_play_build import (
             MAX_IN_FLIGHT,
             TOP,
             build_rf_repeat_play_dag,

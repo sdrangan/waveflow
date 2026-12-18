@@ -21,7 +21,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.rf_samp_buf_rx.rf_samp_buf_rx import RfSampBufRxTB, run_pysim
+from tests.gates.rf_samp_buf_rx.rf_samp_buf_rx import RfSampBufRxTB, run_pysim
 from waveflow.build.composite_gen import RFSOC4X2_CLK_HZ, composite_top_spec
 from waveflow.build.elaborate import elaborate
 from waveflow.hw.rf_samp_buf import IDX_BW, RfSampBufIngress, RfSampBufRx
