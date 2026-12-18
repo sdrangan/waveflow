@@ -3,7 +3,7 @@ title: From a question to RTL
 parent: Examples
 nav_order: 15.5
 example_dir: examples/chest_kr
-summary: "The Try-it page's question -- an OFDM channel estimator for 5G NR uplink DMRS pilots -- carried from the first answer to a timed simulation, a step at a time, as a wireless researcher would with an agent: a one-page brief that pins the parameters (100 MHz at 30 kHz, 3,276 subcarriers, 4 antennas, the xczu48dr at 250 MHz); a seeded workload on channels ray-traced with NVIDIA Sionna RT (a street canyon and central Munich); the golden in floating point and then bit-exact fixed point, judged by the SNDR loss of an MMSE equalizer, where the first answer's Gaussian kernel regression gave way to a profile-aware Wiener filter whose 65-tap table the host computes from each user's delay profile (0.13-0.30 dB of loss against 0.4-2.3 dB); and a timed pysim of the two stages, bit-exact with the golden, whose sweep over the FIR's size meets the one-slot latency with 8 complex MACs a cycle and shows the price: the equalizer must buffer a slot of data. Then the RTL: HLS bodies for the two stages, csynth (44 DSPs and 52 BRAM_18K at P = 8 on Vitis 2025.1), the estimator at RTL word for word equal to pysim on three scenarios, each stage calibrated alone in its shell, and pysim within 3 cycles of the RTL over a slot -- which, for a fixed-rate design like this, one RTL run would have shown alone."
+summary: "The Try-it page's question -- an OFDM channel estimator for 5G NR uplink DMRS pilots -- carried from the first answer to a timed simulation, a step at a time, as a wireless researcher would with an agent: a one-page brief that pins the parameters (100 MHz at 30 kHz, 3,276 subcarriers, 4 antennas, the xczu48dr at 250 MHz); a seeded workload on channels ray-traced with NVIDIA Sionna RT (a street canyon and central Munich); the golden in floating point and then bit-exact fixed point, judged by the SNDR loss of an MMSE equalizer, where the first answer's Gaussian kernel regression gave way to a profile-aware Wiener filter whose 65-tap table the host computes from each user's delay profile (0.13-0.30 dB of loss against 0.4-2.3 dB); and a timed pysim of the two stages, bit-exact with the golden, whose sweep over the FIR's size meets the one-slot latency with 8 complex MACs a cycle and shows the price: the equalizer must buffer a slot of data. Then the RTL: HLS bodies for the two stages, csynth (24 DSPs and 50 BRAM_18K at P = 8 on Vitis 2025.1, after a baseline without Waveflow showed two products could be cheaper: 44 DSPs before), the estimator at RTL word for word equal to pysim on three scenarios, each stage calibrated alone in its shell, and pysim within 3 cycles of the RTL over a slot -- which, for a fixed-rate design like this, one RTL run would have shown alone."
 ---
 
 # From a question to RTL
@@ -94,30 +94,37 @@ in memory. The [interactive timeline](timeline.html) zooms into any slot.
 
 Two hand-written HLS bodies, everything else generated (`chest_build.py`, a build DAG):
 `src/dmrs_ls_task.h` takes each symbol a word a cycle, multiplies the DMRS symbol's pilots by their
-conjugate sign and passes the data symbols on; `src/wiener_fir_task.h` stores the slot's table and pilots in
-banked memories, then runs one loop of 3,276 x 33 iterations at II = 1, `P / 4` taps for the 4 antennas a
-cycle, the sum exact and one rounding at the end. Both are the golden's arithmetic, call for call.
+conjugate sign (`cmult_sign`: negations and adds, no multiplier) and passes the data symbols on;
+`src/wiener_fir_task.h` stores the slot's table and pilots in banked memories, then runs one loop of
+3,276 x 33 iterations at II = 1, `P / 4` taps for the 4 antennas a cycle (`cmult3`: three multiplies a
+product), the sum exact and one rounding at the end. Both are the golden's arithmetic, call for call.
 
 **Resources.** csynth with Vitis HLS 2025.1 on the xczu48dr at 4 ns (250 MHz), every loop at II = 1, the
 clock estimated at 2.91 ns:
 
 | block | DSP | BRAM_18K | FF | LUT | interval (cycles a slot) |
 |---|---|---|---|---|---|
-| `rx` (LS) | 12 | 2 | 763 | 710 | 46,102; in a receiver it waits on the FFTs |
-| `fir`, P = 4 | 16 | 50 | 2,439 | 5,330 | 216,293: too slow |
-| **`fir`, P = 8** | **32** | **50** | **3,544** | **6,470** | **111,461** |
-| `fir`, P = 16 | 64 | 52 | 5,499 | 7,800 | 59,046 |
-| **the estimator, P = 8** | **44** (1.0%) | **52** (2.4%) | **4,344** | **7,286** (1.7%) | 111,461 of 124,996 |
+| `rx` (LS) | 0 | 2 | 406 | 1,323 | 46,074; in a receiver it waits on the FFTs |
+| `fir`, P = 4 | 12 | 48 | 2,041 | 5,165 | 216,293: too slow |
+| **`fir`, P = 8** | **24** | **48** | **2,654** | **6,242** | **111,461** |
+| `fir`, P = 16 | 48 | 48 | 3,963 | 7,528 | 59,046 |
+| **the estimator, P = 8** | **24** (0.6%) | **50** (2.3%) | **3,383** | **7,668** (1.8%) | 111,461 of 124,996 |
 
-> **Not the leanest arithmetic.** `rx` multiplies by the pilots' signs through `cmult` (12 DSPs that adders
-> would do), and the FIR's products use `cmult` where `cmult3` gives the same bits with a quarter fewer
-> DSPs. With both, the estimator is expected at about 24 DSPs (not rerun). Found by
-> [a baseline without Waveflow](../../evaluation/agent_skills/without_waveflow.md); the fixed-point skill
-> now says when to use each.
+**The arithmetic, after a baseline.** The first csynth took 44 DSPs: `rx` multiplied by the pilots' signs
+through `cmult` with the sign an `ap_fixed<2,2>` (12 DSPs that adders would do), and the FIR's products used
+`cmult`, four multiplies each. [A baseline without Waveflow](../../evaluation/agent_skills/without_waveflow.md)
+did both more cheaply. The golden now takes LS as a product by a sign (`cmult_sign`, added to the toolkit
+for this: its LS words narrow from `<20,7>` to `<18,5>`) and the FIR's products as `cmult3`, and the bodies
+follow call for call. **The DSPs fell from 44 to 24**, the estimates are the same bits on every scenario,
+and the latency did not move. The adders cost `rx` about 600 LUTs. One trap along the way: `cmult3(Hp, w)`
+put a pre-add per antenna in a DSP of its own, which HLS chained with the multiply in one cycle (3.39 ns
+estimated, over budget). `cmult3(w, Hp)` sums the weight instead, the same for all four antennas, once,
+outside the DSPs (2.91 ns). The fixed-point skill now says both.
 
-C4 assumed 24 to 32 DSPs: a complex MAC takes 4. Its memory estimate missed a buffer. The table takes 32
-BRAM_18K (16 memories of 1,058 x 18 bits, just over 1,024 deep). The slot's pilots take 18 more (1,638 x 160
-bits): the FIR reads a pilot every 33 cycles and they arrive every 2, so it must hold them all.
+C4 assumed 24 to 32 DSPs, 3 or 4 a complex MAC: with `cmult3` it is 3. Its memory estimate missed a buffer.
+The table takes 32 BRAM_18K (16 memories of 1,058 x 18 bits, just over 1,024 deep). The slot's pilots take
+16 more (1,638 x 144 bits): the FIR reads a pilot every 33 cycles and they arrive every 2, so it must hold
+them all.
 
 **RTL against pysim.** At RTL the estimator's outputs equal pysim's word for word on three scenarios
 (two canyon slots, three with another user's table last, four Munich slots). Each stage was then
@@ -126,7 +133,7 @@ values replaced the seeds:
 
 | span | seed | fitted |
 |---|---|---|
-| `rx`: a pilot's word in to its LS out | 2 | 4 |
+| `rx`: a pilot's word in to its LS out | 2 | 1 (4 with `cmult`) |
 | `rx`: a data word in to out | 2 | 0 |
 | `fir`: the last pilot in to the estimate's first word (33 MAC cycles and the pipeline) | 49 | 45 |
 | `fir`: the estimate, first word to last | 108,075 | 108,075 |

@@ -1,8 +1,5 @@
 #ifndef EXAMPLES_CHEST_KR_DMRS_LS_TASK_H
 #define EXAMPLES_CHEST_KR_DMRS_LS_TASK_H
-// NOTE (2026-12): not the leanest arithmetic, so do not copy it as is.  The pilot is only +-1 +- j, yet it goes
-// through cmult as an ap_fixed<2,2>, which costs 12 DSPs that adders would do.
-// The fixed-point skill's rule 6 says how; the numbers on docs/examples/chest_kr are for this version.
 // dmrs_ls_task.h -- the estimator's front (HAND-WRITTEN), the HLS twin of
 // examples/chest_kr/chest.py::DmrsLs.  ONE FIRING = ONE SLOT:
 //
@@ -15,8 +12,9 @@
 //      pilot's word (every other subcarrier, from 0) is unpacked and multiplied by the conjugate of its
 //      sign, golden.ls_fixed call for call:
 //
-//        complex_utils::conj, cmult   Hp = Y conj(Xq), full precision (<16,3> x <3,3> -> <20,7>):
-//                                     nothing rounded -- Xq is +-1 +-j, so this is adds and subtracts
+//        complex_utils::conj, cmult_sign   Hp = Y conj(Xq), exact (<16,3> by a sign -> <18,5>): Xq is
+//                                          +-1 +-j, so a product by a sign -- negations and adds, only
+//                                          the sign bits of conj(Xq) read, no multiplier
 //
 //      and sent to fir, a pilot a word; the other subcarriers of that symbol go nowhere.  Every other
 //      symbol's words go to m_d as they came, a burst a symbol (TLAST on its last subcarrier).
@@ -40,7 +38,7 @@ static void dmrs_ls_task(hls::stream<TI>& s_in, hls::stream<ap_uint<CHEST_W_SIGN
                          hls::stream<TD>& m_d) {
     typedef chest_cx_re::value_type y_c;        // the FFTs' output, complex ap_fixed<16,3>
     typedef chest_cx_sign::value_type xq_c;     // a pilot's sign, complex ap_fixed<2,2>
-    typedef chest_cx_hp::value_type hp_c;       // LS on a pilot, complex ap_fixed<20,7>
+    typedef chest_cx_hp::value_type hp_c;       // LS on a pilot, complex ap_fixed<18,5>
     // The packing factors: a word a subcarrier, its lanes the antennas; 14 signs a word.
     const int PF_RE = chest_cx_re::lane_capacity<CHEST_W_RE>();
     const int PF_HP = chest_cx_hp::lane_capacity<CHEST_W_HP>();
@@ -48,7 +46,7 @@ static void dmrs_ls_task(hls::stream<TI>& s_in, hls::stream<ap_uint<CHEST_W_SIGN
     static_assert(PF_RE == CHEST_N_RX && PF_HP == CHEST_N_RX, "a word a subcarrier, an antenna a lane");
     static_assert(PF_SIGN * CHEST_N_SIGN_W == CHEST_N_P, "the signs fill their words");
     // The product's own format is the LS word's (golden.HP_FMT): storing it rounds nothing.
-    typedef typename decltype(complex_utils::cmult(y_c(), complex_utils::conj(xq_c())))::value_type ls_t;
+    typedef typename decltype(complex_utils::cmult_sign(y_c(), complex_utils::conj(xq_c())))::value_type ls_t;
     typedef typename hp_c::value_type hp_t;
     static_assert(ls_t::width == hp_t::width && ls_t::iwidth == hp_t::iwidth, "Y conj(Xq) is HP_FMT");
 
@@ -100,7 +98,7 @@ WORDS:
                     const auto xc = complex_utils::conj(xs[sl]);
                     for (int r = 0; r < PF_RE; ++r) {
 #pragma HLS UNROLL
-                        hp[r] = complex_utils::cmult(y[r], xc);
+                        hp[r] = complex_utils::cmult_sign(y[r], xc);
                     }
                     chest_cx_hp::write_stream_lane<CHEST_W_HP>(hp, m_p);
                     if (sl == PF_SIGN - 1) {

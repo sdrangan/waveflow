@@ -100,7 +100,7 @@ def test_the_fixed_golden_is_the_exact_sum_rounded_once_to_half_a_step(table) ->
 
 def test_the_corner_saturates_it_does_not_wrap() -> None:
     """The worst case: every pilot at full scale on both components with the same sign product.  An LS
-    component reaches |yr| + |yi| = 8 (inside <19, 6>), and the estimate 8 / sqrt(2) = 5.7, past the
+    component reaches |yr| + |yi| = 8 (inside <18, 5>), and the estimate 8 / sqrt(2) = 5.7, past the
     output's [-4, 4): it must clip to the largest positive value, not wrap to a negative one."""
     idx, wq = g.quantize_weights(g.SIGMA)
     top = (1 << (g.Y_FMT.W - 1)) - 1
@@ -108,6 +108,17 @@ def test_the_corner_saturates_it_does_not_wrap() -> None:
     xq = cx.make_complex(np.ones(wl.PILOTS.size, np.int64), -np.ones(wl.PILOTS.size, np.int64), g.XQ_FMT)
     v, f = g.estimate_fixed(yq, xq, idx, wq)
     assert (cx.re_of(v) == (1 << (f.W - 1)) - 1).all()
+
+
+def test_ls_holds_its_corner_exactly() -> None:
+    """LS is a product by a sign (``cx.cmult_sign``) into ``<18, 5>``: a part is ``+-yr +- yi``, and at
+    the FFT output's minimum, ``-(-4) - (-4) = 8``, which one bit fewer (``<17, 4>``, ``[-8, 8)``) would
+    wrap."""
+    lo = -(1 << (g.Y_FMT.W - 1))
+    yq = cx.make_complex(np.array([lo]), np.array([lo]), g.Y_FMT)                  # -4 - 4j
+    xq = cx.make_complex(np.array([-1]), np.array([-1]), g.XQ_FMT)                 # -1 - j
+    assert g.HP_FMT == cx.cmult_sign_format(g.Y_FMT) and (g.HP_FMT.W, g.HP_FMT.int_bits) == (18, 5)
+    assert g.to_complex(g.ls_fixed(yq, xq), g.HP_FMT)[0] == 8 + 0j                # (-4 - 4j)(-1 + j)
 
 
 def test_pilot_signs_times_their_scale_are_the_pilots() -> None:

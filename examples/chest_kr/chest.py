@@ -72,7 +72,7 @@ N_SC, N_P, T = wl.N_SC, wl.PILOTS.size, g.T_WIENER
 #: The words: a subcarrier's 4 antennas in (the FFTs' output) and out (the estimate), a pilot's LS, the
 #: pilot signs 14 a word, the table's taps 5 a word (a row of 65 is 13 words).
 E_RE = EdgeType("re", g.Y_FMT, N_RX)          # 128 bits
-E_HP = EdgeType("hp", g.HP_FMT, N_RX)         # 160 bits: <20,7>
+E_HP = EdgeType("hp", g.HP_FMT, N_RX)         # 144 bits: <18,5>
 E_SIGN = EdgeType("sign", g.XQ_FMT, 14)       # 56 bits
 E_TAP = EdgeType("tap", g.W_FMT, 5)           # 180 bits
 E_H = EdgeType("h", g.H_FMT, N_RX)            # 128 bits

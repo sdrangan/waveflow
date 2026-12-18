@@ -23,6 +23,7 @@ op          result inner format                                 note
 ``cadd``    ``add_format(a, b)``                                int bits grow by 1
 ``csub``    ``sub_format(a, b)``                                always signed
 ``cmult``   ``sub_format(P, P)``, ``P = mult_format(a, b)``     ``(2W+1, 2I+1, signed)``
+``cmult_sign``  ``add_format(N, N)``, ``N = sub_format(a, a)``  ``(W+2, I+2, signed)``: by ``+-1 +- j``
 ``conj``    ``sub_format(a, a)``                                ``(W+1, I+1, signed)``
 ``cshift``  ``shift_format(a, n)``                              ``(W, I+n)``: bits kept
 ==========  ==================================================  ======================
@@ -97,6 +98,14 @@ def conj_format(a: Format) -> Format:
     return sub_format(a, a)
 
 
+def cmult_sign_format(a: Format) -> Format:
+    """``a`` times a sign ``+-1 +- j``: each component is ``+-ar +- ai``, a sum of two negations
+    (each ``sub_format(a, a)``, as :func:`conj`'s), so ``(W+2, I+2, signed)``.  Two bits, not one:
+    ``-ar - ai`` with both at the format's minimum is ``2^I``, one past what ``(W+1, I+1)`` holds."""
+    n = sub_format(a, a)
+    return add_format(n, n)
+
+
 def cshift_format(a: Format, n: int) -> Format:
     """Scaled by ``2**n``: the binary point moves, ``(W, I+n)``, same signedness and modes."""
     return shift_format(a, n)
@@ -162,6 +171,40 @@ def cmult3(va: NDArray, a: Format, vb: NDArray, b: Format) -> tuple[NDArray, For
     im, fi = add(k1, g1, k2, g2)
     r = cmult_format(a, b)
     return make_complex(quantize(re, fr, r), quantize(im, fi, r), r), r
+
+
+def _sign_bits(v: NDArray, s: Format, part: str) -> NDArray:
+    """``v < 0`` for a component that must be exactly ``+1`` or ``-1`` in format *s*."""
+    one = 1 << s.frac_bits if s.frac_bits >= 0 else None
+    v = np.asarray(v)
+    if one is None or not np.all(np.abs(v) == one):
+        raise ValueError(f"cmult_sign: every {part} part of the sign operand must be +1 or -1 "
+                         f"(stored +-{one} in {s}); a value that is not only a sign is a multiply: "
+                         "use cmult or cmult3.")
+    return v < 0
+
+
+def cmult_sign(va: NDArray, a: Format, vs: NDArray, s: Format) -> tuple[NDArray, Format]:
+    """``va * vs`` where every component of *vs* is ``+1`` or ``-1`` (a pilot or QPSK sign
+    ``+-1 +- j``; checked): the same value as :func:`cmult`, computed with negations and adds only
+    -- a product by a sign is not a multiply.  ``re = sr ar - si ai``, ``im = si ar + sr ai``, each
+    term ``+-ar`` / ``+-ai`` in ``sub_format(a, a)`` and their sum in :func:`cmult_sign_format`
+    ``(W+2, I+2)``, exact.  *s* is the sign operand's own format (any that holds ``+-1``: a
+    ``<2, 2>``, or ``<3, 3>`` after :func:`conj`).  The twin of ``complex_utils::cmult_sign``, which
+    reads only each component's sign bit, so no multiplier is built."""
+    _require_signed(a, "multiply")
+    _require_signed(s, "multiply")
+    neg_r, neg_i = _sign_bits(re_of(vs), s, "real"), _sign_bits(im_of(vs), s, "imaginary")
+    ar, ai = re_of(va), im_of(va)
+    zero = np.zeros_like(np.asarray(ar))
+    par, n = add(ar, a, zero, a)        # +ar, +ai widened losslessly into the negation's format
+    pai, _ = add(ai, a, zero, a)
+    nar, _ = sub(zero, a, ar, a)        # -ar, -ai: sub_format(a, a), (W+1, I+1)
+    nai, _ = sub(zero, a, ai, a)
+    re, r = add(np.where(neg_r, nar, par), n, np.where(neg_i, pai, nai), n)    # sr ar - si ai
+    im, _ = add(np.where(neg_i, nar, par), n, np.where(neg_r, nai, pai), n)    # si ar + sr ai
+    assert r == cmult_sign_format(a), r
+    return make_complex(re, im, r), r
 
 
 def conj(va: NDArray, a: Format) -> tuple[NDArray, Format]:

@@ -2,7 +2,7 @@
 title: "Agent skills: the same conversation without Waveflow"
 parent: Agent skills
 nav_order: 12
-summary: "A baseline for Get started: the chest_kr conversation replayed, prompt by prompt, to a fresh agent with no Waveflow (numpy, Sionna, Icarus Verilog, Yosys). In about 33 minutes it reached a hand-written SystemVerilog estimator (least squares and a profile-aware Wiener FIR) bit-exact with its golden over a slot, 12 DSPs, 114,814 cycles from the last pilot to the last estimate, against 44 DSPs and 108,122 cycles for the Waveflow run. The comparison is not like for like: the baseline's FIR has 37 taps, which by its own results misses the 0.25 dB target on dispersive channels, against Waveflow's 65; no vendor tool checked its clock. It also never offered a brief, never turned to hardware unasked, and let its configuration drift. For a fixed-rate design an agent without Waveflow does the job, and fast: what the Overview says."
+summary: "A baseline for Get started: the chest_kr conversation replayed, prompt by prompt, to a fresh agent with no Waveflow (numpy, Sionna, Icarus Verilog, Yosys). In about 33 minutes it reached a hand-written SystemVerilog estimator (least squares and a profile-aware Wiener FIR) bit-exact with its golden over a slot, 12 DSPs, 114,814 cycles from the last pilot to the last estimate, against 44 DSPs and 108,122 cycles for the Waveflow run (24 DSPs once the Waveflow run took the baseline's two cheaper products, the same bits and latency). The comparison is not like for like: the baseline's FIR has 37 taps, which by its own results misses the 0.25 dB target on dispersive channels, against Waveflow's 65; no vendor tool checked its clock. It also never offered a brief, never turned to hardware unasked, and let its configuration drift. For a fixed-rate design an agent without Waveflow does the job, and fast: what the Overview says."
 ---
 
 # Agent skills: the same conversation without Waveflow
@@ -62,25 +62,26 @@ several sessions, with documentation written between steps, and was not timed en
 
 | | without Waveflow | with Waveflow |
 |---|---|---|
-| FIR | 37 taps; 4 complex MACs a cycle (one per antenna), 3 multipliers each (Karatsuba) | 65 taps; 8 complex MACs a cycle, 4 multipliers each |
-| DSPs | **12** (Yosys) | **44** (Vitis csynth): 12 in the least-squares stage, 32 in the FIR |
-| Memory | 8 RAMB36 + 9 RAMB18 (Yosys) | 52 BRAM_18K |
+| FIR | 37 taps; 4 complex MACs a cycle (one per antenna), 3 multipliers each (Karatsuba) | 65 taps; 8 complex MACs a cycle, 4 multipliers each (3 after the change below) |
+| DSPs | **12** (Yosys) | **44** (Vitis csynth): 12 in the least-squares stage, 32 in the FIR. After the change below, **24**: none in least squares, 24 in the FIR |
+| Memory | 8 RAMB36 + 9 RAMB18 (Yosys) | 52 BRAM_18K (50 after the change: the least-squares words are narrower) |
 | Latency, last pilot to last estimate | **114,814 cycles** (459 µs), Icarus | **108,122 cycles** (432 µs), Vivado xsim |
 | Clock at 250 MHz | not checked: no Vivado | closed in csynth, estimated 2.91 ns |
 | Data symbols buffered for the equalizer | not built | found by the timed model: a slot, about 5.9 Mbit |
 
-The 12 against 44 is less than it looks, and still a real finding:
+The 12 against 44 was less than it looked, and still a real finding:
 
 - **The filters are not the same size.** The baseline's 37-tap FIR, by its own results, meets 0.25 dB only on
   its two shortest-delay channels (TDL-A, TDL-B), and loses 0.6-0.8 dB on TDL-C at 300 ns. At 65 taps the
   same design needs 8 MACs a cycle for one slot, which is 24 DSPs with its 3-multiplier products.
-- **Waveflow's least-squares stage multiplies where it need not.** The pilots are ±1 ± j, so the baseline
-  did it with adders and no DSPs; the Waveflow run's `rx` uses 12.
-- **Its 3-multiplier complex product** saves a quarter of the FIR's DSPs; the Waveflow body uses 4.
+- **Waveflow's least-squares stage multiplied where it need not.** The pilots are ±1 ± j, so the baseline
+  did it with adders and no DSPs; the Waveflow run's `rx` used 12.
+- **Its 3-multiplier complex product** saves a quarter of the FIR's DSPs; the Waveflow body used 4.
 
-So the like-for-like figure would be about 24 DSPs without Waveflow against 32 for the FIR with it, and 0
-against 12 for least squares: the hand-written design is leaner, and the Waveflow run's HLS bodies have two
-savings to take.
+So the like-for-like figure was about 24 DSPs without Waveflow against 32 for the FIR with it, and 0
+against 12 for least squares: the hand-written design was leaner, and the Waveflow run's HLS bodies had two
+savings to take. With both taken, the Waveflow run's FIR is 24 DSPs and its least squares 0, as the
+baseline's design would be at 65 taps.
 
 ## What Waveflow added, and what it did not
 
@@ -105,9 +106,14 @@ caught the formula error and its own bug, and reproduced the course demo. This i
 complex multiply for both, and the HLS body copies the golden call for call, as the skills require. Vitis
 built what it was asked. Waveflow's library already had the three-multiply product (`cmult3`, the same bits
 as `cmult`); the fixed-point skill listed it but did not say when to use it. Its rules now say so, and that
-a product by a sign is not a multiply. The chest_kr bodies are left as they are, with a note on each, so
-the page's measured numbers stay true; rerunning csynth with both changes, expected at about 24 DSPs for
-the estimator, is a lab-machine run we can make if it is wanted.
+a product by a sign is not a multiply. A second plan
+([C6b](https://github.com/sdrangan/waveflow/blob/main/plans/chest_kr_rtl.md#c6b-leaner-arithmetic)) then
+took both savings in chest_kr. The product by a sign became a toolkit helper, `cmult_sign` (Python and C++,
+tested against `cmult`, no multiplier). The golden uses it and `cmult3`, and the bodies follow call for
+call. Measured on the lab machine (Vitis HLS / xsim 2025.1): the estimator at 24 DSPs, none in least
+squares, 50 BRAM_18K, 3,383 FF and 7,668 LUT (the adders cost about 600 LUTs). The estimates are the same
+bits, the RTL equals pysim word for word on the three scenarios, and the latency is 108,122 cycles as
+before.
 
 ## Reproduce
 

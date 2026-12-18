@@ -1,7 +1,7 @@
 """complex_utils.hpp — standalone host-compile sanity check (no Vitis synthesis).
 
 Phase 2 of plans/complex_serialization.md adds ``waveflow/build/complex_utils.hpp``: the Vitis
-complex arithmetic (``cmult`` / ``cadd`` / ``csub`` / ``conj``) over the element ``cpp_type``,
+complex arithmetic (``cmult`` / ``cmult_sign`` / ``cadd`` / ``csub`` / ``conj``) over the element ``cpp_type``,
 the **explicit re/im formula at full precision** (NOT ``std::complex`` ``operator*``), mirroring
 ``waveflow/utils/complexutils.py``'s result growth.
 
@@ -64,6 +64,11 @@ int main() {
     static_assert(comp<decltype(complex_utils::cshift<-3>(a))>::type::width  == 8, "cshift W");
     static_assert(comp<decltype(complex_utils::cshift<-3>(a))>::type::iwidth == 1, "cshift I");
     static_assert(comp<decltype(complex_utils::cshift<2>(a))>::type::iwidth  == 6, "cshift I+");
+    // cmult_sign (a times +-1 +- j): (W+2, I+2) -- (8,4) to (10,6) -- whatever the sign's type
+    typedef ap_fixed<2,2> S2;
+    std::complex<S2> sg(S2(-1), S2(1));
+    static_assert(comp<decltype(complex_utils::cmult_sign(a,sg))>::type::width  == 10, "cmult_sign W");
+    static_assert(comp<decltype(complex_utils::cmult_sign(a,sg))>::type::iwidth ==  6, "cmult_sign I");
 
     // unsigned cadd stays unsigned, grows to (9,5)
     typedef ap_ufixed<8,4,AP_TRN,AP_WRAP> UF;
@@ -76,6 +81,7 @@ int main() {
     static_assert(same<decltype(complex_utils::cadd(ia,ib)),  wf_cint<9>  >::ok, "cadd int");
     static_assert(same<decltype(complex_utils::csub(ia,ib)),  wf_cint<9>  >::ok, "csub int");
     static_assert(same<decltype(complex_utils::conj(ia)),     wf_cint<9>  >::ok, "conj int");
+    static_assert(same<decltype(complex_utils::cmult_sign(ia,ib)), wf_cint<10> >::ok, "cmult_sign int");
 
     // float inner: no growth (std::complex<float>); explicit naive formula
     std::complex<float> fa(1.0f, 2.0f), fb(3.0f, -4.0f);
@@ -93,6 +99,14 @@ int main() {
     auto rq = complex_utils::cx_requantize<std::complex<ap_fixed<4,1> >, ap_fixed<4,1,AP_TRN,AP_SAT> >(
         complex_utils::cshift<-1>(a));       // (0.75 - 1.125i) -> step 1/8, sat at -1: 0.75 - 1
     if (!(rq.real() == 0.75 && rq.imag() == -1.0)) { printf("FAIL cshift requantize\n"); rc = 1; }
+    auto ms = complex_utils::cmult_sign(a, sg);   // (1.5 - 2.25i)(-1 + i) = 0.75 + 3.75i
+    if (!(ms.real() == 0.75 && ms.imag() == 3.75)) { printf("FAIL cmult_sign\n"); rc = 1; }
+    std::complex<F> lo(F(-8), F(-8));            // the corner: (-8 - 8i)(-1 - i) = 16i, past (9,5)
+    auto mc = complex_utils::cmult_sign(lo, std::complex<S2>(S2(-1), S2(-1)));
+    if (!(mc.real() == 0 && mc.imag() == 16)) { printf("FAIL cmult_sign corner\n"); rc = 1; }
+    wf_cint<8> is(ap_int<8>(1), ap_int<8>(-1));
+    auto mi = complex_utils::cmult_sign(ia, is); // (3-4i)(1-i) = -1 - 7i
+    if (!((int)mi.re == -1 && (int)mi.im == -7)) { printf("FAIL i cmult_sign\n"); rc = 1; }
     auto ic = complex_utils::conj(ia);       // conj(3-4i) = 3 + 4i
     if (!((int)ic.re == 3 && (int)ic.im == 4)) { printf("FAIL i conj\n"); rc = 1; }
     if (rc == 0) printf("OK\n");
