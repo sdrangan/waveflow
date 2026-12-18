@@ -7,7 +7,7 @@
 
 ## Motivation
 
-The first full blind test (`examples/mcp_test/rotate.md`, PR #209) produced a
+The first full blind test (`evaluation/mcp_test/rotate.md`, PR #209) produced a
 correct accelerator. It was bit-exact through cosim, and pysim timing matched
 the RTL to the cycle. But it took about 2.4 hours, and much of the cost had
 nothing to do with the design:
@@ -110,14 +110,14 @@ So that "not much worse" is a number, not a feeling.
 > - **`waveflow blind-test --no-waveflow`**: no MCP server, the Waveflow entries
 >   off the allowlist, the operator's own `python`, and a first message saying
 >   to use Vitis HLS directly. **One spec for both arms:**
->   `examples/mcp_test/rotate_func.md` names no tooling; the Waveflow arm's
+>   `evaluation/mcp_test/rotate_func.md` names no tooling; the Waveflow arm's
 >   first message says "with Waveflow ... stream_inband is the reference
 >   design". It is the rotation *functionally only* (bit-exact Python model,
 >   csim bit-exact at 32 and 64, csynth completes; no cosim or timing), and its
 >   report must state the layout and top functions an adapter needs. **Caveat measured here:** the
 >   operator's `C:/Python314` can import Waveflow; `config.json` records it
 >   (`waveflow_importable`). The agent is never told it exists.
-> - **The grader**, `examples/mcp_test/grader/` (not a TOC example, so not in
+> - **The grader**, `evaluation/mcp_test/grader/` (not a TOC example, so not in
 >   the search corpus -- checked). Hidden transactions from a seed picked at
 >   grading time (angles, lengths, full-scale corners, coefficients outside the
 >   unit circle, exact rounding ties); its own C++ testbench, generic over
@@ -133,7 +133,7 @@ So that "not much worse" is a number, not a feeling.
 >   in the arm's folder for that reason.
 > - **Not done:** the 2-3 baseline runs. Each takes hours of the operator's
 >   Claude login, so they are the operator's to start:
->   `waveflow blind-test --prompt examples/mcp_test/rotate_func.md [--no-waveflow]`.
+>   `waveflow blind-test --prompt evaluation/mcp_test/rotate_func.md [--no-waveflow]`.
 
 > **First pair of runs (2026-10-02), `rotate_func.md`, one run per arm:**
 >

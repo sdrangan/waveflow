@@ -1,6 +1,6 @@
-"""examples/ltbf_cg_mem_dse (plans/mimo_cg/ltbf_cg_dse.md): the LTBF CG design-space exploration.
+"""studies/ltbf_cg_mem_dse (plans/mimo_cg/ltbf_cg_dse.md): the LTBF CG design-space exploration.
 
-The scene tests trace the repo-local Denver scene copy (``examples/ltbf_cg_mem_dse/data/``, local, never
+The scene tests trace the repo-local Denver scene copy (``studies/ltbf_cg_mem_dse/data/``, local, never
 committed), so they skip where it is missing or Sionna is not installed.  They are deliberately not
 ``sionna``-marked: a ``-m sionna`` session fails on any skip, and every other checkout lacks the
 copy.  The rest run on synthetic channels.
@@ -17,8 +17,8 @@ import importlib.util
 import numpy as np
 import pytest
 
-from examples.ltbf_cg_mem_dse import ltbf_link as lk
-from examples.ltbf_cg_mem_dse import scenario as sc
+from studies.ltbf_cg_mem_dse import ltbf_link as lk
+from studies.ltbf_cg_mem_dse import scenario as sc
 
 SCENE_MISSING = not sc.SCENE_XML.is_file() or importlib.util.find_spec("sionna") is None
 needs_scene = pytest.mark.skipif(
@@ -195,7 +195,7 @@ def _system(rng, n=32, cols=64, rhs=16, scale=1.0):
 @pytest.mark.parametrize("regime", [1, 2])
 def test_float_cg_converges_to_the_direct_solve(form, regime):
     """AC2 (a): run long enough, both forms and both right-hand sides reach the direct solve."""
-    from examples.ltbf_cg_mem_dse import ltbf as lt
+    from studies.ltbf_cg_mem_dse import ltbf as lt
 
     rng = np.random.default_rng(11)
     ha, b = _system(rng)
@@ -216,7 +216,7 @@ def test_float_cg_converges_to_the_direct_solve(form, regime):
 def test_float_cg_stops_where_the_paper_does():
     """cg_solve_complex leaves a column once r^H r < 1e-10: from then on its iterate is frozen,
     while the other columns keep moving."""
-    from examples.ltbf_cg_mem_dse import ltbf as lt
+    from studies.ltbf_cg_mem_dse import ltbf as lt
 
     rng = np.random.default_rng(20)
     ha, b = _system(rng, n=16, cols=24, rhs=4)
@@ -233,7 +233,7 @@ def test_float_cg_stops_where_the_paper_does():
 
 def test_float_explicit_and_factored_products_agree():
     """AC2 (b): for the same D, S = Q D and S = D + H_alpha (H_alpha^H D) agree to 1e-12."""
-    from examples.ltbf_cg_mem_dse import ltbf as lt
+    from studies.ltbf_cg_mem_dse import ltbf as lt
 
     rng = np.random.default_rng(12)
     ha, d = _system(rng, n=64, cols=240, rhs=80)
@@ -243,7 +243,7 @@ def test_float_explicit_and_factored_products_agree():
 
 def test_float_exact_projection_spans_the_top_eigenvectors():
     """The canonical G_i spans the top-r eigenvectors of Q^-1 Q_i (paper eq. (Gicanon_exact))."""
-    from examples.ltbf_cg_mem_dse import ltbf as lt
+    from studies.ltbf_cg_mem_dse import ltbf as lt
 
     rng = np.random.default_rng(13)
     ha, _ = _system(rng, n=32, cols=48)
@@ -263,7 +263,7 @@ def test_float_exact_projection_spans_the_top_eigenvectors():
 
 
 def _states(ha, b, f, form, t_max=10):
-    from examples.ltbf_cg_mem_dse import ltbf_fixed as lf
+    from studies.ltbf_cg_mem_dse import ltbf_fixed as lf
 
     out = []
     lf.solve_fixed(
@@ -276,8 +276,8 @@ def _states(ha, b, f, form, t_max=10):
 def test_fixed_per_ue_and_joint_solves_are_bit_identical(form):
     """Per-column omega and nu with static formats: solving the own UEs jointly or one at a time
     gives the same stored X, so grouping is a hardware axis only (plan §9 b)."""
-    from examples.ltbf_cg_mem_dse import ltbf as lt
-    from examples.ltbf_cg_mem_dse import ltbf_fixed as lf
+    from studies.ltbf_cg_mem_dse import ltbf as lt
+    from studies.ltbf_cg_mem_dse import ltbf_fixed as lf
 
     rng = np.random.default_rng(14)
     ha, _ = _system(rng, n=16, cols=48)
@@ -299,7 +299,7 @@ def test_fixed_per_ue_and_joint_solves_are_bit_identical(form):
 @pytest.mark.parametrize("form", ["factored", "explicit"])
 def test_fixed_zero_column_stays_zero(form):
     """A zero right-hand side takes both zero guards (rz = ps = 0): its X stays exactly zero."""
-    from examples.ltbf_cg_mem_dse import ltbf_fixed as lf
+    from studies.ltbf_cg_mem_dse import ltbf_fixed as lf
 
     rng = np.random.default_rng(15)
     ha, b = _system(rng, n=16, cols=48, rhs=8)
@@ -312,7 +312,7 @@ def test_fixed_zero_column_stays_zero(form):
 
 def test_fixed_24_bit_formats_fit_64_bits_at_1024_antennas():
     """AC3's 24-bit check is buildable at the largest array: every exact intermediate <= 64 bits."""
-    from examples.ltbf_cg_mem_dse import ltbf_fixed as lf
+    from studies.ltbf_cg_mem_dse import ltbf_fixed as lf
 
     rng = np.random.default_rng(16)
     ha, b = _system(rng, n=32, cols=96, rhs=16, scale=2.0)
@@ -322,8 +322,8 @@ def test_fixed_24_bit_formats_fit_64_bits_at_1024_antennas():
 def test_fixed_24_bit_sinr_equals_the_float_pipeline():
     """AC3: at W = 24 the fixed-point LTBF SINR equals the float pipeline's within 0.01 dB, for
     every t <= 10, rank, regime and Q form."""
-    from examples.ltbf_cg_mem_dse import ltbf as lt
-    from examples.ltbf_cg_mem_dse import ltbf_fixed as lf
+    from studies.ltbf_cg_mem_dse import ltbf as lt
+    from studies.ltbf_cg_mem_dse import ltbf_fixed as lf
 
     rng = np.random.default_rng(17)
     h0 = _random_channel(rng, n_ant=16, n_f=12)
@@ -356,7 +356,7 @@ def test_fixed_blas_product_equals_matmul_exact(adjoint, wa, wb, k):
     """The sweep's float64-BLAS product is waveflow.linalg's matmul_exact bit for bit, including
     the extreme stored values (the most negative one is where a negation would overflow).
     """
-    from examples.ltbf_cg_mem_dse import ltbf_fixed as lf
+    from studies.ltbf_cg_mem_dse import ltbf_fixed as lf
     from waveflow.linalg.matmul import matmul_exact
 
     rng = np.random.default_rng(wa * 1000 + wb + k)
@@ -377,7 +377,7 @@ def test_fixed_blas_product_equals_matmul_exact(adjoint, wa, wb, k):
 
 def test_fixed_degenerate_projection_is_floored_not_an_error():
     """A fixed-point A_i of all zeros gives G_i = 0: the UE receives nothing (the SINR floor)."""
-    from examples.ltbf_cg_mem_dse import ltbf as lt
+    from studies.ltbf_cg_mem_dse import ltbf as lt
 
     rng = np.random.default_rng(19)
     h = _random_channel(rng, n_ant=16, n_f=12)

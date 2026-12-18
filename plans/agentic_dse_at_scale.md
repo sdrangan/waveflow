@@ -37,7 +37,7 @@ simulated clock with 4 worker slots, so a run that spends 48 tool-hours takes 1 
 2. **Python:** `python3.12 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev,dse]"`. The `dse`
    extra pins `claude-agent-sdk==0.2.179` (it bundles Claude Code 2.1.319, the agent every run uses) and
    `optuna==5.1.0`.
-3. **The agent's container:** `docker build -t waveflow-dse-agent:1 examples/dse_cg/agent`. Run as a user in
+3. **The agent's container:** `docker build -t waveflow-dse-agent:1 studies/dse_cg/agent`. Run as a user in
    the `docker` group. The container holds Python with numpy, pandas, scipy and matplotlib, and nothing of
    the repository.
 4. **The credential:** your own Anthropic API key, in a file only you can read. Set it **only** for the command
@@ -91,7 +91,7 @@ module (`DATE`) before its scored runs, and report every run, the void ones incl
 **E3** needs a pre-registration module per model and effort. Keep the pairs of arms on the same model.
 
 **E5** needs a design: the service already serves one agent's calls with a shared clock and ledger. Several
-agents on one service (a lock on submissions, one budget) is a change to `examples/dse_cg/service.py` and
+agents on one service (a lock on submissions, one budget) is a change to `studies/dse_cg/service.py` and
 `run_agent.py`. Propose it to the owner before building it.
 
 **E6** needs new tables:
@@ -146,7 +146,7 @@ repository; the records themselves stay outside it.
 ## Rules
 
 - **Fairness:** both arms get the same model, effort, budget, brief and container; only pysim differs. Do not
-  change the brief (`examples/dse_cg/brief.py`, `DSE.md`), the skill, the service, the tables or the scorer
+  change the brief (`studies/dse_cg/brief.py`, `DSE.md`), the skill, the service, the tables or the scorer
   within a study.
 - **Integrity:** pre-register before scored runs, report every run, and keep pilots apart (`pilot/` in the
   record tree).

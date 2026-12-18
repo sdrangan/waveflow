@@ -1,8 +1,8 @@
 """AC6 of plans/mimo_cg/ltbf_cg_dse.md: the A53's eigendecomposition step and its calibration.
 
-``examples/ltbf_cg_mem_dse/cpu/ltbf_eig.c`` and its twin agree bit for bit (outputs and work counters) on
+``studies/ltbf_cg_mem_dse/cpu/ltbf_eig.c`` and its twin agree bit for bit (outputs and work counters) on
 the host build, and on gem5 (``-m gem5``: the ground-truth gate).  The calibration corpus and the
-fitted model are local (``examples/ltbf_cg_mem_dse/data/a53_ltbf/``); where they exist, the model's
+fitted model are local (``studies/ltbf_cg_mem_dse/data/a53_ltbf/``); where they exist, the model's
 one-time test score is checked against AC6's bound.
 
 **Provenance.** Copied from ``paper/ltbf_cg_seq_dse`` (``examples/ltbf_cg/`` at ``ba757884``) by
@@ -18,7 +18,7 @@ import shutil
 import numpy as np
 import pytest
 
-from examples.ltbf_cg_mem_dse import ltbf_eig as le
+from studies.ltbf_cg_mem_dse import ltbf_eig as le
 
 POINTS = (
     *le.KERNEL.smoke,
@@ -95,8 +95,8 @@ def test_gem5_run_matches_the_twin(point):
 
 # -- step 4.6: the per-UE job and the scheduler's release (plans/ltbf_dse/ltbf_dse.md) -------------
 
-from examples.ltbf_cg_mem_dse import ltbf_proj as lp
-from examples.ltbf_cg_mem_dse import sched_release as sr
+from studies.ltbf_cg_mem_dse import ltbf_proj as lp
+from studies.ltbf_cg_mem_dse import sched_release as sr
 
 PROJ_POINTS = (
     *lp.KERNEL.smoke,
@@ -128,7 +128,7 @@ def test_the_proj_twin_computes_the_chains_projection():
     """The kernel's arithmetic is the CPU job's: on one input, its ``G'`` equals
     ``ltbf_fixed_chain.project_ue``'s (numpy) up to each row's phase (Jacobi and eigh pick their own
     eigenvector phases; ``G'`` is defined up to them)."""
-    from examples.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
+    from studies.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
 
     rng = np.random.default_rng(4)
     n, conn, pu, r = 32, 6, 2, 2

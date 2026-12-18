@@ -122,7 +122,7 @@ unit.
 
 Built on the Denver scene (`examples/data/denver/`: one site, three sectors, ten UEs a sector, 3.5 GHz,
 frequency responses on a band's grid) and the LTBF receiver (`plans/ltbf_dse/ltbf_dse.md` Section 1.1;
-`examples/ltbf_cg_mem_dse/`).
+`studies/ltbf_cg_mem_dse/`).
 
 - **Out-of-cell interference, frequency dependent (T5).** Add interferers outside the serving site: one or
   two more sites in the same scene, traced with `waveflow.rfenv` (Sionna RT; `pip install -e ".[sionna]"`,
@@ -182,16 +182,16 @@ confirms the means.
 ### Phase D: the agent study
 
 `plans/dse_matrix_sched.md` Sections 4-5 and Phases 4-8: S1 (the policy on fixed hardware), S2 (co-design),
-the arms, the fairness rules, and the harness of `examples/dse_cg/`. The task text in `sdrangan/waveflow-eval`.
+the arms, the fairness rules, and the harness of `studies/dse_cg/`. The task text in `sdrangan/waveflow-eval`.
 To be re-planned after Phase A.
 
 ## 6. What exists, and what is new
 
 - **Exists:** the Denver scene and its channel helpers (`examples/data/denver/`); the LTBF chain
-  (`examples/ltbf_cg_mem_dse/`); the CG golden (`waveflow/linalg/cg.py`, `examples/cg_pool/cg_golden.py`);
+  (`studies/ltbf_cg_mem_dse/`); the CG golden (`waveflow/linalg/cg.py`, `examples/cg_pool/cg_golden.py`);
   B1 at RTL (`examples/cg_pool/`); `SystolicEngine` and `VecUnit` with pysim; CG as a `VecUnit` program
   (`examples/vecunit_cg/`); `StreamDispatch`, `StreamArbiter`, `StreamDemux` with timing models; the A53
-  model (`waveflow/cpu/`); the DSE harness (`examples/dse_cg/`).
+  model (`waveflow/cpu/`); the DSE harness (`studies/dse_cg/`).
 - **New in Phase A:** interfering sites and partial-band occupancy; the TTI sequence and the scheduler;
   the power-method channel estimation; the per-TTI job generator; flat timing modes for `SystolicEngine`
   and the `VecUnit` CG and power programs; the engines P and R in pysim (slot store and router as pysim
@@ -226,7 +226,7 @@ and slots live (T11), the interference model (T12). Still open:
 
 - `plans/dse_matrix_sched.md` -- the earlier framing, the preconditions (Section 7), B1 as built (E1), the
   arms and fairness (Section 5), the conclusions in Section 11.
-- `plans/ltbf_dse/ltbf_dse.md` Section 1.1 (the algorithm), `examples/ltbf_cg_mem_dse/`.
+- `plans/ltbf_dse/ltbf_dse.md` Section 1.1 (the algorithm), `studies/ltbf_cg_mem_dse/`.
 - `examples/data/denver/index.md`, `docs/guide/rf/rfenv/`.
 - `docs/guide/systems/shared_kernels.md`, `docs/guide/streams/dispatch.md`, the `waveflow-shared-kernel` skill.
 - `docs/guide/dsp/systolic/`, `docs/guide/dsp/vecunit/timing.md`, `docs/guide/dsp/ssr_fft/timing.md` (the

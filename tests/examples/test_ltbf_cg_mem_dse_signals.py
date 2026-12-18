@@ -1,6 +1,6 @@
-"""examples/ltbf_cg_mem_dse signals and front end (plans/ltbf_dse/ltbf_dse.md step 2.1, AC3).
+"""studies/ltbf_cg_mem_dse signals and front end (plans/ltbf_dse/ltbf_dse.md step 2.1, AC3).
 
-The drops are local (``examples/ltbf_cg_mem_dse/data/drops``, copied in step 0.4); without them the tests skip.
+The drops are local (``studies/ltbf_cg_mem_dse/data/drops``, copied in step 0.4); without them the tests skip.
 """
 
 from __future__ import annotations
@@ -8,15 +8,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.ltbf_cg_mem_dse import frontend as fe
-from examples.ltbf_cg_mem_dse import ltbf_link as lk
-from examples.ltbf_cg_mem_dse import scenario as sc
-from examples.ltbf_cg_mem_dse import signals as sg
+from studies.ltbf_cg_mem_dse import frontend as fe
+from studies.ltbf_cg_mem_dse import ltbf_link as lk
+from studies.ltbf_cg_mem_dse import scenario as sc
+from studies.ltbf_cg_mem_dse import signals as sg
 from waveflow.rfenv.apply import reference_apply
 
 needs_drops = pytest.mark.skipif(
     not (sc.DROPS_DIR / "drop_00001.npz").is_file(),
-    reason="the LTBF drops are local data (examples/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
+    reason="the LTBF drops are local data (studies/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
 )
 
 

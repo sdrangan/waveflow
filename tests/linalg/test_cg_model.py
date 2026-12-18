@@ -2,7 +2,7 @@
 
 Two checks: the golden vectors frozen from the example's ``cg_init`` and ``vec_step`` at
 ``6a2cdca`` before the model moved (``data/cg_golden.npz``, written by
-``examples/mimo_cg/tools/freeze_cg_golden.py``), and the reference solve: it reproduces the frozen
+``studies/mimo_cg/tools/freeze_cg_golden.py``), and the reference solve: it reproduces the frozen
 explicit-residual runs iteration by iteration, and with wide registers it converges to the
 floating-point solution.
 """

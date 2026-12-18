@@ -411,7 +411,7 @@ A fresh worktree of main at `de142289` (no build left from earlier runs).
     (compared case by case), the SsrFft-holding ones included;
   - `test_xsi_workspace_copies::test_there_are_workspaces_to_check` -- a fresh worktree has 2 example XSI
     workspaces, the test wants 3;
-  - `test_dse_cg_run_agent` (3) -- `examples/ltbf_cg_mem_dse/data/drops/` is not in the checkout;
+  - `test_dse_cg_run_agent` (3) -- `studies/ltbf_cg_mem_dse/data/drops/` is not in the checkout;
   - `test_markov_figures` (2) -- `sync_status.json` and a figure are build products a fresh tree lacks;
   - `tests/mcp/test_init_project.py` (4) -- the interpreter it selects, `/usr/bin/python3.12`, has no `mcp`;
   - `test_retrieval_eval`, `test_usage_index` (1 each) -- the index has no generated code in a fresh tree.
@@ -660,7 +660,7 @@ measured at 64, 256 and 1024.
       RTL as another checkout's, by the stale stamp an earlier system csynth had left (the known trap).
     - `mem_copy_system_build --through csynth`, which stamps, cleared it, and both passed.
   - **10 failures: environment.** `ltbf_cg_mem_dse` (9) and `test_dse_cg_live` (1).
-    - Their drop data is git-ignored (`examples/ltbf_cg_mem_dse/data/`): it is in the main checkout, not
+    - Their drop data is git-ignored (`studies/ltbf_cg_mem_dse/data/`): it is in the main checkout, not
       in a worktree.
     - With it copied in (ignored, not committed; the tarball was not touched), they need Sionna RT
       (`mitsuba`), which this venv lacks. It was not installed, because the venv is shared.

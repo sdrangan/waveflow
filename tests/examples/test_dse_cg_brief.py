@@ -1,4 +1,4 @@
-"""examples/dse_cg's brief: the committed DSE.md is the generator's, and the arms differ in pysim only
+"""studies/dse_cg's brief: the committed DSE.md is the generator's, and the arms differ in pysim only
 (plans/dse_cg.md step 3c and *Fairness rules* 1).  No toolchain: the generator builds the Python
 system and generates the HLS (seconds a configuration), synthesizes nothing."""
 
@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from examples.dse_cg import brief
-from examples.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
-from examples.ltbf_cg_mem_dse import scenario as sc
+from studies.dse_cg import brief
+from studies.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
+from studies.ltbf_cg_mem_dse import scenario as sc
 
 HERE = Path(brief.__file__).resolve().parent
 
@@ -19,7 +19,7 @@ HERE = Path(brief.__file__).resolve().parent
 #: so without them these skip -- and DSE.md's freshness is checked only where the drops are.
 needs_drops = pytest.mark.skipif(
     not (sc.DROPS_DIR / "drop_00001.npz").is_file(),
-    reason="the LTBF drops are local data (examples/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
+    reason="the LTBF drops are local data (studies/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
 )
 
 
@@ -34,8 +34,8 @@ def test_the_committed_dse_md_is_what_the_generator_writes(blocks):
     got = (HERE / "DSE.md").read_text(encoding="utf-8")
     diff = "".join(difflib.unified_diff(got.splitlines(True), want.splitlines(True), "committed",
                                         "generated", n=1))
-    assert got == want, ("examples/dse_cg/DSE.md is stale: regenerate it with "
-                         "brief.write_context(LtbfCgMemAdaptor(), Path('examples/dse_cg/DSE.md'))\n"
+    assert got == want, ("studies/dse_cg/DSE.md is stale: regenerate it with "
+                         "brief.write_context(LtbfCgMemAdaptor(), Path('studies/dse_cg/DSE.md'))\n"
                          + diff[:3000])
 
 

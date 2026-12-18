@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from examples.mimo_cg import mimo_cg_accuracy_sweep as sweep
-from examples.mimo_cg.mimo_cg import K_VALUES, M_VALUES, read_table
-from examples.mimo_cg.mimo_cg_accuracy_analysis import (
+from studies.mimo_cg import mimo_cg_accuracy_sweep as sweep
+from studies.mimo_cg.mimo_cg import K_VALUES, M_VALUES, read_table
+from studies.mimo_cg.mimo_cg_accuracy_analysis import (
     FLOOR,
     HERE,
     LOSS_BUDGET_DB,
@@ -19,7 +19,7 @@ from examples.mimo_cg.mimo_cg_accuracy_analysis import (
     loss_rows,
     rises_again,
 )
-from examples.mimo_cg.mimo_link import MODULATIONS
+from studies.mimo_cg.mimo_link import MODULATIONS
 
 PAPER = HERE / "paper_data"
 CASE = {"modulation": "qpsk", "M": "32", "K": "4", "residual": "recurrence"}
@@ -158,7 +158,7 @@ def test_a_case_with_no_design_in_budget_gets_a_none_row():
 
 committed = pytest.mark.skipif(
     not (PAPER / "accuracy_frontier.csv").exists(),
-    reason="run python -m examples.mimo_cg.mimo_cg_accuracy_analysis first",
+    reason="run python -m studies.mimo_cg.mimo_cg_accuracy_analysis first",
 )
 
 
@@ -228,7 +228,7 @@ def test_committed_frontier_matches_ac32():
 
 @committed
 def test_figures_render_byte_identically(tmp_path: Path):
-    from examples.mimo_cg.mimo_cg_accuracy_figures import write_accuracy_figures
+    from studies.mimo_cg.mimo_cg_accuracy_figures import write_accuracy_figures
 
     grid, losses = PAPER / "accuracy_grid.csv", PAPER / "accuracy_losses.csv"
     a = write_accuracy_figures(grid, losses, tmp_path / "a")

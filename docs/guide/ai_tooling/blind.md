@@ -212,8 +212,8 @@ A blind test on its own says what an agent does *with* Waveflow.  Whether that i
 worse than not using it needs a second run that differs **only** in Waveflow:
 
 ```
-waveflow blind-test --prompt examples/mcp_test/rotate_func.md                  # with Waveflow
-waveflow blind-test --prompt examples/mcp_test/rotate_func.md --no-waveflow    # without
+waveflow blind-test --prompt evaluation/mcp_test/rotate_func.md                  # with Waveflow
+waveflow blind-test --prompt evaluation/mcp_test/rotate_func.md --no-waveflow    # without
 ```
 
 `--no-waveflow` keeps everything else the same -- the fresh folder, the allowlist, the
@@ -221,7 +221,7 @@ non-interactive harness -- but starts no MCP server, takes the Waveflow entries 
 allowlist, leaves `python` as the operator's shell resolves it, and tells the agent to use
 Vitis HLS directly, with Python and numpy for the models.  **Both arms read the same
 spec**, which names no tooling; the arm is chosen only by the first message.
-[`rotate_func.md`](https://github.com/sdrangan/waveflow/tree/main/examples/mcp_test/rotate_func.md)
+[`rotate_func.md`](https://github.com/sdrangan/waveflow/tree/main/evaluation/mcp_test/rotate_func.md)
 is written for this: the rotation, functionally only -- a bit-exact Python model and a
 kernel that matches it in C simulation, with no co-simulation or timing.  If the operator's
 Python can import Waveflow, `config.json` says so (`waveflow_importable`); the agent is
@@ -230,7 +230,7 @@ never told it exists.
 Both arms then go through the same **independent grader**, which neither wrote: it
 generates hidden transactions, drives each arm's kernel with its own C++ testbench in
 Vitis C simulation, and checks every sample bit for bit.  See
-[`examples/mcp_test/grader/README.md`](https://github.com/sdrangan/waveflow/tree/main/examples/mcp_test/grader/README.md).
+[`evaluation/mcp_test/grader/README.md`](https://github.com/sdrangan/waveflow/tree/main/evaluation/mcp_test/grader/README.md).
 
 ## Testing a skill
 
@@ -261,7 +261,7 @@ are in [Evaluation: Agent skills](../../evaluation/agent_skills/index.md).
 ## Example
 
 The repository keeps its blind-test specifications in
-[`examples/mcp_test/`](../../../examples/mcp_test/). The smallest,
+[`evaluation/mcp_test/`](../../../evaluation/mcp_test/). The smallest,
 `tiny_test.md`, checks the harness itself rather than the tools: it links to a
 second file and stops for review halfway.
 
@@ -279,7 +279,7 @@ Stage 2 (after approval): append the line `DONE` to `frames.txt`.
 Run it:
 
 ```bash
-waveflow blind-test --prompt examples/mcp_test/tiny_test.md --text
+waveflow blind-test --prompt evaluation/mcp_test/tiny_test.md --text
 ```
 
 The command creates `waveflow_blind_tests/tiny_test/` beside the clone, copies

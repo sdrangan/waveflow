@@ -58,7 +58,7 @@ python -m waveflow.streams.rfsoc_probe work/rfsoc_probe --steps         # re-rea
   `.autopilot/db/<module>.verbose.sched.rpt`. That report's *Timing violations* section lists every FSM
   state's chain, violating or not.
 - **Post-route** uses `export_design -flow impl`: Vivado out-of-context synthesis, placement and routing of
-  the csynth RTL at 4 ns, with no I/O constraints. It is the flow of `examples/mimo_cg/hw/impl_check.py`.
+  the csynth RTL at 4 ns, with no I/O constraints. It is the flow of `studies/mimo_cg/hw/impl_check.py`.
   `rtl_ooc.py` and `system_ooc.py` stop at synthesis (`synth_design`; `link_design` + `opt_design`), so
   they cannot give routed timing. The probe reads the export report and
   `*_timing_summary_routed.rpt`. Each run took 7-9 minutes, four at a time.

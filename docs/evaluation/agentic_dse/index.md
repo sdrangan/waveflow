@@ -66,7 +66,7 @@ the step line is the front ([the site study](../../examples/aoa_detect/site_stud
 | what it submits | one design per resource level, synthesized; the scorer confirms each at RTL (charged to both arms alike) | the same |
 
 A run is scored by its **regret**, the submitted design's p99 over the best design's at that level (1.0 is
-the optimum), and by the **tool time** it spent. The harness is `examples/dse_cg/run_agent.py`; the study's
+the optimum), and by the **tool time** it spent. The harness is `studies/dse_cg/run_agent.py`; the study's
 pre-registration is `examples/aoa_detect/dse/agent/prereg.py`; the agents' tools are the
 [DSE service](../../guide/dse/index.md).
 
@@ -230,7 +230,7 @@ The plan an agent can follow to run it is `plans/agentic_dse_at_scale.md`.
 ```bash
 # the figures of this page (from the committed records)
 python -m examples.aoa_detect.dse.plots_eval
-# one agent run on the replay (an Anthropic API key, Docker, the image examples/dse_cg/agent/Dockerfile)
+# one agent run on the replay (an Anthropic API key, Docker, the image studies/dse_cg/agent/Dockerfile)
 ( export ANTHROPIC_API_KEY=...; python -m examples.aoa_detect.dse.agent.run --arm waveflow --pilot \
     --model claude-opus-5-5 --effort high --max-turns 50 --max-wall-h 0.33 --root ~/dse_runs )
 # the optimizer's replay

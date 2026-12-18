@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pytest
 
-from examples.mimo_cg.detectors import (
+from studies.mimo_cg.detectors import (
     ber_zf_qpsk_rayleigh,
     ber_zf_rayleigh,
     cg_multi_rhs,
@@ -22,7 +22,7 @@ from examples.mimo_cg.detectors import (
     profile_ranges,
     zf,
 )
-from examples.mimo_cg.mimo_link import (
+from studies.mimo_cg.mimo_link import (
     BerCount,
     Qam,
     noise_variance,

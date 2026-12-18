@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from examples.mcp_test.grader import rotate_grader as G
+from evaluation.mcp_test.grader import rotate_grader as G
 
 REF = Path(G.__file__).resolve().parent / "reference"
 ADAPTER = REF / "rotate_ref_adapter.py"

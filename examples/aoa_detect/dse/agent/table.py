@@ -1,4 +1,4 @@
-"""table.py -- the replay tables the agents' service answers from (``examples/dse_cg/service.ReplayBackend``).
+"""table.py -- the replay tables the agents' service answers from (``studies/dse_cg/service.ReplayBackend``).
 
     python -m examples.aoa_detect.dse.agent.table
 
@@ -26,7 +26,7 @@ from examples.aoa_detect.dse.costs import COST, XSIM_V3
 from examples.aoa_detect.dse.oracle import _load
 from examples.aoa_detect.dse.scan import STUDY_WL, block_error
 from examples.aoa_detect.dse.space import Design, designs, resources
-from examples.dse_cg.service import eval_key
+from studies.dse_cg.service import eval_key
 
 OUT = Path(__file__).resolve().parent / "g1"
 SEED, VERSION = 1, "v10"

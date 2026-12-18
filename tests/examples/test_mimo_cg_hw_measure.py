@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from examples.mimo_cg.hw import build as B
-from examples.mimo_cg.hw import measure as M
-from examples.mimo_cg.hw.space import HwConfig, _mm, _vec
+from studies.mimo_cg.hw import build as B
+from studies.mimo_cg.hw import measure as M
+from studies.mimo_cg.hw.space import HwConfig, _mm, _vec
 from waveflow.toolchain import toolchain
 
 FIXTURE = (
@@ -332,8 +332,8 @@ def _module(rec: dict, cls: str) -> tuple:
 
 def _migrated(table: str, old: str) -> list[dict]:
     """The committed rows of the re-measured build ``mig_<old>`` (plan step 9.4b)."""
-    from examples.mimo_cg.hw import campaign as C
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.mimo_cg import read_table
 
     return [
         r
@@ -451,7 +451,7 @@ def test_a_memory_bound_unit_still_gives_the_blocks_own_span():
 
 
 def test_campaign_grid_roles_and_shards():
-    from examples.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.hw import campaign as C
 
     labels = list(C.split())
     # the split's 101, the 6 supplementary builds, the second round's 19 + 6 (step 6.1), the
@@ -491,7 +491,7 @@ def test_campaign_dry_run_needs_no_toolchain(tmp_path, monkeypatch):
     """The pre-flight elaborates a build and budgets its run; any toolchain call would fail it."""
     import subprocess
 
-    from examples.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.hw import campaign as C
 
     def boom(*a, **k):
         raise AssertionError("the dry run must not start a tool")
@@ -561,8 +561,8 @@ def _fake_record(build: str, top: str, role: str, c) -> dict:
 def test_merge_writes_the_three_tables_for_the_asked_roles_only(tmp_path):
     import json
 
-    from examples.mimo_cg.hw import campaign as C
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.mimo_cg import read_table
 
     points = tmp_path / "points"
     points.mkdir()
@@ -608,7 +608,7 @@ def test_merge_writes_the_three_tables_for_the_asked_roles_only(tmp_path):
 
 
 def test_steady_job_list_issues_short_jobs_twice():
-    from examples.mimo_cg.hw.space import NITS
+    from studies.mimo_cg.hw.space import NITS
 
     assert M.job_nits(4, steady=True) == [1, 1, 2, 2, 3, 3, 4, 4]
     assert M.job_nits(8, steady=True) == [1, 1, 2, 2, 3, 3, 4, 4, 6, 8]
@@ -653,8 +653,8 @@ def test_model_budget_covers_every_measured_detector_run():
     the 28 measured detectors it leaves at least 25% to spare, and it is at most half of the
     model-free bound.  (A budget that is too small costs a second run, never a wrong number.)
     """
-    from examples.mimo_cg.hw import campaign as C
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.mimo_cg import read_table
 
     need: dict = {}
     for r in read_table(M.POINTS_DIR.parents[1] / "paper_data" / "hw_cycles.csv"):
@@ -700,8 +700,8 @@ def test_campaign_keeps_the_brute_force_apart(tmp_path, monkeypatch):
     """Its builds run the steady list without a waveform and are pruned; its tables are its own."""
     import json
 
-    from examples.mimo_cg.hw import campaign as C
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.mimo_cg import read_table
 
     brute = [(b, c) for b, (_t, role, c) in C.split().items() if role == C.BRUTEFORCE]
     assert len(brute) == 1440 and all(
@@ -724,7 +724,7 @@ def test_campaign_keeps_the_brute_force_apart(tmp_path, monkeypatch):
     }
     assert calls[1] == {"role": "fit", "steady": False, "trace": True, "prune": False}
     # a migration build: traced, pruned, its records apart, seeded by its old build
-    from examples.mimo_cg.hw import migration
+    from studies.mimo_cg.hw import migration
 
     C.HwPointStep(name="hw_point").run(
         None, build="mig_det_k4_l4_r4_c4_m4_w12g8_d64_s2_q2"
@@ -891,8 +891,8 @@ def test_filing_follows_the_per_block_protocol(default_builds, tmp_path):
 
 
 def _committed(name: str):
-    from examples.mimo_cg.hw import campaign as C
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.mimo_cg import read_table
 
     path = C.PAPER_DATA / f"{name}.csv"
     header = path.read_text(encoding="utf-8").splitlines()[0]
@@ -900,7 +900,7 @@ def _committed(name: str):
 
 
 def test_committed_tables_hold_every_build_of_their_roles():
-    from examples.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.hw import campaign as C
 
     header, builds = _committed("hw_builds")
     assert "tool=vitis_hls 2024.1" in header and "part=xczu48dr-ffvg1517-2-e" in header

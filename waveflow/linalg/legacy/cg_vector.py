@@ -1,6 +1,6 @@
 """cg_vector.py — the CG vector unit (retired): fixed-point conjugate gradient's vector steps, multi-RHS.
 
-**Retired.**  ``CgVectorCore`` and ``CgVectorUnit`` are kept for ``examples/mimo_cg``, the study that
+**Retired.**  ``CgVectorCore`` and ``CgVectorUnit`` are kept for ``studies/mimo_cg``, the study that
 used them; new designs run CG as a program on the vector unit (:class:`~waveflow.vecunit.unit.VecUnit`,
 ``examples/vecunit_cg``).  See :mod:`waveflow.linalg.legacy`.
 

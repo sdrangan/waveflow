@@ -1,4 +1,4 @@
-"""examples/ltbf_cg_mem_dse at RTL (plans/ltbf_dse/ltbf_dse.md Phase 5), ``-m xsi``.
+"""studies/ltbf_cg_mem_dse at RTL (plans/ltbf_dse/ltbf_dse.md Phase 5), ``-m xsi``.
 
 * AC8 (step 5.1): each device's gate system (``hw/devsys.py``) through the framework's system flow --
   the systolic wrapper on a job of each kind at AC9's shapes (``T``, ``U``, ``W``, ``Z``, ``K``), the
@@ -13,7 +13,7 @@
   stages' and A53 jobs' operands and results, the ``Z`` the DMRS estimate reads, every ``x̂`` the
   measurement reads) as a multiset; and pysim's end within 5% of RTL's.
 
-The flows run in the example's root, as ``python -m examples.ltbf_cg_mem_dse.hw.build`` does, so a top's
+The flows run in the example's root, as ``python -m studies.ltbf_cg_mem_dse.hw.build`` does, so a top's
 csynth is reused while its sources are unchanged (the vector unit's takes hours, plan §15).
 Vitis HLS / Vivado 2025.1 (first passed at 2024.1; plans/calib_2025_1.md Stage 1).
 """
@@ -39,7 +39,7 @@ def _toolchain() -> None:
     "name", ["sys", "vec", "ingest"], ids=["systolic", "vec", "ingest"]
 )
 def test_device_rtl_equals_pysim(name):
-    from examples.ltbf_cg_mem_dse.hw import build as b
+    from studies.ltbf_cg_mem_dse.hw import build as b
     from waveflow.utils.csynthparse import synth_target
     from waveflow.vecunit.build import build_config
 
@@ -64,8 +64,8 @@ def test_system_at_rtl():
     import json
     import re
 
-    from examples.ltbf_cg_mem_dse.hw import build as b
-    from examples.ltbf_cg_mem_dse.hw.records import Resp
+    from studies.ltbf_cg_mem_dse.hw import build as b
+    from studies.ltbf_cg_mem_dse.hw.records import Resp
     from waveflow.vecunit.build import build_config
 
     _toolchain()
@@ -130,9 +130,9 @@ def test_modelled_memory_at_rtl(tag):
     import shutil
     from dataclasses import replace
 
-    from examples.ltbf_cg_mem_dse.hw import build as b
-    from examples.ltbf_cg_mem_dse.hw import system as sy
-    from examples.ltbf_cg_mem_dse.hw.records import Resp
+    from studies.ltbf_cg_mem_dse.hw import build as b
+    from studies.ltbf_cg_mem_dse.hw import system as sy
+    from studies.ltbf_cg_mem_dse.hw.records import Resp
     from waveflow.vecunit.build import build_config
 
     _toolchain()

@@ -16,8 +16,8 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from examples.mimo_cg.hw import space
-from examples.mimo_cg.hw.common import (
+from studies.mimo_cg.hw import space
+from studies.mimo_cg.hw.common import (
     ALL_FORMAT_NAMES,
     HW_FORMAT_NAMES,
     LANE_BITS,
@@ -29,8 +29,8 @@ from examples.mimo_cg.hw.common import (
     hw_format,
     hw_formats,
 )
-from examples.mimo_cg.hw.detector import CgDetectorSim, detector_problems
-from examples.mimo_cg.mimo_cg_accuracy_sweep import sweep_format
+from studies.mimo_cg.hw.detector import CgDetectorSim, detector_problems
+from studies.mimo_cg.mimo_cg_accuracy_sweep import sweep_format
 from tests.linalg.legacy import _cg_unit_bench as CUB
 from tests.linalg.legacy import _unit_bench as SUB
 from waveflow.linalg.legacy.systolic import MatmulOp

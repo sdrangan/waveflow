@@ -1,11 +1,11 @@
 """adaptor.py -- the emitter detector on the three-sector site, as the DSE harness sees it.
 
-``AoaSiteAdaptor`` is ``examples/dse_cg``'s :class:`DseAdaptor` for the agentic study of
+``AoaSiteAdaptor`` is ``studies/dse_cg``'s :class:`DseAdaptor` for the agentic study of
 ``plans/aoa_site_replay.md`` (decided 2026-12-01): the site's space, ring and pool
 (``space.designs("v4") + designs("v4_pool")``), the per-block metric, and the C = 12 costs the replay
 charges (``dse/replay_site.py``), so the agents and the replay price every step alike.
 
-Every evaluation is answered by replay (``examples/dse_cg/service.ReplayBackend``) from the tables
+Every evaluation is answered by replay (``studies/dse_cg/service.ReplayBackend``) from the tables
 ``table.py`` writes from cache v7; the live tools are not wired (``build_system`` and the tool methods
 raise). pysim stands in for RTL's numbers, as in the replay (``site_study.md``, *How far pysim can be
 trusted here*).
@@ -24,7 +24,7 @@ from typing import Any, ClassVar
 
 from examples.aoa_detect.dse import replay_site as rs
 from examples.aoa_detect.dse.space import Design, resources
-from examples.dse_cg.adaptor import DseAdaptor
+from studies.dse_cg.adaptor import DseAdaptor
 
 BLOCKS = (200, 500, 2000)
 

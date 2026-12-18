@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from examples.mimo_cg.mimo_cg_conformance import (
+from studies.mimo_cg.mimo_cg_conformance import (
     CASES_PER_SET,
     CPP_DIR,
     FORMAT_SETS,
@@ -22,7 +22,7 @@ from examples.mimo_cg.mimo_cg_conformance import (
     case_set_specs,
     conformance_for_case_set,
 )
-from examples.mimo_cg.mimo_cg_fixed import cg_fixed
+from studies.mimo_cg.mimo_cg_fixed import cg_fixed
 from waveflow.toolchain import toolchain
 
 SPECS = case_set_specs()

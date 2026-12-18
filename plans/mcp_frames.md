@@ -97,7 +97,7 @@ way any uncovered spec is: through the example cards.
   reference example is in the curated list.  Frames are text that names code; the lint is what keeps
   them true as the code moves.
 * **D6 -- the lab flow does not change.**  The lab's prompts and the existing blind-test specs name
-  `stream_inband` in their own text (`examples/mcp_test/rotate.md`: "Use the Waveflow stream_inband
+  `stream_inband` in their own text (`evaluation/mcp_test/rotate.md`: "Use the Waveflow stream_inband
   example"), and `waveflow new-accel ... --frame stream_inband` is the CLI's documented form.  Removing
   the default changes nothing for a prompt that names its frame; a lab prompt that does not must say so
   (one line), and the plan checks the lab's prompts in Stage 1.
@@ -201,7 +201,7 @@ stages; blind tests are the gate for the text.
 `stream_inband` split, `Frame.process` composed, the axes in `frame.toml` and in `list_frames`;
 `get_process(None)` returns the generic process and the menu; `DEFAULT_FRAME` removed;
 `new_accel_project` without a frame refused with the scaffoldable frames named.  Check the lab's prompts
-and `examples/mcp_test/` name their frame (D6).  Update `tests/mcp/test_frames.py`,
+and `evaluation/mcp_test/` name their frame (D6).  Update `tests/mcp/test_frames.py`,
 `test_scaffold.py`, `test_server_smoke.py`, `test_tool_errors.py`, `tests/examples/test_mcp_tools.py`.
 Gate: those tests; a scaffolded `stream_inband` project still passes `--through py_sim` unedited, and
 its `AGENTS.md` carries the same sections as before.
@@ -233,7 +233,7 @@ which frame.  `docs/guide/ai_tooling/blind.md`'s options table updated.  Gate: `
 first (the specification stage only, cheap), then the full run for the ones that choose right:
 * `bus_system/prompts/01_scale_sum.md` and `freerun_pipeline/prompts/01_scale_copy.md`, each with the
   frame name **removed** from the prompt -- does the agent pick the right frame from the spec alone?
-* `examples/mcp_test/rotate.md` -- the lab's case, which names `stream_inband`: does it still go
+* `evaluation/mcp_test/rotate.md` -- the lab's case, which names `stream_inband`: does it still go
   straight there?
 * one full run per new frame to RTL.
 
@@ -270,7 +270,7 @@ does).  Name steps and link them; never "Step N".
   choose, a generated menu, the follow-a-reference steps) -- D1's "one file" is the shared part; the
   unframed filler is not shared by any frame.  `frame.toml` axes: `pattern` (a page stem under
   `docs/guide/patterns/`), `shape`, `flow`, `choose_when`; `has_scaffold` derived from `[template]`.
-  D6: the lab prompts in `stream_inband/prompts/` and `examples/mcp_test/rotate.md` name their
+  D6: the lab prompts in `stream_inband/prompts/` and `evaluation/mcp_test/rotate.md` name their
   frame; `rotate_func.md` deliberately does not (it is shared with the no-Waveflow arm) and is left so.
   The course lab's own prompts live outside this repo and were not checked.
 * **Stage 2** done.  INSTRUCTIONS name no frame and no example (a smoke test asserts it).
@@ -292,7 +292,7 @@ does).  Name steps and link them; never "Step N".
   |---|---|---|---|---|
   | `bus_system/01_scale_sum`, frame line removed | `bus_system` (list_frames -> get_process) | #49 of 105 | **reached RTL**: traces identical, 0 polls, 7469 cycles, pysim -3.95% | 13.2M / 23 min |
   | `freerun_pipeline/01_scale_copy`, frame line removed | `freerun_pipeline` | #49 of 162 | **reached RTL**: bit-exact, exact gate 2229, period -2.98% (after re-fitting the mem-stream timing on its own sweep) | 30.4M / 40 min |
-  | `examples/mcp_test/rotate.md` (names stream_inband) | `stream_inband`, scaffolded | #35 of 136 | full flow, report written | 20.0M / 76 min |
+  | `evaluation/mcp_test/rotate.md` (names stream_inband) | `stream_inband`, scaffolded | #35 of 136 | full flow, report written | 20.0M / 76 min |
 
   Both new frames were chosen correctly from an unnamed spec, and each reached its RTL gate.  Stalls
   and fixes: (1) **none of the three stopped after Stage 1** -- each froze its own spec because "the
@@ -317,7 +317,7 @@ does).  Name steps and link them; never "Step N".
 * **Docs:** `docs/guide/ai_tooling/frames.md`, a page of its own (the menu, choose-then-follow,
   the two stages and the stop, inside a frame, the lint, adding a frame); `search.md` now points
   there.
-* **A with/without-Waveflow comparison** on a neutral bus spec (`examples/mcp_test/scale_sum_func.md`):
+* **A with/without-Waveflow comparison** on a neutral bus spec (`evaluation/mcp_test/scale_sum_func.md`):
   both arms reached a bit-exact RTL simulation.  Without Waveflow: 16.6 min, 4.2M tokens in, a
   hand-written AXI crossbar, slave ports and FIFOs, credit by polling a "popped" counter, and a
   95%-stall test that caught a Vitis hoisting bug.  With Waveflow: 19.1 min, 14.4M tokens in

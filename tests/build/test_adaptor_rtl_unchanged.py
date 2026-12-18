@@ -122,7 +122,7 @@ def _system_tops() -> dict[str, str]:
     m = markov_system()
     add("markov", system_top_spec(m.xbar, [m.gen, m.chain, m.mem], top="markov_top"))
     # An on-chip memory alone in its harness: the memory slot, with each BRAM leaf a memory names.
-    from examples.ltbf_cg_mem_dse.hw.system import mem_script, shared_mem
+    from studies.ltbf_cg_mem_dse.hw.system import mem_script, shared_mem
     from waveflow.hw.clock import Clock
     from waveflow.hw.harness import memory_harness
 

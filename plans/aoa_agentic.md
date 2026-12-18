@@ -21,7 +21,7 @@ traditional agent extrapolates well from short runs.
 
 ## What exists
 
-`examples/dse_cg/` is the harness, built for the CG study (`plans/dse_cg.md`):
+`studies/dse_cg/` is the harness, built for the CG study (`plans/dse_cg.md`):
 - `DseAdaptor` (a design as the harness sees it);
 - `service.py`: the one process that charges and answers, with a ledger, k worker slots on a simulated
   clock, and a `ReplayBackend` over a measured table (G1);
@@ -83,5 +83,5 @@ agents (what a designer makes of it).
 
 ## Read first
 
-- `plans/dse_cg.md` (the harness, the fairness rules, the pre-registration), `examples/dse_cg/README.md`
+- `plans/dse_cg.md` (the harness, the fairness rules, the pre-registration), `studies/dse_cg/README.md`
 - `examples/aoa_detect/dse/replay.py`, `space.py`, `oracle.py`; `docs/examples/aoa_detect/optimizer.md`

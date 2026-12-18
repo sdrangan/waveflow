@@ -41,7 +41,7 @@ EFFORT = None
 #: (about 3 times the most a pilot used, the CG study's rule).  TBD
 MAX_TURNS = None
 MAX_WALL_S = None
-#: The agent's container (``examples/dse_cg/agent/Dockerfile``).
+#: The agent's container (``studies/dse_cg/agent/Dockerfile``).
 AGENT_IMAGE = "waveflow-dse-agent:1"
 #: How the scorer's RTL confirmations enter the score: charged to both arms alike (3 levels x one run of
 #: 2,000 blocks each, ``replay_site.rtl_cost``), reported beside the run's own tool time.

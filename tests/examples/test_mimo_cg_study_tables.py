@@ -1,12 +1,12 @@
 """Step 9.1: the study-table check knows where every committed table comes from.
 
-The check itself (``python -m examples.mimo_cg.tools.study_tables --check``) takes about four
+The check itself (``python -m studies.mimo_cg.tools.study_tables --check``) takes about four
 minutes, and each writer's byte-identity already has its own test; this file checks the list.
 """
 
 from __future__ import annotations
 
-from examples.mimo_cg.tools import study_tables as ST
+from studies.mimo_cg.tools import study_tables as ST
 
 
 def committed() -> set[str]:

@@ -649,8 +649,8 @@ unchanged: `run.bat` names its own path. Tests are in `tests/toolchain/test_tool
 alone, nothing found, Windows). Four existing tests there assumed `_tool_env` had nothing to add and
 now say so (`vivado_named`). The two gates that launched the runner with `subprocess.run`
 (`tests/examples/test_xsi_bfm.py`, `test_rt_sounder_xsi.py`) now go through `run_xsi`. Not changed:
-the quarantined `tests/linalg/legacy/_*unit_bench.py`, `examples/mimo_cg/hw/build.py`, and the hand-run
-`examples/interleaver/measure_compute_spans.py` and `examples/dse_cg/grid.py`, which still need `VIV`
+the quarantined `tests/linalg/legacy/_*unit_bench.py`, `studies/mimo_cg/hw/build.py`, and the hand-run
+`examples/interleaver/measure_compute_spans.py` and `studies/dse_cg/grid.py`, which still need `VIV`
 or a `vivado` on PATH. The install guide's Linux paragraph says so. Every run here, the full one
 included, had nothing exported.
 
@@ -665,7 +665,7 @@ with the 17 quarantined), **60 passed, 24 failed, 144 errors, 38 skipped**.
   answer.** This checkout has no build products for most examples: no csynth RTL (markov, mm_fir,
   mem_copy, mem_r_stream / mem_w_stream, bram_access, block_eq, interleaver_inband, rf_pass_through,
   rf_relayout, stream_kernel_mm, vitis_fft), no generated `include/` (rf_shot_tx / rx, rf_blk_delay,
-  rf_repeat_play, rf_samp_buf_tx / rx, fir_block, state_toy), no `examples/ltbf_cg_mem_dse/data/drops`,
+  rf_repeat_play, rf_samp_buf_tx / rx, fir_block, state_toy), no `studies/ltbf_cg_mem_dse/data/drops`,
   no `examples/mem_copy/results/mem_copy_timing.json`. Plus one `claude_agent_sdk` import skip.
 - **Still pending:** the full run on a checkout with those products. On 2026-11-05 this machine
   passed 232 of 233 with `pytest -m vitis` run first (`plans/calib_2025_1.md` Stage 1). Here, rebuild

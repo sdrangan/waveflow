@@ -172,7 +172,7 @@ A model measured with one tool version describes that version only. The componen
 refuses any other platform, even one with the same part and clock, and `waveflow.linalg.cost` and
 `cg_cost` read only this one. Pricing another part, clock or tool version takes a new calibration and a
 platform of its own; [the CG page](./legacy/cg_vector.md#calibration-and-accuracy) describes how this one was
-calibrated, and the systolic unit's half of the same study is in `examples/mimo_cg/paper_data/`.
+calibrated, and the systolic unit's half of the same study is in `studies/mimo_cg/paper_data/`.
 
 **How well the units' models hold at 2025.1** (`plans/calib_2025_1.md` Stage 4, each scored once on
 builds held out of the fit). DSP is exact on every held-out build, LUT and FF within 2.7 to 5.3 %

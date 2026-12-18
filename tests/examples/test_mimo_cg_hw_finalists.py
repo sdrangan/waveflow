@@ -12,9 +12,9 @@ from collections import Counter
 
 import pytest
 
-from examples.mimo_cg.hw import dse, space
-from examples.mimo_cg.hw import finalists as FN
-from examples.mimo_cg.mimo_cg import read_table
+from studies.mimo_cg.hw import dse, space
+from studies.mimo_cg.hw import finalists as FN
+from studies.mimo_cg.mimo_cg import read_table
 
 
 @pytest.fixture(scope="module")
@@ -93,8 +93,8 @@ def test_a_failed_vivado_run_is_recorded_and_not_taken_for_done(tmp_path, monkey
     import subprocess
     from types import SimpleNamespace
 
-    from examples.mimo_cg.hw import build as B
-    from examples.mimo_cg.hw import impl_check
+    from studies.mimo_cg.hw import build as B
+    from studies.mimo_cg.hw import impl_check
 
     monkeypatch.setattr(B, "BUILD_ROOT", tmp_path)
     sol = tmp_path / "x" / f"{impl_check.TOP}_proj" / "solution1"

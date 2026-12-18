@@ -115,13 +115,13 @@ def test_login_note_distinguishes_subscription_from_api_key():
 
 def test_default_folder_is_beside_the_clone_not_in_it():
     repo = bt._repo_root()
-    f = bt.default_folder(repo / "examples" / "mcp_test" / "tiny_test.md")
+    f = bt.default_folder(repo / "evaluation" / "mcp_test" / "tiny_test.md")
     assert f == repo.parent / "waveflow_blind_tests" / "tiny_test"
     assert repo not in f.parents
 
 
 def test_the_repo_spec_links_to_its_companion():
-    spec = bt._repo_root() / "examples" / "mcp_test" / "tiny_test.md"
+    spec = bt._repo_root() / "evaluation" / "mcp_test" / "tiny_test.md"
     assert [p.name for p in bt._companions(spec)] == ["notes.md"]
 
 

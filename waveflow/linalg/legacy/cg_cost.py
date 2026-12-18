@@ -1,6 +1,6 @@
 """cg_cost.py — the cost model of the retired CG vector unit: resources and cycles.
 
-**Retired** with :mod:`waveflow.linalg.legacy.cg_vector`, kept for ``examples/mimo_cg``.  The CG twin of
+**Retired** with :mod:`waveflow.linalg.legacy.cg_vector`, kept for ``studies/mimo_cg``.  The CG twin of
 :mod:`waveflow.linalg.legacy.systolic_cost` (the retired systolic unit's), in the same packaged platform and
 with the same conventions.
 

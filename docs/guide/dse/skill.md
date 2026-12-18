@@ -8,7 +8,7 @@ summary: "How an AI agent is given a method, for readers new to agents. What the
 # Skills
 
 The skill described here is
-[`examples/dse_cg/skill/dse/SKILL.md`](../../../examples/dse_cg/skill/dse/SKILL.md). Installing it in a
+[`studies/dse_cg/skill/dse/SKILL.md`](../../../studies/dse_cg/skill/dse/SKILL.md). Installing it in a
 project and running it against the live service work today; the clean sandbox an experiment run uses
 is a later step of [`plans/dse_cg.md`](../../../plans/dse_cg.md).
 
@@ -119,11 +119,11 @@ replaces `$ARGUMENTS` with them, much as a shell replaces `$1` in a script.
 Suppose you type:
 
 ```text
-/dse examples/dse_cg/DSE.md Minimize LUTs subject to median loss <= 0.1 dB at SINR targets [-6, 3] dB and T_upd <= 6 ms.
+/dse studies/dse_cg/DSE.md Minimize LUTs subject to median loss <= 0.1 dB at SINR targets [-6, 3] dB and T_upd <= 6 ms.
 ```
 
 The skill's name is `dse`. The arguments are everything after it:
-`examples/dse_cg/DSE.md Minimize LUTs subject to ...`. Claude Code puts the body into the
+`studies/dse_cg/DSE.md Minimize LUTs subject to ...`. Claude Code puts the body into the
 conversation with the placeholder filled, roughly like this:
 
 ```markdown
@@ -131,7 +131,7 @@ Base directory for this skill: /home/me/project/.claude/skills/dse
 
 # Design-space exploration
 
-Your task: **examples/dse_cg/DSE.md Minimize LUTs subject to median loss <= 0.1 dB at SINR targets [-6, 3] dB and T_upd <= 6 ms.**
+Your task: **studies/dse_cg/DSE.md Minimize LUTs subject to median loss <= 0.1 dB at SINR targets [-6, 3] dB and T_upd <= 6 ms.**
 
 The first argument is the path to the design's `DSE.md`; the rest is the objective. Read `DSE.md`
 first. ...
@@ -161,10 +161,10 @@ Here is everything that happens when you ask for a CG design in your own project
 
 1. **Session start.** The context holds your `CLAUDE.md` and the skill list, including
    `dse: Explore a hardware design's parameter space ...`.
-2. **You type** `/dse examples/dse_cg/DSE.md Minimize LUTs subject to ...`.
+2. **You type** `/dse studies/dse_cg/DSE.md Minimize LUTs subject to ...`.
 3. **Claude Code expands the skill**: it reads `SKILL.md`, substitutes `$ARGUMENTS`, and adds the
    body to the conversation, with the skill's directory.
-4. **The model reads the body** and follows it. It asks to read `examples/dse_cg/DSE.md`, and the
+4. **The model reads the body** and follows it. It asks to read `studies/dse_cg/DSE.md`, and the
    harness returns the design's parameters, constraints, workloads and costs.
 5. **The model writes Python** that imports `dselib` from the skill's directory and calls `space()`,
    `golden(...)`, `pysim(...)`. The harness runs it. Each call goes to the

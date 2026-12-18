@@ -8,8 +8,8 @@ import subprocess
 
 import pytest
 
-from examples.mimo_cg import mimo_cg_accuracy_sweep as sweep
-from examples.mimo_cg.mimo_cg import read_table
+from studies.mimo_cg import mimo_cg_accuracy_sweep as sweep
+from studies.mimo_cg.mimo_cg import read_table
 from waveflow.build.sweep import ParamGrid, Stage, SweepRunner
 from waveflow.toolchain import toolchain
 
@@ -129,7 +129,7 @@ def test_float_rows_count_errors_on_the_chunk_samples(config):
     """The float-CG rows equal a direct float CG on the same chunk (a pairing sanity check)."""
     import numpy as np
 
-    from examples.mimo_cg.detectors import cg_multi_rhs
+    from studies.mimo_cg.detectors import cg_multi_rhs
 
     c = sweep.CONFIGS[config]
     rows = {

@@ -1,6 +1,6 @@
-"""examples/dse_cg's LTBF design at its grid's points, no toolchain (plans/dse_cg.md steps 1a, 1b, 1d).
+"""studies/dse_cg's LTBF design at its grid's points, no toolchain (plans/dse_cg.md steps 1a, 1b, 1d).
 
-* 1a: the options of ``examples/ltbf_cg_mem_dse`` the DSE uses -- the per-design formats make the
+* 1a: the options of ``studies/ltbf_cg_mem_dse`` the DSE uses -- the per-design formats make the
   workload (``t``, ``target``) and the simulated memory (``mem_banks``, ``mem_rate``) generate no new
   HLS, while ``W`` and ``form`` do; the long-term update runs alone (``slot=False``);
 * 1b: the adaptor's default point is AC9's design with those options;
@@ -21,15 +21,15 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from examples.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
-from examples.ltbf_cg_mem_dse.hw import build as hb
-from examples.ltbf_cg_mem_dse.hw import system as sy
-from examples.ltbf_cg_mem_dse import scenario as sc
+from studies.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
+from studies.ltbf_cg_mem_dse.hw import build as hb
+from studies.ltbf_cg_mem_dse.hw import system as sy
+from studies.ltbf_cg_mem_dse import scenario as sc
 
 #: Building the system loads a drop, and the drops are local data (not in git): without them these skip.
 needs_drops = pytest.mark.skipif(
     not (sc.DROPS_DIR / "drop_00001.npz").is_file(),
-    reason="the LTBF drops are local data (examples/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
+    reason="the LTBF drops are local data (studies/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
 )
 
 
@@ -81,10 +81,10 @@ def test_the_long_term_update_runs_alone(adaptor):
 @pytest.mark.parametrize("params", [{}, {"banks": 2, "mem_rate": 1, "cg_window": 4}],
                          ids=["defaults", "b2r1g4"])  # fmt: skip
 def test_end_to_end_from_a_sionna_drop_in_pysim(adaptor, params):
-    from examples.ltbf_cg_mem_dse import ltbf as lt
-    from examples.ltbf_cg_mem_dse import ltbf_chain as lc
-    from examples.ltbf_cg_mem_dse import ltbf_fixed as lf
-    from examples.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
+    from studies.ltbf_cg_mem_dse import ltbf as lt
+    from studies.ltbf_cg_mem_dse import ltbf_chain as lc
+    from studies.ltbf_cg_mem_dse import ltbf_fixed as lf
+    from studies.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
 
     hw = adaptor.build_system(params, "end_to_end")
     S, host = hw.ltbf
@@ -109,7 +109,7 @@ def test_end_to_end_from_a_sionna_drop_in_pysim(adaptor, params):
 
 
 def test_defaults_fill_and_legal(adaptor):
-    from examples.dse_cg.ltbf_cg_mem import GRID
+    from studies.dse_cg.ltbf_cg_mem import GRID
 
     assert adaptor.defaults() == {k: v[2] for k, v in GRID.items()}
     with pytest.raises(KeyError):
@@ -131,7 +131,7 @@ def test_the_architecture_is_the_same_at_every_extreme(adaptor):
 def test_rebuilds_are_what_the_grid_says(adaptor):
     """Computed from content (each part's Verilog and HLS sources), the parts each design parameter
     reaches are exactly the grid table's (plans/dse_cg.md, *The space*)."""
-    from examples.dse_cg.ltbf_cg_mem import GRID
+    from studies.dse_cg.ltbf_cg_mem import GRID
 
     want = {k: sorted(v[3]) for k, v in GRID.items() if v[0] == "design"}
     assert adaptor.rebuilds() == want
@@ -146,10 +146,10 @@ def test_rebuilds_are_what_the_grid_says(adaptor):
 
 
 def test_pysim_and_golden_report_the_same_accuracy(adaptor):
-    from examples.dse_cg.ltbf_cg_mem import ACC_DIR
+    from studies.dse_cg.ltbf_cg_mem import ACC_DIR
 
     if not (ACC_DIR / "W16f_-6_14.json").is_file():
-        pytest.skip("the accuracy table is local: run examples.dse_cg.ltbf_cg_mem.accuracy_losses first")
+        pytest.skip("the accuracy table is local: run studies.dse_cg.ltbf_cg_mem.accuracy_losses first")
     for params in ({}, {"L": 2, "banks": 2}):
         g = adaptor.golden(params, {"name": "accuracy", "t": 3, "target": "-6_14"})
         p = adaptor.pysim(params, "long_term")

@@ -13,9 +13,9 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from examples.mimo_cg.hw import dse, space
-from examples.mimo_cg.hw import fidelity as F
-from examples.mimo_cg.mimo_cg import read_table
+from studies.mimo_cg.hw import dse, space
+from studies.mimo_cg.hw import fidelity as F
+from studies.mimo_cg.mimo_cg import read_table
 
 
 @pytest.fixture(scope="module")
@@ -273,7 +273,7 @@ def test_curve_subsets_are_seeded_stratified_and_keep_the_core():
 
 
 def test_a_refit_on_a_subset_reads_only_that_subset():
-    from examples.mimo_cg.hw import models as MD
+    from studies.mimo_cg.hw import models as MD
 
     pool = F.calibration_builds()
     sub = F.curve_subset(30, 3, pool)
@@ -368,7 +368,7 @@ def test_model_errors_and_their_summary(hw):
 
 
 def test_figures_are_deterministic(tmp_path, hw, acc, committed):
-    from examples.mimo_cg.hw import fidelity_figure as FF
+    from studies.mimo_cg.hw import fidelity_figure as FF
 
     rows = F.score(hw, acc, _perfect(hw), committed)
     table = F.metrics(rows)

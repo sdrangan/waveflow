@@ -1,4 +1,4 @@
-"""examples/dse_cg on the live backend: ``dselib`` through plan step 2c's six design points
+"""studies/dse_cg on the live backend: ``dselib`` through plan step 2c's six design points
 (``plans/dse_cg.md`` step 3, ``-m xsi``; Vitis HLS and Vivado 2025.1).
 
 The scripted client of the hand-off: a fresh service on this machine's tools, bound in process, each
@@ -7,7 +7,7 @@ them, and the service's rules checked on the rows it returns -- the arm's evalua
 call is cached at no cost, the workload-only point charges no synthesis and no RTL build, the
 simulation-only point no synthesis, an illegal point is a row, and ``results()`` is a data frame.
 
-Run after ``python -m examples.dse_cg.points`` (plan step 2c), it reuses that run's builds -- csynth,
+Run after ``python -m studies.dse_cg.points`` (plan step 2c), it reuses that run's builds -- csynth,
 the parts' netlists and the RTL builds are cached by content -- and costs the six RTL runs; on a
 fresh checkout it builds everything (hours).
 """
@@ -24,10 +24,10 @@ def test_dselib_through_the_six_points(tmp_path):
     if not (toolchain.find_vitis_path() and toolchain.find_vivado_path()):
         pytest.skip("Vitis HLS and Vivado (xsim) are needed")
     pd = pytest.importorskip("pandas")
-    from examples.dse_cg import service as sv
-    from examples.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
-    from examples.dse_cg.points import POINTS
-    from examples.dse_cg.skill.dse import dselib
+    from studies.dse_cg import service as sv
+    from studies.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
+    from studies.dse_cg.points import POINTS
+    from studies.dse_cg.skill.dse import dselib
 
     design = LtbfCgMemAdaptor()
     s = sv.Service(design, "waveflow", None, None, 2, sv.LiveBackend(design), tmp_path / "ledger.jsonl")

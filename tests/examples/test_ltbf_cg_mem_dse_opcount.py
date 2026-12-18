@@ -1,10 +1,10 @@
-"""examples/ltbf_cg_mem_dse/opcount.py (plans/ltbf_dse/ltbf_dse.md step 2.2): results and counts."""
+"""studies/ltbf_cg_mem_dse/opcount.py (plans/ltbf_dse/ltbf_dse.md step 2.2): results and counts."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from examples.ltbf_cg_mem_dse.opcount import ELEM_BYTES, OpLog
+from studies.ltbf_cg_mem_dse.opcount import ELEM_BYTES, OpLog
 
 
 def _c(rng, *shape):

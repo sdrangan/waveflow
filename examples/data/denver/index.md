@@ -94,12 +94,12 @@ Sionna only for the array's element positions.
 
 - **Scene**: `denver.xml` and `meshes/` from the SALSA LTBF paper's code (`salsa/salsa/data/Denver/`;
   the `denver.blend` it was exported from is not included), copied into
-  `examples/ltbf_cg_mem_dse/data/denver/` for the LTBF CG DSE study (`plans/ltbf_dse/ltbf_dse.md`
+  `studies/ltbf_cg_mem_dse/data/denver/` for the LTBF CG DSE study (`plans/ltbf_dse/ltbf_dse.md`
   step 0.4) and from there to here unchanged. **The scene's upstream origin and license are not
   recorded yet**: if its buildings come from OpenStreetMap, the data is under the ODbL, which
   requires attribution. Record both here before the scene is used outside this research repository.
-- **Code**: `scenario.py` is `examples/ltbf_cg_mem_dse/scenario.py` with the paths moved; `channel.py`
-  is the study-independent part of `examples/ltbf_cg_mem_dse/ltbf_link.py`. The study still uses its
+- **Code**: `scenario.py` is `studies/ltbf_cg_mem_dse/scenario.py` with the paths moved; `channel.py`
+  is the study-independent part of `studies/ltbf_cg_mem_dse/ltbf_link.py`. The study still uses its
   own copies, to be migrated to these.
 - **Check**: drop 1 retraced from this directory (sionna-rt 2.2.0, mitsuba 3.9.1, drjit 1.5.0, on
   Windows) is bit-identical to the study's `drop_00001.npz` (traced on Linux) in every path array;
@@ -109,7 +109,7 @@ Sionna only for the array's element positions.
 
 ## Users
 
-- `examples/ltbf_cg_mem_dse/` (its own copies, to be migrated).
+- `studies/ltbf_cg_mem_dse/` (its own copies, to be migrated).
 - `examples/aoa_detect/rt_pool.py`: the emitter detector's ray-traced pool, 2,000 positions in sector 0
   traced to one tilted element (`plans/aoa_sionna_workload.md`).
 

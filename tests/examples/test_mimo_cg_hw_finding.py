@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from examples.mimo_cg.hw import finding as FD
-from examples.mimo_cg.mimo_cg import read_table
+from studies.mimo_cg.hw import finding as FD
+from studies.mimo_cg.mimo_cg import read_table
 
 
 def _table(name: str) -> list[dict]:

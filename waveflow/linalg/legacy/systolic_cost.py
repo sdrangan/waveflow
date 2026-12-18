@@ -1,7 +1,7 @@
 """systolic_cost.py — the cost model of the retired systolic unit (``SystolicUnit``): resources and
 cycles.
 
-**Retired** with :mod:`waveflow.linalg.legacy.systolic`, kept for ``examples/mimo_cg``.  The platform, the
+**Retired** with :mod:`waveflow.linalg.legacy.systolic`, kept for ``studies/mimo_cg``.  The platform, the
 framework's resource-model class and the four-multiply DSP rule it uses are
 :mod:`waveflow.linalg.cost`'s, shared with the systolic engine, and re-exported here.
 
@@ -40,7 +40,7 @@ this docstring used to say, because of the ``m_axi`` pointer FIFOs.  With the FI
 the unit runs at its core's pace, fed from streams or from memory (390 cycles for ``8x8x32`` at the
 centre, Vitis 2025.1), and pysim times the core by its calibrated timed phases
 (:class:`~waveflow.linalg.legacy.systolic.SystolicCore`, ``docs/guide/dsp/systolic/timing.md``).  The model
-is kept for the study that used it (``examples/mimo_cg``); the loader's transposing load still takes
+is kept for the study that used it (``studies/mimo_cg``); the loader's transposing load still takes
 its per-value cost ``c_ah`` from it.  Refitted at 2025.1 on the fixed unit (``plans/calib_2025_1.md``
 Stage 4) it misses: 10.6 % mean on the held-out builds, against 1.8 % at 2024.1.
 
@@ -68,7 +68,7 @@ from waveflow.calib.vitis_model import (
     MemArray,
     MultGroup,
 )
-from waveflow.linalg.cost import (  # noqa: F401 -- re-exported: examples/mimo_cg reads them here
+from waveflow.linalg.cost import (  # noqa: F401 -- re-exported: studies/mimo_cg reads them here
     CLK_HZ,
     INDEX_BITS,
     PART,

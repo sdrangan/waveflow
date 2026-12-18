@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import pytest
 
-from examples.mimo_cg.hw.build import (
+from studies.mimo_cg.hw.build import (
     DET_TOP,
     PART,
     build_dir,
@@ -28,7 +28,7 @@ from examples.mimo_cg.hw.build import (
     generate_tb,
     run_xsi,
 )
-from examples.mimo_cg.hw.detector import CgDetector, CgDetectorSim, detector_problems
+from studies.mimo_cg.hw.detector import CgDetector, CgDetectorSim, detector_problems
 from waveflow.build.trace_steps import rtl_staleness
 from waveflow.hw.mem_stream import MemRStream, MemWStream
 from waveflow.linalg.legacy.cg_vector import CgVectorCore
@@ -69,7 +69,7 @@ def test_detector_with_other_knobs():
 
 
 def test_out_of_range_nit_is_rejected():
-    from examples.mimo_cg.hw.detector import CgDetectorTB
+    from studies.mimo_cg.hw.detector import CgDetectorTB
 
     with pytest.raises(ValueError, match="nit must lie in 1..K"):
         CgDetectorTB(name="t", sim=Simulation(), jobs=(17,), K=16)

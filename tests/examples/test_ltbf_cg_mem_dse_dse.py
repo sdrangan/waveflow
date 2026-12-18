@@ -1,6 +1,6 @@
-"""examples/ltbf_cg_mem_dse's DSE machinery on synthetic inputs (plan step 7.2, final review M4).
+"""studies/ltbf_cg_mem_dse's DSE machinery on synthetic inputs (plan step 7.2, final review M4).
 
-The job-level simulator's shared port (:class:`~examples.ltbf_cg_mem_dse.hw.jobsim.Port`), its sustained-rate
+The job-level simulator's shared port (:class:`~studies.ltbf_cg_mem_dse.hw.jobsim.Port`), its sustained-rate
 test, its slots back to back and the Ingest DMA's drops; the DSE's cost of Shared Mem as built, its
 decisions and frontiers; AC13's decisions; the pre-registration's overwrite guard.  No build report,
 frozen model or table is read, so nothing here skips.
@@ -11,10 +11,10 @@ from __future__ import annotations
 import pytest
 import simpy
 
-from examples.ltbf_cg_mem_dse.hw import dse, fidelity
-from examples.ltbf_cg_mem_dse.hw import jobsim as js
-from examples.ltbf_cg_mem_dse.hw import space as sp
-from examples.ltbf_cg_mem_dse.hw.graphs import Dims
+from studies.ltbf_cg_mem_dse.hw import dse, fidelity
+from studies.ltbf_cg_mem_dse.hw import jobsim as js
+from studies.ltbf_cg_mem_dse.hw import space as sp
+from studies.ltbf_cg_mem_dse.hw.graphs import Dims
 
 # -- the job-level simulator ------------------------------------------------------------------------
 
@@ -116,7 +116,7 @@ def test_a_dropped_symbol_charges_the_port_nothing(monkeypatch):
 
 def _parts_cost(monkeypatch, span: int, each: float = 10.0) -> dict:
     """``dse.cost`` with every part (and no hub) at *each* of every resource, Shared Mem *span*."""
-    from examples.ltbf_cg_mem_dse.hw import models as hm
+    from studies.ltbf_cg_mem_dse.hw import models as hm
 
     monkeypatch.setattr(dse, "_model", dict)
     monkeypatch.setattr(dse, "_hub", dict)

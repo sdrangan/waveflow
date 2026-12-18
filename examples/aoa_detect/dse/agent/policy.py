@@ -1,7 +1,7 @@
 """policy.py -- the replay's optimizer driven through the agents' service: the harness's gate.
 
 The same TPE study as ``replay.run_study`` (``dse/replay_site.py``: the same space, sampler, seed,
-constraints and objective), but every measurement is a call to ``examples/dse_cg/service.Service`` on the
+constraints and objective), but every measurement is a call to ``studies/dse_cg/service.Service`` on the
 replay backend (``table.py``'s tables), with one worker slot and each job waited for, so the service's tool
 clock is the replay's serial clock. Agreement of the two -- the designs measured, the tool time before the
 confirmation, the pick -- shows the service charges what the replay charges.
@@ -14,7 +14,7 @@ from pathlib import Path
 from examples.aoa_detect.dse import replay, replay_site as rs
 from examples.aoa_detect.dse.agent.adaptor import AoaSiteAdaptor
 from examples.aoa_detect.dse.space import Design, resources
-from examples.dse_cg.service import ReplayBackend, Service
+from studies.dse_cg.service import ReplayBackend, Service
 
 G1 = Path(__file__).resolve().parent / "g1"
 

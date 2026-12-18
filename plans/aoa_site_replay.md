@@ -12,7 +12,7 @@ front. Both exist for the C = 8 study (`dse/replay.py`, `docs/examples/aoa_detec
   step priced by `dse/costs.py`; arms RTL on the full trace, RTL on short prefixes then confirmed, pysim then
   confirmed, random, and the pysim sweep. It reads `table(model, blocks)` from the cache and scores by
   `score()` / `acceptable()`.
-- **The agentic harness** (`examples/dse_cg/`: the service, the brief, `run_agent.py`, `prereg.py`), with a
+- **The agentic harness** (`studies/dse_cg/`: the service, the brief, `run_agent.py`, `prereg.py`), with a
   design adaptor per study.
 - **pysim stands in for RTL**: on the site the lab ran the whole DUT at RTL against pysim (the ring's five
   designs, Part D of `plans/aoa_site_c12_rtl.md`; the pool's two, *At RTL: the pool's whole DUT*; six more
@@ -109,7 +109,7 @@ pool ignores) as a second design, a second RTL run of the same one. Fixed (`repl
 the brief's text), `table.py` (the replay tables, `g1/`, from cache v7 seed 1 at 200, 500 and 2,000 blocks),
 `policy.py` (the replay's TPE through the service), `prereg.py` (the decisions above; the model, effort and
 guards TBD at the pilot), `score.py` (each level's submission confirmed at RTL, regret, tool time plus the
-confirmations). In `examples/dse_cg/`: the service charges a design's calibration once per part before its
+confirmations). In `studies/dse_cg/`: the service charges a design's calibration once per part before its
 first pysim (`design.calibration`), and takes one submission per level with synthesis only (`objective`'s
 `levels`, `submit_rule: "synth"`); the brief takes a design's own costs and modules table; `run_agent.run_one`
 takes a study's pre-registration module. Tests: `tests/examples/test_aoa_agent.py`, the CG study's unchanged.

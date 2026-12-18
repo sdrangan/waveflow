@@ -10,12 +10,12 @@ summary: "How a design is described for DSE. A subclass of DseAdaptor defines th
 # The design context
 
 The base class and the LTBF system's adaptor are in
-[`examples/dse_cg`](../../../examples/dse_cg/README.md), written through Phase 3 of
+[`studies/dse_cg`](../../../studies/dse_cg/README.md), written through Phase 3 of
 [`plans/dse_cg.md`](../../../plans/dse_cg.md); the replay backend and the experiment's runs are later
 steps.
 
 A design is described for DSE by one Python class, a subclass of **`DseAdaptor`**
-([`adaptor.py`](../../../examples/dse_cg/adaptor.py)). The class defines the design's **context**:
+([`adaptor.py`](../../../studies/dse_cg/adaptor.py)). The class defines the design's **context**:
 what its parameters are, which values are legal, what the system is and how it is built, and how to
 evaluate it. Everything that DSE needs from a design comes through this class: the file that
 describes the design to the agent, and the [service](service.md) that evaluates the agent's choices.
@@ -31,7 +31,7 @@ touch each. This follows Waveflow's rule that Python is the single source of tru
 You subclass `DseAdaptor` and implement what only your design can know:
 
 ```python
-from examples.dse_cg.adaptor import DseAdaptor
+from studies.dse_cg.adaptor import DseAdaptor
 
 class LtbfCgMemAdaptor(DseAdaptor):
     name = "ltbf_cg_mem"
@@ -43,7 +43,7 @@ class LtbfCgMemAdaptor(DseAdaptor):
     def golden(self, params, workload): ...    # the untimed bit-exact simulation
 ```
 
-The LTBF system's is [`ltbf_cg_mem.py`](../../../examples/dse_cg/ltbf_cg_mem.py). The members fall in
+The LTBF system's is [`ltbf_cg_mem.py`](../../../studies/dse_cg/ltbf_cg_mem.py). The members fall in
 three groups:
 
 | | member | what it gives |
@@ -174,7 +174,7 @@ DSE problem to the rest of Waveflow, and it is what lets the base class derive s
 can be simulated in pysim, its DUT can be cut into parts, and each part has an identity.
 
 For the LTBF system it is `build(inputs(SysParams(...)))` of
-[`hw/system.py`](../../../examples/ltbf_cg_mem_dse/hw/system.py) at the point. `params` arrives
+[`hw/system.py`](../../../studies/ltbf_cg_mem_dse/hw/system.py) at the point. `params` arrives
 filled: every design parameter present, defaults included.
 
 ### `golden(params, workload)`: the untimed bit-exact simulation
@@ -189,7 +189,7 @@ the accuracy metrics for the workload, the body of `dselib.golden`:
 
 It has no default because no general rule produces it: the bit-exact model is the design's own. For
 the LTBF system it is the fixed-point chain of
-[`examples/ltbf_cg_mem_dse/ltbf_fixed_chain.py`](../../../examples/ltbf_cg_mem_dse/ltbf_fixed_chain.py),
+[`studies/ltbf_cg_mem_dse/ltbf_fixed_chain.py`](../../../studies/ltbf_cg_mem_dse/ltbf_fixed_chain.py),
 with the design's formats, scored against exact floating-point LTBF over the 90 held-out drops at
 the workload's `t` and `target`. The per-user losses are computed once per (`W`, `form`, `target`)
 and cached, so a call is a lookup.
@@ -222,14 +222,14 @@ on the workload, checks it bit for bit against the fixed-point golden, and price
 calibrated models (`estimate_system`, each engine by its own resource model), plus Shared Mem's
 block RAM by formula. The units' models were fitted to csynth's estimate, and the parts' glue, the hub
 and the crossbar have none, so a system-level integration term
-([`integration.py`](../../../examples/dse_cg/integration.py)) maps each part's estimate to Vivado's
+([`integration.py`](../../../studies/dse_cg/integration.py)) maps each part's estimate to Vivado's
 synthesis: one form a part and resource, fitted on the six points of plan step 2c and nowhere else
 (the points the grid's pre-registration excludes from scoring). `pysim` reports the integrated total;
 the units' sum stays beside it (`total_units`).
 
 Its study also has hand-fitted models: per-part resource and
-per-job cycle models ([`hw/models.py`](../../../examples/ltbf_cg_mem_dse/hw/models.py)) and a
-job-level simulator ([`hw/jobsim.py`](../../../examples/ltbf_cg_mem_dse/hw/jobsim.py)). They are kept
+per-job cycle models ([`hw/models.py`](../../../studies/ltbf_cg_mem_dse/hw/models.py)) and a
+job-level simulator ([`hw/jobsim.py`](../../../studies/ltbf_cg_mem_dse/hw/jobsim.py)). They are kept
 as a comparison, not used as `pysim`: the experiment has to measure Waveflow's generic pysim, not a
 model written for one design. Override `pysim` only when a design cannot be simulated as a system.
 
@@ -325,19 +325,19 @@ given about the design:
 
 ```python
 from pathlib import Path
-from examples.dse_cg import brief
-from examples.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
+from studies.dse_cg import brief
+from studies.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor
 
-brief.write_context(LtbfCgMemAdaptor(), Path("examples/dse_cg/DSE.md"))
+brief.write_context(LtbfCgMemAdaptor(), Path("studies/dse_cg/DSE.md"))
 ```
 
 The agent reads `DSE.md` because the [skill](skill.md) tells it to: the first argument of
-`/dse examples/dse_cg/DSE.md <objective>` is this file. The skill holds the method, the same for every
+`/dse studies/dse_cg/DSE.md <objective>` is this file. The skill holds the method, the same for every
 design; `DSE.md` holds everything specific to this one; the prompt holds the task.
 
 ### What it contains
 
-The generator fills the template [`DSE.md.tmpl`](../../../examples/dse_cg/DSE.md.tmpl) from the class:
+The generator fills the template [`DSE.md.tmpl`](../../../studies/dse_cg/DSE.md.tmpl) from the class:
 
 | section of `DSE.md` | what the agent learns | from |
 |---|---|---|
@@ -356,7 +356,7 @@ Everything comes from the class except the costs, which are measured. Nothing is
 typed into the file.
 
 For the LTBF system, the architecture section renders to this (abridged; the committed
-[`DSE.md`](../../../examples/dse_cg/DSE.md) has it whole):
+[`DSE.md`](../../../studies/dse_cg/DSE.md) has it whole):
 
 ```markdown
 ## Architecture

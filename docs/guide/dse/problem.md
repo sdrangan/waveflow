@@ -3,12 +3,12 @@ title: The DSE problem
 parent: Agentic DSE
 nav_order: 1
 audience: python
-summary: "The parametric DSE problem stated precisely: design parameters and workload parameters, legality constraints, metrics, an objective with constraints, evaluations that differ in cost and in what they can see (golden, pysim, synth, rtlsim), a budget of tool time, and the rule that the answer must be measured. Then how it is written down for an agent, in three layers: a skill (the method), a design context file DSE.md (this design), and a prompt (this task). The LTBF system of examples/ltbf_cg_mem_dse is the example throughout."
+summary: "The parametric DSE problem stated precisely: design parameters and workload parameters, legality constraints, metrics, an objective with constraints, evaluations that differ in cost and in what they can see (golden, pysim, synth, rtlsim), a budget of tool time, and the rule that the answer must be measured. Then how it is written down for an agent, in three layers: a skill (the method), a design context file DSE.md (this design), and a prompt (this task). The LTBF system of studies/ltbf_cg_mem_dse is the example throughout."
 ---
 
 # The DSE problem
 
-The pieces named here are in [`examples/dse_cg`](../../../examples/dse_cg/README.md), written through
+The pieces named here are in [`studies/dse_cg`](../../../studies/dse_cg/README.md), written through
 Phase 3 of [`plans/dse_cg.md`](../../../plans/dse_cg.md) (the flow on the real tools); the replay
 backend and the experiment's runs are later steps.
 
@@ -126,8 +126,8 @@ The agent gets the problem in three layers, split by how often each changes:
 
 | layer | what | written by | file |
 |---|---|---|---|
-| **skill** | how to explore *any* design: the evaluation functions, the rules, the report | Waveflow, once | [`skill/dse/SKILL.md`](../../../examples/dse_cg/skill/dse/SKILL.md) |
-| **context** | *this* design: system, modules, parameters, constraints, workloads, metrics, costs | generated from the design | `DSE.md`, from [`DSE.md.tmpl`](../../../examples/dse_cg/DSE.md.tmpl) |
+| **skill** | how to explore *any* design: the evaluation functions, the rules, the report | Waveflow, once | [`skill/dse/SKILL.md`](../../../studies/dse_cg/skill/dse/SKILL.md) |
+| **context** | *this* design: system, modules, parameters, constraints, workloads, metrics, costs | generated from the design | `DSE.md`, from [`DSE.md.tmpl`](../../../studies/dse_cg/DSE.md.tmpl) |
 | **prompt** | *this* task: the objective | the user | typed |
 
 The agent then works through a small Python library, `dselib`, whose functions are the evaluations
@@ -146,7 +146,7 @@ submit(params, report)                      # the answer, with the evidence for 
 ```
 
 The library's reference is its docstrings,
-[`dselib/__init__.py`](../../../examples/dse_cg/skill/dse/dselib/__init__.py).
+[`dselib/__init__.py`](../../../studies/dse_cg/skill/dse/dselib/__init__.py).
 
 ### Where each part of the problem lives
 

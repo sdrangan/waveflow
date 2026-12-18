@@ -102,7 +102,7 @@ blame the agent. Typed port readers would inherit it.
 ## Stage 1 — Probes: measure the baseline
 
 Use the blind-test harness (`docs/guide/ai_tooling/blind.md`, `waveflow/mcp/blind_test.py`). Each
-probe is a small spec in `examples/mcp_test/`, functional-only like `rotate_func.md`, so a run takes
+probe is a small spec in `evaluation/mcp_test/`, functional-only like `rotate_func.md`, so a run takes
 minutes, not the hours of a full build.
 
 **The design rule: the hidden test varies what hand-written code hard-codes.** Then bit-exactness

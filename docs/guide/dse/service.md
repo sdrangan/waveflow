@@ -8,7 +8,7 @@ summary: "The process that answers every dselib call: it checks the call, synthe
 
 # The service
 
-The service is [`examples/dse_cg/service.py`](../../../examples/dse_cg/service.py). The live backend,
+The service is [`studies/dse_cg/service.py`](../../../studies/dse_cg/service.py). The live backend,
 the ledger, the cache, the budget and both transports are written; the replay backend is a later step
 of [`plans/dse_cg.md`](../../../plans/dse_cg.md).
 
@@ -54,7 +54,7 @@ derived artifacts instead of raw logs, and every past result through `results()`
 ## The `dselib` functions
 
 `dselib` has ten functions. The reference, with an example result for each, is their docstrings in
-[`dselib/__init__.py`](../../../examples/dse_cg/skill/dse/dselib/__init__.py). Several are the
+[`dselib/__init__.py`](../../../studies/dse_cg/skill/dse/dselib/__init__.py). Several are the
 adaptor's methods with the service's checks, cache and charges around them:
 
 | function | inputs | returns | behind it | cost |
@@ -215,7 +215,7 @@ The same service serves a user in their own project, either in the same process
   report names;
 - a **budget only if the user sets one**.
 
-A user starts it (`python -m examples.dse_cg.service --live`, with `--budget-h`, `--arm` and
+A user starts it (`python -m studies.dse_cg.service --live`, with `--budget-h`, `--arm` and
 `--address` if wanted) and sets `DSE_SERVICE` to the address it prints; the skill's `dselib` finds it
 there. Each session starts a new account (appended to `--ledger`); the tools' own caches persist, so
 a part synthesized yesterday runs no tool today.

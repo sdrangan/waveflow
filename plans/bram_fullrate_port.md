@@ -27,7 +27,7 @@ is about 1,100 cycles and the port about 80% busy.
 **What exists is not enough.** `mm_bram_port_p1.v` already reads a word a cycle, but by taking the BRAM's
 output register straight to the AXI read data: its own header says it is *for a memory that is
 simulated, not synthesized*, because a timing-closed design would register that path. It is selected by
-`PipelinedMemoryMod` / `BramViewP1` and used in `examples/ltbf_cg_mem_dse`. Registering the response
+`PipelinedMemoryMod` / `BramViewP1` and used in `studies/ltbf_cg_mem_dse`. Registering the response
 adds a cycle of latency; with one request outstanding that is back to two cycles a word. A
 synthesizable full-rate port therefore needs **both**:
 

@@ -15,7 +15,7 @@ starting a server.
     waveflow process                 # the generic process: choose a frame
     waveflow process stream_inband
     waveflow new-accel gain_clip --frame stream_inband
-    waveflow blind-test --prompt examples/mcp_test/tiny_test.md
+    waveflow blind-test --prompt evaluation/mcp_test/tiny_test.md
     waveflow skills list
     waveflow skills install              # into ./.claude/skills and ./.agents/skills
     waveflow init                        # set this project up for AI agents (skills, AGENTS.md, MCP)

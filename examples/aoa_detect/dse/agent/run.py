@@ -1,4 +1,4 @@
-"""run.py -- one agent run of the site's study: ``examples/dse_cg/run_agent.run_one`` with the site's adaptor
+"""run.py -- one agent run of the site's study: ``studies/dse_cg/run_agent.run_one`` with the site's adaptor
 (``adaptor.AoaSiteAdaptor``), its replay tables (``g1/``), its objective and its pre-registration (``prereg.py``).
 
     ( export ANTHROPIC_API_KEY="$(cat ~/.secrets/anthropic_api_key)"
@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from examples.aoa_detect.dse.agent.adaptor import AoaSiteAdaptor
     from examples.aoa_detect.dse.agent.policy import G1
-    from examples.dse_cg.run_agent import run_one
+    from studies.dse_cg.run_agent import run_one
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--arm", choices=("traditional", "waveflow"), required=True)

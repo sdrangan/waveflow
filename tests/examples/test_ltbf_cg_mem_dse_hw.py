@@ -1,4 +1,4 @@
-"""examples/ltbf_cg_mem_dse/hw: the engines' wrappers on the bus, in pysim (plans/ltbf_dse/ltbf_dse.md, Phase 4).
+"""studies/ltbf_cg_mem_dse/hw: the engines' wrappers on the bus, in pysim (plans/ltbf_dse/ltbf_dse.md, Phase 4).
 
 Each test builds the piece of the system it checks -- a software host on a crossbar with Shared Mem,
 the wrapper's memory-mapped device and the RespHub -- and runs it as the spec describes (§5): the
@@ -14,11 +14,11 @@ from typing import ClassVar
 import numpy as np
 import pytest
 
-from examples.ltbf_cg_mem_dse.hw.records import SRC_SYS, Resp
-from examples.ltbf_cg_mem_dse.hw.resp_hub import RespHub
-from examples.ltbf_cg_mem_dse.hw.sys_wrap import SysWrap
-from examples.ltbf_cg_mem_dse import scenario as sc
-from examples.ltbf_cg_mem_dse.ltbf_fixed import reg
+from studies.ltbf_cg_mem_dse.hw.records import SRC_SYS, Resp
+from studies.ltbf_cg_mem_dse.hw.resp_hub import RespHub
+from studies.ltbf_cg_mem_dse.hw.sys_wrap import SysWrap
+from studies.ltbf_cg_mem_dse import scenario as sc
+from studies.ltbf_cg_mem_dse.ltbf_fixed import reg
 from waveflow.hw.clock import Clock
 from waveflow.hw.hw_freerun import FreeRunMod
 from waveflow.hw.hw_system import DutTop, HwSystem
@@ -34,7 +34,7 @@ from waveflow.sw import SwHost
 #: The system tests build from a drop, and the drops are local data (not in git): without them they skip.
 needs_drops = pytest.mark.skipif(
     not (sc.DROPS_DIR / "drop_00001.npz").is_file(),
-    reason="the LTBF drops are local data (examples/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
+    reason="the LTBF drops are local data (studies/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
 )
 
 W = 64  # mm_host writes queue words of at most 64 bits (mm_host.py:427); the bus is 64-bit
@@ -148,7 +148,7 @@ VEC_BASE = 0x8002_0000
 def vec_system(vu_cfg, image_words: int, jobs: list):
     """The vector-unit wrapper, the RespHub, Shared Mem at bus address 0 and a host on one crossbar;
     the host sends *jobs* (``VecMemJob`` bursts)."""
-    from examples.ltbf_cg_mem_dse.hw.vec_wrap import VecWrap
+    from studies.ltbf_cg_mem_dse.hw.vec_wrap import VecWrap
 
     sim = Simulation()
     clk = Clock(freq=250e6)
@@ -175,7 +175,7 @@ def vec_system(vu_cfg, image_words: int, jobs: list):
     for k, s in enumerate(slaves):
         xbar.bind(f"slave_{k}", s)
     assign_address_ranges(slaves, ranges)
-    from examples.ltbf_cg_mem_dse.hw.vec_wrap import VecWrap as _VW
+    from studies.ltbf_cg_mem_dse.hw.vec_wrap import VecWrap as _VW
 
     vmap = MemSlaveLayout.of(_VW, mem_dwidth=W).at(VEC_BASE)
     hmap = MemSlaveLayout.of(RespHub, mem_dwidth=W).at(HUB_BASE)
@@ -200,10 +200,10 @@ def test_vector_unit_wrapper_runs_a_cg_step_from_shared_mem():
     vector-unit wrapper from Shared Mem: the programs and ``X, R, D, U`` in memory, one ``VecMemJob``
     in the Job FIFO, one ``Resp`` (``src`` 1, OK) after the outputs are in memory, and ``X, R, D, X_b``
     equal to the fixed-point chain's step (``linalg.cg.vec_step``) bit for bit."""
-    from examples.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
-    from examples.ltbf_cg_mem_dse.hw import programs as pg
-    from examples.ltbf_cg_mem_dse.hw.records import SRC_VEC
-    from examples.ltbf_cg_mem_dse.hw.vec_wrap import MAX_LD, MAX_ST, VecMemJob
+    from studies.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
+    from studies.ltbf_cg_mem_dse.hw import programs as pg
+    from studies.ltbf_cg_mem_dse.hw.records import SRC_VEC
+    from studies.ltbf_cg_mem_dse.hw.vec_wrap import MAX_LD, MAX_ST, VecMemJob
     from waveflow.linalg import cg as lcg
     from waveflow.linalg.lanes import from_words, nwords, to_words
     from waveflow.vecunit.asm import assemble
@@ -296,10 +296,10 @@ def test_vector_unit_wrapper_equalizes_a_chunk_by_affine_walks():
     affine walk (``base + r·wb``, stride ``wt``); ``x̂`` goes out a tile at a time.  Every tile equals
     ``equalize_fixed`` (proven equal to ``vecunit.model.run_job`` in step 3.1) bit for bit.
     """
-    from examples.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
-    from examples.ltbf_cg_mem_dse.hw import programs as pg
-    from examples.ltbf_cg_mem_dse.hw.records import SRC_VEC
-    from examples.ltbf_cg_mem_dse.hw.vec_wrap import VecMemJob
+    from studies.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
+    from studies.ltbf_cg_mem_dse.hw import programs as pg
+    from studies.ltbf_cg_mem_dse.hw.records import SRC_VEC
+    from studies.ltbf_cg_mem_dse.hw.vec_wrap import VecMemJob
     from waveflow.linalg.lanes import from_words, nwords, to_words
     from waveflow.vecunit.asm import assemble
 
@@ -437,8 +437,8 @@ def ingest_system(n_ant: int, J: int, depth: int, n_sym: int, script, *, km=8, n
     ``SystolicEngineMem``'s B layout (``block_major``), zero-padded past ``n_sc``."""
     from types import SimpleNamespace
 
-    from examples.ltbf_cg_mem_dse.hw.ingest import IngestDev
-    from examples.ltbf_cg_mem_dse.hw.records import IngestCfg
+    from studies.ltbf_cg_mem_dse.hw.ingest import IngestDev
+    from studies.ltbf_cg_mem_dse.hw.records import IngestCfg
     from waveflow.linalg.lanes import to_words
     from waveflow.linalg.systolic_engine_mem import block_major
 
@@ -603,7 +603,7 @@ def test_system_equals_the_fixed_chain(policy, sector, form, tmp_path):
     (5 own UEs: ``U_pad`` 8 under ``S`` = ``Mmax`` 16, padding rows in every tile) too, and the explicit
     form (``K = Ĥα'Ĥα'ᴴ`` once, from the SRS stage's ``Ĥα'ᴴ`` copy).  The replay
     file holds every host job's writes."""
-    from examples.ltbf_cg_mem_dse.hw import system as sy
+    from studies.ltbf_cg_mem_dse.hw import system as sy
 
     inp = sy.inputs(
         sy.SysParams(policy=policy, sector=sector, form=form, sym_period=1e-3)

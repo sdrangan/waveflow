@@ -21,7 +21,7 @@ possible.
 
 1. **Context is carried, not just read.**  *(Measured.)*  Everything an agent reads stays in its
    context and is re-sent, mostly from cache, on every later call.  In the with/without-Waveflow
-   bus test (`examples/mcp_test/scale_sum_func.md`), both agents started at ~20k tokens of fixed
+   bus test (`evaluation/mcp_test/scale_sum_func.md`), both agents started at ~20k tokens of fixed
    context.  The Waveflow agent read ~90k tokens of references during its specification stage,
    started its build stage at 142k, and spent 12.1M of its 14.4M input tokens in that stage:
    about twice as many calls as the baseline, each carrying about twice the context.  A read's

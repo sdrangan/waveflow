@@ -37,7 +37,7 @@ mem-stream (`MemWStream` with `emit_done`; `FirBlock`, `MemCopy`, `InterleaverIn
 Pairing keys by (design, module path) on the old and new tree over 44 designs gave 48 moves, none
 ambiguous, no collisions. Six committed records moved, two `mem_w_stream` directories in each of
 `examples/fir_block/calib/platforms/zynq7020_bfm_100mhz`, `waveflow/calib/platforms/zynq7020_bfm_100mhz`
-and `examples/mimo_cg/calib/platforms/xczu48dr_250mhz`, with `waveflow.calib.migrate_keys.apply_migration`
+and `studies/mimo_cg/calib/platforms/xczu48dr_250mhz`, with `waveflow.calib.migrate_keys.apply_migration`
 (records and their measured `signature` untouched, as in commit 40e8e00). `tests/calib/golden/module_keys.json`
 regenerated; `test_harmonize_equivalence` confirms no prediction moved. The 16 `cg_detector` records in
 the mimo_cg store resolve to no current structure *before* this change either (elaborating `CgDetector`

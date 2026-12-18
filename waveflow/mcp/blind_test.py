@@ -110,7 +110,7 @@ DEFAULT_ALLOWED_TOOLS: tuple[str, ...] = (
 #: The no-Waveflow arm (``--no-waveflow``): the same harness and allowlist, less every
 #: Waveflow entry, so the two arms differ only in Waveflow.  The plan's Stage 0 baseline.
 #: The arm is chosen here, in the first message, not in the spec: both arms read the SAME
-#: spec file (``examples/mcp_test/rotate_func.md``), which names no tooling.
+#: spec file (``evaluation/mcp_test/rotate_func.md``), which names no tooling.
 def baseline_allowed(allowed) -> list[str]:
     return [a for a in allowed if "waveflow" not in a.lower()]
 

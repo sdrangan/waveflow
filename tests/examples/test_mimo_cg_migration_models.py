@@ -13,11 +13,11 @@ from __future__ import annotations
 
 import pytest
 
-from examples.mimo_cg.hw import campaign as C
-from examples.mimo_cg.hw import migration as MG
-from examples.mimo_cg.hw import migration_models as MM
-from examples.mimo_cg.hw.space import HwConfig, read_bruteforce
-from examples.mimo_cg.mimo_cg import read_table, write_table
+from studies.mimo_cg.hw import campaign as C
+from studies.mimo_cg.hw import migration as MG
+from studies.mimo_cg.hw import migration_models as MM
+from studies.mimo_cg.hw.space import HwConfig, read_bruteforce
+from studies.mimo_cg.mimo_cg import read_table, write_table
 
 #: The model file as frozen at step 9.4e, before any brute-force build on the components ran.
 FROZEN_SHA256 = "8f4a342f28dfcf2c5e0ae480d4b4f0c65769c57eda74782a1c500a10c84f2ac3"
@@ -79,7 +79,7 @@ def test_the_campaign_runs_the_subgrid_on_the_components():
 
 
 def test_the_role_is_measured_as_the_brute_force(tmp_path, monkeypatch):
-    from examples.mimo_cg.hw import measure as M
+    from studies.mimo_cg.hw import measure as M
 
     calls = []
     monkeypatch.setattr(

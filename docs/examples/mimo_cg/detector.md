@@ -120,9 +120,9 @@ flowchart LR
   as often as it reads (twice each): HLS couples the reader's and writer's firing counts through
   the `m_axi` pointer FIFOs, and an unbalanced design stalls after a few jobs, at RTL only.
 
-The Python classes are in `examples/mimo_cg/hw/detector.py`; the hand-written glue tasks are in
-`examples/mimo_cg/hw/cpp/`. The top-level C++, the synthesis script and the RTL testbench are
-generated from the Python graph (`examples/mimo_cg/hw/build.py`).
+The Python classes are in `studies/mimo_cg/hw/detector.py`; the hand-written glue tasks are in
+`studies/mimo_cg/hw/cpp/`. The top-level C++, the synthesis script and the RTL testbench are
+generated from the Python graph (`studies/mimo_cg/hw/build.py`).
 
 ### Parameters
 
@@ -153,9 +153,9 @@ Within a job the two cores take turns, so only one job computes at a time.
 
 ## Verification
 
-One golden, `cg_fixed` in `examples/mimo_cg/mimo_cg_fixed.py`, is checked at every level:
+One golden, `cg_fixed` in `studies/mimo_cg/mimo_cg_fixed.py`, is checked at every level:
 
-- **C++ reference:** `examples/mimo_cg/cpp/cg_ref.h` matches the golden in Vitis C-simulation.
+- **C++ reference:** `studies/mimo_cg/cpp/cg_ref.h` matches the golden in Vitis C-simulation.
 - **pysim:** the detector's Python model matches the golden at K = 4, 8 and 16, at every iteration
   count.
 - **csynth:** every size meets 4 ns.
@@ -171,23 +171,23 @@ pytest -m vitis -rs tests/examples/test_mimo_cg_hw_detector.py   # csynth at 4 n
 pytest -m xsi -rs tests/examples/test_mimo_cg_hw_detector.py     # RTL, bit-exact (after csynth)
 ```
 
-Builds go to `examples/mimo_cg/hw/build/` (not committed).
+Builds go to `studies/mimo_cg/hw/build/` (not committed).
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Bit-exact golden | `examples/mimo_cg/mimo_cg_fixed.py`; the CG model in `waveflow/linalg/cg.py`; C++ reference `examples/mimo_cg/cpp/cg_ref.h` |
-| Link simulator and reference detectors | `examples/mimo_cg/mimo_link.py`, `detectors.py`, `mimo_cg.py` |
-| The detector | `examples/mimo_cg/hw/detector.py`, `common.py`, `cpp/`, `build.py` |
+| Bit-exact golden | `studies/mimo_cg/mimo_cg_fixed.py`; the CG model in `waveflow/linalg/cg.py`; C++ reference `studies/mimo_cg/cpp/cg_ref.h` |
+| Link simulator and reference detectors | `studies/mimo_cg/mimo_link.py`, `detectors.py`, `mimo_cg.py` |
+| The detector | `studies/mimo_cg/hw/detector.py`, `common.py`, `cpp/`, `build.py` |
 | The components | `waveflow/linalg/`; guide in [linear algebra](../../guide/dsp/linalg_common.md) |
 | Tests | `tests/examples/test_mimo_cg_*.py` |
-| The design-space study | `examples/mimo_cg/hw/` and `examples/mimo_cg/tools/`; tables in `examples/mimo_cg/paper_data/` |
+| The design-space study | `studies/mimo_cg/hw/` and `studies/mimo_cg/tools/`; tables in `studies/mimo_cg/paper_data/` |
 
 The example also carried a design-space study: an accuracy sweep, calibrated cost models, an
 exploration checked against a 1,440-build brute force, and a re-measurement on the components. Its
 plan, with every decision and result, is `plans/mimo_cg/mimo_cg_paper_sims.md`.
 
 The CG iteration diagram comes from `python docs/examples/mimo_cg/make_diagrams.py`. The BER figure
-is a copy of one the accuracy analysis renders (`python -m examples.mimo_cg.mimo_cg_accuracy_analysis`
-writes all of them to `examples/mimo_cg/results/figures/`).
+is a copy of one the accuracy analysis renders (`python -m studies.mimo_cg.mimo_cg_accuracy_analysis`
+writes all of them to `studies/mimo_cg/results/figures/`).

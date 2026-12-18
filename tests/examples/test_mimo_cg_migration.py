@@ -7,7 +7,7 @@ its comparison, pre-registered before any of its builds runs (no toolchain).
   the conjugated operand changes the multiplies' binding), and a detector's block RAM moves only
   with its ``A`` channel's shape.  The three default detectors' predictions are what their step 9.2b
   csynth gave (Vitis HLS 2024.1).
-* :func:`~examples.mimo_cg.hw.migration.compare`, on tables where every build came out as
+* :func:`~studies.mimo_cg.hw.migration.compare`, on tables where every build came out as
   predicted and every other number unchanged, passes every criterion and does not fire the
   trigger; each criterion catches a number moved past its bound.
 """
@@ -18,8 +18,8 @@ import shutil
 
 import pytest
 
-from examples.mimo_cg.hw import migration as MG
-from examples.mimo_cg.mimo_cg import read_table, write_table
+from studies.mimo_cg.hw import migration as MG
+from studies.mimo_cg.mimo_cg import read_table, write_table
 
 
 def test_the_committed_list_is_what_the_code_regenerates(tmp_path):
@@ -190,7 +190,7 @@ def test_every_difference_in_the_committed_comparison_has_its_cause():
 def test_the_migration_merges_into_its_own_tables(tmp_path):
     import json
 
-    from examples.mimo_cg.hw import campaign as C
+    from studies.mimo_cg.hw import campaign as C
     from tests.examples.test_mimo_cg_hw_measure import _fake_record
 
     points = tmp_path / "points"

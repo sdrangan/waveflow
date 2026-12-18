@@ -1,4 +1,4 @@
-"""examples/dse_cg/run_agent.py, the agent harness (plan step 7), without an agent: the container
+"""studies/dse_cg/run_agent.py, the agent harness (plan step 7), without an agent: the container
 wrapper's environment allowlist, the shell-command flags, the settings rule (a scored run needs the
 pre-registration frozen), and one whole run with a stand-in agent -- a fake ``query`` that drives
 ``dselib`` over HTTP to the service ``run_one`` started, on a synthetic G1 table -- recorded and scored.
@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("claude_agent_sdk")
 
-from examples.dse_cg import run_agent as ra
+from studies.dse_cg import run_agent as ra
 
 
 def test_the_wrapper_forwards_only_the_allowlist(tmp_path):
@@ -51,7 +51,7 @@ def test_shell_commands_naming_the_outside_are_flagged():
 
 
 def test_a_scored_run_needs_the_pre_registration_frozen(monkeypatch):
-    from examples.dse_cg import prereg
+    from studies.dse_cg import prereg
 
     monkeypatch.setattr(prereg, "DATE", None)
     with pytest.raises(SystemExit, match="not frozen"):
@@ -61,7 +61,7 @@ def test_a_scored_run_needs_the_pre_registration_frozen(monkeypatch):
 
 
 def test_an_exploratory_objective_runs_only_as_a_pilot():
-    from examples.dse_cg import deadline, prereg
+    from studies.dse_cg import deadline, prereg
 
     o = deadline.OBJECTIVES[0]
     assert ra.find_objective(o["id"], pilot=True) is o
@@ -77,8 +77,8 @@ def test_an_exploratory_objective_runs_only_as_a_pilot():
 def test_a_run_is_recorded_and_scored(tmp_path, monkeypatch):
     import claude_agent_sdk as sdk
 
-    from examples.dse_cg import score
-    from examples.dse_cg.prereg import OBJECTIVES
+    from studies.dse_cg import score
+    from studies.dse_cg.prereg import OBJECTIVES
     from tests.examples.test_dse_cg_service import (
         OPT0,
         OPT0_LUT,
@@ -95,7 +95,7 @@ def test_a_run_is_recorded_and_scored(tmp_path, monkeypatch):
 
     async def fake_query(*, prompt, options):
         """The stand-in agent: what a run's agent does through the skill, in four calls."""
-        from examples.dse_cg.skill.dse import dselib
+        from studies.dse_cg.skill.dse import dselib
 
         seen.update(prompt=prompt, cwd=options.cwd, env=dict(options.env), skills=options.skills,
                     sources=options.setting_sources, disallowed=options.disallowed_tools)
@@ -150,7 +150,7 @@ def test_a_session_kept_open_after_submit_does_not_hang(tmp_path, monkeypatch):
     synthetic_table(table, d)
 
     async def fake_query(*, prompt, options):
-        from examples.dse_cg.skill.dse import dselib
+        from studies.dse_cg.skill.dse import dselib
 
         yield sdk.SystemMessage("init", {"skills": ["dse"]})
         monkeypatch.setattr(dselib, "_SERVICE", options.env["DSE_SERVICE"])

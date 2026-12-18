@@ -1,4 +1,4 @@
-"""examples/dse_cg's service and dselib, on a stand-in backend (plans/dse_cg.md step 3, no toolchain).
+"""studies/dse_cg's service and dselib, on a stand-in backend (plans/dse_cg.md step 3, no toolchain).
 
 The rules of the service -- the cache by identity, what each change is charged, the budget, the arm,
 the submit rule, ``results()`` ready for a data frame, and dselib's two transports -- checked on the
@@ -13,8 +13,8 @@ import threading
 
 import pytest
 
-from examples.dse_cg import service as sv
-from examples.dse_cg.ltbf_cg_mem import GRID, LtbfCgMemAdaptor
+from studies.dse_cg import service as sv
+from studies.dse_cg.ltbf_cg_mem import GRID, LtbfCgMemAdaptor
 
 COST = {"golden": 30.0, "pysim": 2.0, "hls_estimate": 120.0, "synth": 600.0, "build": 300.0,
         "simulate": 700.0}
@@ -169,7 +169,7 @@ def test_submit_needs_synthesis_and_the_objective_s_rtl_runs():
 
 def test_submit_needs_the_run_at_the_objective_s_workload_parameters():
     """A constraint stated ``at`` a workload parameter (``t`` 2) needs the run at it, not the default."""
-    from examples.dse_cg.prereg import OBJECTIVES
+    from studies.dse_cg.prereg import OBJECTIVES
 
     obj = next(o for o in OBJECTIVES if o["id"] == "dsp_tupd4_t2_loss03")
     s = _service(objective=obj)
@@ -190,7 +190,7 @@ def test_results_need_no_further_work_for_a_data_frame():
 
 
 def test_dselib_in_process_and_over_http(monkeypatch):
-    from examples.dse_cg.skill.dse import dselib
+    from studies.dse_cg.skill.dse import dselib
 
     s = _service()
     dselib.bind(s)
@@ -315,9 +315,9 @@ def test_the_scripted_policies_find_the_optimum(arm):
     """Both policies submit a design of the first objective within 5% of its optimum -- the Waveflow
     one the optimum, the traditional one a design the kernels' estimate cannot tell from it (two
     banks: its crossbar is not a kernel) -- and the Waveflow one verifies fewer."""
-    from examples.dse_cg import policies
-    from examples.dse_cg.prereg import OBJECTIVES
-    from examples.dse_cg.skill.dse import dselib
+    from studies.dse_cg import policies
+    from studies.dse_cg.prereg import OBJECTIVES
+    from studies.dse_cg.skill.dse import dselib
 
     obj = OBJECTIVES[0]                             # min LUT s.t. T_upd <= 5 ms (t 3), loss <= 0.1 dB
     be = Synthetic()
@@ -357,9 +357,9 @@ def test_the_traditional_rule_corrects_its_estimate_on_one_synthesis(calibrate):
     """Minimize T_upd under a LUT limit that only the smallest designs meet (20,000; the smallest
     estimate is over 30,000): corrected by one synthesis, the traditional policy finds the fastest design
     under the limit; uncorrected, it removes every design and submits nothing (step 6's ablation)."""
-    from examples.dse_cg import policies
-    from examples.dse_cg.prereg import OBJECTIVES
-    from examples.dse_cg.skill.dse import dselib
+    from studies.dse_cg import policies
+    from studies.dse_cg.prereg import OBJECTIVES
+    from studies.dse_cg.skill.dse import dselib
 
     obj = {**OBJECTIVES[1], "id": "tupd_lut20k",
            "subject_to": [{**c, "value": 20_000} if c["metric"] == "lut" else c for c in OBJECTIVES[1]["subject_to"]]}
@@ -414,8 +414,8 @@ def test_scripted_runs_on_replay_are_scored(tmp_path):
     """Plan step 6 end to end on a synthetic G1: both policies on the replay backend, recorded, and
     scored by ``score.summarize`` -- each reaches the target, the Waveflow one with fewer RTL runs, and
     every number either report states is backed by its ledger."""
-    from examples.dse_cg import policies, score
-    from examples.dse_cg.prereg import OBJECTIVES
+    from studies.dse_cg import policies, score
+    from studies.dse_cg.prereg import OBJECTIVES
 
     d = Design()
     table = tmp_path / "table"

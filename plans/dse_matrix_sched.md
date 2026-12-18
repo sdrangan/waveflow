@@ -77,7 +77,7 @@ paper's threats to validity (FPGA reviewers will ask "why not run it on the boar
 
 ## 3. The problem: a matrix scheduler
 
-Built on the LTBF receiver (`plans/ltbf_dse/ltbf_dse.md` Section 1.1; `examples/ltbf_cg_mem_dse`): CG
+Built on the LTBF receiver (`plans/ltbf_dse/ltbf_dse.md` Section 1.1; `studies/ltbf_cg_mem_dse`): CG
 solves against the interference-plus-noise covariance, `Q̂ = I + ĤαĤαᴴ`, `Q̂Aᵢ = Ĥᵢ`. In this variant
 the whitening matrix (the user calls it R̂) depends on **which users are active in a resource block (RB)**,
 so it is computed per user set.
@@ -142,7 +142,7 @@ ground truth.
 ## 5. Arms and fairness
 
 Carried from `plans/dse_cg.md` (its fairness rules and the service, ledger, replay, scoring and agent harness
-in `examples/dse_cg/`), plus:
+in `studies/dse_cg/`), plus:
 
 - **Both arms:** the untimed bit-exact model (fast), the hardware pre-built and verified, synthesis and RTL
   simulation (slow), the same budget, the same documentation. **The Waveflow arm also gets pysim.** The
@@ -525,13 +525,13 @@ measure the following, with the tool version and the machine next to every numbe
 | phase | what | done when |
 |---|---|---|
 | 0 | The open decisions of Section 9 answered by the user; this plan accepted | the decisions recorded here |
-| 1 | **The algorithm, untimed (Python):** the user scheduler (fixed), candidate sets per window, R̂(S) for any set S, the closest-superset rule, the no-whitening fallback, the genie, the SINR loss; over the Sionna Denver drops (`examples/ltbf_cg_mem_dse/data/drops/`, cached; numpy only) | the brackets (all exact / none) and two scripted policies scored |
+| 1 | **The algorithm, untimed (Python):** the user scheduler (fixed), candidate sets per window, R̂(S) for any set S, the closest-superset rule, the no-whitening fallback, the genie, the SINR loss; over the Sionna Denver drops (`studies/ltbf_cg_mem_dse/data/drops/`, cached; numpy only) | the brackets (all exact / none) and two scripted policies scored |
 | 2 | **The engine** (Section 7, item 4; the first engine, B1, is built and measured by Stages E0-E3 of Section 7a, before Phase 1): the job interface (set, iterations, tolerance), the pool, the shared memory; pysim and RTL; gates asserting counts; then **its fast mode** (Section 7, item 6) | the engine at RTL bit-exact against pysim, its cycles within the targets; the fast mode equal to the interpreter-backed pysim, bits and cycles, and a window in tens of ms |
 | 3 | **Preconditions 1-3**: pysim's decision gaps (Stage 7 built; Stage 8, word against burst, built 2026-11-22); the decision tables at the study's width and frame; the A53 pricing of a scheduler; the harness's refusal of an untimed run | pysim's idle cycles equal RTL's at the study's configuration; an uncalibrated run refused |
 | 4 | **One policy, both backends** (Section 5) | a scripted policy runs unchanged in pysim and at RTL, the same RBs covered |
 | 5 | **Scripted baselines:** greedy coverage by probability; insurance superset first; iteration-count sweeps. The agent must beat these | their scores on held-out windows |
 | 6 | **Sizing.** Ground truth: the evaluator's long RTL runs for a tail (windows needed for a p99 at the target's precision, RTL hours a design). The agent's side: pysim's wall time a window with the fast mode, so a policy evaluation fits the budget (Section 6: ~7 h a 10,000-window tail without it) | the cost a submitted design and a policy evaluation, and whether both are affordable |
-| 7 | **The agent harness:** reuse `examples/dse_cg/` (service, ledger, `run_agent.py`, `score.py`, sandbox); the task text, rubric and objectives fixed in **waveflow-eval** (Section 9, item 6) before any run | pilots valid in both arms |
+| 7 | **The agent harness:** reuse `studies/dse_cg/` (service, ledger, `run_agent.py`, `score.py`, sandbox); the task text, rubric and objectives fixed in **waveflow-eval** (Section 9, item 6) before any run | pilots valid in both arms |
 | 8 | **S1, then S2:** pilots, pre-registration (budget, model, effort, k, N), N runs per arm | scored from the ledgers |
 
 ## 9. Open -- to settle with the user before Phase 1
@@ -558,10 +558,10 @@ measure the following, with the tool version and the machine next to every numbe
 ## 10. Files to read
 
 - `plans/dse_cg.md` -- the service, the fairness rules, G1, the pilots and the tight-deadline experiment (its
-  progress log, 2026-11-07 to 11-12); `examples/dse_cg/` (`service.py`, `score.py`, `run_agent.py`, `brief.py`,
+  progress log, 2026-11-07 to 11-12); `studies/dse_cg/` (`service.py`, `score.py`, `run_agent.py`, `brief.py`,
   `prereg.py`, `policies.py`); `docs/guide/dse/`.
 - `plans/ltbf_dse/ltbf_dse.md` (Sections 1.1-1.4: the algorithm, the architecture, the scheduler) and
-  `examples/ltbf_cg_mem_dse/`.
+  `studies/ltbf_cg_mem_dse/`.
 - `plans/dse_arch.md` -- the architecture-exploration plan; its review (Section 11 D) says what is stale.
 - `plans/toy_shared_memory.md` -- question 3 (do baseline agents write their own simulator; how good is it)
   is the same question this study asks on a real design.

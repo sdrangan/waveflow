@@ -1,4 +1,4 @@
-"""examples/ltbf_cg_mem_dse/hw/sched.py and graphs.py: the host's scheduler (plan step 4.4, AC10 unit tests).
+"""studies/ltbf_cg_mem_dse/hw/sched.py and graphs.py: the host's scheduler (plan step 4.4, AC10 unit tests).
 
 The scheduler runs here on a small event bench (:class:`Bench`), not pysim: two engines with Job FIFOs
 and a service time a job, the Resp FIFO (its occupancy watched, never bounded, so an overflow is seen
@@ -17,9 +17,9 @@ from dataclasses import replace
 
 import pytest
 
-from examples.ltbf_cg_mem_dse.hw.graphs import LT, RT, Dims, Graph, long_term, real_time
-from examples.ltbf_cg_mem_dse.hw.records import SRC_INGEST, SRC_SYS, SRC_VEC
-from examples.ltbf_cg_mem_dse.hw.sched import (
+from studies.ltbf_cg_mem_dse.hw.graphs import LT, RT, Dims, Graph, long_term, real_time
+from studies.ltbf_cg_mem_dse.hw.records import SRC_INGEST, SRC_SYS, SRC_VEC
+from studies.ltbf_cg_mem_dse.hw.sched import (
     MemoryPlanError,
     Scheduler,
     footprint,

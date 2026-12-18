@@ -1,10 +1,10 @@
-"""Step 8.4's study tooling (``examples/mimo_cg/hw/cg_cal.py``): the pre-registered builds."""
+"""Step 8.4's study tooling (``studies/mimo_cg/hw/cg_cal.py``): the pre-registered builds."""
 
 from __future__ import annotations
 
 from collections import Counter
 
-from examples.mimo_cg.hw import cg_cal as CC
+from studies.mimo_cg.hw import cg_cal as CC
 from tests.linalg.legacy import _cg_unit_bench as UB
 from waveflow.linalg.message import Status
 

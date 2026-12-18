@@ -46,7 +46,7 @@ dev = [
 sionna = [
     "sionna-rt>=2.2,<3",
 ]
-# The DSE study's agent harness (examples/dse_cg/run_agent.py, plans/dse_cg.md step 7).  Pinned: the
+# The DSE study's agent harness (studies/dse_cg/run_agent.py, plans/dse_cg.md step 7).  Pinned: the
 # SDK bundles the Claude Code that runs every agent, which the study pre-registers.
 dse = [
     "claude-agent-sdk==0.2.179",
@@ -118,7 +118,7 @@ include-package-data = true
 "waveflow.board" = ["boards/**", "tcl/**"]
 "examples.regmap.board" = ["bd/*.tcl"]
 "examples.stream_inband.board" = ["bd/*.tcl"]
-# `legacy/*.h`: the retired units' task bodies (waveflow.linalg.legacy, used by examples/mimo_cg).
+# `legacy/*.h`: the retired units' task bodies (waveflow.linalg.legacy, used by studies/mimo_cg).
 "waveflow.build" = ["xsi/**", "rtl/**", "legacy/*.h", "*.h", "*.hpp", "*.tpp", "*.cpp"]
 # The processor model's calibration kernels are C programs (plus their shared header) that the gem5
 # runner compiles; without this a pip-installed waveflow could not calibrate a new platform.

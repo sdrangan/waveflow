@@ -1,7 +1,7 @@
 """Step 7.2: the bit-exact model of the matrix multiply (``waveflow.linalg.matmul``).
 
 Two independent checks: the golden vectors frozen from the example's ``mm_step`` at ``6a2cdca``
-(``data/mm_golden.npz``, written by ``examples/mimo_cg/tools/freeze_mm_golden.py``), and a
+(``data/mm_golden.npz``, written by ``studies/mimo_cg/tools/freeze_mm_golden.py``), and a
 reference that multiplies Python integers one product at a time and rounds with
 ``fixputils.quantize``.
 """

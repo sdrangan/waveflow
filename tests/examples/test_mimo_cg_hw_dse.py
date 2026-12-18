@@ -12,8 +12,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from examples.mimo_cg.hw import dse, space
-from examples.mimo_cg.mimo_cg import read_table
+from studies.mimo_cg.hw import dse, space
+from studies.mimo_cg.mimo_cg import read_table
 
 
 @pytest.fixture(scope="module")

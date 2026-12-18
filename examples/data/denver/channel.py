@@ -14,7 +14,7 @@ band's grid; :func:`power_control` sets each UE's serving sector and transmit sc
   below the target range is in outage; the rest are scaled so the SNR summed over the array lands
   at ``min(SNR at full power, upper target)``, with the noise normalised to unit variance.
 
-**Provenance.** The general part of ``examples/ltbf_cg_mem_dse/ltbf_link.py`` (the LTBF CG DSE
+**Provenance.** The general part of ``studies/ltbf_cg_mem_dse/ltbf_link.py`` (the LTBF CG DSE
 study), which follows the SALSA LTBF paper's ``ray_tracing.py`` (``control_ue_power``,
 ``compute_mimo_matrix``).  The study's SRS draw and long-term statistics stay there.
 """

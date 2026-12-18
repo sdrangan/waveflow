@@ -551,7 +551,7 @@ R 4, C 8, L 4`). Guide: `docs/guide/dsp/systolic/systolic_engine.md`. Gates: `te
   ~270 of the engine).
 - **Docs restructured** (2026-10-19, user): `SystolicUnit` retired from the guide -- pages: index (which
   module), `systolic_theory` (one panel, the bounds, memory), `systolic_engine`, `systolic_engine_mem`;
-  the unit's timing and resource tests deleted, its functional tests and all of `examples/mimo_cg`'s
+  the unit's timing and resource tests deleted, its functional tests and all of `studies/mimo_cg`'s
   quarantined (`_Q_CG`) until mimo_cg moves to the engine (the student's). `docs/examples/systolic`
   (timing and resource model, from the harnesses) comes with the calibration.
 - **Overnight 2026-10-20 (branch `systolic-panels`), all Vitis 2025.1, all exact, all meeting 4 ns:**

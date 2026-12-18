@@ -12,14 +12,14 @@ A. THE STAGE8 WORKTREE (all its commits are on origin/main)
 B. ~/ali (Ali has graduated; the inventory is in the session "Locating Ali's large data directory")
    1. RESCUE (copy, never move, before any delete) into ~/sundeep/archive/ali_2026-12/, keeping each path relative to ~/ali, with rsync -a:
       - waveflow/examples/ltbf_cg_seq_dse/ (whole)
-      - waveflow/examples/ltbf_cg_mem_dse/data/ (whole, including a53_ltbf and spikes)
-      - waveflow/examples/ltbf_cg_mem_dse/paper_data/
-      - waveflow/examples/mimo_cg/results/
-      - from waveflow/examples/ltbf_cg_mem_dse/hw/build: grid/, points/, golden/, retime/, and reports/ and logs/ (small result folders only; no projects, no xsi_work)
+      - waveflow/studies/ltbf_cg_mem_dse/data/ (whole, including a53_ltbf and spikes)
+      - waveflow/studies/ltbf_cg_mem_dse/paper_data/
+      - waveflow/studies/mimo_cg/results/
+      - from waveflow/studies/ltbf_cg_mem_dse/hw/build: grid/, points/, golden/, retime/, and reports/ and logs/ (small result folders only; no projects, no xsi_work)
       - any other examples/*/hw/reports and logs
       - waveflow/docs/me/
       - any other git-ignored file under ~/ali/waveflow that is not build output, a venv or a cache (list with git -C ~/ali/waveflow status --ignored --short; say what you added)
-      Also copy examples/ltbf_cg_mem_dse/data/a53_ltbf and spikes into ~/sundeep/waveflow/examples/ltbf_cg_mem_dse/data/ (rsync -a --ignore-existing; report any name clash), and run tests/examples/test_ltbf_cg_mem_dse_cpu.py there.
+      Also copy studies/ltbf_cg_mem_dse/data/a53_ltbf and spikes into ~/sundeep/waveflow/studies/ltbf_cg_mem_dse/data/ (rsync -a --ignore-existing; report any name clash), and run tests/examples/test_ltbf_cg_mem_dse_cpu.py there.
       Verify each copy: diff -rq against its source, file counts and du.
    2. CHECK: find ~/sundeep -xdev -type l -lname '*ali*', and grep project files under ~/sundeep for "ali/waveflow" and "ali/waveflow-cpu": nothing may point into what is deleted (the sounder project's path into ~/ali/sounder_rfsoc is fine; that stays). Re-check, after git fetch, that ~/ali/waveflow and ~/ali/waveflow-cpu have nothing uncommitted and every local branch tip on a remote. Any hit: stop and report.
    3. DELETE only:

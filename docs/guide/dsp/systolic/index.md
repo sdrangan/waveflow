@@ -40,4 +40,4 @@ The key difference is where the operands live:
   performance, limits.
 
 The older `SystolicUnit` (`waveflow/linalg/legacy/systolic.py`), which the engine supersedes, is retired: it
-remains only for `examples/mimo_cg` ([Retired Components](../legacy/index.md)).
+remains only for `studies/mimo_cg` ([Retired Components](../legacy/index.md)).

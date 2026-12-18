@@ -1,6 +1,6 @@
 """systolic.py — the first systolic matrix multiply (retired): its core, command and formats.
 
-**Retired.**  ``SystolicCore`` and ``SystolicUnit`` are kept for ``examples/mimo_cg``, the study that
+**Retired.**  ``SystolicCore`` and ``SystolicUnit`` are kept for ``studies/mimo_cg``, the study that
 used them; new designs use :class:`~waveflow.linalg.systolic_engine.SystolicEngine` and
 :class:`~waveflow.linalg.systolic_engine_mem.SystolicEngineMem` (:mod:`waveflow.linalg.legacy`).
 
@@ -103,7 +103,7 @@ UNIT_HEADERS = ("systolic_rx_task.h", "systolic_load_task.h", "systolic_store_ta
 #: Bits of the core's command stream: one :class:`SystolicCmd` per word.
 CMD_BITS = 64
 FORMS = mm.FORMS
-#: The shared traits builders under their first names (``examples/mimo_cg`` and the tests use them).
+#: The shared traits builders under their first names (``studies/mimo_cg`` and the tests use them).
 core_traits = systolic_traits
 io_traits = systolic_io_traits
 _check_signed = check_signed

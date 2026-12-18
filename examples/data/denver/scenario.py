@@ -26,7 +26,7 @@ the array.
 Tracing needs ``pip install -e ".[sionna]"`` (CPU is fine).  ``python -m examples.data.denver.scenario
 --first 1 --count 10`` traces drops 1-10 into ``examples/data/denver/drops/`` (gitignored).
 
-**Provenance.** Copied from ``examples/ltbf_cg_mem_dse/scenario.py`` (the LTBF CG DSE study), with
+**Provenance.** Copied from ``studies/ltbf_cg_mem_dse/scenario.py`` (the LTBF CG DSE study), with
 the scene path moved to this directory and the output directory made an argument.
 """
 

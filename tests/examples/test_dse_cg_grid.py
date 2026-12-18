@@ -1,4 +1,4 @@
-"""examples/dse_cg/grid.py's re-timing of the runs G1 did not time at its condition, on synthetic rows
+"""studies/dse_cg/grid.py's re-timing of the runs G1 did not time at its condition, on synthetic rows
 (plans/dse_cg.md, the row of 2026-11-11): which runs are off it, which re-timed runs count, and the
 table's tool time for them.  No toolchain."""
 
@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from examples.dse_cg import grid
+from studies.dse_cg import grid
 
 
 def _run(key, at, wall, *, build=True, status="ok", cycles=1000):

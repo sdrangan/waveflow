@@ -706,11 +706,11 @@ def test_the_rf_guide_names_the_part_its_examples_target():
 
 
 # ---------------------------------------------------------------------------
-# The linear-algebra study's committed tables (examples/mimo_cg/paper_data/), read by the CG page's
+# The linear-algebra study's committed tables (studies/mimo_cg/paper_data/), read by the CG page's
 # checks below.
 # ---------------------------------------------------------------------------
 
-_LINALG_DATA = REPO / "examples" / "mimo_cg" / "paper_data"
+_LINALG_DATA = REPO / "studies" / "mimo_cg" / "paper_data"
 
 
 def _linalg_rows(name: str) -> list:
@@ -797,7 +797,7 @@ def test_cg_page_quotes_the_figures_it_states_in_prose():
     timing and the golden vectors."""
     import json
 
-    from examples.mimo_cg.hw.cg_cal import VALUES
+    from studies.mimo_cg.hw.cg_cal import VALUES
     from waveflow.linalg import cg, cost
     from waveflow.linalg.legacy import cg_cost
     from waveflow.linalg.legacy.cg_vector import CgOp, CgVectorUnit

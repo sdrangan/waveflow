@@ -4,13 +4,13 @@ parent: Reference
 nav_order: 12.8
 has_children: true
 audience: python
-summary: "Design-space exploration by an AI agent: given a fixed architecture, choose its parameters to meet an objective within a budget of tool time, using an untimed bit-exact simulation, synthesis, RTL simulation and, in Waveflow, pysim. What DSE is, why this section covers the parametric kind, and the running example (the LTBF receiver's shared-memory system, examples/ltbf_cg_mem_dse, explored in examples/dse_cg)."
+summary: "Design-space exploration by an AI agent: given a fixed architecture, choose its parameters to meet an objective within a budget of tool time, using an untimed bit-exact simulation, synthesis, RTL simulation and, in Waveflow, pysim. What DSE is, why this section covers the parametric kind, and the running example (the LTBF receiver's shared-memory system, studies/ltbf_cg_mem_dse, explored in studies/dse_cg)."
 ---
 
 # Agentic DSE
 
 This section is written alongside the experiment it describes
-([`examples/dse_cg`](../../../examples/dse_cg/README.md), plan
+([`studies/dse_cg`](../../../studies/dse_cg/README.md), plan
 [`plans/dse_cg.md`](../../../plans/dse_cg.md)). The flow on the real tools -- the design's adaptor,
 the service on the live backend, `dselib` and the generated `DSE.md` -- is written; the measured grid,
 replay and the experiment's runs come next.
@@ -61,13 +61,13 @@ and measures how much tool time each needs to find a good design.
 ## The running example
 
 The running example is the **LTBF system** of
-[`examples/ltbf_cg_mem_dse`](../../../examples/ltbf_cg_mem_dse/hw/system.py) (its plan,
+[`studies/ltbf_cg_mem_dse`](../../../studies/ltbf_cg_mem_dse/hw/system.py) (its plan,
 [`plans/ltbf_dse/ltbf_dse.md`](../../../plans/ltbf_dse/ltbf_dse.md)): the long-term beamforming
 receiver on a shared-memory accelerator. A CPU schedules jobs onto a systolic engine and a vector
 unit, which solve each sector's conjugate-gradient system and equalize every symbol, with an Ingest
 DMA and one shared memory on one crossbar. It has five build parameters (the antenna array, the
 systolic array's rows and columns, the word width and the vector unit's lanes). The DSE work on it
-lives in [`examples/dse_cg`](../../../examples/dse_cg/README.md).
+lives in [`studies/dse_cg`](../../../studies/dse_cg/README.md).
 
 ## The pages
 

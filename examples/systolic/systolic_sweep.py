@@ -52,7 +52,7 @@ POINTS = {
 
 
 #: plans/calib_2025_1.md Stage 2 (pre-registered 2026-11-05): the engine as the LTBF system builds it
-#: (``engine_cfg`` in ``examples/ltbf_cg_mem_dse/hw/system.py``, at its default ``W`` 16), on
+#: (``engine_cfg`` in ``studies/ltbf_cg_mem_dse/hw/system.py``, at its default ``W`` 16), on
 #: ``SystolicEngineMem``: the four array shapes of its DSE, ``Mmax`` 16, ``Kmax = Nmax = c = 8``,
 #: ``L = max(4, R)``, 64-bit words of 16-bit lanes, and ``Pmax`` for N_rx 64 (22: the long dimension
 #: is the 176 columns, not the 64 antennas) and for N_rx 256 (32), each with the formats the system

@@ -11,7 +11,7 @@ import math
 import numpy as np
 import pytest
 
-from examples.mimo_cg.mimo_link import (
+from studies.mimo_cg.mimo_link import (
     MODULATIONS,
     Qam,
     awgn_ber,

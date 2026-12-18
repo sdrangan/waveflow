@@ -18,10 +18,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.mimo_cg.hw import estimate as E
-from examples.mimo_cg.hw import measure as M
-from examples.mimo_cg.hw import models as MD
-from examples.mimo_cg.hw.space import HwConfig, full_space, replace
+from studies.mimo_cg.hw import estimate as E
+from studies.mimo_cg.hw import measure as M
+from studies.mimo_cg.hw import models as MD
+from studies.mimo_cg.hw.space import HwConfig, full_space, replace
 
 # --- the counted rules -------------------------------------------------------------------------
 
@@ -116,7 +116,7 @@ def test_a_held_out_row_cannot_reach_the_fit(tmp_path, refit):
     """The fit reads ``fit`` rows only: absurd rows of the other role change nothing, whichever
     top they belong to.  (The committed tables now hold real held-out rows too, so the refit test
     above is the same guard on real data.)"""
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.mimo_cg import read_table
 
     for name in ("hw_builds", "hw_modules", "hw_cycles"):
         src = MD.PAPER_DATA / f"{name}.csv"
@@ -269,7 +269,7 @@ def test_python_simulation_takes_the_cores_cycle_models(c, monkeypatch):
     the systolic core -- its timed phases: copy ``B`` (from the block's acquire: it waits for the
     vector core's ``P``) and sweep the tiles -- so the interval is START + nit·(copy B + sweep + STEP).
     (Until 2026-10 the systolic core took the 2024.1 cycle model's share; plans/systolic_characterization.md.)"""
-    from examples.mimo_cg.hw.detector import CgDetectorSim, detector_problems
+    from studies.mimo_cg.hw.detector import CgDetectorSim, detector_problems
     from waveflow.linalg.legacy import cg_cost
     from waveflow.linalg.legacy.cg_vector import CgOp
     from waveflow.simulation.stream_tb import StreamSink
@@ -310,13 +310,13 @@ FROZEN_MODEL_SHA256 = "d95510d337e992d3194fa17fff715d15989573e9ea8863553b3998dcf
 
 
 def test_models_are_unchanged_since_they_were_frozen():
-    from examples.mimo_cg.hw import validate as V
+    from studies.mimo_cg.hw import validate as V
 
     assert V.model_sha256() == FROZEN_MODEL_SHA256
 
 
 def test_validation_tables_are_what_the_command_regenerates(tmp_path):
-    from examples.mimo_cg.hw import validate as V
+    from studies.mimo_cg.hw import validate as V
 
     V.validate(out_dir=tmp_path)
     for name in ("model_validation.csv", "model_validation_metrics.csv"):
@@ -324,8 +324,8 @@ def test_validation_tables_are_what_the_command_regenerates(tmp_path):
 
 
 def test_validation_scores_only_held_out_builds_of_the_split():
-    from examples.mimo_cg.hw.space import read_split
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw.space import read_split
+    from studies.mimo_cg.mimo_cg import read_table
 
     held = {b: t for b, t, role, _c in read_split() if role == "holdout"}
     detail = read_table(MD.PAPER_DATA / "model_validation.csv")
@@ -344,7 +344,7 @@ def test_ac5_on_the_held_out_builds():
     """AC5: DSP and BRAM exact on at least 90% of the held-out block configurations; LUT and FF
     within 10% and job cycles within 5%, as mean absolute percentage errors, on the held-out
     detectors.  The thresholds were fixed at gate 5.0, before any build."""
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.mimo_cg import read_table
 
     summary = {
         r["metric"]: r
@@ -370,8 +370,8 @@ def test_held_out_builds_that_share_a_block_with_a_fit_build():
     """Three held-out builds share a block with a fit build of the other kind of top (M5 review).
     No fitted model saw their rows, but the overlap is stated, and AC5 holds without them.
     """
-    from examples.mimo_cg.hw import validate as V
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import validate as V
+    from studies.mimo_cg.mimo_cg import read_table
 
     assert V.overlapping() == {
         "vec_k4_l4_w16g8",  # the vector unit of a fit detector
@@ -401,7 +401,7 @@ def test_what_exact_rests_on():
     """Most of the 34 exact block comparisons are zero against zero, so the table also states the
     non-trivial ones: blocks whose BRAM is not zero, and every held-out channel memory.
     """
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.mimo_cg import read_table
 
     rows = {
         r["metric"]: r
@@ -471,7 +471,7 @@ Timing met
 
 
 def test_implementation_report_parser():
-    from examples.mimo_cg.hw.impl_check import parse_report
+    from studies.mimo_cg.hw.impl_check import parse_report
 
     got = parse_report(_EXPORT_RPT)
     assert (got["lut"], got["ff"], got["dsp"], got["bram"], got["srl"], got["clb"]) == (
@@ -500,8 +500,8 @@ def test_committed_implementation_check():
     """Five detectors implemented by Vivado 2024.1 on xczu48dr at the 4 ns target: the default
     knobs at K = 4, 8, 16 (step 5.9), a W = 8 design and the largest held-out design (step 5.9a).
     Timing is met on all five."""
-    from examples.mimo_cg.hw import impl_check as I
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import impl_check as I
+    from studies.mimo_cg.mimo_cg import read_table
 
     path = I.PAPER_DATA / "impl_check.csv"
     header = path.read_text(encoding="utf-8").splitlines()[0]
@@ -535,8 +535,8 @@ def test_committed_implementation_check_per_module():
     DSP differs in two ways: at W = 12 the vector unit gets 4 more per lane (16 at 4 lanes, 64 at
     16); at W = 8 it gets none, but the matmul gets most of the multiplies csynth built from LUTs
     back into DSPs (32 by csynth, 60 implemented)."""
-    from examples.mimo_cg.hw import impl_check as I
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import impl_check as I
+    from studies.mimo_cg.mimo_cg import read_table
 
     totals = {r["build"]: r for r in read_table(I.PAPER_DATA / "impl_check.csv")}
     rows = read_table(I.PAPER_DATA / "impl_check_modules.csv")
@@ -583,7 +583,7 @@ def test_committed_implementation_check_per_module():
 
 
 def _supplement():
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.mimo_cg import read_table
 
     detail = read_table(MD.PAPER_DATA / "model_validation_supplement.csv")
     metrics = {
@@ -594,8 +594,8 @@ def _supplement():
 
 
 def test_supplement_is_scored_with_the_frozen_models_and_has_no_gates(tmp_path):
-    from examples.mimo_cg.hw import validate as V
-    from examples.mimo_cg.hw.space import read_supplement
+    from studies.mimo_cg.hw import validate as V
+    from studies.mimo_cg.hw.space import read_supplement
 
     V.validate(out_dir=tmp_path, role="supplement")
     for name in (
@@ -685,9 +685,9 @@ def test_second_held_out_set_judges_the_refit(tmp_path):
     calibration round ran and built only after version 2 was frozen.  The matmul LUT error is at
     most 10% on average (it is 1.7%, and 4.5% at worst); DSP and BRAM are exact on all six.
     """
-    from examples.mimo_cg.hw import validate as V
-    from examples.mimo_cg.hw.space import read_v2
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.hw import validate as V
+    from studies.mimo_cg.hw.space import read_v2
+    from studies.mimo_cg.mimo_cg import read_table
 
     V.validate(out_dir=tmp_path, role="supplement2")
     names = (
@@ -729,7 +729,7 @@ def test_the_first_models_scores_are_kept_beside_the_second():
     """The first models (6450abe0…) were frozen before any held-out build ran, so their scores on
     the first held-out set are the blind ones.  They are kept as tables (copied from the commit
     before version 2) because the docs quote them beside version 2's."""
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.mimo_cg import read_table
 
     for name in (
         "model_validation_v1_metrics",
@@ -764,7 +764,7 @@ def test_the_first_models_scores_are_kept_beside_the_second():
 
 
 def _committed_cycles(build: str) -> dict:
-    from examples.mimo_cg.mimo_cg import read_table
+    from studies.mimo_cg.mimo_cg import read_table
 
     out: dict = {}
     for r in read_table(MD.PAPER_DATA / "hw_cycles.csv"):

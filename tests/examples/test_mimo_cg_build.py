@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from examples.mimo_cg.mimo_cg import (
+from studies.mimo_cg.mimo_cg import (
     CHUNK_BITS,
     MAX_BITS,
     MIN_ERRORS,
@@ -24,9 +24,9 @@ from examples.mimo_cg.mimo_cg import (
     write_table,
     zf_crossing_db,
 )
-from examples.mimo_cg.mimo_link import MODULATIONS
+from studies.mimo_cg.mimo_link import MODULATIONS
 
-PAPER_DATA = Path(__file__).resolve().parents[2] / "examples" / "mimo_cg" / "paper_data"
+PAPER_DATA = Path(__file__).resolve().parents[2] / "studies" / "mimo_cg" / "paper_data"
 
 #: The plan's §9 table: analytical ZF SNR (dB) at BER 1e-3, by modulation, then (M, K).
 PLAN_ZF_TABLE = {
@@ -51,7 +51,7 @@ def test_zf_crossings_match_the_plan_table(modulation):
 def test_committed_zf_crossings_match_the_plan_table():
     path = PAPER_DATA / "zf_crossings.csv"
     if not path.exists():
-        pytest.skip(f"{path} not built yet (python -m examples.mimo_cg.mimo_cg_build)")
+        pytest.skip(f"{path} not built yet (python -m studies.mimo_cg.mimo_cg_build)")
     rows = read_table(path)
     assert len(rows) == 27
     for r in rows:
@@ -90,7 +90,7 @@ def test_results_do_not_depend_on_the_worker_count():
 def test_committed_float_ber_table_is_the_paper_run():
     path = PAPER_DATA / "float_ber.csv"
     if not path.exists():
-        pytest.skip(f"{path} not built yet (python -m examples.mimo_cg.mimo_cg_build)")
+        pytest.skip(f"{path} not built yet (python -m studies.mimo_cg.mimo_cg_build)")
     header = path.read_text(encoding="utf-8").splitlines()[0]
     assert f"max_bits={MAX_BITS}" in header and f"min_errors={MIN_ERRORS}" in header
     rows = read_table(path)
@@ -150,7 +150,7 @@ def test_tables_round_trip_with_fixed_formatting(tmp_path):
 
 
 def test_figures_are_byte_identical_across_renders(tmp_path):
-    from examples.mimo_cg.mimo_cg_figures import write_figures
+    from studies.mimo_cg.mimo_cg_figures import write_figures
 
     rows = []
     for mod in MODULATIONS:

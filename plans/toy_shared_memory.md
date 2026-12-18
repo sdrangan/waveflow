@@ -101,7 +101,7 @@ of this step.
 | Part of the toy | In Waveflow | Where |
 |---|---|---|
 | Input FIFO that never stalls and counts drops | Yes. The framework's sample buffer between a converter and a design: its ingress never stalls, and pysim counts dropped samples. A pysim twin of hand-written RTL. | `waveflow/hw/rf_samp_buf.py` (`RfSampBufRx`) |
-| Banked shared memory | Yes. A memory model with `banks` and `mem_rate`, each bank on its own crossbar port, used by the CG system. At RTL it is the framework's behavioural memory, so its block RAM comes from a formula. | `examples/dse_cg/ltbf_cg_mem.py` on Ali's branch; `waveflow/hw/memory.py` |
+| Banked shared memory | Yes. A memory model with `banks` and `mem_rate`, each bank on its own crossbar port, used by the CG system. At RTL it is the framework's behavioural memory, so its block RAM comes from a formula. | `studies/dse_cg/ltbf_cg_mem.py` on Ali's branch; `waveflow/hw/memory.py` |
 | Crossbar and contention | Yes. `AXIMMCrossBarIF` routes masters to slaves; each slave port is a SimPy resource per direction, with a calibrated bus-occupancy model (`BusTiming`). The AMD crossbar IP's area and latency are measured per shape. | `waveflow/hw/memif.py`; `examples/xbar_profile/` |
 | Arbiter policy | Partly. Contending masters are served in request order (a SimPy resource). There is no round-robin or weighted option. | `waveflow/hw/memif.py` (`MMIFSlave`) |
 | Random background traffic | No. No traffic-generator module was found. | |
@@ -121,7 +121,7 @@ for the "effect left out" of PySim's error. With real tools it is a calibration
 item.
 
 **Q2. Can the service answer calls from a model instead of the measured
-grid?** Yes. `examples/dse_cg/service.py` (Ali's branch) talks to its backend
+grid?** Yes. `studies/dse_cg/service.py` (Ali's branch) talks to its backend
 through one method, `call(what, *args) -> (row, cost_s)`; `ReplayBackend` (the
 grid) and `LiveBackend` (the tools) both implement it. The service itself keeps
 the ledger, the cache by identity, the 2 worker slots on a virtual clock, the
@@ -166,7 +166,7 @@ enough that one tail estimate takes less than a quarter of the 8-h budget, make
 ε smaller or the blocks longer.
 
 **Q4. Is the DAC-period work merged into `main`?** Not yet. `main` has an
-earlier `examples/dse_cg/`; the service's backends, the calibration and
+earlier `studies/dse_cg/`; the service's backends, the calibration and
 integration code, `ltbf_cg_mem.py` and the tight-deadline work are on
 `paper/ltbf_cg_dse_agentic`. Two related branches also exist,
 `paper/ltbf_cg_mem_dse` and `paper/ltbf_cg_seq_dse`.

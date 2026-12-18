@@ -1,14 +1,14 @@
 """The 30 accuracy points the CG model's move must leave byte-identical (gate 8.0).
 
-The full check regenerates all 30 (``python -m examples.mimo_cg.tools.accuracy_points --check``,
+The full check regenerates all 30 (``python -m studies.mimo_cg.tools.accuracy_points --check``,
 about 8 minutes); here, the list is what gate 8.0 fixed, every point has its committed rows, and
 the cheapest grid point and stress point regenerate byte-identically on every run.
 """
 
 from __future__ import annotations
 
-from examples.mimo_cg import mimo_cg_accuracy_sweep as S
-from examples.mimo_cg.tools import accuracy_points as AP
+from studies.mimo_cg import mimo_cg_accuracy_sweep as S
+from studies.mimo_cg.tools import accuracy_points as AP
 
 
 def test_the_thirty_points():

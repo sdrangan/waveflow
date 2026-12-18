@@ -1,4 +1,4 @@
-"""examples/ltbf_cg_mem_dse/ltbf_fixed_chain.py (plans/ltbf_dse/ltbf_dse.md step 3.1, AC6): the fixed-point
+"""studies/ltbf_cg_mem_dse/ltbf_fixed_chain.py (plans/ltbf_dse/ltbf_dse.md step 3.1, AC6): the fixed-point
 chain is what the engines compute.
 
 Each engine's arithmetic in the chain is checked, job by job on random problems, against that
@@ -12,9 +12,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.ltbf_cg_mem_dse import ltbf_fixed as lf
-from examples.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
-from examples.ltbf_cg_mem_dse.hw import programs as pg
+from studies.ltbf_cg_mem_dse import ltbf_fixed as lf
+from studies.ltbf_cg_mem_dse import ltbf_fixed_chain as fc
+from studies.ltbf_cg_mem_dse.hw import programs as pg
 from waveflow.linalg import cg as lcg
 from waveflow.linalg import matmul as mmod
 from waveflow.vecunit.model import run_job

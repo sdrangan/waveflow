@@ -1,4 +1,4 @@
-"""examples/dse_cg's scoring against the ground truth (plan step 4), on a small hand-made table: a
+"""studies/dse_cg's scoring against the ground truth (plan step 4), on a small hand-made table: a
 design's measured and predicted metrics, feasibility, each objective's optimum and pysim's pick, and
 the pre-registered scoring of pysim.  No toolchain: the service test's stand-in design, whose
 identities are cheap."""
@@ -9,8 +9,8 @@ import json
 
 import pytest
 
-from examples.dse_cg import score
-from examples.dse_cg import service as sv
+from studies.dse_cg import score
+from studies.dse_cg import service as sv
 from tests.examples.test_dse_cg_service import Design
 
 
@@ -77,7 +77,7 @@ def test_optimum_pick_and_scoring(tmp_path):
 
 
 def test_the_pre_registered_calibration_is_the_itemized_one():
-    from examples.dse_cg import calibration, prereg
+    from studies.dse_cg import calibration, prereg
 
     assert prereg.CALIBRATION_S == calibration.CALIBRATION_S
     assert all(s > 0 and src for _, _, s, src in calibration.CHARGED)

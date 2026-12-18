@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.mimo_cg.hw.common import (
+from studies.mimo_cg.hw.common import (
     CgCmd,
     CgDesc,
     check_lane_formats,
@@ -20,13 +20,13 @@ from examples.mimo_cg.hw.common import (
     render_typedefs,
     to_words,
 )
-from examples.mimo_cg.mimo_cg_accuracy_sweep import sweep_format
-from examples.mimo_cg.mimo_cg_conformance import (
+from studies.mimo_cg.mimo_cg_accuracy_sweep import sweep_format
+from studies.mimo_cg.mimo_cg_conformance import (
     STRESS_FORMATS,
     CaseSetSpec,
     _problems,
 )
-from examples.mimo_cg.mimo_cg_fixed import (
+from studies.mimo_cg.mimo_cg_fixed import (
     CgFormats,
     cg_fixed,
     cg_init,

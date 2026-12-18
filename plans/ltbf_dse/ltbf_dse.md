@@ -23,8 +23,8 @@
    command and its result as evidence. Before changing code, read it and its callers. Check the
    authoritative docs for any version-sensitive API (versions in §6). Before building a tool, script
    or integration the plan didn't foresee, search for an existing one (start with
-   `examples/ltbf_cg_mem_dse/` (copied from `paper/ltbf_cg_seq_dse`), `git show paper/ltbf_cg_seq_dse:examples/ltbf_cg_seq_dse/hw/<file>`,
-   `examples/mimo_cg/`, `examples/markov/`, `examples/cpu_sched/`, `examples/vecunit_cg/`,
+   `studies/ltbf_cg_mem_dse/` (copied from `paper/ltbf_cg_seq_dse`), `git show paper/ltbf_cg_seq_dse:examples/ltbf_cg_seq_dse/hw/<file>`,
+   `studies/mimo_cg/`, `examples/markov/`, `examples/cpu_sched/`, `examples/vecunit_cg/`,
    `waveflow/linalg/`, `waveflow/vecunit/`, `waveflow/cpu/`, `waveflow/sw/`, `waveflow/hw/mm_device.py`)
    and propose it first.
 3. After each step, tick it in §10, add a line to the §15 progress log, and append anything
@@ -40,7 +40,7 @@
    run in the background and never block; their findings go to the user at the next stop.
 6. **Long jobs run detached** (`plans/mimo_cg/mimo_cg_lessons.md`: a harness background task is killed
    after 30 min by default and 2 h at most). Every job longer than 30 min is launched as
-   `setsid nohup <cmd> > examples/ltbf_cg_mem_dse/logs/<job>.log 2>&1 &`, is resumable per item (it skips
+   `setsid nohup <cmd> > studies/ltbf_cg_mem_dse/logs/<job>.log 2>&1 &`, is resumable per item (it skips
    finished items on restart), and has its PID and start time recorded in §15. Poll it with the
    Monitor tool (an until-loop on the log or a done-file), with long `ScheduleWakeup` fallbacks if
    that tool is available; never with a foreground sleep.
@@ -54,9 +54,9 @@
    pre-approved for its two known conflicts only. VS Code has published a branch on its own before:
    run `git status -sb` at each milestone and report it if the branch shows a remote.
 10. **No data in git.** The Denver scene copy, drops, rendered signals, grids, sweep outputs, CSVs,
-    figures, logs and build trees stay local under `examples/ltbf_cg_mem_dse/`'s gitignored directories.
-    Commit only code, tests, `examples/ltbf_cg_mem_dse/.gitignore`, pre-registration files that a framework
-    API requires to be committed (each listed in §15; the first is `examples/ltbf_cg_mem_dse/cpu/sweep_plan.csv`),
+    figures, logs and build trees stay local under `studies/ltbf_cg_mem_dse/`'s gitignored directories.
+    Commit only code, tests, `studies/ltbf_cg_mem_dse/.gitignore`, pre-registration files that a framework
+    API requires to be committed (each listed in §15; the first is `studies/ltbf_cg_mem_dse/cpu/sweep_plan.csv`),
     the plan, the spec and the lessons file. Pre-registered sets are fixed by committing their SHA-256
     in §15.
 11. **No data from outside the repo.** The scene, drops and A53 calibration are copied once from
@@ -185,7 +185,7 @@ CPU                         Systolic                       Vec Unit             
 
 **Channel estimation stays in Python** (user, 2026-10-28) but is written for later complexity
 calculations: every estimator is explicit matrix operations through an op-counting helper
-(`examples/ltbf_cg_mem_dse/opcount.py`) that logs each operation's kind, shapes, complex MACs, divides and
+(`studies/ltbf_cg_mem_dse/opcount.py`) that logs each operation's kind, shapes, complex MACs, divides and
 bytes read and written. In the system simulation the host calls it as a **zero-time** stage when its
 inputs are in Shared Mem, and it writes its outputs there; its counts are logged, not costed. Its
 operations are matrix products of known shapes, so they can later be priced on the systolic engine's
@@ -224,7 +224,7 @@ models. In the RTL gate the C++ host replays its outputs from a file written by 
 | Type | Item |
 |---|---|
 | Must | The architecture of §1.2: one Shared Mem; per engine a Job FIFO written by the CPU and a Ctrl register space; one Resp FIFO at the CPU fed by both engines and the Ingest DMA; the Ingest DMA as the only way the grid enters Shared Mem; every inter-engine hand-off through Shared Mem (user). |
-| Must | The engines are `waveflow.linalg.SystolicEngineMem`, `waveflow.vecunit.VecUnit` and `waveflow.cpu.Processor` on the shipped A53 platform, **unchanged**; the Job FIFOs, Ctrl, the Resp path, the vector unit's memory front end and the Ingest DMA are **example-level** in `examples/ltbf_cg_mem_dse/hw/` (user). |
+| Must | The engines are `waveflow.linalg.SystolicEngineMem`, `waveflow.vecunit.VecUnit` and `waveflow.cpu.Processor` on the shipped A53 platform, **unchanged**; the Job FIFOs, Ctrl, the Resp path, the vector unit's memory front end and the Ingest DMA are **example-level** in `studies/ltbf_cg_mem_dse/hw/` (user). |
 | Must | `feat/sionna-prod` merged into `paper/ltbf_cg_mem_dse` (step 0.2), and `waveflow.rfenv` used to render the received signals the hardware consumes (user). |
 | Must | Inputs: the frequency-domain grid from a Python front end (CP removal, FFT); **channel estimation (SRS and DMRS) in Python** with op counts (§1.3) (user). Projection and equalization in hardware (user). |
 | Must | Scenario (from `paper/ltbf_cg_seq_dse`): the 100 locally traced Denver drops, two snapshots T_LT apart (the drops' keys `a0…`/`a1…`: snapshot 0 for the long-term statistics, snapshot 1 for the slot), 3 sectors × 10 UEs, `N_s` = 1, `N_SRS` = 8, 3.5 GHz, 120 kHz SCS, 100 MHz (792 subcarriers, FFT 1024, 122.88 Msps, CP 72 samples ≈ 0.59 µs), 8×8 / 16×16 / 32×32 as sub-arrays of one trace, SINR targets [−6, 3] and [−6, 14] dB, r ∈ {1, 2}. Doppler inside a snapshot is zero (§14). |
@@ -250,13 +250,13 @@ models. In the RTL gate the C++ host replays its outputs from a file written by 
 |---|---|---|---|
 | Branch with the code and tests | git | `paper/ltbf_cg_mem_dse` (committed, not pushed) | the user, the paper |
 | The frozen system and algorithm spec | Markdown | `plans/ltbf_dse/ltbf_dse_spec.md` (committed) | the user's review, the doer |
-| Signal rendering and front end, channel estimators with op counts, float LTBF chain | Python | `examples/ltbf_cg_mem_dse/` (committed) | the paper, reproducibility |
-| Vector programs and the bit-exact fixed-point model of the whole hardware path | Python | `examples/ltbf_cg_mem_dse/` (committed) | the accuracy DSE |
-| Engine wrappers, Ingest DMA, Shared Mem system, host and scheduler, harnesses, RTL gates | Python + C++ | `examples/ltbf_cg_mem_dse/hw/` (committed) | the paper |
-| A53 kernels (Jacobi, release) and their calibration | C + Python | `examples/ltbf_cg_mem_dse/cpu/` (committed); rows in `waveflow/cpu/calib/sweep.py` (pre-approved) | the paper |
-| Cost models, job-level timing simulator, DSE, fidelity, finalists | Python | `examples/ltbf_cg_mem_dse/hw/` (committed) | the paper |
-| Scene and drop copies, signal caches, accuracy and cost tables, figures | `.npz`, CSV, PDF/PNG | `examples/ltbf_cg_mem_dse/{data,paper_data,results}/` (**local**) | the paper |
-| Findings and figure index | Markdown | `examples/ltbf_cg_mem_dse/paper_data/FINDINGS.md` (**local**) and §16 (committed) | the user |
+| Signal rendering and front end, channel estimators with op counts, float LTBF chain | Python | `studies/ltbf_cg_mem_dse/` (committed) | the paper, reproducibility |
+| Vector programs and the bit-exact fixed-point model of the whole hardware path | Python | `studies/ltbf_cg_mem_dse/` (committed) | the accuracy DSE |
+| Engine wrappers, Ingest DMA, Shared Mem system, host and scheduler, harnesses, RTL gates | Python + C++ | `studies/ltbf_cg_mem_dse/hw/` (committed) | the paper |
+| A53 kernels (Jacobi, release) and their calibration | C + Python | `studies/ltbf_cg_mem_dse/cpu/` (committed); rows in `waveflow/cpu/calib/sweep.py` (pre-approved) | the paper |
+| Cost models, job-level timing simulator, DSE, fidelity, finalists | Python | `studies/ltbf_cg_mem_dse/hw/` (committed) | the paper |
+| Scene and drop copies, signal caches, accuracy and cost tables, figures | `.npz`, CSV, PDF/PNG | `studies/ltbf_cg_mem_dse/{data,paper_data,results}/` (**local**) | the paper |
+| Findings and figure index | Markdown | `studies/ltbf_cg_mem_dse/paper_data/FINDINGS.md` (**local**) and §16 (committed) | the user |
 | Plan and lessons | Markdown | `plans/ltbf_dse/` (committed) | continuity |
 
 ## 4. Acceptance criteria
@@ -267,7 +267,7 @@ missed target is ⚠️ with the number, never ✅ (Rule 13).
 - [x] **AC0 (A) Branch and hygiene.** `paper/ltbf_cg_mem_dse` contains `b0de5a26` and `193dc4ef`
   (`git merge-base --is-ancestor <sha> HEAD` for both); `git rev-parse main feat/sionna-prod paper/ltbf_cg_seq_dse`
   = `b0de5a26…`, `193dc4ef…`, `ba757884…`;
-  `git ls-files examples/ltbf_cg_mem_dse | grep -E '(^|/)(data|paper_data|results|logs|runs|build|reports|prereg)/|\.(npz|csv|pdf|png)$'`
+  `git ls-files studies/ltbf_cg_mem_dse | grep -E '(^|/)(data|paper_data|results|logs|runs|build|reports|prereg)/|\.(npz|csv|pdf|png)$'`
   prints only the committed pre-registration files listed in §15; `git status -sb` shows no remote
   for the branch. Verify: those commands.
 - [x] **AC1 (A) Merge.** After step 0.2: `pytest tests/rfenv -m "not sionna"` passes;
@@ -329,14 +329,14 @@ missed target is ⚠️ with the number, never ✅ (Rule 13).
   reported. The job-level timing simulator (§9 d) is within 5% of full pysim on these 5
   configurations: N_rx ∈ {64, 256} × {explicit, factored} with the dynamic policy, and N_rx = 64
   factored with the static policy (each one long-term update and one slot); and within 5% of RTL on
-  the AC9 configuration. Verify: `python -m examples.ltbf_cg_mem_dse.hw.validate`;
+  the AC9 configuration. Verify: `python -m studies.ltbf_cg_mem_dse.hw.validate`;
   `paper_data/model_validation.csv`.
 - [x] **AC12 (A) The DSE and its findings.** The joint accuracy × cost × time space explored in
   Python; Pareto frontiers per (array, target, loss budget, T_LT budget); `FINDINGS.md` states in
   numbers, each pointing at its table: (1) the cheapest design per array meeting each loss and time
   budget, and the real-time load it sustains with ingest; (2) explicit vs factored `Q̂`; (3) iterations
   vs word length; (4) where the time goes (engine busy time, Shared Mem and ingest contention, CPU
-  dispatch overhead, real-time vs long-term interference). Verify: `python -m examples.ltbf_cg_mem_dse.hw.dse`;
+  dispatch overhead, real-time vs long-term interference). Verify: `python -m studies.ltbf_cg_mem_dse.hw.dse`;
   `FINDINGS.md`.
 - [x] **AC13 (B) Decision fidelity.** On the brute-force sub-grid, pre-registered (SHA-256 in §15)
   before any of its builds runs: a decision is (scenario, loss budget, time budget, cost measure). A
@@ -344,7 +344,7 @@ missed target is ⚠️ with the number, never ✅ (Rule 13).
   with every job's cycle count taken from that build (its csynth latency report, corrected by the XSI
   anchors of step 5.4) instead of the fitted models. The model's pick is *right* when its measured time
   ≤ 1.02 × the budget and its measured cost ≤ 1.10 × the least measured cost among designs measured to
-  meet both budgets; ≥ 90% right per cost measure. Verify: `python -m examples.ltbf_cg_mem_dse.hw.fidelity`.
+  meet both budgets; ≥ 90% right per cost measure. Verify: `python -m studies.ltbf_cg_mem_dse.hw.fidelity`.
 - [ ] **AC14 (B) Implemented finalists.** 2–4 finalists through Vivado implementation (2024.1) meet
   4 ns (WNS ≥ 0); post-implementation resources compared with the model. Verify:
   `paper_data/finalists_impl.csv`.
@@ -377,7 +377,7 @@ missed target is ⚠️ with the number, never ✅ (Rule 13).
 - **Languages and runtimes:** Python 3.12.3 (`.venv`); g++ 13.3.0.
 - **Key dependencies:** numpy 2.5.3, scipy 1.18.1, simpy 4.1.2; sionna-rt 2.2.0, Mitsuba 3.9.1, Dr.Jit 1.5.0 (`llvm_ad_mono_polarized`); Vitis HLS / Vivado 2024.1; gem5 v25.1 (`~/ali/tools/gem5/build/ARM/gem5.opt`, image `ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1`), McPAT (`~/ali/tools/mcpat`).
 - **Commands:** fast suite `pytest -m "not vitis and not xsi and not gem5 and not sionna" -q -rf`; gates `pytest -m vitis|xsi|gem5|sionna -rs`; lint `ruff check <paths>`, `black --check <paths>`.
-- **Project structure:** `waveflow/linalg/`, `waveflow/vecunit/`, `waveflow/cpu/`, `waveflow/sw/`, `waveflow/hw/` (bus, memory, mm devices), `waveflow/rfenv/` (after step 0.2); the new `examples/ltbf_cg_mem_dse/`.
+- **Project structure:** `waveflow/linalg/`, `waveflow/vecunit/`, `waveflow/cpu/`, `waveflow/sw/`, `waveflow/hw/` (bus, memory, mm devices), `waveflow/rfenv/` (after step 0.2); the new `studies/ltbf_cg_mem_dse/`.
 - **Limitations:** no GPU; Vitis/Vivado 2024.1 only; the paper's own environment (sionna-rt 1.2, TensorFlow) is unavailable, so its numbers are a qualitative target; an off-chip memory cannot be wired into the RTL system yet (`plans/offchip_memory.md` is a draft), so DDR is model-only.
 
 ## 7. Existing system and reuse
@@ -480,7 +480,7 @@ vector programs and the bit-exact model (accuracy is ready early and needs no Vi
 wrappers, the Ingest DMA, the host and scheduler and the system in pysim, then at RTL; then
 calibration, the job-level timing simulator and the DSE. Everything long is detached and resumable.
 
-**(a) Signals.** `examples/ltbf_cg_mem_dse/signals.py` builds each UE's waveforms (SRS symbol at snapshot 0;
+**(a) Signals.** `studies/ltbf_cg_mem_dse/signals.py` builds each UE's waveforms (SRS symbol at snapshot 0;
 PUSCH slot with DMRS and QPSK at snapshot 1) per the spec, as `rfenv` `ArrayWaveform`s; each drop's
 paths become `PathSet`s per sector (the synthetic array applied as `paper/ltbf_cg_seq_dse`'s `scenario.py`
 does), with each UE timing-advanced to its serving sector's earliest path. Rendering goes through
@@ -660,7 +660,7 @@ detached compute job (Rules 5, 6).
 - **Regression check:** `pytest -m "not vitis and not xsi and not gem5 and not sionna" -q -rf` (no
   failures beyond the step 0.3 baseline); `pytest -m sionna -rs`; the example's own
   `pytest -m vitis -rs tests/examples/test_ltbf_cg_mem_dse*.py`, `-m xsi`, `-m gem5`; the gate floors equal
-  the collected counts; `ruff check` and `black --check` on `examples/ltbf_cg_mem_dse` and
+  the collected counts; `ruff check` and `black --check` on `studies/ltbf_cg_mem_dse` and
   `tests/examples/test_ltbf_cg_mem_dse*.py`; the ruff counts of `tests/conftest.py` and
   `waveflow/cpu/calib/sweep.py` unchanged from step 0.3.
 - **Independent review:** a read-only `general-purpose` reviewer agent ran on this plan before
@@ -705,7 +705,7 @@ detached compute job (Rules 5, 6).
 | Decision | Hardware input is the frequency-domain grid from a Python front end (O-RAN 7.2x); channel estimation in Python with op counts for later complexity calculations; projection and equalization in hardware | user, 2026-10-28 |
 | Decision | Each UE timing-advanced to its serving sector; delay spread beyond the CP kept as real ISI and reported | user, 2026-10-28 |
 | Decision | Shared Mem on chip; sizes that don't fit priced by a DDR model, flagged model-only | user, 2026-10-28 |
-| Decision | Branch from `main`; merge `feat/sionna-prod`; copy reusable `paper/ltbf_cg_seq_dse` code (the list of §7) into `examples/ltbf_cg_mem_dse/`; reuse the 100 local drops (no re-tracing) | user, 2026-10-28 |
+| Decision | Branch from `main`; merge `feat/sionna-prod`; copy reusable `paper/ltbf_cg_seq_dse` code (the list of §7) into `studies/ltbf_cg_mem_dse/`; reuse the 100 local drops (no re-tracing) | user, 2026-10-28 |
 | Decision | Wrappers (Job FIFO, Ctrl, Resp path, the vector unit's memory front end, the Ingest DMA) at example level; engines unchanged | user, 2026-10-28 |
 | Decision | Accepted as suggested: the claim (§1), no hard deadline with the budgets of §2, the DSE axes, the metrics and budgets, the verification set, the paper check as a report, the confirmations of the interview | user, 2026-10-28 |
 | Decision | The scheduler (§1.4) is supporting infrastructure, not a contribution of the paper: one dynamic policy built, static in-order as the baseline, its new kernel calibrated on gem5 | user, 2026-10-28 |
@@ -734,7 +734,7 @@ detached compute job (Rules 5, 6).
 | Decision | **Shared Mem modeled as built** (user, 2026-10-29): the DSE uses the calibrated leaf (a read word two cycles, a write one, one transaction at a time: `mm_bram_port.v` keeps one read in flight) and reports a one-word-a-cycle leaf and Shared Mem banks as modeled what-ifs; no framework change, AC8 / AC9 and the calibration stand; the findings state the leaf as a framework limit | user, 2026-10-29 |
 | Decision | **AC13's measured time anchors on XSI alone** (step 6.2; the rule registered "csynth latency corrected by the XSI anchors"): a free-running part's csynth reports no job latency -- its tasks never return -- so a brute-force design's measured T_LT is the simulator's with each frozen per-job model scaled, per part kind and array (and lanes), by the median ratio of measured to predicted cycles over that size's gated fit and held-out builds (systolic 0.995-1.002, Ingest 0.996-1.002, vector 0.955-1.064). Its measured cost is each part's own csynth resources; the Resp hub and Shared Mem's storage are the same on both sides. The DSE's runtime axis `t` is the accuracy table's {1, 2, 3, 5, 7, 10} (the rule listed 1-10). Everything else as registered | doer, 2026-10-29; reported at the next stop |
 | Finding (candidate, step 3.3) | From `accuracy_losses.csv` (340 jobs; medians over served UEs; loss against exact float LTBF on the same signals): **(F-a) width.** At `[-6, 3]` dB and `t` 3 (factored, `r` 1), W12 keeps 8x8 within 0.1 dB, 16x16 and 32x32 need W16; at `[-6, 14]` no width is within 0.1 dB at `t` 3 because float CG itself loses 1.2–3.4 dB there, and the quantization's own share at W16 is 0.08 / 0.06 / 0.09 dB (8x8 / 16x16 / 32x32). **(F-b) explicit vs factored `Q̂`** at W16, `t` 3: within 0.01 dB at 8x8 and 16x16; explicit worse by 0.19–0.29 dB at 32x32. **(F-c) more iterations hurt narrow widths**: at W ≤ 14 the loss grows past `t` 3 at 16x16 and 32x32, W12–14 collapsing to the SINR floor at 32x32 from `t` 3–5 on (fixed-point CG diverges); W16 drifts up 0.9 → 3.6 dB from `t` 5 to 10 at 32x32 `[-6, 14]`; W20 tracks float CG to `t` 10 | doer, 2026-10-29 |
-| Decision | **Renamed** (user, 2026-11-05): the branch `paper/ltbf_dse` → `paper/ltbf_cg_mem_dse`, `examples/ltbf_dse/` → `examples/ltbf_cg_mem_dse/`, `tests/examples/test_ltbf_dse_*.py` → `test_ltbf_cg_mem_dse_*.py`; and the earlier study's `paper/cg_dse` → `paper/ltbf_cg_seq_dse`, `examples/ltbf_cg/` → `examples/ltbf_cg_seq_dse/`. The code, the tests and this plan's forward-looking text use the new names; ticked steps, §15 rows, the lessons file and the frozen spec (its SHA-256 unchanged) keep the names as they were, as do the commits up to `f76d1c58`. `plans/ltbf_dse/` keeps its name, and so do two identifiers that are not paths (`svg.hashsalt`, the spike cache's `kind`). | user, 2026-11-05 |
+| Decision | **Renamed** (user, 2026-11-05): the branch `paper/ltbf_dse` → `paper/ltbf_cg_mem_dse`, `examples/ltbf_dse/` → `studies/ltbf_cg_mem_dse/`, `tests/examples/test_ltbf_dse_*.py` → `test_ltbf_cg_mem_dse_*.py`; and the earlier study's `paper/cg_dse` → `paper/ltbf_cg_seq_dse`, `examples/ltbf_cg/` → `examples/ltbf_cg_seq_dse/`. The code, the tests and this plan's forward-looking text use the new names; ticked steps, §15 rows, the lessons file and the frozen spec (its SHA-256 unchanged) keep the names as they were, as do the commits up to `f76d1c58`. `plans/ltbf_dse/` keeps its name, and so do two identifiers that are not paths (`svg.hashsalt`, the spike cache's `kind`). | user, 2026-11-05 |
 | Open question | **Float CG's projection at `t` 2 is poor at 16x16 and 32x32**: median loss 56.7 dB at 32x32 `[-6, 3]` (5.6 dB at `[-6, 14]`, 4.4 at 16x16 `[-6, 14]`), while `t` 1 and 3 are near exact. Checked on drop 11, 32x32, `[-6, 3]`: (1) CG's `A` at `t` 2 is finite and nearer the exact solve than at `t` 1 (relative error 0.14 vs 0.37), so not a CG failure; (2) the paper's genie SINR on the same `G` is also bad (UE 1: −20.5 dB at `t` 2 vs −1.9 at `t` 1, −2.3 at `t` 3), so not the DMRS estimator: the `t` 2 iterate gives a poor projection for about half the UEs (12 of 22 at the SINR floor). Two hypotheses tested (Rule 4); not pursued further: the operating point is `t` 3; reported at the next stop | doer, 2026-10-29 |
 | Decision (default, confirm at 1.4) | The Resp path: direct done streams from both wrappers and the Ingest DMA into a merge in front of the Resp FIFO's `QueueOut`, rather than writes routed over the crossbar | spec gate |
 | Decision (default, confirm at 1.4) | `R̃ᵢ` from the long-term statistics (`GᵢGᵢᴴ` and `GᵢĤα`), not from DMRS residuals | spec gate |
@@ -838,7 +838,7 @@ Vivado 2024.1, xczu48dr at 250 MHz, pinned with `WAVEFLOW_VITIS_PATH` / `WAVEFLO
 the machine's default became 2025.1 (§15).*
 
 - **Changed:** 80 commits on `paper/ltbf_cg_mem_dse` after the merge of `feat/sionna-prod` (`0c50ae1d`):
-  `examples/ltbf_cg_mem_dse/` -- signals, op-counted channel estimation, the float and fixed-point chains,
+  `studies/ltbf_cg_mem_dse/` -- signals, op-counted channel estimation, the float and fixed-point chains,
   the accuracy sweep, and `hw/` (records, the systolic and vector wrappers, the Ingest DMA, the Resp
   hub, the scheduler and job graphs, the pysim system and its C++ host twin, the device and system
   gates, the build queue, the cost and time models, the job-level simulator, the DSE, findings,

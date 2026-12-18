@@ -19,7 +19,7 @@ runs csynth, and reads, per top:
 * every module's critical path, state by state (``.autopilot/db/<module>.verbose.sched.rpt``, the
   *Timing violations* section, which lists each FSM state's chain whether or not it violates);
 * with ``--steps impl``: Vivado out-of-context synthesis, place and route of the csynth RTL through
-  ``export_design -flow impl`` (the flow of ``examples/mimo_cg/hw/impl_check.py``; ``rtl_ooc`` and
+  ``export_design -flow impl`` (the flow of ``studies/mimo_cg/hw/impl_check.py``; ``rtl_ooc`` and
   ``system_ooc`` stop at synthesis), the achieved clock, the worst routed path, and the routed
   utilization cell by cell (the hierarchical report ``export_design`` writes; :func:`hier_util`).
 
@@ -230,7 +230,7 @@ def _routed_path(sol: Path) -> dict:
 
 
 def impl_report(work: Path, top: str) -> dict | None:
-    """The export report's utilization and clock (``examples/mimo_cg/hw/impl_check.py``'s fields), and
+    """The export report's utilization and clock (``studies/mimo_cg/hw/impl_check.py``'s fields), and
     the worst routed path; ``None`` when no implementation finished."""
     sol = _sol(work, top)
     rpt = sol / "impl" / "report" / "verilog" / f"{top}_export.rpt"

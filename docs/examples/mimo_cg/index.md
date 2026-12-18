@@ -3,13 +3,13 @@ title: MU-MIMO whitening with CG
 parent: Legacy examples
 nav_order: 12
 has_children: true
-example_dir: examples/mimo_cg
+example_dir: studies/mimo_cg
 summary: "Under construction. A multi-user MIMO uplink keeps every user's channel in memory and a store of whitening (MMSE) matrices, one per set of users scheduled together. A set without a matrix waits for an accelerator to compute it, so the accelerator's delay becomes scheduling delay. The matrix is G = P Hᴴ with P = (I + HᴴH)⁻¹, a K × K inverse found by conjugate gradient. The problem is meant for exploring agentic design-space exploration with Waveflow."
 ---
 # MU-MIMO whitening with CG
 
 **Status: under construction.** These pages state the problem and the algorithm. The accelerator
-is not yet designed and nothing here is built yet. The code in `examples/mimo_cg/` is the earlier
+is not yet designed and nothing here is built yet. The code in `studies/mimo_cg/` is the earlier
 study, recorded on [The 2024 CG detector](detector.md).
 
 ## Long-Term MU-MIMO

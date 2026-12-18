@@ -1343,7 +1343,7 @@ SimPy and framework (47 % of its run, outside the scope). Pages: `docs/evaluatio
 
 ## Out of scope
 
-- Moving `examples/mimo_cg` onto this unit, or onto the systolic engine (a separate plan).
+- Moving `studies/mimo_cg` onto this unit, or onto the systolic engine (a separate plan).
 - Contexts: two jobs resident at once beside the systolic engine (Stage 6, second item). The closed
   loop without contexts, one job at a time, is Stage 9f.
 - Masks, DRAM addressing, branches, bit-level RVV encoding compatibility.

@@ -288,7 +288,7 @@ errors separately from delay-induced capacity loss.
 | arithmetic for least squares, gradient steps, deflation, tracking | candidate VecUnit programs; control/search have the gap noted above | `waveflow/vecunit/`, `examples/vecunit_cg/` |
 | track management, scheduling | the processor model | `waveflow/cpu/` |
 | the workloads | Sionna RT | `waveflow/rfenv/`, `examples/rt_sounder/` |
-| the design study, the replay, agents | the DSE harness | `examples/aoa_detect/dse/`, `examples/dse_cg/` |
+| the design study, the replay, agents | the DSE harness | `examples/aoa_detect/dse/`, `studies/dse_cg/` |
 
 These are starting points, not a claim that all required functions, characterizations or complete mappings
 exist. Identify and validate the actual shared implementations and cost data before the comparison. Where

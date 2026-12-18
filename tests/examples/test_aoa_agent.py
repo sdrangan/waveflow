@@ -8,7 +8,7 @@ pytest.importorskip("optuna")
 from examples.aoa_detect.dse import replay, replay_site as rs
 from examples.aoa_detect.dse.agent.adaptor import AoaSiteAdaptor
 from examples.aoa_detect.dse.agent.policy import G1, service, tpe_through_service
-from examples.dse_cg.service import Refused
+from studies.dse_cg.service import Refused
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -111,7 +111,7 @@ def test_the_sandbox_holds_the_brief_and_the_skill_only(tmp_path):
     the Waveflow arm's brief."""
     import os
 
-    from examples.dse_cg import brief
+    from studies.dse_cg import brief
 
     for arm in ("traditional", "waveflow"):
         d = tmp_path / arm

@@ -10,15 +10,15 @@ import math
 import numpy as np
 import pytest
 
-from examples.mimo_cg.detectors import cg_multi_rhs, mmse_matrix
-from examples.mimo_cg.mimo_cg import Config, simulate_point
-from examples.mimo_cg.mimo_cg_fixed import (
+from studies.mimo_cg.detectors import cg_multi_rhs, mmse_matrix
+from studies.mimo_cg.mimo_cg import Config, simulate_point
+from studies.mimo_cg.mimo_cg_fixed import (
     INT_BITS,
     CgFormats,
     cg_fixed,
     simulate_point_fixed,
 )
-from examples.mimo_cg.mimo_link import Qam, noise_variance, point_rng, rayleigh, snr_key
+from studies.mimo_cg.mimo_link import Qam, noise_variance, point_rng, rayleigh, snr_key
 
 M, K, NS = 64, 8, 32
 SEEDS = range(24)
@@ -162,7 +162,7 @@ def test_the_floor_needs_both_quadratic_forms_widened():
     (W = 22: 5.9e-4 -> rz only 4.9e-4, ps only 5.4e-4, both 1.4e-4)."""
     import dataclasses
 
-    from examples.mimo_cg.mimo_cg_fixed import register
+    from studies.mimo_cg.mimo_cg_fixed import register
 
     base = CgFormats.from_width(22, 4, 4)
 

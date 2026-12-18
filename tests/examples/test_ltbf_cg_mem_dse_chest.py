@@ -1,4 +1,4 @@
-"""examples/ltbf_cg_mem_dse/chest.py (plans/ltbf_dse/ltbf_dse.md step 2.2, AC4): the estimators on synthetic
+"""studies/ltbf_cg_mem_dse/chest.py (plans/ltbf_dse/ltbf_dse.md step 2.2, AC4): the estimators on synthetic
 channels whose truth is known, and their op counts against the spec's closed forms (spec §2).
 """
 
@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from examples.ltbf_cg_mem_dse import chest as ce
-from examples.ltbf_cg_mem_dse import signals as sg
-from examples.ltbf_cg_mem_dse.opcount import OpLog
+from studies.ltbf_cg_mem_dse import chest as ce
+from studies.ltbf_cg_mem_dse import signals as sg
+from studies.ltbf_cg_mem_dse.opcount import OpLog
 
 N_ANT = 16
 G_SRS_DB = 16.14

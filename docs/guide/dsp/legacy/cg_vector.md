@@ -4,7 +4,7 @@ parent: Retired Components
 nav_order: 1
 has_children: false
 snippets: run
-summary: "Retired (kept for examples/mimo_cg; new designs run CG as a program on VecUnit). CgVectorCore and CgVectorUnit run the vector steps of fixed-point conjugate gradient, multi-RHS: the start and, per iteration, the column dots, the two guarded divisions and the updates of X, R and P, bit for bit like the model in waveflow.linalg.cg. The matrix multiply S = A·P of each iteration comes from outside: a systolic multiply, or a STEP message. Covers the model, the parameters, the core's command and blocks, the unit's START/STEP messages, a runnable example, building and testing, the calibrated cost model with its held-out scores, and the limits."
+summary: "Retired (kept for studies/mimo_cg; new designs run CG as a program on VecUnit). CgVectorCore and CgVectorUnit run the vector steps of fixed-point conjugate gradient, multi-RHS: the start and, per iteration, the column dots, the two guarded divisions and the updates of X, R and P, bit for bit like the model in waveflow.linalg.cg. The matrix multiply S = A·P of each iteration comes from outside: a systolic multiply, or a STEP message. Covers the model, the parameters, the core's command and blocks, the unit's START/STEP messages, a runnable example, building and testing, the calibrated cost model with its held-out scores, and the limits."
 ---
 
 # CG Vector Unit (retired)
@@ -22,7 +22,7 @@ systolic multiply computes the `nit` matrices `S` from the `nit` matrices `P` th
 [systolic engine](../systolic/systolic_engine.md) command with `keep_a` and `nb = nit`, one `A` for all of
 them; the standalone unit takes `S` in its messages.
 
-**Status.** This unit is part of the MIMO-CG example (`examples/mimo_cg`), which pairs it with the
+**Status.** This unit is part of the MIMO-CG example (`studies/mimo_cg`), which pairs it with the
 older `SystolicUnit`. Until that example moves to the systolic engine, its tests are quarantined
 (`tests/conftest.py`), and this page describes the unit as it was measured with Vitis HLS / Vivado
 xsim 2025.1 (`plans/calib_2025_1.md` Stage 4).
@@ -300,7 +300,7 @@ STEP 1130 1116
 ```
 
 This configuration was a calibration build. Measured with Vitis HLS / Vivado xsim 2025.1
-(`examples/mimo_cg/paper_data/cg_modules.csv` and `cg_cycles.csv`), it took 23,672 LUT, 14,096 FF,
+(`studies/mimo_cg/paper_data/cg_modules.csv` and `cg_cycles.csv`), it took 23,672 LUT, 14,096 FF,
 52 DSP and 28 block RAM, and its `8 × 32` steps came 1,130 cycles apart.
 
 ## Building and testing it
@@ -403,7 +403,7 @@ breaking the hand-off of each `S` block to the core. `#pragma HLS LOOP_FLATTEN o
 The models were then frozen and scored once on **12 held-out builds**, drawn at random with a
 fixed seed from the parameter space minus the calibration builds and committed before the 2025.1
 campaign ran. All 12 were bit-exact at RTL. The scores (Vitis HLS / Vivado xsim 2025.1;
-`examples/mimo_cg/paper_data/cg_validation_metrics_v2.csv`, per build in `cg_validation_v2.csv`):
+`studies/mimo_cg/paper_data/cg_validation_metrics_v2.csv`, per build in `cg_validation_v2.csv`):
 
 | Quantity | Unit | Core |
 |---|---|---|
@@ -420,7 +420,7 @@ overlaps consecutive jobs, while the form's terms were fitted to a unit that ser
 three RTL runs of `tests/linalg/legacy/test_cg_vector_unit.py` pass bit-exact at 2025.1; their recorded
 cycles (`paper_data/cg_unit_8_3_cycles.csv`) predate that fix and the gates' current scenarios, so
 the sum-of-intervals check was not re-scored. Every one of the 43 builds met 4 ns in synthesis
-(estimated 3.352 ns, `cg_builds.csv`). The study tooling is `examples/mimo_cg/hw/cg_cal.py`.
+(estimated 3.352 ns, `cg_builds.csv`). The study tooling is `studies/mimo_cg/hw/cg_cal.py`.
 
 ## Limits
 

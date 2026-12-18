@@ -82,7 +82,7 @@ Waveflow is a Python-native hardware design platform. The philosophy is that Pyt
   `waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/` (Vitis 2025.1; `cost.py`). `cg.py` is the
   CG algorithm's bit-exact model (run as a program on `VecUnit`). Tests in `tests/linalg/`; guide in
   `docs/guide/dsp/` (`linalg_common.md`, `systolic/`).
-  **Retired** (`waveflow/linalg/legacy/`, kept only for `examples/mimo_cg`): `SystolicUnit` /
+  **Retired** (`waveflow/linalg/legacy/`, kept only for `studies/mimo_cg`): `SystolicUnit` /
   `SystolicCore` and `CgVectorUnit` / `CgVectorCore`, their bodies in `waveflow/build/legacy/`, tests
   in `tests/linalg/legacy/`, guide page `docs/guide/dsp/legacy/`. Never use them in new work.
 - **`waveflow/vecunit/`** — A programmable complex fixed-point vector unit (RVV-style ISA `Xwfvec`,
@@ -150,6 +150,6 @@ A Component's Python behavior is translated to Vitis HLS C++ via `BuildConfig` (
 - Python 3.10+ required.
 - Vitis HLS is optional and only needed for synthesis tests (`-m vitis`). The toolchain is auto-detected by `waveflow/toolchain/toolchain.py`.
 - Run everything inside the project's virtual environment. Its location, the installed Vitis/Vivado version, and any machine-specific setup the toolchain needs are per-machine: they belong in each developer's personal `CLAUDE.local.md` (gitignored), not here.
-- A measured number belongs to a tool version. The supported version is Vitis/Vivado 2025.1: the `xczu48dr` and A53 platforms were calibrated with it (`plans/calib_2025_1.md`), and the toolchain check warns about a newer one. Another version does not reproduce every number (co-simulation of `examples/regmap` gives 49 cycles at 2024.1 against 5 at 2025.1), so name the version next to any measured number. The `examples/mimo_cg` study was measured entirely with 2024.1.
+- A measured number belongs to a tool version. The supported version is Vitis/Vivado 2025.1: the `xczu48dr` and A53 platforms were calibrated with it (`plans/calib_2025_1.md`), and the toolchain check warns about a newer one. Another version does not reproduce every number (co-simulation of `examples/regmap` gives 49 cycles at 2024.1 against 5 at 2025.1), so name the version next to any measured number. The `studies/mimo_cg` study was measured entirely with 2024.1.
 - The project is early-stage research software; many planned features are not yet built.
 - Non-commercial use only under the Waveflow Research License.

@@ -5,7 +5,7 @@ nav_order: 9
 has_children: true
 audience: python
 api: [CgVectorUnit, CgVectorCore, SystolicUnit, SystolicCore]
-summary: "Retired linear-algebra units, kept only for the study that used them (examples/mimo_cg): SystolicUnit and SystolicCore, superseded by SystolicEngine and SystolicEngineMem, and CgVectorUnit and CgVectorCore, superseded by CG as a program on the programmable VecUnit. Their code is in waveflow/linalg/legacy/, their task bodies in waveflow/build/legacy/, their tests in tests/linalg/legacy/. New designs use the engine and the vector unit."
+summary: "Retired linear-algebra units, kept only for the study that used them (studies/mimo_cg): SystolicUnit and SystolicCore, superseded by SystolicEngine and SystolicEngineMem, and CgVectorUnit and CgVectorCore, superseded by CG as a program on the programmable VecUnit. Their code is in waveflow/linalg/legacy/, their task bodies in waveflow/build/legacy/, their tests in tests/linalg/legacy/. New designs use the engine and the vector unit."
 ---
 
 # Retired Components

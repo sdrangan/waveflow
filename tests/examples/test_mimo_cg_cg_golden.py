@@ -1,6 +1,6 @@
 """The frozen golden vectors of the CG vector step (``tests/linalg/data/cg_golden.npz``).
 
-Written by ``examples/mimo_cg/tools/freeze_cg_golden.py`` from commit ``6a2cdca`` before the CG
+Written by ``studies/mimo_cg/tools/freeze_cg_golden.py`` from commit ``6a2cdca`` before the CG
 model moved into Waveflow (gate 8.0).  Here: the file reproduces from its commit, it covers what
 gate 8.0 asked of it, and the example's ``cg_init`` and ``vec_step`` replay every case, through the
 public API only, so the replay holds whichever module the functions live in.
@@ -13,8 +13,8 @@ import json
 import numpy as np
 import pytest
 
-from examples.mimo_cg.mimo_cg_fixed import CgFormats, CgState, cg_init, vec_step
-from examples.mimo_cg.tools import freeze_cg_golden as FG
+from studies.mimo_cg.mimo_cg_fixed import CgFormats, CgState, cg_init, vec_step
+from studies.mimo_cg.tools import freeze_cg_golden as FG
 from waveflow.linalg.matmul import matmul_exact
 from waveflow.utils import fixputils as fx
 from waveflow.utils.fixputils import Format, OMode, QMode

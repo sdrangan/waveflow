@@ -1,8 +1,8 @@
-"""Step 7.5's study tooling (``examples/mimo_cg/hw/linalg_cal.py``): the pre-registered builds."""
+"""Step 7.5's study tooling (``studies/mimo_cg/hw/linalg_cal.py``): the pre-registered builds."""
 
 from __future__ import annotations
 
-from examples.mimo_cg.hw import linalg_cal as LC
+from studies.mimo_cg.hw import linalg_cal as LC
 
 
 def test_space_and_split():

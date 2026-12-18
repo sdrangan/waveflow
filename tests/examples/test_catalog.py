@@ -43,10 +43,8 @@ LEVEL_MARKERS = {
 NOT_CATALOGUED = {
     # guide snippets: code the guide quotes (toy, interface, memory, schemas, timing, block_scale)
     "snippets": "the code the guide quotes, not examples",
-    # studies, to move to studies/
-    "dse_cg": "study", "ltbf_cg_mem_dse": "study", "mimo_cg": "study (until ready)", "data": "study data",
-    # blind-test specs, to move to evaluation/
-    "mcp_test": "evaluation",
+    # the Denver scene: aoa_detect's workload (a showcase reads it, so it stays beside the examples)
+    "data": "shared data: the Denver scene aoa_detect traces",
     # retired: to delete
     "regmap": "retired", "shared_mem": "retired", "basic_vec": "retired", "simdcore": "retired",
     "simdcore_cg": "retired", "simdcore_mf": "retired", "vmac": "retired",

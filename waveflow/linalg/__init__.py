@@ -25,6 +25,6 @@ Models:
 The platform these components' models are calibrated on, and the engine's resource model:
 :mod:`~waveflow.linalg.cost`.
 
-Retired (:mod:`~waveflow.linalg.legacy`, kept for ``examples/mimo_cg`` only): ``SystolicUnit`` /
+Retired (:mod:`~waveflow.linalg.legacy`, kept for ``studies/mimo_cg`` only): ``SystolicUnit`` /
 ``SystolicCore`` and ``CgVectorUnit`` / ``CgVectorCore``.
 """

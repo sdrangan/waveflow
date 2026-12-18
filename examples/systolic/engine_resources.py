@@ -16,7 +16,7 @@ LUT and FF on the terms it declares) and the shares' (block RAM counted with the
 LUT and FF fitted), on every point but :data:`systolic_sweep.HOLDOUT`, and files them on the
 platform (``models/<task>/params.json``, ``models/systolic_engine_channels/params.json``).  ``score``
 predicts the held-out kernels whole -- ``SystolicEngineMem.get_rm``, what ``estimate_system`` prices
--- and scores them once against the targets of ``examples/mimo_cg/hw/linalg_cal.py``'s ``validate``:
+-- and scores them once against the targets of ``studies/mimo_cg/hw/linalg_cal.py``'s ``validate``:
 DSP and BRAM exact on at least 90% of the builds, LUT and FF within 10% mean.  Both write
 :data:`RECORD`.
 """

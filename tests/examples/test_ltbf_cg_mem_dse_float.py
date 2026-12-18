@@ -1,4 +1,4 @@
-"""examples/ltbf_cg_mem_dse/ltbf_chain.py (plans/ltbf_dse/ltbf_dse.md step 2.3, AC5): the float chain.
+"""studies/ltbf_cg_mem_dse/ltbf_chain.py (plans/ltbf_dse/ltbf_dse.md step 2.3, AC5): the float chain.
 
 AC5 (a) on synthetic statistics is ``test_ltbf_cg_mem_dse_link.py::test_float_cg_converges_to_the_direct_solve``
 (copied with the CG code); here it is repeated on the long-term inputs this chain actually builds, from
@@ -10,17 +10,17 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from examples.ltbf_cg_mem_dse import chest as ce
-from examples.ltbf_cg_mem_dse import ltbf as lt
-from examples.ltbf_cg_mem_dse import ltbf_chain as lc
-from examples.ltbf_cg_mem_dse import ltbf_link as lk
-from examples.ltbf_cg_mem_dse import scenario as sc
-from examples.ltbf_cg_mem_dse import signals as sg
-from examples.ltbf_cg_mem_dse.opcount import OpLog
+from studies.ltbf_cg_mem_dse import chest as ce
+from studies.ltbf_cg_mem_dse import ltbf as lt
+from studies.ltbf_cg_mem_dse import ltbf_chain as lc
+from studies.ltbf_cg_mem_dse import ltbf_link as lk
+from studies.ltbf_cg_mem_dse import scenario as sc
+from studies.ltbf_cg_mem_dse import signals as sg
+from studies.ltbf_cg_mem_dse.opcount import OpLog
 
 needs_drops = pytest.mark.skipif(
     not (sc.DROPS_DIR / "drop_00001.npz").is_file(),
-    reason="the LTBF drops are local data (examples/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
+    reason="the LTBF drops are local data (studies/ltbf_cg_mem_dse/data/drops; plan step 0.4)",
 )
 TARGET = (-6.0, 14.0)
 
