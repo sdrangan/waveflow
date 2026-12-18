@@ -1,5 +1,8 @@
 #ifndef EXAMPLES_CHEST_KR_WIENER_FIR_TASK_H
 #define EXAMPLES_CHEST_KR_WIENER_FIR_TASK_H
+// NOTE (2026-12): not the leanest arithmetic, so do not copy it as is.  The FIR uses cmult (4 multiplies); cmult3
+// gives the same bits with 3, a quarter fewer DSPs.
+// The fixed-point skill's rule 6 says how; the numbers on docs/examples/chest_kr are for this version.
 // wiener_fir_task.h -- the estimator's FIR (HAND-WRITTEN), the HLS twin of
 // examples/chest_kr/chest.py::WienerFir.  ONE FIRING = ONE SLOT:
 //

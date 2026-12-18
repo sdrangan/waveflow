@@ -1,5 +1,8 @@
 #ifndef EXAMPLES_CHEST_KR_DMRS_LS_TASK_H
 #define EXAMPLES_CHEST_KR_DMRS_LS_TASK_H
+// NOTE (2026-12): not the leanest arithmetic, so do not copy it as is.  The pilot is only +-1 +- j, yet it goes
+// through cmult as an ap_fixed<2,2>, which costs 12 DSPs that adders would do.
+// The fixed-point skill's rule 6 says how; the numbers on docs/examples/chest_kr are for this version.
 // dmrs_ls_task.h -- the estimator's front (HAND-WRITTEN), the HLS twin of
 // examples/chest_kr/chest.py::DmrsLs.  ONE FIRING = ONE SLOT:
 //
