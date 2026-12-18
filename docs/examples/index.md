@@ -3,94 +3,132 @@ title: Examples
 parent: Waveflow
 nav_order: 3
 has_children: true
-summary: "The reference designs, in reading order, each a complete end-to-end build -- a Python golden model, a simulation, a generated Vitis kernel and testbench, and verification -- and each adding a few concepts to the ones before it. Four groups: the core path through the flow, measuring and exploring, libraries and domains, and the legacy host-activated examples."
+summary: "Designs built with Waveflow, each from a question to RTL: an emitter detector on shared hardware where queueing sets the delay, a channel estimator taken from a chat to calibrated RTL, a filter bank on one shared FFT, an FFT correlator, a channel sounder in a ray-traced street, and algorithms as programs on a programmable vector unit. Then the reference examples agents copy from: one per construct (a kernel, a pipeline, memory, a bus, credits, the RF converter) and one per library block, each checked at RTL."
 ---
+
 # Examples
 
-To demonstrate Waveflow, we have developed a set of examples that build progressively
-more advanced features. Each one is a complete, end-to-end design — a Python golden
-model, a simulation, a generated Vitis HLS kernel and testbench, and verification —
-and each introduces a few new concepts on top of the examples before it; its learning objectives
-state only that increment. We will add many more over time.
+Designs built with Waveflow, each taken from a question to RTL and checked against it. Each card says
+what the design is and what it found; the picture opens the design. For designs not built yet that
+Waveflow suits, see [Ideas](ideas.md).
 
-The navigation lists them in reading order, in four groups. Each design built from modules has an
-interactive **block diagram**, drawn from its Python (the *diagram* link beside it): double-click a
-block to look inside, hover for its resources on the default platform.
+<div class="wf-gallery">
 
-## The flow
+<div class="wf-card">
+  <a class="wf-pic" href="aoa_detect/"><img src="aoa_detect/images/arch_overview.svg" alt="The emitter detector: a capture writes a ring of samples, a controller dispatches jobs to pools of systolic and vector units"></a>
+  <div class="wf-body">
+    <h3><a href="aoa_detect/">Emitter detection and angle of arrival</a></h3>
+    <p>C channels watched for emitters that come and go, every channel's jobs on shared units, so the
+    detection delay depends on queueing. A three-sector site traced with Sionna RT.</p>
+    <p class="wf-result">At equal memory, a pool of buffers keeps the block error at 1.5% where a ring
+    reaches 10%; pysim gives the RTL's answers at a 250th of the cost per design.</p>
+    <p class="wf-links"><a href="aoa_detect/diagram.html">diagram</a></p>
+  </div>
+</div>
 
-The core path, in order: each one is the next rung of the [Flow Overview](../guide/systems/flow.md).
+<div class="wf-card">
+  <a class="wf-pic" href="chest_kr/"><img src="chest_kr/sndr_loss.png" alt="SNDR loss against SNR for four channel estimators in two ray-traced scenes"></a>
+  <div class="wf-body">
+    <h3><a href="chest_kr/">A channel estimator, from a chat to RTL</a></h3>
+    <p>An OFDM channel estimator for 5G NR uplink pilots, built a step at a time with an agent: a brief,
+    ray-traced channels, a golden, a timed model, the RTL. The <a href="../gettingstarted/">Get started</a> design.</p>
+    <p class="wf-result">The metric changed the algorithm (0.13-0.30 dB of loss against 0.4-2.3 dB);
+    pysim within 3 cycles of the RTL over a slot (Vitis 2025.1).</p>
+    <p class="wf-links"><a href="chest_kr/diagram.html">diagram</a> · <a href="chest_kr/timeline.html">timeline</a></p>
+  </div>
+</div>
 
-1. [Basic vector arithmetic](basic_vec/index.md) -- schemas and fields, vectorized NumPy goldens,
-   bit-exact against Vitis: data before any interface.
-2. [Free-running polynomial](stream_kernel/index.md) ([diagram](stream_kernel/diagram.html)) -- one free-running kernel on streams: the
-   command-response protocol, the HLS body, the harness, the system flow, calibrated timed phases.
-3. [Block equalizer](block_eq/index.md) ([diagram](block_eq/diagram.html)) -- several modules: stages at different rates, a
-   `StreamBroadcast`, internal links, each stage in its own harness and then the composite.
-4. [The polynomial on a bus](stream_kernel_mm/index.md) ([diagram](stream_kernel_mm/diagram.html)) -- the same kernel behind memory-mapped
-   queues on a crossbar, a two-thread software host on interrupts, timing composed.
-5. [Free-running memory copy](memcpy/index.md) ([diagram](memcpy/diagram.html)) -- a kernel that masters memory through
-   `MemRStream` / `MemWStream`, whose timing ships pre-fit.
-6. [Composite kernel interleaver](interleaver/index.md) ([diagram](interleaver/diagram.html)) -- on-chip random access with a stream of
-   blocks, and fitting a custom stage's own timing model.
-7. [Block FIR with state](firblock/index.md) ([diagram](firblock/diagram.html)) -- state across firings (`add_state`), fixed point,
-   two kernel bodies for one specification.
-8. [A memory reached three ways](bram_access/index.md) ([diagram](bram_access/diagram.html)) -- a memory outside the kernel, as
-   hand-written Verilog, shared by two tasks.
-9. [A memory-mapped FIR](mm_fir/index.md) ([diagram](mm_fir/diagram.html)) -- a register bank, a config ordered against its data
-   by an id, and the choice of adaptor topology.
-10. [Two kernels on a bus](markov/index.md) ([diagram](markov/diagram.html)) -- a kernel as a bus master: a credit stream across the
-    crossbar, a shared memory, four bus masters.
-11. [One FFT shared by every channel](os_filterbank/index.md) ([diagram](os_filterbank/diagram.html)) -- a kernel shared by several
-    clients and fed back to itself: an arbiter, a tag beside it, credits on the loop, results routed
-    back by channel.
+<div class="wf-card">
+  <a class="wf-pic" href="os_filterbank/"><img src="cards/os_filterbank.svg" alt="Block diagram: three channel fronts, an arbiter, one FFT, a post stage and demuxes routing results back"></a>
+  <div class="wf-body">
+    <h3><a href="os_filterbank/">One FFT shared by every channel</a></h3>
+    <p>A three-channel overlap-save filter bank on one FFT, used forward and then inverse for every block:
+    an arbiter, a tag beside the FFT, credits on the loop, results routed back by channel.</p>
+    <p class="wf-result">Bit-exact end to end and within 0.5% of <code>np.convolve</code>, pysim and RTL
+    recordings equal; without the credit it deadlocks and the run still returns.</p>
+    <p class="wf-links"><a href="os_filterbank/diagram.html">diagram</a></p>
+  </div>
+</div>
 
-## Measuring and exploring
+<div class="wf-card">
+  <a class="wf-pic" href="fft_corr/"><img src="fft_corr/images/activity.svg" alt="Activity of the correlator at RTL: input, the two forward FFTs, the inverse and the output, channel by channel over time"></a>
+  <div class="wf-body">
+    <h3><a href="fft_corr/">An FFT correlator from library FFTs</a></h3>
+    <p>A circular cross-correlation at L = 1024 from three library FFTs, two forward and an inverse, and
+    three small stages of its own.</p>
+    <p class="wf-result">Bit-exact against the FFT's model; pysim, calibrated stage by stage and never on
+    the whole, lands within 0.14% of the RTL.</p>
+    <p class="wf-links"><a href="fft_corr/diagram.html">diagram</a></p>
+  </div>
+</div>
 
-12. [Vector multiply resource modeling](vecmult/index.md) ([diagram](vecmult/diagram.html)) -- a parameter sweep and a resource
-    model fitted from it.
-13. [What a crossbar costs](xbar_profile/index.md) -- vendor IP measured into a platform's record
-    store: a census, not a design.
-14. [MU-MIMO whitening with CG](mimo_cg/index.md) -- under construction: whitening matrices
-    computed on demand for a multi-user MIMO scheduler, where the accelerator's delay is the
-    scheduling delay. Its first design, a bit-exact fixed-point CG detector, is
-    [The 2024 CG detector](mimo_cg/detector.md).
-15. [Emitter detection and AoA](aoa_detect/index.md) ([diagram](aoa_detect/diagram.html)) -- under construction: C channels watched
-    for emitters, each searching or tracking, with every channel's jobs dispatched at once onto
-    shared hardware, so the detection delay depends on queueing and contention.
-16. [From a question to RTL](chest_kr/index.md) ([diagram](chest_kr/diagram.html)) -- the Try-it page's channel
-    estimator taken a step at a time with an agent: a brief, ray-traced channels, a golden judged by
-    SNDR loss that changes the algorithm, a timed pysim that prices the latency in memory, and the RTL:
-    csynth, word for word against pysim, and pysim calibrated to within 3 cycles.
+<div class="wf-card">
+  <a class="wf-pic" href="rt_sounder/"><img src="cards/rt_sounder.svg" alt="Block diagram: a driver into the RF data converter's DAC, a ray-traced channel back into its ADC, a sink"></a>
+  <div class="wf-body">
+    <h3><a href="rt_sounder/">A channel sounder in a ray-traced street</a></h3>
+    <p>A street canyon traced with NVIDIA Sionna RT, sounded through the RF data converter: a Zadoff-Chu
+    sequence out of the DAC, through the channel, back into the ADC.</p>
+    <p class="wf-result">Every traced tap within 30 dB of the strongest recovered at its own lag, within
+    0.5 dB; the rendered signal replays through RTL word for word.</p>
+    <p class="wf-links"><a href="rt_sounder/diagram.html">diagram</a></p>
+  </div>
+</div>
 
-## Libraries and domains
+<div class="wf-card">
+  <a class="wf-pic" href="vecunit_cg/"><img src="cards/vecunit_cg.svg" alt="Block diagram of the vector unit: load, execute and store tasks on queues"></a>
+  <div class="wf-body">
+    <h3><a href="vecunit_cg/">Algorithms as vector programs</a></h3>
+    <p>Conjugate gradient and a multi-antenna matched filter as programs for Waveflow's programmable
+    vector unit, against dedicated hardware.</p>
+    <p class="wf-result">CG: a steady 8×32 solve in 3,447 cycles against the dedicated kernel's 3,581,
+    at about four times its LUTs. The matched filter: 1.27× its input floor (Vitis 2025.1).</p>
+    <p class="wf-links"><a href="vecunit_cg/">CG</a> · <a href="vecunit_mf/">matched filter</a> · <a href="vecunit_cg/diagram.html">diagram</a></p>
+  </div>
+</div>
 
-17. [Waveflow's FFT, at full rate](ssr_fft/index.md) ([diagram](ssr_fft/diagram.html)) -- a full-rate streaming FFT from free-running
-    modules.
-18. [An FFT correlator from library FFTs](fft_corr/index.md) ([diagram](fft_corr/diagram.html)) -- the library FFT as a block in your
-    own design: two identical forward FFTs and an inverse, the link's width choosing the architecture.
-19. [Wrapping vendor IP: the Vitis FFT](vitis_fft/index.md) -- a vendor block as a module,
-    calibrated as a black box.
-20. [RF loopback](rf_loopback/index.md) ([diagram](rf_loopback/diagram.html)) -- the RF data converter boundary.
-21. [Playing a stored waveform](rf_shot_tx/index.md) ([diagram](rf_shot_tx/diagram.html)) -- a waveform played out of memory at the
-    converter's rate.
-22. [Capturing without losing anything](rf_shot_rx/index.md) ([diagram](rf_shot_rx/diagram.html)) -- a capture into two memory regions,
-    with every loss reported.
-23. [Measuring a delay with an address](rf_shot_loopback/index.md) ([diagram](rf_shot_loopback/diagram.html)) -- the two buffers closed through
-    one converter, a delay read as an address difference.
-24. [Micro-scheduler on a CPU](cpu_sched/index.md) -- software on a calibrated processor beside
-    hardware.
-25. [A systolic matrix multiply, measured](systolic/index.md) -- a composite kernel in its own
-    harness, measured at RTL against its bounds, and the stage that binds found from a trace.
-26. [Toy vector programs](vecunit/index.md) ([diagram](vecunit/diagram.html)) -- three kernels of a few instructions each for the
-    programmable vector unit, checked by the assembler and bit-exact with a NumPy golden.
-27. [CG as a vector program](vecunit_cg/index.md) ([diagram](vecunit_cg/diagram.html)) -- an algorithm as three programs for a
-    programmable unit, ordered so the unit fuses it, against a dedicated kernel.
-28. [A matched filter as a vector program](vecunit_mf/index.md) ([diagram](vecunit_mf/diagram.html)) -- a streaming kernel on the same
-    unit, broadcast and conjugate operands, measured against its input floor.
+</div>
 
-## Legacy
+## Reference examples
 
-[Legacy examples](legacy.md) -- the host-activated flow (`ap_start`, a sequential testbench, csim and
-cosim): [Register mapped simple function](regmap/index.md),
-[Streaming polynomial](stream_inband/index.md) and [Histogram with shared memory](shared_mem/index.md).
+The smallest checked design for each construct, and a harness for each library block. They are what an
+agent copies from: each one is listed with its patterns, the Waveflow names it shows and the tests that
+check it in [`examples/catalog.yaml`](https://github.com/sdrangan/waveflow/blob/main/examples/catalog.yaml),
+and `waveflow kb --text examples` finds them.
+
+**Patterns** -- how to write your own kernel or device:
+
+- [Free-running polynomial](stream_kernel/index.md) -- one kernel on streams, the command-response
+  protocol, its HLS body, harness and system flow; [on a bus](stream_kernel_mm/index.md), behind
+  memory-mapped queues with a software host.
+- [Block equalizer](block_eq/index.md) -- a composite: stages at different rates, a `StreamBroadcast`,
+  each stage in its own harness.
+- [Composite kernel interleaver](interleaver/index.md) -- blocks of BRAM between stages, and a stage's
+  own timing model fitted.
+- [Block FIR with state](firblock/index.md) -- state across firings, fixed point, two bodies for one
+  specification.
+- [A memory reached three ways](bram_access/index.md) -- hand-written Verilog joined by a wrapper, a
+  dual-port BRAM shared by two tasks.
+- [A memory-mapped FIR](mm_fir/index.md) -- a register bank and queues, a config ordered against its data.
+- [Two kernels on a bus](markov/index.md) -- a credit stream across the crossbar, several bus masters.
+- Without a page yet (stage 5 of `plans/examples_restructure.md`): `examples/state_toy` (state that
+  survives at RTL), `examples/bram_ring` (a BRAM window's port B), `examples/ring_stub` (the smallest
+  feedback cycle with credits), `examples/rf_blk_delay` (the default RF pattern: a sample buffer at each
+  end).
+- [The host-launched polynomial](stream_inband/index.md) -- the legacy path (`ap_start`, a register
+  map, a sequential testbench, csim and cosim), kept as the one example of it. New designs use the
+  free-running polynomial.
+
+**Blocks** -- a block in a harness: how to drive it and what it costs:
+
+- [Waveflow's FFT, at full rate](ssr_fft/index.md) (`SsrFft`),
+  [a systolic matrix multiply, measured](systolic/index.md) (`SystolicEngine`),
+  [toy vector programs](vecunit/index.md) (`VecUnit`),
+  [the Vitis FFT](vitis_fft/index.md) (vendor IP wrapped),
+  [free-running memory copy](memcpy/index.md) (`MemRStream` / `MemWStream`),
+  [what a crossbar costs](xbar_profile/index.md) (the AXI crossbar),
+  [playing a stored waveform](rf_shot_tx/index.md), [capturing without losing anything](rf_shot_rx/index.md)
+  and [measuring a delay with an address](rf_shot_loopback/index.md) (the RF shot buffers),
+  [a micro-scheduler on a CPU](cpu_sched/index.md) (`Processor`); `examples/cg_pool`
+  (`StreamDispatch`, no page yet).
+- A template to copy and change rather than import: [vector multiply resource modeling](vecmult/index.md),
+  a sweep and a resource model fitted from it.

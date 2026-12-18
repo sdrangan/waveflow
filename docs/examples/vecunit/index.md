@@ -1,7 +1,7 @@
 ---
 title: Toy vector programs
 parent: Examples
-nav_order: 22
+nav_order: 32
 has_children: false
 example_dir: examples/vecunit
 snippets: run

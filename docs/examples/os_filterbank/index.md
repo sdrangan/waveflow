@@ -1,7 +1,7 @@
 ---
 title: One FFT shared by every channel
 parent: Examples
-nav_order: 10.8
+nav_order: 3
 example_dir: examples/os_filterbank
 summary: "The shared-kernel example: a three-channel overlap-save filter bank on ONE SsrFft, used forward and then inverse for every block of every channel. A StreamArbiter merges the channels' new blocks with the feedback frames (priority to the feedback); the arbiter's index sets the FFT's direction per frame; a tag beside the FFT says whose each frame is; each channel's filter is loaded once into a slot; per-channel credits bound the loop so the stage after the FFT never blocks; StreamDemuxes route each answer, status and credit back to its channel. Bit-exact end to end against the FFT's own model and within 0.5% of np.convolve; each stage alone and the bank in pysim and at RTL, the recordings equal; without the credit it deadlocks and the run still returns."
 ---

@@ -1,7 +1,7 @@
 ---
 title: An FFT correlator from library FFTs
 parent: Examples
-nav_order: 14.5
+nav_order: 4
 has_children: true
 example_dir: examples/fft_corr
 summary: "The library FFT used as a block in your own design: a circular cross-correlation z = IFFT(FFT(x) conj(FFT(y))) at L = 1024, built from three SsrFft instances -- two identical forward FFTs and an inverse -- and three small stages of its own: rx splits a 256-bit input word into x and y, mult multiplies one spectrum by the other's conjugate at full precision and quantizes once, tx frames the answer. Command-response with command and data in-band; the FFTs frame by count, so rx sends tx one tag a frame beside the datapath; errors are fatal (n = 0, a burst that ends early). The two identical FFTs need nothing from the designer: the build gives the second its own copy of the generated functions, so each keeps its own state, and each FFT is one call in the generated top. The multiply is a free-running stage that joins two streams; every stage streams frames back to back, since an idle cycle between frames is a cycle lost in every FFT behind it. Bit-exact end to end against the FFT's own model, close to the float correlation, each stage alone and the whole in pysim and at RTL, with the activity of a run at RTL. pysim's timing is calibrated, not fitted to the whole: each stage's timed phases are fitted alone in its own harness at RTL, the FFTs' latencies come from the platform, and the correlator built from them lands within 0.14% of its RTL."

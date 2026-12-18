@@ -1,7 +1,7 @@
 ---
 title: Free-running memory copy
 parent: Examples
-nav_order: 5
+nav_order: 15
 has_children: true
 example_dir: examples/mem_copy
 summary: "The first kernel that masters memory: a composite of free-running hls::tasks copying words between memory regions, which Vitis cannot co-simulate. So it is stated as an HwSystem, and the system flow generates a top and a harness from it and drives the real RTL cycle by cycle through XSI. It also reuses the MemRStream / MemWStream adaptors, whose timing models ship pre-fit, so the loosely-timed pysim reproduces the RTL with no calibration of its own."

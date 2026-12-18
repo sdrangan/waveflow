@@ -1,7 +1,7 @@
 ---
 title: CG as a vector program
 parent: Examples
-nav_order: 23
+nav_order: 6
 has_children: true
 example_dir: examples/vecunit_cg
 summary: "Conjugate gradient on A X = B (multi-RHS, complex fixed point) as a program for the programmable vector unit (VecUnit): the CG knowledge moves out of the hardware into a program builder, the unit stays application-free, and the solve is bit-exact with waveflow.linalg.cg's model in the interpreter, in pysim and at RTL. A harness plays the systolic array (S = A·P on each P the unit emits). What it shows: grouping the column groups' work kind by kind makes long fused runs, and the program runs a steady 8×32 solve of three iterations in 3,447 cycles against the dedicated CgVectorUnit's 3,581 (Vitis 2025.1), at about four times its LUTs."

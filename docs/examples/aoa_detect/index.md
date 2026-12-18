@@ -1,7 +1,7 @@
 ---
 title: Emitter detection and AoA
 parent: Examples
-nav_order: 13.5
+nav_order: 1
 has_children: true
 example_dir: examples/aoa_detect
 summary: "A multi-antenna receiver watches C channels for emitters that come and go: a capture stores each channel's blocks and flags energy crossings, shared search and check units decide arrivals and departures, and the delay depends on queueing. The study: a three-sector ray-traced site (C = 12), one ring of slots against one pool of buffers, scored per block in pysim over a 516-design space and checked at RTL. At equal memory the pool keeps its block error at 1.5% where the ring reaches 10%; the ring needs twice the memory to qualify. An earlier study at C = 8 (one sector, the ring only) is kept at the end."

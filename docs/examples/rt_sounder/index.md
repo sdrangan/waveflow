@@ -1,7 +1,7 @@
 ---
 title: A channel sounder in a ray-traced street
 parent: Examples
-nav_order: 10.5
+nav_order: 5
 audience: python
 snippets: run
 example_dir: examples/rt_sounder

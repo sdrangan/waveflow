@@ -1,7 +1,7 @@
 ---
 title: Vector multiply resource modeling
 parent: Examples
-nav_order: 11
+nav_order: 21
 has_children: true
 example_dir: examples/vecmult
 summary: "Measuring and modelling what a design costs. A free-running vector multiplier swept across its two parameters, with the measurements handed to a VitisResourceModel that predicts LUT, FF, DSP and BRAM anywhere in the space. The arithmetic is trivial on purpose — the subject is how little you have to say to get a trustworthy model: describe what the design contains, and the library picks the features, prices the device geometry and fits whatever is left."
@@ -10,7 +10,7 @@ summary: "Measuring and modelling what a design costs. A free-running vector mul
 
 **Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
 
-This example builds on the free-running kernels of [the flow](../index.md#the-flow) — blocks that are
+This example builds on the free-running kernels of [the reference examples](../index.md#reference-examples) — blocks that are
 never started and never return, paced only by back-pressure. `vecmult` is the smallest
 design in the tree that takes such a kernel all the way to a *number*: how many LUTs, flip-flops,
 DSPs and block RAMs it occupies, and how that changes as you turn its knobs.

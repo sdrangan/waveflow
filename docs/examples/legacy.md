@@ -1,7 +1,7 @@
 ---
 title: Legacy examples
 parent: Examples
-nav_order: 21
+nav_order: 40
 has_children: true
 summary: "The host-activated examples, kept for the designs and courses that use them: a control-driven kernel the host launches with ap_start, verified by a sequential C++ testbench in Vitis C-simulation and C/RTL co-simulation -- the Legacy flows of the guide. New designs use the system flow and the free-running examples before this group."
 ---

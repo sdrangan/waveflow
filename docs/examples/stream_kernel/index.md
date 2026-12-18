@@ -1,7 +1,7 @@
 ---
 title: Free-running polynomial
 parent: Examples
-nav_order: 2
+nav_order: 12
 has_children: true
 example_dir: examples/stream_kernel
 summary: "The first kernel example, and the shape most accelerators take: a free-running kernel that answers commands on streams. A polynomial evaluator reads a command (its id, a sample count, four coefficients) and its samples on one AXI4-Stream, writes the results on a second -- headed by which command and how many -- and a status on a third, the last command seen; a burst that ends early is fatal: the kernel reports it and stops. The page set walks the whole flow in order -- the protocol, the golden, the kernel and its hand-written HLS body, the system flow (csynth, the RTL run under XSI, the comparison with pysim), and declared timed phases calibrated in the kernel's own generated harness. The same kernel on a bus, behind AXI-MM with a software host, is its own example, The polynomial on a bus."

@@ -274,9 +274,20 @@ What writing it corrected in this plan:
 
 1. **Catalog.** Write `examples/catalog.yaml` for every folder that stays, with its kind, patterns
    and `uses`; a test that every `uses` symbol appears in the code and every `dir` exists. No moves.
-2. **Gallery.** Rewrite `docs/examples/index.md` as the gallery (cards, pictures, one-line results);
-   add Ideas; fix `rt_sounder`'s missing entry; nav orders. Only the index: the designs' own pages are
-   stage 4.
+2. **Gallery. Done (2026-12-18).** `docs/examples/index.md` is the gallery: six cards (the two
+   vector programs share one), each a picture, what the design is, a result line with its tool version,
+   and links to the diagram (and timeline where there is one); then the reference examples, listed by
+   hand from the catalog until stage 5 generates the list. `docs/examples/ideas.md`: six designs not
+   built yet, each with why its timing depends on the data and the blocks it would start from. Card CSS
+   in `_includes/head_custom.html`. Nav orders: the showcase 1-6.5, Ideas 7, every other example its old
+   order plus 10, Legacy 40. Pictures: `aoa_detect`'s architecture figure, `chest_kr`'s SNDR-loss plot,
+   `fft_corr`'s RTL activity; `os_filterbank`, `rt_sounder` and the vector programs have no figure yet, so
+   their cards show the block diagram exported by `docs/examples/cards/snapshot.js` (the page's own SVG
+   button, driven by Playwright) until stage 4 gives them a result or a timeline. Failing before this
+   stage and unchanged by it: `test_kb_bundle::test_the_wheel_carries_the_bundle_and_no_examples_package`,
+   `test_retrieval_eval::test_generated_code_is_excluded_by_default`,
+   `test_usage_index::test_generated_files_are_excluded_from_usage_by_default`,
+   `test_gallery[chest_kr]` (a stale diagram).
 3. **The `waveflow-example` skill.** Written before any page is rewritten, so every rewrite follows it:
    the kinds, the folder layout, the page shape for each kind (made concrete: the section headings of
    each page, which pages carry the block diagram and which a timeline), the steps and the skills each

@@ -20,4 +20,14 @@
 <style>
   /* A wide display equation scrolls on its own on a phone instead of widening the page. */
   mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+  /* The Examples gallery (docs/examples/index.md): a card per design, a picture and a result. */
+  .wf-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem; margin: 1.5rem 0; }
+  .wf-card { border: 1px solid #e1e4e8; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; background: #fff; }
+  .wf-card > a.wf-pic { display: block; height: 180px; background: #fafaf8; border-bottom: 1px solid #e1e4e8; }
+  .wf-card > a.wf-pic img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+  .wf-card .wf-body { padding: 0.75rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.4rem; flex: 1; }
+  .wf-card h3 { margin: 0 !important; font-size: 1.05rem !important; }
+  .wf-card p { margin: 0; font-size: 0.9rem; }
+  .wf-card .wf-result { color: #1f5f3a; }
+  .wf-card .wf-links { margin-top: auto; font-size: 0.85rem; }
 </style>

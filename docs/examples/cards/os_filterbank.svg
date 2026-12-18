@@ -1,0 +1,164 @@
+<svg id="wf-svg-root" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Block diagram" viewBox="0 0 1062 709" width="1062" height="709"><style>/* waveflow.viz block-diagram page (plans/block_diagram.md §6). Part of Waveflow. */
+:root {
+  --surface: #fcfcfb; --panel: #f3f2ef; --ink: #1b1b1a; --ink2: #5a5955; --line: #c9c8c0;
+  --edge: #6f6e68; --focus: #d8452e;
+  --dut: #2a78d6; --dut-t: #e3eefb;
+  --testbench: #a8660b; --testbench-t: #fbf0de;
+  --environment: #1f8a5b; --environment-t: #e0f3ea;
+  --software: #6a4fc4; --software-t: #ece8fa;
+  --other: #77766f; --other-t: #efeeea;
+  --e-stream: #4d4c47; --e-crossbar: #2a78d6; --e-axi_mm: #2a78d6; --e-rf_samples: #1f8a5b;
+  --e-irq: #b0402a; --e-credit: #6a4fc4; --e-routed_credit: #6a4fc4; --e-bram: #a8660b;
+  --e-mm_view: #9a9890;
+  font-family: Helvetica, Arial, "DejaVu Sans", sans-serif; color-scheme: light dark;
+}
+/* Dark: the system's choice, unless the viewer sets data-theme on the root (an artifact viewer
+   does); data-theme="light" keeps the light values above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
+    --edge: #a3a29b; --focus: #ff7a5c;
+    --dut: #6ba6f0; --dut-t: #182a40;
+    --testbench: #e0a34a; --testbench-t: #3a2a12;
+    --environment: #4cc28d; --environment-t: #13321f;
+    --software: #a592f0; --software-t: #2a2346;
+    --other: #a3a29b; --other-t: #2a2a28;
+    --e-stream: #c4c3bc; --e-crossbar: #6ba6f0; --e-axi_mm: #6ba6f0; --e-rf_samples: #4cc28d;
+    --e-irq: #ff8a6e; --e-credit: #a592f0; --e-routed_credit: #a592f0; --e-bram: #e0a34a;
+    --e-mm_view: #7d7c76;
+  }
+}
+:root[data-theme=dark] {
+  --surface: #161615; --panel: #212120; --ink: #ecebe6; --ink2: #a9a8a1; --line: #4a4945;
+  --edge: #a3a29b; --focus: #ff7a5c;
+  --dut: #6ba6f0; --dut-t: #182a40;
+  --testbench: #e0a34a; --testbench-t: #3a2a12;
+  --environment: #4cc28d; --environment-t: #13321f;
+  --software: #a592f0; --software-t: #2a2346;
+  --other: #a3a29b; --other-t: #2a2a28;
+  --e-stream: #c4c3bc; --e-crossbar: #6ba6f0; --e-axi_mm: #6ba6f0; --e-rf_samples: #4cc28d;
+  --e-irq: #ff8a6e; --e-credit: #a592f0; --e-routed_credit: #a592f0; --e-bram: #e0a34a;
+  --e-mm_view: #7d7c76;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; height: 100dvh; background: var(--surface); color: var(--ink); }
+body { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr 220px; }
+.wf-bar { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); background: var(--panel); font-size: 14px; }
+.wf-crumbs { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wf-crumbs a { color: var(--dut); cursor: pointer; text-decoration: none; }
+.wf-crumbs a:hover { text-decoration: underline; }
+.wf-crumbs .sep { color: var(--ink2); }
+.wf-crumbs .here { font-weight: 600; }
+.wf-tools { display: flex; gap: 6px; }
+.wf-tools input, .wf-tools button { font: inherit; font-size: 13px; padding: 4px 8px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+.wf-tools button { cursor: pointer; }
+.wf-tools button:hover { border-color: var(--ink2); }
+.wf-stage { position: relative; overflow: hidden; grid-row: 2; grid-column: 1; }
+.wf-stage svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.wf-stage svg.dragging { cursor: grabbing; }
+.wf-hint { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--ink2); }
+.wf-error { position: absolute; left: 12px; top: 12px; right: 12px; padding: 8px 12px; color: #fff;
+  background: #b0402a; border-radius: 4px; font-size: 13px; }
+.wf-legend { grid-row: 2; grid-column: 2; border-left: 1px solid var(--line); background: var(--panel);
+  padding: 10px 12px; font-size: 13px; overflow: auto; }
+.wf-legend h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink2);
+  margin: 12px 0 6px; }
+.wf-legend h3:first-child { margin-top: 0; }
+.wf-legend label { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
+.wf-legend .swatch { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; }
+.wf-legend .line { width: 26px; height: 0; border-top: 2px solid; }
+.wf-legend .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+/* resources in the hover card (waveflow.viz.pricing) */
+.wf-card .res { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.wf-card .res-h { font-weight: 600; font-size: 12px; margin-bottom: 4px; }
+.wf-card .res td.rk { color: var(--ink2); font-size: 11px; padding-right: 10px; }
+.wf-card .res td.rv { font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 10px; color: var(--ink); }
+.wf-card .res td.plat { color: var(--ink2); font-size: 11px; }
+.wf-card .conf { font-size: 10.5px; font-weight: 600; padding: 1px 5px; border-radius: 3px; margin-left: 4px;
+                 border: 1px solid currentColor; }
+.wf-card .conf-EXACT { color: #1f8a43; }
+.wf-card .conf-INTERPOLATED, .wf-card .conf-EXTRAPOLATED { color: #c77c02; }
+.wf-card .conf-UNCALIBRATED, .wf-card .conf-UNPRICED { color: #c62828; }
+.wf-card .conf-AGENT_ESTIMATE { color: #7b3fb8; }
+
+/* a build compared with its sketch (waveflow diagram --against) */
+:root { --diff-add: #1f8a43; --diff-del: #c62828; --diff-mod: #c77c02; }
+.wf-node.diff-added rect.body { stroke: var(--diff-add) !important; stroke-width: 3.2; }
+.wf-node.diff-removed rect.body { stroke: var(--diff-del) !important; stroke-width: 2.6; stroke-dasharray: 6 4;
+                                  fill-opacity: .35; }
+.wf-node.diff-removed text { opacity: .7; }
+.wf-node.diff-renamed rect.body, .wf-node.diff-changed rect.body { stroke: var(--diff-mod) !important; stroke-width: 3.2; }
+.wf-edge.diff-added path.wire { stroke: var(--diff-add) !important; stroke-width: 2.6; }
+.wf-edge.diff-added path.head { fill: var(--diff-add) !important; }
+.wf-edge.diff-removed path.wire { stroke: var(--diff-del) !important; stroke-width: 2.4; stroke-dasharray: 6 4; }
+.wf-edge.diff-removed path.head { fill: var(--diff-del) !important; }
+.wf-edge.diff-changed path.wire { stroke: var(--diff-mod) !important; stroke-width: 2.6; }
+.wf-edge.diff-changed path.head { fill: var(--diff-mod) !important; }
+.wf-legend .diff-sw { border-color: var(--edge); background: transparent; }
+.wf-legend .diff-sw.diff-added { border-color: var(--diff-add); }
+.wf-legend .diff-sw.diff-removed { border-color: var(--diff-del); border-style: dashed; }
+.wf-legend .diff-sw.diff-renamed, .wf-legend .diff-sw.diff-changed { border-color: var(--diff-mod); }
+.wf-legend .warn { font-size: 12px; margin: 6px 0; padding: 6px 8px; border-left: 3px solid #c77c02;
+                  background: color-mix(in srgb, #c77c02 10%, transparent); }
+.wf-legend .note { color: var(--ink2); font-size: 12px; margin-top: 10px; }
+.wf-card { position: fixed; z-index: 10; max-width: 380px; min-width: 200px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 12.5px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.18); pointer-events: none; }
+.wf-card.pinned { pointer-events: auto; border-color: var(--ink2); }
+.wf-card h4 { margin: 0 0 2px; font-size: 14px; }
+.wf-card .sub { color: var(--ink2); margin-bottom: 6px; }
+.wf-card .desc { margin-bottom: 6px; }
+.wf-card table { border-collapse: collapse; width: 100%; }
+.wf-card td { padding: 1px 4px; vertical-align: top; border-top: 1px solid var(--line); }
+.wf-card td:first-child { color: var(--ink2); white-space: nowrap; }
+.wf-card code { font-size: 11.5px; word-break: break-all; }
+
+/* the diagram */
+.wf-node rect.body { stroke-width: 1.6; }
+.wf-node.composite rect.body { stroke-width: 2.6; }
+.wf-node.composite { cursor: zoom-in; }
+.wf-node.hub rect.body { stroke-dasharray: none; }
+.wf-node text.name { font-size: 13px; font-weight: 600; fill: var(--ink); }
+.wf-node text.kind { font-size: 11px; fill: var(--ink2); }
+.wf-node text.open { font-size: 10.5px; fill: var(--ink2); }
+.wf-node.hit rect.body { stroke: var(--focus) !important; stroke-width: 3; }
+.wf-port rect { fill: var(--surface); stroke: var(--ink2); stroke-width: 1; }
+.wf-port text { font-size: 10.5px; fill: var(--ink2); }
+.wf-term rect { fill: var(--panel); stroke: var(--ink2); stroke-width: 1; }
+.wf-term text { font-size: 11px; fill: var(--ink); }
+.wf-edge path.wire { fill: none; stroke: var(--edge); stroke-width: 1.6; }
+.wf-edge path.hit { fill: none; stroke: transparent; stroke-width: 10; }
+.wf-edge:hover path.wire, .wf-edge.on path.wire { stroke-width: 3; }
+.wf-edge.k-crossbar path.wire { stroke-width: 2.6; }
+.wf-edge.k-irq path.wire, .wf-edge.k-mm_view path.wire { stroke-dasharray: 2 3; }
+.wf-edge.k-routed_credit path.wire { stroke-dasharray: 6 4; }
+.wf-edge.k-rf_samples path.wire { stroke-dasharray: 10 3 2 3; }
+.wf-group rect { fill: none; stroke: var(--dut); stroke-width: 1.5; stroke-dasharray: 7 5; }
+.wf-group text { font-size: 12px; font-weight: 600; fill: var(--dut); }
+.wf-card .wf-open { font: inherit; font-size: 13px; margin: 2px 0 8px; padding: 6px 14px; cursor: pointer;
+  color: #fff; background: var(--dut); border: 0; border-radius: 4px; min-height: 36px; }
+
+/* phones and narrow panes: the legend under the diagram, the card docked at the bottom */
+@media (max-width: 700px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  .wf-bar { grid-column: 1; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+  .wf-crumbs { flex-basis: 100%; font-size: 15px; }
+  .wf-tools { flex: 1; }
+  .wf-tools input { flex: 1; min-width: 0; font-size: 16px; }
+  .wf-tools button { min-height: 36px; min-width: 44px; }
+  .wf-legend { grid-row: 3; grid-column: 1; border-left: 0; border-top: 1px solid var(--line);
+    max-height: 24vh; padding: 6px 10px; display: flex; flex-wrap: wrap; align-content: flex-start;
+    column-gap: 14px; font-size: 12.5px; }
+  .wf-legend h3 { flex-basis: 100%; margin: 4px 0 0; }
+  .wf-legend label, .wf-legend .row { margin: 2px 0; min-height: 28px; }
+  .wf-legend .note { flex-basis: 100%; }
+  .wf-hint { font-size: 11.5px; right: 8px; }
+  .wf-card { left: 6px !important; right: 6px; top: auto !important; bottom: 6px; max-width: none;
+    max-height: 45vh; overflow: auto; pointer-events: auto; }
+}
+
+</style><rect width="1062" height="709" style="fill:var(--surface)"/><g id="wf-viewport"><g class="wf-edge k-stream" data-edge="os_filter_bank0/crd0_if"><path d="M483.0 116.0 L553.0 116.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M483.0 116.0 L553.0 116.0" class="hit"/><path d="M553 116 L545 112 L545 120 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/blk0_if"><path d="M705.0 116.0 L721.0 116.0 L721.0 216.0 L775.0 216.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M705.0 116.0 L721.0 116.0 L721.0 216.0 L775.0 216.0" class="hit"/><path d="M775 216 L767 212 L767 220 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/crd1_if"><path d="M483.0 134.0 L509.0 134.0 L509.0 234.0 L553.0 234.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M483.0 134.0 L509.0 134.0 L509.0 234.0 L553.0 234.0" class="hit"/><path d="M553 234 L545 230 L545 238 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/blk1_if"><path d="M705.0 234.0 L775.0 234.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M705.0 234.0 L775.0 234.0" class="hit"/><path d="M775 234 L767 230 L767 238 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/crd2_if"><path d="M483.0 152.0 L499.0 152.0 L499.0 352.0 L553.0 352.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M483.0 152.0 L499.0 152.0 L499.0 352.0 L553.0 352.0" class="hit"/><path d="M553 352 L545 348 L545 356 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/blk2_if"><path d="M705.0 352.0 L721.0 352.0 L721.0 252.0 L775.0 252.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M705.0 352.0 L721.0 352.0 L721.0 252.0 L775.0 252.0" class="hit"/><path d="M775 252 L767 248 L767 256 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/frm_if"><path d="M1006.0 216.0 L1022.0 216.0 L1022.0 51.0 L40.0 51.0 L40.0 624.0 L56.0 624.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M1006.0 216.0 L1022.0 216.0 L1022.0 51.0 L40.0 51.0 L40.0 624.0 L56.0 624.0" class="hit"/><path d="M56 624 L48 620 L48 628 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/sel_if"><path d="M1006.0 234.0 L1032.0 234.0 L1032.0 40.0 L30.0 40.0 L30.0 642.0 L56.0 642.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M1006.0 234.0 L1032.0 234.0 L1032.0 40.0 L30.0 40.0 L30.0 642.0 L56.0 642.0" class="hit"/><path d="M56 642 L48 638 L48 646 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/fb_if"><path d="M701.5 470.0 L731.0 470.0 L731.0 270.0 L775.0 270.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M701.5 470.0 L731.0 470.0 L731.0 270.0 L775.0 270.0" class="hit"/><path d="M775 270 L767 266 L767 274 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/x_if"><path d="M195.0 624.0 L271.7 624.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M195.0 624.0 L271.7 624.0" class="hit"/><path d="M271.66666666666663 624 L263.66666666666663 620 L263.66666666666663 628 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/dir_if"><path d="M195.0 642.0 L271.7 642.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M195.0 642.0 L271.7 642.0" class="hit"/><path d="M271.66666666666663 642 L263.66666666666663 638 L263.66666666666663 646 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/tag_if"><path d="M195.0 660.0 L211.0 660.0 L211.0 678.0 L499.0 678.0 L499.0 470.0 L556.5 470.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M195.0 660.0 L211.0 660.0 L211.0 678.0 L499.0 678.0 L499.0 470.0 L556.5 470.0" class="hit"/><path d="M556.5 470 L548.5 466 L548.5 474 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/y_if"><path d="M469.7 624.0 L509.0 624.0 L509.0 488.0 L556.5 488.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M469.7 624.0 L509.0 624.0 L509.0 488.0 L556.5 488.0" class="hit"/><path d="M556.5 488 L548.5 484 L548.5 492 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/ans_if"><path d="M701.5 488.0 L775.0 488.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M701.5 488.0 L775.0 488.0" class="hit"/><path d="M775 488 L767 484 L767 492 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/st_if"><path d="M701.5 506.0 L731.0 506.0 L731.0 624.0 L775.0 624.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M701.5 506.0 L731.0 506.0 L731.0 624.0 L775.0 624.0" class="hit"/><path d="M775 624 L767 620 L767 628 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-edge k-stream" data-edge="os_filter_bank0/crd_if"><path d="M701.5 524.0 L721.0 524.0 L721.0 560.0 L211.0 560.0 L211.0 116.0 L265.0 116.0" class="wire" style="stroke:var(--e-stream, var(--edge))"/><path d="M701.5 524.0 L721.0 524.0 L721.0 560.0 L211.0 560.0 L211.0 116.0 L265.0 116.0" class="hit"/><path d="M265 116 L257 112 L257 120 Z" class="head" style="fill:var(--e-stream, var(--edge))"/></g><g class="wf-node role-dut" data-node="os_filter_bank0/front0" transform="translate(561,70)"><rect class="body" width="136" height="82" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">front0</text><text x="10" y="31" class="kind" text-anchor="start">kernel · OsFront</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_crd</text></g><g class="wf-port"><rect x="-8" y="60" width="8" height="8"/><text x="4" y="67" class="" text-anchor="start">s_in</text></g><g class="wf-port"><rect x="136" y="42" width="8" height="8"/><text x="132" y="49" class="" text-anchor="end">m_blk</text></g></g><g class="wf-node role-dut" data-node="os_filter_bank0/front1" transform="translate(561,188)"><rect class="body" width="136" height="82" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">front1</text><text x="10" y="31" class="kind" text-anchor="start">kernel · OsFront</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_crd</text></g><g class="wf-port"><rect x="-8" y="60" width="8" height="8"/><text x="4" y="67" class="" text-anchor="start">s_in</text></g><g class="wf-port"><rect x="136" y="42" width="8" height="8"/><text x="132" y="49" class="" text-anchor="end">m_blk</text></g></g><g class="wf-node role-dut" data-node="os_filter_bank0/front2" transform="translate(561,306)"><rect class="body" width="136" height="82" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">front2</text><text x="10" y="31" class="kind" text-anchor="start">kernel · OsFront</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_crd</text></g><g class="wf-port"><rect x="-8" y="60" width="8" height="8"/><text x="4" y="67" class="" text-anchor="start">s_in</text></g><g class="wf-port"><rect x="136" y="42" width="8" height="8"/><text x="132" y="49" class="" text-anchor="end">m_blk</text></g></g><g class="wf-node role-dut" data-node="os_filter_bank0/arb" transform="translate(783,170)"><rect class="body" width="215" height="118" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">arb</text><text x="10" y="31" class="kind" text-anchor="start">stream block · StreamArbiter</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_in_1</text></g><g class="wf-port"><rect x="-8" y="60" width="8" height="8"/><text x="4" y="67" class="" text-anchor="start">s_in_2</text></g><g class="wf-port"><rect x="-8" y="78" width="8" height="8"/><text x="4" y="85" class="" text-anchor="start">s_in_3</text></g><g class="wf-port"><rect x="-8" y="96" width="8" height="8"/><text x="4" y="103" class="" text-anchor="start">s_in_0</text></g><g class="wf-port"><rect x="215" y="42" width="8" height="8"/><text x="211" y="49" class="" text-anchor="end">m_out</text></g><g class="wf-port"><rect x="215" y="60" width="8" height="8"/><text x="211" y="67" class="" text-anchor="end">m_sel</text></g></g><g class="wf-node role-dut" data-node="os_filter_bank0/pre" transform="translate(64,578)"><rect class="body" width="123" height="100" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">pre</text><text x="10" y="31" class="kind" text-anchor="start">kernel · OsPre</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_frm</text></g><g class="wf-port"><rect x="-8" y="60" width="8" height="8"/><text x="4" y="67" class="" text-anchor="start">s_sel</text></g><g class="wf-port"><rect x="123" y="42" width="8" height="8"/><text x="119" y="49" class="" text-anchor="end">m_x</text></g><g class="wf-port"><rect x="123" y="60" width="8" height="8"/><text x="119" y="67" class="" text-anchor="end">m_dir</text></g><g class="wf-port"><rect x="123" y="78" width="8" height="8"/><text x="119" y="85" class="" text-anchor="end">m_tag</text></g></g><g class="wf-node role-dut composite" data-node="os_filter_bank0/fft" transform="translate(279.66666666666663,578)"><rect class="body" width="182" height="82" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">fft</text><text x="10" y="31" class="kind" text-anchor="start">library kernel · SsrFft</text><text x="174" y="17" class="open" text-anchor="end">open ▸</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_in</text></g><g class="wf-port"><rect x="-8" y="60" width="8" height="8"/><text x="4" y="67" class="" text-anchor="start">s_dir</text></g><g class="wf-port"><rect x="182" y="42" width="8" height="8"/><text x="178" y="49" class="" text-anchor="end">m_out</text></g></g><g class="wf-node role-dut" data-node="os_filter_bank0/post" transform="translate(564.5,424)"><rect class="body" width="129" height="118" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">post</text><text x="10" y="31" class="kind" text-anchor="start">kernel · OsPost</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_tag</text></g><g class="wf-port"><rect x="-8" y="60" width="8" height="8"/><text x="4" y="67" class="" text-anchor="start">s_y</text></g><g class="wf-port"><rect x="-8" y="78" width="8" height="8"/><text x="4" y="85" class="" text-anchor="start">s_coef</text></g><g class="wf-port"><rect x="129" y="42" width="8" height="8"/><text x="125" y="49" class="" text-anchor="end">m_fb</text></g><g class="wf-port"><rect x="129" y="60" width="8" height="8"/><text x="125" y="67" class="" text-anchor="end">m_ans</text></g><g class="wf-port"><rect x="129" y="78" width="8" height="8"/><text x="125" y="85" class="" text-anchor="end">m_st</text></g><g class="wf-port"><rect x="129" y="96" width="8" height="8"/><text x="125" y="103" class="" text-anchor="end">m_crd</text></g></g><g class="wf-node role-dut" data-node="os_filter_bank0/dmx_ans" transform="translate(783,442)"><rect class="body" width="202" height="100" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">dmx_ans</text><text x="10" y="31" class="kind" text-anchor="start">stream block · StreamDemux</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_in</text></g><g class="wf-port"><rect x="202" y="42" width="8" height="8"/><text x="198" y="49" class="" text-anchor="end">m_out_0</text></g><g class="wf-port"><rect x="202" y="60" width="8" height="8"/><text x="198" y="67" class="" text-anchor="end">m_out_1</text></g><g class="wf-port"><rect x="202" y="78" width="8" height="8"/><text x="198" y="85" class="" text-anchor="end">m_out_2</text></g></g><g class="wf-node role-dut" data-node="os_filter_bank0/dmx_st" transform="translate(783,578)"><rect class="body" width="202" height="100" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">dmx_st</text><text x="10" y="31" class="kind" text-anchor="start">stream block · StreamDemux</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_in</text></g><g class="wf-port"><rect x="202" y="42" width="8" height="8"/><text x="198" y="49" class="" text-anchor="end">m_out_0</text></g><g class="wf-port"><rect x="202" y="60" width="8" height="8"/><text x="198" y="67" class="" text-anchor="end">m_out_1</text></g><g class="wf-port"><rect x="202" y="78" width="8" height="8"/><text x="198" y="85" class="" text-anchor="end">m_out_2</text></g></g><g class="wf-node role-dut" data-node="os_filter_bank0/dmx_crd" transform="translate(273,70)"><rect class="body" width="202" height="100" rx="6" style="fill:var(--dut-t);stroke:var(--dut)"/><text x="10" y="18" class="name" text-anchor="start">dmx_crd</text><text x="10" y="31" class="kind" text-anchor="start">stream block · StreamDemux</text><g class="wf-port"><rect x="-8" y="42" width="8" height="8"/><text x="4" y="49" class="" text-anchor="start">s_in</text></g><g class="wf-port"><rect x="202" y="42" width="8" height="8"/><text x="198" y="49" class="" text-anchor="end">m_out_0</text></g><g class="wf-port"><rect x="202" y="60" width="8" height="8"/><text x="198" y="67" class="" text-anchor="end">m_out_1</text></g><g class="wf-port"><rect x="202" y="78" width="8" height="8"/><text x="198" y="85" class="" text-anchor="end">m_out_2</text></g></g></g></svg>

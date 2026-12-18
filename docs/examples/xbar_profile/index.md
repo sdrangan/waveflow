@@ -1,7 +1,7 @@
 ---
 title: What a crossbar costs
 parent: Examples
-nav_order: 12
+nav_order: 22
 example_dir: examples/xbar_profile
 summary: "A measurement census rather than a design: AMD's axi_crossbar in every small shape (1x2 to 4x4), both connectivity modes (SAMD crossbar, SASD shared bus) and two data widths, each synthesized, placed and routed out of context at 250 MHz and run under XSI between host and memory BFMs. The area, the timing-closure margin and the latency of every configuration are filed into a platform's module record store -- the same records a resource model fits from -- and the tables on this page are rendered back out of that store."
 ---
