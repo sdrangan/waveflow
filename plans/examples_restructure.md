@@ -1,6 +1,8 @@
 # Examples: a showcase for users, references for agents
 
-**Status:** proposed, 2026-12-18. Nothing moved yet. This replaces the reading-order ladder of
+**Status:** proposed, 2026-12-18; decisions of the same day folded in (`stream_inband` kept as the one
+legacy example, the skill shipped everywhere, template records in their example's folder, `vmac` dropped).
+Nothing moved yet. This replaces the reading-order ladder of
 `plans/examples_order.md` (2026-10-18), which organised the examples as a course.
 
 ## Why
@@ -78,7 +80,7 @@ block example links back to its ledger records.
 | pattern | example | page today |
 |---|---|---|
 | one kernel on streams, command-response | `stream_kernel` | `stream_kernel/` |
-| the same kernel host-launched, for comparison, **not to copy** | `stream_inband` | `stream_inband/` (12 pages; collapse) |
+| the host-launched form (`ap_start`, an `s_axilite` map, a sequential testbench): **the one legacy example**, the flow Vitis itself pushes toward; marked as not the default | `stream_inband` | `stream_inband/` |
 | a kernel behind the bus, a software host on interrupts | `stream_kernel` (`stream_kernel_mm.py`) | `stream_kernel_mm/` |
 | a composite: stages, `StreamBroadcast`, internal links | `block_eq` | `block_eq/` |
 | on-chip blocks between stages, a custom timing fit | `interleaver` | `interleaver/` (13 pages; collapse) |
@@ -119,13 +121,15 @@ Showcase designs can also contribute template records as a by-product: `chest_kr
 | RTL gates from plans | `rf_samp_buf_rx`, `rf_samp_buf_tx`, `rf_repeat_play`, `rf_relayout` | next to their tests (e.g. `tests/gates/`) |
 | research studies | `dse_cg`, `ltbf_cg_mem_dse`, `mimo_cg` (until ready), `data/` | `studies/` |
 | blind-test specs | `mcp_test` | `evaluation/` |
-| delete | `regmap`, `shared_mem`, `basic_vec`, `simdcore`, `simdcore_cg`, `simdcore_mf`, `rf_loopback` (after folding into `rf_blk_delay`) | - |
-| check first | `vmac` | its main module is a shim, but it holds calibration and cosim scripts: `studies/` if anything still uses them, else delete |
+| delete | `regmap`, `shared_mem`, `basic_vec`, `simdcore`, `simdcore_cg`, `simdcore_mf`, `vmac`, `rf_loopback` (after folding into `rf_blk_delay`) | - |
 
 `board_support.py` at the top of `examples/`: find its users before moving anything.
 
 The legacy group (`regmap`, `stream_inband`, `shared_mem`) leaves the Examples navigation.
-`stream_inband` survives only as the comparison entry beside `stream_kernel`.
+`stream_inband` stays as **the one legacy example** of the host-activated path, beside `stream_kernel`
+(the same polynomial, free-running). It goes only if the whole host-activated path is dropped, which is
+a separate decision for later; until then it keeps its pages and its URL (the course's
+command-response lab follows it).
 
 ## The catalog
 
@@ -142,7 +146,7 @@ One file, `examples/catalog.yaml`, is the source of truth for the reference sect
   uses: [StreamArbiter, StreamDemux]   # checked against the code by a test
   checked: [pysim, csynth, xsi]
   tool: vitis-2025.1
-  records: [stream_arbiter-..., ...]   # ledger keys, or the template's own record
+  records: [stream_arbiter-..., ...]   # library: ledger keys; template: a file in its own folder
   summary: "the smallest cycle with a tag beside the unit and credit on the loop"
   trap: "a deadlock on a cycle looks like success: assert the counts"
 ```
@@ -171,11 +175,13 @@ it. A frozen number would stay true of the past and stop predicting the present,
 - **Default tests**: the module builds and its code generates. Catches API drift in seconds.
 - **`-m vitis`**: csynth reruns and is compared with the record within a tolerance. Catches drift in
   shared parts. csynth only: minutes.
-- **Where the record goes**: preferably the platform's record store (`waveflow/calib/record_store.py`),
-  tagged as a template, so `waveflow-performance` searches one place for library and template costs.
-  The store keys records by a structure digest and re-checks it on read, so a changed module misses
-  its record rather than reading a stale one. To check: whether a one-off from `examples/` can be
-  filed there without becoming a library module, and what tag it needs.
+- **Where the record lives**: in the template's own folder, `examples/<name>/records.json`, as
+  `examples/systolic/measured.json` does today. One file per template: every measured point with its
+  parameters, part, clock, tool version, source (`hls_estimate`, `vivado_synth`, `vivado_impl`) and the
+  Waveflow commit it was measured at, plus the scaling note. The platform ledger
+  (`waveflow/calib/platforms/...`) stays for library blocks only. The catalog's `records:` field points
+  at the file, so `waveflow-performance` finds both kinds through one lookup: the ledger for library
+  blocks, the catalog for templates.
 - **A scaling note** with its range: two or three points along the obvious axis (lanes, width, taps),
   and a one-line rule where the trend is clear.
 
@@ -192,8 +198,11 @@ Every number a page quotes goes under `tests/docs/test_documented_numbers.py`, w
 
 ## The skill: `waveflow-example`
 
-Source `waveflow/skills/waveflow-example/SKILL.md`, copied to `.claude/skills/` and `.agents/skills/`
-like the others. Outline:
+Source `waveflow/skills/waveflow-example/SKILL.md`, made as available as the other skills: copied to
+`.claude/skills/` and `.agents/skills/`, listed by `waveflow skills list`, and installed into a user's
+project by `waveflow init`. Users write up their own designs with it the same way; the steps that
+register an entry in this repository (step 5) apply only inside it, and in a user's project become
+"add it to your project's own index". Outline:
 
 1. **Decide the kind.** Showcase, pattern or block (library or template)? Or none: a guide snippet
    (`examples/snippets/`), an RTL gate (next to the tests) or a study (`studies/`). The test: would a
@@ -213,8 +222,19 @@ like the others. Outline:
 6. **Check**: the tests, the diagram staleness test (`tests/viz/test_gallery.py`), the catalog's own
    test, and the tool version next to every measured number.
 
-Open: repo-only, or also shipped by `waveflow init` so users write up their own designs the same way.
-Most of it applies to both; the registration step is repo-only.
+## Using the examples: no separate skill
+
+Finding a reference is a step of almost every task, so it belongs in the skills that do the tasks, not
+in a skill of its own:
+
+- **`waveflow-start`** gains a step, *find the reference*: before writing a module, look up the closest
+  catalog entry (`waveflow kb --text examples --pattern <p>` or `--uses <Symbol>`) and copy its
+  patterns, as `AGENTS.md` already asks.
+- **Each `waveflow-*` skill** names its entries (above), so the lookup is often unnecessary.
+- **`waveflow-performance`** prices a plan from the ledger (library blocks) and the catalog's
+  `records:` (templates), and says which it used.
+- **The MCP server** gets the same filters as `waveflow kb` (`waveflow_examples` with `pattern` and
+  `uses`).
 
 ## Dependencies outside the repository
 
@@ -239,26 +259,31 @@ pages get a redirect (`jekyll-redirect-from`, if the site's Jekyll setup allows 
    add Ideas; fix `rt_sounder`'s missing entry; nav orders.
 3. **Reference section.** The generated table, the cited-by counts, pages for the entries that have
    none (`state_toy`, `bram_ring`, `ring_stub`, `cg_pool`, `rf_blk_delay`, `block_scale`); collapse
-   the long walkthroughs (`stream_inband`, `interleaver`, `markov`, `firblock`, `memcpy`) to the
+   the long walkthroughs (`interleaver`, `markov`, `firblock`, `memcpy`) to the
    pattern or block shape; move pages, with redirects.
 4. **`library.md` wiring.** Each block row links its block example; each block example links its
    ledger records; templates listed under *What no block covers*.
 5. **Moves out.** Snippets, gates, studies, evaluation; delete the retired folders. Each move updates
    the imports in `tests/`, the guide's links and `docs/examples/diagrams.yaml`. The guide's
-   `regmap` links (48) go to `mm_fir` or the guide's own pages; `stream_inband` links that teach the
-   contract go to `stream_kernel`.
-6. **kb and skills.** `waveflow kb examples --pattern / --uses`; each `waveflow-*` skill names its
-   entries; the `waveflow-example` skill.
-7. **Templates.** The record-store question above; the complex vector multiply as the first new
-   template, written with the skill, as its test.
+   `regmap` links (48) go to `stream_inband` (the host-activated path) or the guide's own pages;
+   `stream_inband` links that teach the command-response contract go to `stream_kernel`, those about the
+   host-activated path stay. Dropping `vmac` also touches `tests/examples/test_vmac_*.py`,
+   `tests/hw/test_extract_vmac.py` (the extractor test needs another fixture),
+   `docs/guide/comp_codegen/templating.md` and `tests/mcp/test_knowledge_corpus.py`.
+6. **kb and skills.** `waveflow kb examples --pattern / --uses` and the MCP equivalent, reading the
+   catalog. `tests/mcp/test_knowledge_corpus.py` today keeps `state_toy` and `block_scale` *out* of the
+   examples list on purpose; they become catalog entries, so that test changes. Each `waveflow-*` skill
+   names its entries; `waveflow-start`'s *find the reference* step; the `waveflow-example` skill,
+   shipped by `waveflow init`.
+7. **Templates.** The `records.json` format and its test (it loads; under `-m vitis`, csynth agrees
+   within the tolerance); `vecmult`'s records moved into it; the complex vector multiply as the first
+   new template, written with the skill, as the skill's test.
 
 Each stage leaves the tests green (`pytest -m "not vitis and not xsi and not gem5 and not sionna"`) and
 the gallery diagrams fresh.
 
 ## Open questions
 
-- `stream_inband`: keep as the comparison entry in this repository, or move it to the course's own
-  demos (then it needs a test there against Waveflow's API).
-- The skill: repo-only or shipped by `waveflow init`.
-- Template records in the platform record store, or beside the example.
-- `vmac`: still used?
+- The tolerance for a template's csynth recheck, and whether post-implementation numbers are required or
+  optional.
+- Whether to drop the host-activated path (and with it `stream_inband`): later, separately.
