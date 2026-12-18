@@ -365,6 +365,26 @@ What writing it corrected in this plan:
    host-activated path stay. Dropping `vmac` also touches `tests/examples/test_vmac_*.py`,
    `tests/hw/test_extract_vmac.py` (the extractor test needs another fixture),
    `docs/guide/comp_codegen/templating.md` and `tests/mcp/test_knowledge_corpus.py`.
+
+   Done (2026-12-18): the moves. Snippets in `examples/snippets/` (7a); the four RF gates in
+   `tests/gates/` (7b); `dse_cg`, `ltbf_cg_mem_dse` and `mimo_cg` in a top-level `studies/` (installed
+   by an editable install beside `examples`), `mcp_test` in `evaluation/` (7c). `examples/data` stays:
+   it is the Denver scene `aoa_detect` traces, and a showcase should not read from `studies/`.
+   `mimo_cg`'s docs pages keep their URL. The system-top digests key on the module's last two parts, so
+   the gates kept their recorded keys.
+
+   **The deletions are held for a decision**: every retired folder still carries something.
+   - `rf_loopback`: `rt_sounder`'s source mode replays through its RTL; `waveflow/hw/rfdc.py`,
+     `waveflow/simulation/rf_tb.py`, the system-top digests and `rf_dut` tests use it.
+   - `regmap`: the board-packaging, codegen-check, host-activated and register-map tests (about 15
+     files) and `pyproject.toml`'s package data; 17 guide pages link it.
+   - `simdcore`, `simdcore_cg`, `simdcore_mf`: `tests/simdcore/` (the frozen SIMD core's own tests).
+   - `shared_mem`: the `hist` codegen and cosim tests, `waveflow/mcp/resources/schema_examples/hist.py`,
+     and `vmac`.
+   - `vmac`: the only fixture of `HwStmtExtractor` on an `AXIMMQueue` consumer
+     (`tests/hw/test_extract_vmac.py`) and the worked example of `custom_hooks/complex.md`.
+   - `basic_vec`: the worked example of the guide's vectorization chapter (five pages).
+   Each needs its dependents re-pointed (a replacement fixture, a page rewritten) or retired with it.
 8. **kb and the other skills.** `waveflow kb examples --pattern / --uses` and the MCP equivalent,
    reading the catalog. `tests/mcp/test_knowledge_corpus.py` today keeps `state_toy` *out* of the
    examples list on purpose; it becomes a catalog entry, so that test changes. Each `waveflow-*` skill
