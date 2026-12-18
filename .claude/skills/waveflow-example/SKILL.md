@@ -39,7 +39,7 @@ Code in `examples/<name>/`; the tests in `tests/examples/test_<name>*.py`; the p
 | file | holds | written at step |
 |---|---|---|
 | **brief.md** | the question, the parameters (a table: value and why), the metric and its target, what the host computes, what is still open | 3a |
-| `<name>_sketch.yaml` | the architecture before any code, as `waveflow diagram` reads it | 3b |
+| `<name>_sketch.yaml` | the architecture before any code, as `waveflow diagram` reads it (if it was sketched) | 3b |
 | `workload.py` | seeded scenarios every later step reuses; data under `data/`, small enough to commit | 3c |
 | `golden.py` | floating point, then the bit-exact fixed-point golden | 3d |
 | `<name>.py` | the schemas and modules (pysim) | 3e-3f |
@@ -76,7 +76,7 @@ A design without Vitis stops after 3f and says so in its results; its RTL pages 
 | **theory.md** | *The algorithm* (the math); *The brief* (the parameter table from brief.md, the metric and its target, what the host computes); *Assumptions* | |
 | **workload.md** | *Scenarios* (what each tests, its seed); *Where the data comes from* (and how to regenerate it); *What a scenario exercises* (the error cases among them) | the channels or the traffic |
 | **golden.md** | *Floating point*; *The metric* (the curves the algorithm is chosen on, and what they changed); *Fixed point* (the formats table, the loss against floating point) | the metric's curves |
-| **architecture.md** | *The sketch* (the YAML, the diagram drawn from it); *The rate check*; *The built design* (the diagram of the build, and the build against the sketch with `--against`: what was added, dropped, renamed, and why) | both diagrams |
+| **architecture.md** | *The sketch*, if the design was sketched before code (the YAML, the diagram drawn from it); *The rate check*; *The built design* (the diagram of the build, and what changed from the sketch and why) | the built diagram; the sketch's, if any |
 | **interfaces.md** | *Messages* (each schema, per port); *The protocol* (command-response, per port); *Errors* (what is fatal and what is reported) | |
 | **pysim.md** | *The modules* (each in its harness); *The system*; *Timing* (the timed phases); *A run* (the timeline of one scenario, pysim lanes); *Sweeps* | a pysim timeline |
 | **rtl.md** | *The HLS bodies* (links into `src/`); *Synthesis* (resources and II, with the tool version); *RTL against pysim* (word for word, per scenario); *What only RTL found* | |
@@ -114,7 +114,7 @@ Inside the Waveflow repository:
 - **the catalog**: an entry in `examples/catalog.yaml` (kind, source for a block, patterns from its
   vocabulary, the Waveflow names it shows in `uses`, its tests, what they reach in `checked`, records
   for a block); `tests/examples/test_catalog.py` checks every claim against the code;
-- **the diagram**: an entry in `docs/examples/diagrams.yaml`, drawn with
+- **the diagram**: an entry in `docs/examples/diagrams.yaml` (with `sketch:` for a sketch), drawn with
   `python -m waveflow.viz.gallery docs/examples/diagrams.yaml`;
 - **a showcase**: a card in `examples/index.md` (a picture, what it is, one result line with its tool
   version) and its `nav_order` among the showcase;

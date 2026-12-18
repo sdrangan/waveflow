@@ -71,8 +71,3 @@ Arithmetic on the brief's numbers, before any code:
 | -- | `m_status` | command-response: a `Status` a slot ([Interfaces](interfaces.md)) |
 | `rfdc`, `cp_strip`, `fft` | not built | outside the question: the estimator starts at the FFTs' output |
 | `eq`, `q` | not built | the next block: `rx` passes the data symbols out on `m_d` |
-
-`waveflow diagram <target> --against <sketch>` colours what a build adds, drops or renames, but it
-compares at the top level: a built composite kernel against a sketch of a whole system matches nothing,
-so the table above is written by hand. Comparing against one device of a sketch is an extension
-`waveflow diagram` does not have yet.

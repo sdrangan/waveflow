@@ -188,7 +188,7 @@ it. A frozen number would stay true of the past and stop predicting the present,
 
 | kind | pages |
 |---|---|
-| **showcase** | `index.md` (problem, result table, diagram and timeline links, front matter `example_dir`, `summary`, `kind`); `theory.md` (the algorithm and the brief: parameters, metric, targets); `workload.md` (seeded scenarios, Sionna channels where relevant); `golden.md` (floating then bit-exact fixed point, the metric that chose the algorithm); `architecture.md` (the sketch YAML, then the built design against it, `waveflow diagram --against`); `interfaces.md` (schemas, the command-response contract per port); `pysim.md` (each module in its harness, the system, timed, a timeline); `rtl.md` (HLS bodies, csynth, RTL word for word against pysim); `calibration.md` (pysim and RTL timelines side by side); `results.md` (every number with its part, clock and tool version); a *how it was built* section with the prompts |
+| **showcase** | `index.md` (problem, result table, diagram and timeline links, front matter `example_dir`, `summary`, `kind`); `theory.md` (the algorithm and the brief: parameters, metric, targets); `workload.md` (seeded scenarios, Sionna channels where relevant); `golden.md` (floating then bit-exact fixed point, the metric that chose the algorithm); `architecture.md` (the built design's diagram; the sketch YAML and its diagram if the design had one, and what changed from it); `interfaces.md` (schemas, the command-response contract per port); `pysim.md` (each module in its harness, the system, timed, a timeline); `rtl.md` (HLS bodies, csynth, RTL word for word against pysim); `calibration.md` (pysim and RTL timelines side by side); `results.md` (every number with its part, clock and tool version); a *how it was built* section with the prompts |
 | **pattern** | one page: the pattern, the files to copy, the trap, the gates it passes; a second page only where a decision needs explaining |
 | **block** | one page: what it computes and its parameters; the harness (how to configure and drive it); the measured points (part, clock, tool version); how to estimate an untried configuration (model, formula or scaling rule); how to use it ("import `X`" or "copy these files; these lines change") |
 
@@ -292,14 +292,14 @@ What writing it corrected in this plan:
    with its copies in `.claude/skills/` and `.agents/skills/` (so `waveflow skills install` and
    `waveflow init` ship it), a row in `docs/guide/ai_tooling/skills.md` and a mention in `AGENTS.md`. The
    showcase shape it fixes: index (problem, results, design, pages, run it, how it was built), theory,
-   workload, golden, architecture (sketch and built diagrams), interfaces, pysim (a pysim timeline), rtl,
+   workload, golden, architecture (the built diagram, the sketch's if any), interfaces, pysim (a pysim timeline), rtl,
    calibration (pysim and RTL timelines), results. Written before any page is rewritten, so every rewrite follows it:
    the kinds, the folder layout, the page shape for each kind (made concrete: the section headings of
    each page, which pages carry the block diagram and which a timeline), the steps and the skills each
    loads, registration, checks. Shipped by `waveflow init`.
 4. **Showcase pages.** Each design rewritten to the showcase shape with the skill, one design a commit:
-   problem and result first, `theory`, `workload`, `golden`, `architecture` with its sketch and the
-   built diagram against it, `interfaces`, `pysim` with a timeline, `rtl`, `calibration`, `results`,
+   problem and result first, `theory`, `workload`, `golden`, `architecture` with the built diagram (and
+   the sketch, if any), `interfaces`, `pysim` with a timeline, `rtl`, `calibration`, `results`,
    how it was built. What exists today:
 
    | design | pages today | diagram | timeline |
@@ -318,9 +318,8 @@ What writing it corrected in this plan:
    Done: `chest_kr` (2026-12-18), the ten pages, awaiting review. What it showed:
    - the gallery spec takes a `sketch:` per page, drawn unpriced to `sketch.html` and tested like the
      diagrams;
-   - `waveflow diagram --against` compares at the top level, so a built composite kernel against a
-     sketch of a whole system matches nothing; chest_kr's architecture page maps the two by hand. An
-     option to compare against one device of a sketch is the extension;
+   - the architecture page's sketch is optional (most designs had none before their code); where there
+     is one, what changed from it is a table on the page, not `--against`;
    - ten pages a design push the knowledge index's build past its 3 s budget in this container
      (3.03-3.09 s; the base 2.9 s). The usage index's Python parse is half of it; stage 7's removals
      cut that. Decide before more designs land: the budget, or a faster usage index.
