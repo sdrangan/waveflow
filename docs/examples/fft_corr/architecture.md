@@ -1,13 +1,15 @@
 ---
 title: The correlator's architecture
 parent: An FFT correlator from library FFTs
-nav_order: 1
+nav_order: 4
 ---
 
 # The architecture
 
 Six tasks: three library FFTs and three stages of the example's own. The command and the data arrive
-on one input stream; the answer leaves on two.
+on one input stream; the answer leaves on two. The **[block diagram](diagram.html)** is drawn from
+`FftCorr` itself: double-click a block to look inside, hover for its resources. The overview below is
+the same design by hand.
 
 ```mermaid
 flowchart LR
@@ -41,7 +43,7 @@ flowchart LR
 |---|---|---|
 | `rx` | reads the command, splits each 256-bit word into an `x` word and a `y` word, writes a tag after each frame | this example (`src/corr_rx_task.h`) |
 | `fft_x`, `fft_y` | forward `SsrFft(L=1024, reorder="pingpong")`, one configuration | the library |
-| `mult` | `xhat * conj(yhat)`, four bins a word, scaled into the inverse's input format ([The multiply](mult.md)) | this example (`src/conj_mult_task.h`) |
+| `mult` | `xhat * conj(yhat)`, four bins a word, scaled into the inverse's input format ([RTL](rtl.md#the-multiply)) | this example (`src/conj_mult_task.h`) |
 | `ifft` | `SsrFft(L=1024, inverse=True, reorder="pingpong")` | the library |
 | `tx` | `Resp`, the frames of `z` in one burst, `Status`; stops after an error | this example (`src/corr_tx_task.h`) |
 
@@ -61,7 +63,7 @@ flowchart LR
 The input word is 256 bits so that it carries four samples of `x` **and** the four of `y` at the same
 index: both forward FFTs then take a word every cycle, and so does the inverse. Because the two forward
 FFTs are one configuration fed in lockstep, `xhat` and `yhat` reach `mult` aligned to the cycle, and a
-depth of 4 on each is enough. The `tag` link's depth is measured in [Timing](timing.md).
+depth of 4 on each is enough. The `tag` link's depth is measured on [RTL](rtl.md#the-tag-links-depth).
 
 ## The composite in Python
 
@@ -101,23 +103,6 @@ ssr_fft_L1024_16_2_18_2_inv_block(zhat, zo);  ifft    (another configuration)
 
 Each FFT is **one call** in the top: a generated function holding its own channels and its 16 tasks. The
 top itself has six entries: three tasks of the example's own and three FFT calls.
-
-## The command beside the datapath
-
-The FFTs frame by count and carry nothing through them, so the command cannot ride along with the data.
-`rx` sends `tx` **one tag a frame** on its own link: `Tag(tx_id, n, frame, err)`. It writes the tag
-**after** the frame's last word, not before the first: a burst that ends early is found only mid-frame,
-and the tag has to be able to say so. The tag still reaches `tx` long before that frame's `z`, which
-comes out two FFT latencies later. The tag link forms no cycle, so a full one only slows `rx`; it cannot
-deadlock.
-
-Errors are fatal, as in [command-response](../../guide/systems/command_response.md):
-
-- **`n = 0` (`BAD_N`).** A command with no frames has no data burst to send. `rx` sends a tag with the
-  error, and `tx` answers `Resp(tx_id, 0)` alone, then the status. Both stop.
-- **A burst that ends early (`TLAST_EARLY`).** The FFTs need whole frames, so `rx` fills the rest of the
-  frame with zeros and tags it with the error. `tx` answers the frames received, the padded one last,
-  closes `m_out` on it, and writes the status. Both stop, and `rx` takes nothing more from `s_in`.
 
 ## Exercise: a 128-bit link
 

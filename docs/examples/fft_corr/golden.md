@@ -1,14 +1,38 @@
 ---
-title: The correlator's precision
+title: The correlator's golden
 parent: An FFT correlator from library FFTs
-nav_order: 2
+nav_order: 3
 ---
 
-# Precision
+# Golden
 
-The arithmetic is decided before the golden is written, because the golden is the hardware's
-arithmetic, bit for bit: the FFT's own model forward on `x` and on `y`, the multiply below, the model
-inverse ([The Python model](model.md)).
+## Floating point
+
+The reference is numpy's correlation by FFT, `np.fft.ifft(np.fft.fft(x) * np.conj(np.fft.fft(y)))`.
+The fixed-point golden is held to it below ([How close to the correlation](#how-close-to-the-correlation)).
+
+## The fixed-point golden
+
+The golden is the hardware's arithmetic, bit for bit, so its arithmetic is decided first. It is built
+from the FFT's own bit-exact model and the multiply of [The scale](#the-scale)
+(`examples/fft_corr/fft_corr.py`):
+
+```python
+def frame_golden(xr, xi, yr, yi):
+    ar, ai = fft_model.pipeline(GEO, xr, xi)        # fft_x
+    br, bi = fft_model.pipeline(GEO, yr, yi)        # fft_y
+    pr, pi = conj_mult(ar, ai, br, bi)              # mult: exact products, one saturating quantization
+    return fft_model.pipeline(GEO_INV, pr, pi)      # ifft
+```
+
+What the receiver passes on is one generator, `received(cmds)`, yielding `(cmd, frame, x, y, err)`: a
+frame cut short is padded with zeros and carries `TLAST_EARLY`, a command with `n = 0` yields one entry
+with no data and `BAD_N`, and it stops at the first error. Every golden reads it, so the error rules are
+written once:
+
+- `expected(cmds)`: what `m_out` and `m_status` record, the composite's golden and `tx`'s;
+- `CorrRx.golden`: the `x` and `y` words and the tags;
+- `CorrTx.workload`: the tags and `z` frames `tx` is fed when tested alone.
 
 ## The formats
 
@@ -44,7 +68,7 @@ def conj_mult(xr, xi, yr, yi):
     return fp.quantize(cx.re_of(s), fs, F_MULT_OUT), fp.quantize(cx.im_of(s), fs, F_MULT_OUT)
 ```
 
-`F_MULT_OUT` is the inverse's input format with `AP_TRN, AP_SAT`. [The multiply](mult.md) has the HLS
+`F_MULT_OUT` is the inverse's input format with `AP_TRN, AP_SAT`. [RTL](rtl.md#the-multiply) has the HLS
 body.
 
 **Why not the library's complex multiply.** `ssr_cmul`, the FFT's own twiddle multiply, rounds each

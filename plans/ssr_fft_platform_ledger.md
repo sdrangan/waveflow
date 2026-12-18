@@ -313,7 +313,7 @@ way:
 - A guide page for `pysim="words"` and the ledger record: what is measured, how to measure your own
   configuration, and what is refused.
 - `docs/examples/os_filterbank/index.md`'s pysim table.
-- `docs/examples/fft_corr/timing.md`.
+- `docs/examples/fft_corr/rtl.md`.
 - The timing-fidelity rows.
 - Only numbers already measured.
 

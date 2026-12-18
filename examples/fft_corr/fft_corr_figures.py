@@ -1,4 +1,4 @@
-"""The activity figure of ``docs/examples/fft_corr/timing.md``: every channel of the correlator, a word
+"""The activity figure of ``docs/examples/fft_corr/rtl.md``: every channel of the correlator, a word
 per mark, from the ``trace_`` run (the ``test`` scenario at RTL, its waveform dumped).
 
 The top's own nets carry every channel's handshake: a boundary port's ``TVALID``/``TREADY``, and for

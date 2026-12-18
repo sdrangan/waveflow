@@ -1,7 +1,7 @@
 ---
 title: The correlator's timing model
 parent: An FFT correlator from library FFTs
-nav_order: 6
+nav_order: 8
 ---
 
 # The timing model: each stage calibrated alone, then composed
@@ -84,19 +84,19 @@ How the phases are written, stage by stage:
   (`after`), again two leads. Its `Status` follows the burst's last word (`status`), or the `Resp` alone
   for `BAD_N` (`bad`).
 
-## The rule the harness taught: start a span at an event the body waits on
+## Start a span at an event the body waits on
 
-The first fit of `rx` and `tx` gave nonsense: `tx`'s `resp` came out anywhere from 2 to 522 cycles, and
-another span came out negative. The phases were right; the spans started at the wrong events.
+Where a span starts matters as much as what it measures. A span of `tx`'s `resp` started at an input that
+was already waiting comes out anywhere from 2 to 522 cycles, and another such span comes out negative.
 
 In its own harness a stage's ports are the top's AXI-Stream ports, and Vitis puts a register slice on
 each. So an input word is accepted up to two words before the body reads it. A span that starts at an
 input which was already waiting measures how long the word sat in the queue, not what the body did.
 
-The fix is to start every span at an event the body actually waits on. Where the body waits on two
+So every span starts at an event the body actually waits on. Where the body waits on two
 things, give the phase two spans that end at the same event, one per lead. The fit takes each lead's
 *lower envelope*: the smallest values, which are the occurrences where that lead was the one the body
-waited for. With that change every constant came out exact.
+waited for. Every constant then comes out exact.
 
 ## The result
 
@@ -117,10 +117,6 @@ At most 0.14% off, nearly all of it the same 2 cycles. The tests hold the result
 - `test_pysim_streams_commands_at_the_rtl_interval` checks the interval;
 - `test_each_stage_is_timed_by_its_own_calibration` checks that each stage's phases come from its own
   RTL record, not from a seed.
-
-For comparison: when the stage constants were read off the correlator's own traces, the result was exact
-except for −3 on `long`. That fit the whole and checked nothing. With the FFTs' analytic latencies it
-was −6 (−15 on `long`), and with store-and-forward stages +36% to +161%.
 
 ## For your own composite
 

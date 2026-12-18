@@ -181,7 +181,7 @@ With `waveflow_get_doc` (MCP) or `waveflow kb --text doc <path>`; look every API
 | the operators, full precision, one `quantize` | `vectorization/python/numerical.md`, `vectorization/python/fixed.md` |
 | complex values and their growth, `cshift` | `schema/python/complex.md`, `vectorization/python/complex.md` |
 | `complex_utils.hpp` in a lane loop, `cx_requantize` | `vectorization/hls/complex.md` |
-| a worked choice of scale, the float check | `examples/fft_corr/precision.md`, `examples/fft_corr/mult.md` |
+| a worked choice of scale, the float check | `examples/fft_corr/golden.md`, `examples/fft_corr/rtl.md` |
 
 ## Before you finish, check your own work
 

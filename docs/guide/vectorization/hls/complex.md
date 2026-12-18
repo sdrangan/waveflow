@@ -115,7 +115,7 @@ in_c z = complex_utils::cx_requantize<in_c, req_t>(complex_utils::cshift<-9>(p))
 ```
 
 The Python is the same three calls: `complexutils.cmult`, `complexutils.cshift`, then
-`fixputils.quantize` on each component ([the correlator's precision](../../../examples/fft_corr/precision.md)).
+`fixputils.quantize` on each component ([the correlator's precision](../../../examples/fft_corr/golden.md#the-scale)).
 
 For lane-level throughput, the [raw lane loop](./raw.md#the-lane-loop)
 works unchanged — `read_array_lane<WORD_BW>` delivers `LW` complex lanes per word and you unroll

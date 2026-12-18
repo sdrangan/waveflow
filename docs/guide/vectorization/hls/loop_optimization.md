@@ -168,7 +168,7 @@ correct:
 - **No state across words.** A stage like this keeps no counters, so it may run forever. If it needs a
   frame boundary, the boundary has to arrive as a message, and the stage is a loop per message again.
 
-Worked example: [the correlator's multiply](../../../examples/fft_corr/mult.md), between two forward FFTs
+Worked example: [the correlator's multiply](../../../examples/fft_corr/rtl.md#the-multiply), between two forward FFTs
 and an inverse.
 
 ## Decide per chunk, pipeline inside

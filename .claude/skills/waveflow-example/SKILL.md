@@ -98,7 +98,7 @@ Write the pages as exposition, the design as it stands, not a diary of how it go
 
 - **The current state only.** No status banners that go stale, no crossed-out items, no "what changed on"
   paragraphs, no model versions a reader must decode. A history worth keeping goes on a back page
-  (`history.md`, last in the example's pages), and the results page links it.
+  (a page `history`, last in the example's pages, as in `aoa_detect/history.md`), and the results page links it.
 - **No text diagrams.** A state machine, a flow or a block layout is a figure: Mermaid in the page, or
   better an SVG drawn by a script in the example (`make_diagrams.py`); never ASCII art in a code block.
 - **Reuse a figure that exists**: a slide of a talk, a map of the scene, exported by a script that writes
