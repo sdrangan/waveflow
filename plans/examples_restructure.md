@@ -274,29 +274,50 @@ What writing it corrected in this plan:
 
 1. **Catalog.** Write `examples/catalog.yaml` for every folder that stays, with its kind, patterns
    and `uses`; a test that every `uses` symbol appears in the code and every `dir` exists. No moves.
-2. **Showcase.** Rewrite `docs/examples/index.md` as the gallery (cards, pictures, one-line results);
-   add Ideas; fix `rt_sounder`'s missing entry; nav orders.
-3. **Reference section.** The generated table, the cited-by counts, pages for the entries that have
-   none (`state_toy`, `bram_ring`, `ring_stub`, `cg_pool`, `rf_blk_delay`); collapse
-   the long walkthroughs (`interleaver`, `markov`, `firblock`, `memcpy`) to the
-   pattern or block shape; move pages, with redirects.
-4. **`library.md` wiring.** Each block row links its block example; each block example links its
+2. **Gallery.** Rewrite `docs/examples/index.md` as the gallery (cards, pictures, one-line results);
+   add Ideas; fix `rt_sounder`'s missing entry; nav orders. Only the index: the designs' own pages are
+   stage 4.
+3. **The `waveflow-example` skill.** Written before any page is rewritten, so every rewrite follows it:
+   the kinds, the folder layout, the page shape for each kind (made concrete: the section headings of
+   each page, which pages carry the block diagram and which a timeline), the steps and the skills each
+   loads, registration, checks. Shipped by `waveflow init`.
+4. **Showcase pages.** Each design rewritten to the showcase shape with the skill, one design a commit:
+   problem and result first, `theory`, `workload`, `golden`, `architecture` with its sketch and the
+   built diagram against it, `interfaces`, `pysim` with a timeline, `rtl`, `calibration`, `results`,
+   how it was built. What exists today:
+
+   | design | pages today | diagram | timeline |
+   |---|---|---|---|
+   | `chest_kr` | `index.md` (its steps are in Get started) | yes | yes (pysim and RTL) |
+   | `aoa_detect` | 13 pages (problem, algo, workload, arch, timing, dse, results, ...) | yes | no |
+   | `fft_corr` | 8 pages (architecture, model, precision, timing, calibration, ...) | yes | no |
+   | `os_filterbank` | `index.md` | yes | no |
+   | `rt_sounder` | `index.md` | yes | no |
+   | `vecunit_cg`, `vecunit_mf` | `index.md`, `timing.md` each | yes | no |
+
+   Start with `chest_kr` (closest to the shape: map its Get started steps onto the pages) as the
+   skill's first test; `aoa_detect` and `fft_corr` mostly need re-cutting; the single-page designs need
+   writing. Timelines are new for all but `chest_kr` (`waveflow-timeline`).
+5. **Reference section.** The generated table, the cited-by counts, pages in the pattern and block
+   shapes of the skill for the entries that have none (`state_toy`, `bram_ring`, `ring_stub`,
+   `cg_pool`, `rf_blk_delay`); collapse the long walkthroughs (`interleaver`, `markov`, `firblock`,
+   `memcpy`) to those shapes; move pages, with redirects.
+6. **`library.md` wiring.** Each block row links its block example; each block example links its
    ledger records; templates listed under *What no block covers*.
-5. **Moves out.** Snippets, gates, studies, evaluation; delete the retired folders. Each move updates
+7. **Moves out.** Snippets, gates, studies, evaluation; delete the retired folders. Each move updates
    the imports in `tests/`, the guide's links and `docs/examples/diagrams.yaml`. The guide's
    `regmap` links (48) go to `stream_inband` (the host-activated path) or the guide's own pages;
    `stream_inband` links that teach the command-response contract go to `stream_kernel`, those about the
    host-activated path stay. Dropping `vmac` also touches `tests/examples/test_vmac_*.py`,
    `tests/hw/test_extract_vmac.py` (the extractor test needs another fixture),
    `docs/guide/comp_codegen/templating.md` and `tests/mcp/test_knowledge_corpus.py`.
-6. **kb and skills.** `waveflow kb examples --pattern / --uses` and the MCP equivalent, reading the
-   catalog. `tests/mcp/test_knowledge_corpus.py` today keeps `state_toy` *out* of the
-   examples list on purpose; they become catalog entries, so that test changes. Each `waveflow-*` skill
-   names its entries; `waveflow-start`'s *find the reference* step; the `waveflow-example` skill,
-   shipped by `waveflow init`.
-7. **Templates.** The `records.json` format and its test (it loads; under `-m vitis`, csynth agrees
+8. **kb and the other skills.** `waveflow kb examples --pattern / --uses` and the MCP equivalent,
+   reading the catalog. `tests/mcp/test_knowledge_corpus.py` today keeps `state_toy` *out* of the
+   examples list on purpose; it becomes a catalog entry, so that test changes. Each `waveflow-*` skill
+   names its entries; `waveflow-start`'s *find the reference* step.
+9. **Templates.** The `records.json` format and its test (it loads; under `-m vitis`, csynth agrees
    within the tolerance); `vecmult`'s records moved into it; the complex vector multiply as the first
-   new template, written with the skill, as the skill's test.
+   new template, written with the skill.
 
 Each stage leaves the tests green (`pytest -m "not vitis and not xsi and not gem5 and not sionna"`) and
 the gallery diagrams fresh.
