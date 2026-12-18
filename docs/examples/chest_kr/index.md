@@ -27,6 +27,20 @@ latency costs.
 > whether it keeps up. It is the [Get started](../../gettingstarted/) design because every step is quick to
 > follow; what Waveflow is for -- timing that depends on the traffic -- is in the [Overview](../../overview/).
 
+## What you will learn
+
+1. **Choose the algorithm by the metric a receiver feels:** the SNDR loss of an MMSE equalizer on ray-traced
+   channels, which replaced the first answer's interpolator ([the metric](golden.md#the-metric);
+   `test_the_wiener_filter_meets_the_sndr_loss_target`).
+2. **Split the work between host and hardware:** the host computes each user's table from its delay
+   profile; the hardware is one FIR that applies whatever table it is loaded with
+   ([what the host computes](theory.md#the-brief)).
+3. **Size a datapath from a latency target** with a timed sweep, and find where its price is paid: 8 complex
+   MACs a cycle meet one slot, and the equalizer buffers a slot of data ([sweeps](pysim.md#sweeps);
+   `test_the_estimate_is_out_within_a_slot_at_p8`).
+4. **Take it to RTL that equals pysim word for word**, each stage calibrated alone, so pysim stands within
+   3 cycles of the RTL ([calibration](calibration.md); `test_pysim_is_three_cycles_early_of_the_rtl`).
+
 ## Results
 
 | metric | value | part, clock | tool |
