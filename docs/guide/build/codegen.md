@@ -88,7 +88,7 @@ dag.add(ArithUtilsStep(output_dir="include", headers=("complex_utils", "wf_cint"
 Outputs (those named in `headers`):
 - `<output_dir>/fixed_utils.hpp` — `fixed_utils::shift<N>(x)`, a scale of an `ap_fixed` / `ap_ufixed` by
   `2^N` that moves the binary point and keeps the bits (the twin of `fixputils.shift`).
-- `<output_dir>/complex_utils.hpp` — `cmult`, `cmult3`, `conj`, `cadd`, `csub`, `cshift<N>`,
+- `<output_dir>/complex_utils.hpp` — `cmult`, `cmult3`, `cmult_sign`, `conj`, `cadd`, `csub`, `cshift<N>`,
   `cx_requantize<CXO, REQ>` (see [Complex arithmetic in HLS](../vectorization/hls/complex.md)).
 - `<output_dir>/wf_cint.h` — the integer-inner complex struct.
 

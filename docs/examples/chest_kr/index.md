@@ -4,7 +4,7 @@ parent: Examples
 nav_order: 2
 has_children: true
 example_dir: examples/chest_kr
-summary: "An OFDM channel estimator for 5G NR uplink DMRS pilots (100 MHz at 30 kHz, 4 antennas, the xczu48dr at 250 MHz), taken from a question in a chat to calibrated RTL with an agent: a brief, channels ray-traced with NVIDIA Sionna RT, a golden where the SNDR loss of an MMSE equalizer replaced the first answer's Gaussian kernel regression with a profile-aware Wiener filter (0.13-0.30 dB of loss against 0.4-2.3 dB), a timed pysim whose sweep picked 8 complex MACs a cycle for one slot of latency, and the RTL: 44 DSPs and 52 BRAM_18K (Vitis 2025.1), word for word equal to pysim, pysim within 3 cycles of it. The design is fixed-rate, so it does not need Waveflow; it is the Get started design because every step shows."
+summary: "An OFDM channel estimator for 5G NR uplink DMRS pilots (100 MHz at 30 kHz, 4 antennas, the xczu48dr at 250 MHz), taken from a question in a chat to calibrated RTL with an agent: a brief, channels ray-traced with NVIDIA Sionna RT, a golden where the SNDR loss of an MMSE equalizer replaced the first answer's Gaussian kernel regression with a profile-aware Wiener filter (0.13-0.30 dB of loss against 0.4-2.3 dB), a timed pysim whose sweep picked 8 complex MACs a cycle for one slot of latency, and the RTL: 24 DSPs and 50 BRAM_18K (Vitis 2025.1; 44 DSPs before a baseline showed two cheaper products), word for word equal to pysim, pysim within 3 cycles of it. The design is fixed-rate, so it does not need Waveflow; it is the Get started design because every step shows."
 ---
 
 # A channel estimator for 5G NR uplink
@@ -35,7 +35,7 @@ latency costs.
 | fixed point's own loss | 0.001 dB | | numpy |
 | complex MACs a cycle | P = 8: a subcarrier every 33 cycles | xczu48dr, 250 MHz | pysim |
 | latency, the DMRS's last pilot to the estimate's last word | 108,122 cycles (0.43 ms; target one slot, 124,996) | xczu48dr, 250 MHz | xsim, Vitis 2025.1 |
-| resources, the estimator at P = 8 | 44 DSP, 52 BRAM_18K, 4,344 FF, 7,286 LUT | xczu48dr, 4 ns | csynth, Vitis HLS 2025.1 |
+| resources, the estimator at P = 8 | 24 DSP, 50 BRAM_18K, 3,383 FF, 7,668 LUT | xczu48dr, 4 ns | csynth, Vitis HLS 2025.1 |
 | RTL against pysim | word for word on three scenarios; calibrated pysim 3 cycles early a slot | xczu48dr, 250 MHz | xsim, Vitis 2025.1 |
 | the equalizer's buffer, the price of a slot of latency | 5.9 Mbit (about 20 UltraRAM) | xczu48dr | estimated |
 

@@ -4,8 +4,8 @@ For each curated case, run the complex op in Vitis C-sim and assert the emitted 
 words** equal the words the Python ``DataArray[ComplexField]`` model produces -- bit-for-bit,
 zero LSB disagreement -- per inner:
 
-- **fixed** -> ``std::complex<ap_fixed>``  (signed cmult/cadd/csub/conj, unsigned cadd; the
-  serialization round-trip).
+- **fixed** -> ``std::complex<ap_fixed>``  (signed cmult/cmult3/cmult_sign/cadd/csub/conj, unsigned
+  cadd; the serialization round-trip).
 - **int**   -> the Waveflow ``wf_cint`` struct (s8 / s16: cmult/cadd/csub/conj + round-trip).
 - **float** -> ``std::complex<float>`` / ``std::complex<double>``  (round-trip + the
   complex-multiply edge + cadd/csub/conj).
@@ -42,7 +42,7 @@ from waveflow.build.streamutils import ArithUtilsStep, StreamUtilsStep
 from waveflow.hw.arrayutils import (
     _array_utils_filename, _array_utils_namespace, gen_array_utils, get_nwords, write_array,
 )
-from waveflow.hw.complexfield import ComplexField, cadd, cmult, conj, cquantize, csub
+from waveflow.hw.complexfield import ComplexField, cadd, cmult, cmult_sign, conj, cquantize, csub
 from waveflow.hw.dataschema import DataArray, FloatField, IntField
 from waveflow.hw.fixpoint import FixedField
 from waveflow.toolchain import toolchain
@@ -116,6 +116,26 @@ def _float_operand(cfg: ComplexConfig, vals) -> DataArray:
     return _da(cfg.complex_cls, np.asarray(vals, dtype=dt))
 
 
+def _sign_operands(cfg: ComplexConfig) -> tuple[DataArray, DataArray]:
+    """``cmult_sign``'s operands: every pair of corner codes (min, max, 0, +-1 LSB, a middle value)
+    under each of the four signs ``+-1 +- j`` -- the corner ``-min - min`` needs its second bit -- and
+    the signs, in the same format (``b``'s ``in_cpp`` is ``a``'s)."""
+    fmt = cfg.inner_cls.get_format() if cfg.kind == "fixed" else cx.int_format(cfg.W, cfg.signed)
+    lo, hi = -(1 << (cfg.W - 1)), (1 << (cfg.W - 1)) - 1
+    codes = [lo, hi, 0, 1, -1, lo // 3]
+    re = np.repeat(np.array([c for c in codes for _ in codes], dtype=np.int64), 4)
+    im = np.repeat(np.array([c for _ in codes for c in codes], dtype=np.int64), 4)
+    one, k = 1 << fmt.frac_bits, np.arange(re.size)
+    sr, si = np.where(k % 2, -one, one), np.where((k // 2) % 2, -one, one)
+    return (_da(cfg.complex_cls, cx.make_complex(re, im, fmt)),
+            _da(cfg.complex_cls, cx.make_complex(sr, si, fmt)))
+
+
+def _holds_one(cfg: ComplexConfig) -> bool:
+    """Whether the format holds +1 (a sign operand in it): ``<8, 0>`` does not."""
+    return cfg.kind == "int" or cfg.int_bits >= 2
+
+
 def _roundtrip_pairs(cfg: ComplexConfig):
     """(re, im) real pairs for the round-trip: exact, rounding midpoints, overflow."""
     lsb = 2.0 ** (-(cfg.W - cfg.int_bits))
@@ -154,7 +174,7 @@ def _wbw(cf) -> int:
 @dataclass
 class Case:
     name: str
-    op: str                          # roundtrip | cmult | cmult3 | cadd | csub | conj | cquantize
+    op: str                          # roundtrip | cmult | cmult3 | cmult_sign | cadd | csub | conj | cquantize
     a: DataArray
     golden: DataArray
     b: DataArray | None = None
@@ -170,11 +190,13 @@ class Case:
 
     @property
     def binary(self) -> bool:
-        return self.op in ("cmult", "cmult3", "cadd", "csub")
+        return self.op in ("cmult", "cmult3", "cmult_sign", "cadd", "csub")
 
 
 # cmult3 is the same exact product as cmult in three multiplies, so cmult is its golden.
-_OPS = {"cmult": cmult, "cmult3": cmult, "cadd": cadd, "csub": csub, "conj": conj}
+# cmult_sign (b only ever +-1 +- j) has its own, narrower format: its Python twin is its golden.
+_OPS = {"cmult": cmult, "cmult3": cmult, "cmult_sign": cmult_sign, "cadd": cadd, "csub": csub,
+        "conj": conj}
 
 
 def _mk_case(name: str, op: str, a: DataArray, b: DataArray | None = None,
@@ -202,6 +224,8 @@ def build_cases() -> list[dict]:
         for op in ("cmult", "cmult3", "cadd", "csub"):
             cases.append(_mk_case(f"{op}_{cfg.name}", op, a, b))
         cases.append(_mk_case(f"conj_{cfg.name}", "conj", a))
+        if _holds_one(cfg):
+            cases.append(_mk_case(f"cmult_sign_{cfg.name}", "cmult_sign", *_sign_operands(cfg)))
 
     # ---- fixed (unsigned): round-trip + cadd only (cmult/conj are signed-only) ----
     cfg = FIXED_UNSIGNED
@@ -228,6 +252,8 @@ def build_cases() -> list[dict]:
         for op in ("cmult", "cmult3", "cadd", "csub"):
             cases.append(_mk_case(f"{op}_{cfg.name}", op, a, b))
         cases.append(_mk_case(f"conj_{cfg.name}", "conj", a))
+        if _holds_one(cfg):
+            cases.append(_mk_case(f"cmult_sign_{cfg.name}", "cmult_sign", *_sign_operands(cfg)))
 
     # ---- float (f32 / f64): round-trip + cmult (the edge) + cadd/csub/conj ----
     # Rounding-TRIGGERING random operands (fixed seed): products are non-exact, so this

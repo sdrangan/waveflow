@@ -28,7 +28,7 @@ Inside, between the stages:
 | link | carries | word | depth |
 |---|---|---|---|
 | `tag` (`rx` -> `fir`) | `Tag(tx_id, user)`, one a slot, before its pilots | 64 bits | 4 |
-| `p` (`rx` -> `fir`) | LS on the 1,638 pilots, a pilot a word | 160 bits: 4 x complex `<20,7>` | 4 |
+| `p` (`rx` -> `fir`) | LS on the 1,638 pilots, a pilot a word | 144 bits: 4 x complex `<18,5>` | 4 |
 
 The words carry exactly the golden's formats ([Golden](golden.md)); `pack` and `unpack` in `chest.py`
 call the array utilities, never pack by hand.

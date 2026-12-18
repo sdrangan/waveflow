@@ -1,8 +1,5 @@
 #ifndef EXAMPLES_CHEST_KR_WIENER_FIR_TASK_H
 #define EXAMPLES_CHEST_KR_WIENER_FIR_TASK_H
-// NOTE (2026-12): not the leanest arithmetic, so do not copy it as is.  The FIR uses cmult (4 multiplies); cmult3
-// gives the same bits with 3, a quarter fewer DSPs.
-// The fixed-point skill's rule 6 says how; the numbers on docs/examples/chest_kr are for this version.
 // wiener_fir_task.h -- the estimator's FIR (HAND-WRITTEN), the HLS twin of
 // examples/chest_kr/chest.py::WienerFir.  ONE FIRING = ONE SLOT:
 //
@@ -19,7 +16,14 @@
 //
 // THE ARITHMETIC is golden.fir_fixed call for call:
 //
-//   complex_utils::cmult          w Hp, full precision (<20,7> x <18,1> -> <39,9>, CHEST_PROD_*)
+//   complex_utils::cmult3         w Hp, full precision (<18,1> x <18,5> -> <37,7>, CHEST_PROD_*): cmult's
+//                                 bits in three multiplies, an 18 x 19 product each, one DSP48E2 apiece
+//                                 (3 P DSPs, none in rx).  The weight FIRST: cmult3's k1 = br (ar + ai)
+//                                 sums its first operand, and the weight is the same for the 4 antennas,
+//                                 so that sum is made once, outside the DSPs.  Hp first made it a
+//                                 pre-add per antenna in a DSP of its own, which HLS chained with the
+//                                 multiply in one cycle: 3.39 ns against the 2.92 ns budget at 4 ns
+//                                 (Vitis HLS 2025.1); the weight first, 2.91 ns.
 //   complex_utils::cadd, cwiden   the sum over the 65 taps, exact (CHEST_ACC_*: fixed_sum's growth)
 //   complex_utils::cx_requantize  the ONE quantization, to the estimate's <16,3>: round half up, saturate
 //
@@ -57,14 +61,14 @@ static void wiener_fir_task(hls::stream<TT>& s_tag, hls::stream<TB>& s_table,
                             hls::stream<ap_uint<CHEST_W_HP> >& s_p, hls::stream<TO>& m_out,
                             hls::stream<TS>& m_status) {
     typedef chest_cx_tap::value_type w_c;       // a weight, complex ap_fixed<18,1>
-    typedef chest_cx_hp::value_type hp_c;       // LS on a pilot, complex ap_fixed<20,7>
+    typedef chest_cx_hp::value_type hp_c;       // LS on a pilot, complex ap_fixed<18,5>
     typedef chest_cx_h::value_type h_c;         // the estimate, complex ap_fixed<16,3>
     typedef typename h_c::value_type h_t;
     // The one quantization: the estimate's format, rounded half up and saturated (golden.H_FMT).
     typedef ap_fixed<h_t::width, h_t::iwidth, AP_RND, AP_SAT> req_t;
     // The sum, exact: fixed_sum's growth over the product's format.
     typedef std::complex<ap_fixed<CHEST_ACC_W, CHEST_ACC_I> > acc_c;
-    typedef typename decltype(complex_utils::cmult(hp_c(), w_c()))::value_type prod_t;
+    typedef typename decltype(complex_utils::cmult3(w_c(), hp_c()))::value_type prod_t;
     static_assert(prod_t::width == CHEST_PROD_W && prod_t::iwidth == CHEST_PROD_I, "w Hp is the golden's product");
 
     const int PF_TAP = chest_cx_tap::lane_capacity<CHEST_W_TAP>();     // 5 taps a table word
@@ -187,7 +191,7 @@ FIR:
             for (int a = 0; a < CHEST_N_RX; ++a) {
 #pragma HLS UNROLL
                 part[a] = complex_utils::cwiden<acc_c>(
-                    complex_utils::cadd(part[a], complex_utils::cmult(hp[a], w)));
+                    complex_utils::cadd(part[a], complex_utils::cmult3(w, hp[a])));
             }
         }
         for (int a = 0; a < CHEST_N_RX; ++a) {

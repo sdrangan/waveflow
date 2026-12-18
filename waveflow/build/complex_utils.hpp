@@ -15,6 +15,7 @@
 // which widen exactly as the Python *_format rules do, so the result grows identically:
 //
 //   cmult -> (2W+1, 2I+1, signed)     conj -> (W+1, I+1, signed)
+//   cmult3 -> cmult's type            cmult_sign (by +-1 +- j) -> (W+2, I+2, signed)
 //   cadd  -> add_format (int bits +1)  csub -> sub_format (always signed)
 //   cshift<N> -> (W, I+N): the binary point moved, the bits kept (shift_format)
 //
@@ -110,6 +111,34 @@ static inline auto cmult3(const CA& a, const CB& b) {
     auto r = p - p;  // only for its type: cmult's result type, sub_format(P, P)
     decltype(r) re, im;
     cmult3_parts(cu_re(a), cu_im(a), cu_re(b), cu_im(b), re, im);
+    return cu_make<CA>(re, im);
+}
+
+// --- cmult_sign: a times a sign s = +-1 +- j, with negations and adds only ---------------------
+//   re = sr ar - si ai,  im = si ar + sr ai,  each term +-ar / +-ai in (W+1, I+1) (as conj's -ai),
+//   their sum (W+2, I+2): exact (-ar - ai with both at the minimum is 2^I, past (W+1, I+1)).
+// Only each component's sign bit of s is read (s must be +1 or -1 in each part; the Python twin
+// checks it), so no multiplier is built: a product by a sign is not a multiply.  s may be any
+// signed type that holds +-1 (an ap_fixed<2,2> pilot sign, or its conj).  Fixed-point and integer
+// elements.  Python twin: complexutils.cmult_sign.
+template <typename CA, typename CS>
+static inline auto cmult_sign(const CA& a, const CS& s) {
+#pragma HLS INLINE
+    auto ar = cu_re(a);
+    auto ai = cu_im(a);
+    decltype(ar) zero = 0;
+    auto nar = zero - ar;            // -ar: sub widens to (W+1, I+1, signed), as conj
+    auto nai = zero - ai;
+    decltype(nar) par = ar;          // +ar, +ai widened losslessly into the same type
+    decltype(nar) pai = ai;
+    const bool neg_r = cu_re(s) < 0;  // the sign bits: nothing else of s is used
+    const bool neg_i = cu_im(s) < 0;
+    decltype(nar) re1 = neg_r ? nar : par;   // sr ar
+    decltype(nar) re2 = neg_i ? pai : nai;   // -si ai
+    decltype(nar) im1 = neg_i ? nar : par;   // si ar
+    decltype(nar) im2 = neg_r ? nai : pai;   // sr ai
+    auto re = re1 + re2;             // add_format(N, N) -> (W+2, I+2, signed)
+    auto im = im1 + im2;
     return cu_make<CA>(re, im);
 }
 

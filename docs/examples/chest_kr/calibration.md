@@ -2,7 +2,7 @@
 title: Calibration
 parent: A channel estimator for 5G NR uplink
 nav_order: 8
-summary: "Each stage calibrated alone at RTL, in its calibration shell on internal FIFOs as it sits in the estimator (Vitis HLS / xsim 2025.1), its fitted spans replacing the seeds: rx's pilot latency 4 cycles, fir's estimate 45 cycles after the last pilot and 108,075 cycles long. Composed, pysim gives 108,120 cycles from the last pilot to the estimate's last word against 108,122 at RTL: 3 cycles early end to end, every slot, each cycle a register slice or FIFO a pysim link does not carry. The timelines side by side."
+summary: "Each stage calibrated alone at RTL, in its calibration shell on internal FIFOs as it sits in the estimator (Vitis HLS / xsim 2025.1), its fitted spans replacing the seeds: rx's pilot latency 1 cycle, fir's estimate 45 cycles after the last pilot and 108,075 cycles long. Composed, pysim gives 108,120 cycles from the last pilot to the estimate's last word against 108,122 at RTL: 3 cycles early end to end, every slot, each cycle a register slice or FIFO a pysim link does not carry. The timelines side by side."
 ---
 
 # Calibration
@@ -18,7 +18,7 @@ the stage's phases load them in place of the seeds.
 
 | span | seed | fitted |
 |---|---|---|
-| `rx`: a pilot's word in to its LS out | 2 | 4 |
+| `rx`: a pilot's word in to its LS out | 2 | 1 (4 with `cmult`) |
 | `rx`: a data word in to out | 2 | 0 |
 | `fir`: the last pilot in to the estimate's first word (33 MAC cycles and the pipeline) | 49 | 45 |
 | `fir`: the estimate, first word to last | 108,075 | 108,075 |

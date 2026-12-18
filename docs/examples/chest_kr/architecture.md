@@ -53,8 +53,8 @@ Arithmetic on the brief's numbers, before any code:
 - **The resources, estimated.** A complex MAC takes 3 to 4 DSPs: 24 to 32 for P = 8. The table, 8,450
   complex weights of 36 bits, is 304 kbit (9 BRAM_36K).
 
-[pysim](pysim.md) checks the throughput with a sweep over P; [RTL](rtl.md) measured 32 DSPs for the FIR
-(4 a complex MAC) and found a buffer the estimate missed.
+[pysim](pysim.md) checks the throughput with a sweep over P; [RTL](rtl.md) measured 24 DSPs for the FIR
+(3 a complex MAC, with `cmult3`) and found a buffer the estimate missed.
 
 ## The built design
 

@@ -27,15 +27,16 @@ GATED = {"": "test", "bad_table_": "bad_table", "stream_": "stream"}
 
 #: The cycle each slot's status leaves at RTL, as the recordings count them (from the testbench's start;
 #: Vitis HLS / xsim 2025.1, xczu48dr, 250 MHz, P = 8): a slot every 124,996 cycles, the scenario's slot
-#: period.  ``bad_table``'s third is its ``BAD_TABLE``, a Resp and the status right after its pilots.
-RTL_STATUS = {"test": [135_015, 260_011],
-              "bad_table": [135_015, 260_011, 276_888],
-              "stream": [135_015, 260_011, 385_007, 510_003]}
+#: period.  ``bad_table``'s third is its ``BAD_TABLE``, a Resp and the status right after its pilots.  (3
+#: cycles earlier than C6's: LS by the pilots' signs, ``cmult_sign``, takes no multiplier pipeline.)
+RTL_STATUS = {"test": [135_012, 260_008],
+              "bad_table": [135_012, 260_008, 276_885],
+              "stream": [135_012, 260_008, 385_004, 510_000]}
 
 #: The traced ``test`` run, its RTL lanes aligned to pysim on the first input (``trace_activity``): per slot
 #: the last pilot out of ``rx``, the estimate's last word, and the status.
-RTL_PILOTS_END = [26_891, 151_887]
-RTL_H_END = [135_013, 260_009]
+RTL_PILOTS_END = [26_888, 151_884]
+RTL_H_END = [135_010, 260_006]
 RTL_LATENCY = 108_122                       # the last pilot to the estimate's last word
 #: pysim, each stage calibrated alone, is this many cycles early end to end, every slot: the composite's
 #: register slices on rx's input and on fir's output (one cycle each) and the pilot link's FIFO (a cycle from
@@ -72,8 +73,9 @@ def test_rtl_recordings_match_pysim(dag, prefix):
 def test_rtl_latency_and_the_pilots_leave_with_their_symbol(dag):
     """The traced ``test`` run (its activity, pysim beside RTL): the estimate's last word 108,122 cycles
     after the last pilot, every slot -- inside the brief's one slot (125,000) -- and the DMRS symbol's last
-    pilot out of ``rx`` 4 cycles after the symbol's last word in.  (With one loop over the slot's 14 symbols,
-    its pipeline held that pilot until the next symbol's first word pushed it out: a symbol time late.)"""
+    pilot out of ``rx`` 1 cycle after the symbol's last word in (4 with C6's ``cmult``).  (With one loop over
+    the slot's 14 symbols, its pipeline held that pilot until the next symbol's first word pushed it out: a
+    symbol time late.)"""
     work = system_run(dag, HERE, f"{TRACE_PREFIX}{TOP}", through=f"{TRACE_PREFIX}activity")
     _pysim, rtl = tl.rtl_traces(work)
     rows = tl.summary(rtl)
@@ -82,7 +84,7 @@ def test_rtl_latency_and_the_pilots_leave_with_their_symbol(dag):
     assert [r["dmrs_end"] for r in rows] == RTL_PILOTS_END
     ends = [s[1] for s in rtl.lane("rx.s_in").spans]                  # a slot: its command, its 14 symbols
     dmrs_end = [ends[i * (1 + ch.wl.N_SYM) + 1 + ch.wl.DMRS_SYM] for i in range(2)]
-    assert [p - d for p, d in zip(RTL_PILOTS_END, dmrs_end)] == [4, 4]
+    assert [p - d for p, d in zip(RTL_PILOTS_END, dmrs_end)] == [1, 1]
 
 
 def _pysim(kind: str = "test") -> ActivityTrace:

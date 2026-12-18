@@ -2,7 +2,7 @@
 
 **Status: done (2026-12-17)**, on the lab machine (Vitis HLS, Vivado and xsim 2025.1). Results and what
 departed from the steps: [Result](#result), at the end.
-**C6b, leaner arithmetic: to do** ([C6b](#c6b-leaner-arithmetic), after the result).
+**C6b, leaner arithmetic: done (2026-12-17)**: 24 DSPs, the same bits ([C6b](#c6b-leaner-arithmetic), after the result).
 
 ## Goal
 
@@ -130,7 +130,8 @@ and FIFOs on the path.
 
 ## C6b: leaner arithmetic
 
-**Status: to do.** Run on the lab machine (Vitis HLS, Vivado and xsim 2025.1), after `git pull`.
+**Status: done (2026-12-17)**, on the lab machine (Vitis HLS, Vivado and xsim 2025.1). Results and what
+departed from the steps: [C6b result](#c6b-result), at the end.
 
 **Why.** A baseline without Waveflow
 ([`docs/evaluation/agent_skills/without_waveflow.md`](../docs/evaluation/agent_skills/without_waveflow.md))
@@ -196,3 +197,49 @@ length stays: it is what meets 0.25 dB on Munich. The fixed-point skill's rule 6
 - The pages above carry the measured numbers, and no "not the leanest" note is left.
 
 If something does not fit, stop as in C6: name it here and wait for review.
+
+### C6b result
+
+All of *Done when* holds (Vitis HLS / xsim 2025.1, xczu48dr, 4 ns):
+
+- **`cmult_sign`** in `complexutils` (with `cmult_sign_format`), `complexfield` (the `DataArray` operator) and
+  `complex_utils.hpp`. Tested against `cmult` on every corner pair under every sign
+  (`tests/utils/test_cmult_sign.py`), the C++ in the complex conformance in csim (6 new cases, `-m vitis`,
+  bit-exact) and its result type in `tests/hw/test_complex_utils_hpp.py`. The skill's rule 6 uses it, and
+  its twin table lists it.
+- **The same bits.** Every `m_out` word on `test`, `bad_table`, `stream` and `calib`, and every LS word, equal
+  to C6's; `test_chest_kr_pysim.py` pins a digest of each scenario's estimate.
+- **csynth**: the estimator at P = 8 takes **24 DSP** (44 in C6), 50 BRAM_18K (52), 3,383 FF (4,344) and
+  7,668 LUT (7,286), the clock estimated at 2.91 ns. `rx` 0 DSP, the FIR 24. The FIR alone at P = 4 / 8 / 16:
+  12 / 24 / 48 DSP and 48 BRAM_18K each. The adders cost `rx` about 600 LUTs (710 -> 1,323 alone).
+- **RTL**: `compare` clean on `test`, `bad_table` and `stream`. From the last pilot to the estimate's last
+  word, 108,122 cycles, as before. Every status leaves 3 cycles earlier (135,012 for `test`'s first). LS
+  now takes 1 cycle, not 4: the pilots leave `rx` 1 cycle after the DMRS symbol's last word.
+- **Records**: the stages' identities changed with the pilot link's width (160 -> 144 bits), so both were
+  recalibrated and the C6 records removed. The FIR's fitted values are unchanged; `rx.pilots` is 1. pysim
+  is still 3 cycles early end to end. `timeline_rtl` and the pysim timeline were redrawn (the pilots 3
+  cycles earlier), and so was the chest_kr block diagram (it had been stale since C4).
+- **Tests**: the tool-free `tests/examples/test_chest_kr_*` and `tests/utils/test_cmult_sign.py` pass;
+  `pytest -m xsi tests/examples/test_chest_kr_xsi.py` passes (4 gates, the cycles updated); the complex
+  conformance passes under `-m vitis`.
+
+Where it departed from the steps, and why:
+
+- **The format is `(W+2, I+2)`, not `(W+1, I+1)`.** A part of the product is `+-ar +- ai`, and `-ar - ai` with
+  both at the format's minimum is `2^I`, one past what `(W+1, I+1)` holds. Y saturates at -4, so the
+  corner can occur. `HP_FMT` is `<18, 5>`, not `<17, 4>`. It still fits the DSP48E2's 18-bit port, so the FIR
+  still takes one DSP a multiply.
+- **The FIR's operand order.** `cmult3(Hp, w)`, the golden's order, made 24 DSPs but missed timing in HLS's
+  estimate: the per-antenna pre-add `hp_r + hp_i` went into a DSP of its own, chained with the multiply in
+  one cycle (2.40 + 1.00 ns, 3.39 ns against the 2.92 ns budget). `config_op mul -latency 4` did not help.
+  `cmult3(w, Hp)` sums the weight, the same for the 4 antennas, once outside the DSPs. Each per-antenna
+  pre-add then sits in a DSP that also post-adds (1.69 ns): 2.91 ns, 24 DSPs, the same bits. The golden
+  passes the operands in the same order, and the skill's `cmult3` item now says so.
+- **More pages than listed**: `brief.md` (the resources, the latency from the DMRS symbol, question 6),
+  `docs/gettingstarted/calibrate.md` (the fitted LS delay), `docs/guide/build/codegen.md`.
+
+Nothing Waveflow lacked blocked a step, beyond the helper this plan added. Two observations for later.
+`tests/viz/test_gallery.py` fails on `main` for `aoa_detect` (the redrawn page differs from the committed
+one, an absolute path among the differences), as it did for chest_kr before this redraw; not touched here.
+And `cmult_sign` costs `rx` about 600 LUTs (a negation, a select and an add a part); an add/subtract
+followed by a conditional negation might be leaner, untested.

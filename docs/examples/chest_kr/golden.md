@@ -2,7 +2,7 @@
 title: Golden
 parent: A channel estimator for 5G NR uplink
 nav_order: 3
-summary: "The golden in floating point, then bit-exact fixed point. On the ray-traced channels the first answer's Gaussian kernel regression loses 0.4-0.7 dB of SNDR in the street canyon and 1.2-2.3 dB in Munich, so the estimator changed to a profile-aware Wiener filter: 0.13-0.18 and 0.21-0.30 dB from 0 to 20 dB SNR, the same hardware with complex taps. The fixed-point formats (Y <16,3>, the pilot sign <2,2>, LS <20,7>, a weight <18,1>, the estimate <16,3>), every product and the sum exact, one rounding: 0.001 dB."
+summary: "The golden in floating point, then bit-exact fixed point. On the ray-traced channels the first answer's Gaussian kernel regression loses 0.4-0.7 dB of SNDR in the street canyon and 1.2-2.3 dB in Munich, so the estimator changed to a profile-aware Wiener filter: 0.13-0.18 and 0.21-0.30 dB from 0 to 20 dB SNR, the same hardware with complex taps. The fixed-point formats (Y <16,3>, the pilot sign <2,2>, LS by sign <18,5>, a weight <18,1>, the estimate <16,3>), every product and the sum exact, one rounding: 0.001 dB."
 ---
 
 # Golden
@@ -53,10 +53,10 @@ decided before the code:
 |---|---|---|
 | `Y` on a pilot | complex `<16,3>` | the FFT's output: a unit-power resource element uses a quarter of `[-4, 4)`, the rest is headroom for fading peaks |
 | `Xq`, the pilot's sign | complex `<2,2>` | `+-1 +-j`: the pilot times sqrt(2), its `1/sqrt(2)` folded into the weights, so LS is adds and subtracts |
-| `Hp = Y conj(Xq)` | complex `<20,7>` | the product at full precision |
+| `Hp = Y conj(Xq)` | complex `<18,5>` | a product by a sign (`cmult_sign`): each part `+-yr +- yi`, exact; two bits of growth, since `-(-4) - (-4) = 8` |
 | `w`, a weight | complex `<18,1>` | `w / sqrt(2)`: every component under 0.75 / sqrt(2) on the traced channels |
-| `w Hp`, a tap | complex `<39,9>` | the product at full precision |
-| the sum of 65 taps | complex `<46,16>` | exact: 7 bits of growth |
+| `w Hp`, a tap | complex `<37,7>` | the product at full precision (`cmult3`: three multiplies, `cmult`'s bits) |
+| the sum of 65 taps | complex `<44,14>` | exact: 7 bits of growth |
 | `H`, the estimate | complex `<16,3>` | the one rounding: round half up, saturate |
 
 Its loss against floating point: **0.001 dB** of SNDR at 30 dB SNR (target 0.01).

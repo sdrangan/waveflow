@@ -7,7 +7,8 @@ arithmetic.  It:
 1. reads packed words for the operand(s) (produced by ``arrayutils.write_array``),
 2. unpacks them into element buffers with the **generated** ``<type>_array_utils::read_array_slice``
    whole-array overload (the ``ComplexField`` C++ codegen from Phase 1),
-3. applies the op via **``complex_utils.hpp``** (``cmult`` / ``cadd`` / ``csub`` / ``conj``;
+3. applies the op via **``complex_utils.hpp``** (``cmult`` / ``cmult3`` / ``cmult_sign`` / ``cadd`` /
+   ``csub`` / ``conj``;
    round-trip is the identity, ``cquantize`` is the narrowing conversion), and
 4. packs the result with the generated ``write_array_slice`` and writes the words back.
 
@@ -28,6 +29,8 @@ _OPCALL = {
     "cmult": "complex_utils::cmult(a[i], b[i])",
     # the three-multiply (Gauss) form: the same exact product, so cmult's golden applies
     "cmult3": "complex_utils::cmult3(a[i], b[i])",
+    # the product by a sign (b only ever +-1 +- j): negations and adds, its own narrower format
+    "cmult_sign": "complex_utils::cmult_sign(a[i], b[i])",
     "cadd": "complex_utils::cadd(a[i], b[i])",
     "csub": "complex_utils::csub(a[i], b[i])",
 }
