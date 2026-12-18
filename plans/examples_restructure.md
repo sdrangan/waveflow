@@ -1,0 +1,264 @@
+# Examples: a showcase for users, references for agents
+
+**Status:** proposed, 2026-12-18. Nothing moved yet. This replaces the reading-order ladder of
+`plans/examples_order.md` (2026-10-18), which organised the examples as a course.
+
+## Why
+
+`examples/` holds 55 folders. 32 have a page under `docs/examples/`, listed in four groups in reading
+order. The other 23 have no page. Two problems:
+
+1. **The site opens on the dullest material.** The Examples page starts with *Basic vector arithmetic*
+   and a polynomial. The designs that show what Waveflow is for (`aoa_detect`, `chest_kr`,
+   `os_filterbank`, `rt_sounder`) come 11th to 16th, mixed in with measurement reports. `rt_sounder`
+   has a page but is missing from the index list.
+2. **The ladder is a course, and neither reader reads it as one.** It grew out of teaching. A user
+   browsing the site wants to see something worth building and start. An agent with a task wants the
+   smallest working, checked design that does X. Agents get the course's gist fast; they need lookup,
+   not a sequence.
+
+Meanwhile some of the best agent references (`state_toy`, `ring_stub`, `bram_ring`, `rf_blk_delay`) have
+no page at all, and `docs/guide/` cites examples heavily (181 guide pages link into `examples/`;
+`stream_inband` 65 times, `regmap` 48, `markov` 35, `dse_cg` 29 with no page of its own).
+
+## The structure
+
+Two sections on the site, one per reader.
+
+### 1. Examples (the showcase, for users)
+
+A gallery of a few designs someone would want to build. Each is a card with a picture (diagram or
+timeline) and a one-line result. Each page leads with the problem and the result, not the API, and ends
+with how it was built (the prompts and steps, as Get started does).
+
+Beside the gallery, an **Ideas** page: designs Waveflow suits but that are not built yet, each with a
+sentence on why its timing depends on the data. Start from the two already specified in
+`plans/examples_order.md` (peak detect, packet capture).
+
+### 2. Reference examples (for agents)
+
+A top-level section, not under one guide chapter: the guide cites these from many places. Two kinds.
+
+- **Patterns**: how to write *your own* kernel or device. The smallest checked design that shows one
+  construct, and the trap it guards against.
+- **Blocks**: a block in a harness: how to configure and drive it, what it costs, and how that was
+  measured. Two flavours, which differ only in how you get the block:
+
+  | | **library** | **template** |
+  |---|---|---|
+  | how you get it | `import` it (`SsrFft`, `SystolicEngine`, `VecUnit`, ...) | copy the example's code and change it (a complex vector multiply, ...) |
+  | where its cost lives | the package ledger (`waveflow/calib/platforms/...`), with a model where one was fitted | a record of a few measured points and a scaling note, kept with the example (see *Template records*) |
+  | changes with | the library block | the shared generated parts it uses (array utils, streams, the `ap_fixed` mapping) |
+  | found from | its row in the block table of `docs/guide/systems/library.md` | *What no block covers* and *Pricing a point without building it* in `library.md` |
+
+  A template copied often is the candidate to promote into the library (the extension rule in
+  `AGENTS.md`); the catalog's *cited by* count shows when.
+
+Library block datasheets stay where they are, on the guide's block pages, linked from `library.md`.
+What changes is the wiring: every row of `library.md`'s block table links to its block example, and every
+block example links back to its ledger records.
+
+## Where every folder goes
+
+### Showcase (6 cards)
+
+| example | page | why |
+|---|---|---|
+| `aoa_detect` | `aoa_detect/` | the flagship: timing set by data, shared hardware, queueing |
+| `chest_kr` | `chest_kr/` | a chat to calibrated RTL; it backs Get started |
+| `os_filterbank` | `os_filterbank/` | one FFT shared by every channel |
+| `fft_corr` | `fft_corr/` | a correlator from library FFTs |
+| `rt_sounder` | `rt_sounder/` | a channel sounder in a ray-traced street |
+| `vecunit_cg`, `vecunit_mf` | one card, two pages | algorithms as programs on the vector unit, against a dedicated kernel |
+
+`mimo_cg` joins when it is past "under construction"; until then it is a study (below).
+
+### Reference examples: patterns (12)
+
+| pattern | example | page today |
+|---|---|---|
+| one kernel on streams, command-response | `stream_kernel` | `stream_kernel/` |
+| the same kernel host-launched, for comparison, **not to copy** | `stream_inband` | `stream_inband/` (12 pages; collapse) |
+| a kernel behind the bus, a software host on interrupts | `stream_kernel` (`stream_kernel_mm.py`) | `stream_kernel_mm/` |
+| a composite: stages, `StreamBroadcast`, internal links | `block_eq` | `block_eq/` |
+| on-chip blocks between stages, a custom timing fit | `interleaver` | `interleaver/` (13 pages; collapse) |
+| state across firings, fixed point, two bodies for one spec | `fir_block` | `firblock/` |
+| state surviving between firings at RTL (minimal) | `state_toy` | none: write one |
+| hand-written Verilog joined by a wrapper, a dual-port BRAM shared by two tasks | `bram_access` | `bram_access/` |
+| a BRAM window's port B, a banked ring read over the crossbar | `bram_ring` | none: write one |
+| a register bank and queues, a config ordered against its data | `mm_fir` | `mm_fir/` |
+| a credit stream across the crossbar, several bus masters | `markov` | `markov/` |
+| RF: a sample buffer at each end of the user's logic (the default pattern) | `rf_blk_delay` | none: write one; fold `rf_loopback` in as the counterexample (pattern A, the 72 dropped words) |
+| load-compute-store hooks on a resident block | `block_scale` | none: write one (today it backs `docs/guide/custom_hooks/block.md`) |
+
+### Reference examples: blocks
+
+| block | example | flavour | page today |
+|---|---|---|---|
+| `SsrFft` | `ssr_fft` | library | `ssr_fft/` |
+| `SystolicEngine` | `systolic` | library | `systolic/` |
+| `VecUnit` (writing a program) | `vecunit` | library | `vecunit/` |
+| `VitisFft` (wrapping vendor IP) | `vitis_fft` | library | `vitis_fft/` |
+| `MemRStream` / `MemWStream` (also the pattern for a kernel that masters memory) | `mem_copy` | library | `memcpy/` |
+| the AXI crossbar (a census of vendor IP) | `xbar_profile` | library | `xbar_profile/` |
+| `StreamArbiter` / `StreamDemux` around a cycle with credits (also the shared-kernel pattern) | `ring_stub` | library | none: write one |
+| `StreamDispatch`, a pool of workers | `cg_pool` | library | none: write one |
+| the RF shot buffers: play, capture, a delay read as an address | `rf_shot_tx`, `rf_shot_rx`, `rf_shot_loopback` | library | three pages |
+| `Processor` running `SwFunction`s | `cpu_sched` | library | `cpu_sched/` |
+| a vector multiply, swept and fitted | `vecmult` | template | `vecmult/` |
+| a complex vector multiply (new) | to write | template | - |
+
+Showcase designs can also contribute template records as a by-product: `chest_kr`'s csynth at P = 8
+(Vitis 2025.1) is a design point for anyone planning a channel estimator.
+
+### Out of `examples/`
+
+| what | folders | to |
+|---|---|---|
+| code the guide quotes | `toy`, `interface`, `memory`, `schemas`, `timing` | `examples/snippets/` (or `docs/_src/`), no catalog entry |
+| RTL gates from plans | `rf_samp_buf_rx`, `rf_samp_buf_tx`, `rf_repeat_play`, `rf_relayout` | next to their tests (e.g. `tests/gates/`) |
+| research studies | `dse_cg`, `ltbf_cg_mem_dse`, `mimo_cg` (until ready), `data/` | `studies/` |
+| blind-test specs | `mcp_test` | `evaluation/` |
+| delete | `regmap`, `shared_mem`, `basic_vec`, `simdcore`, `simdcore_cg`, `simdcore_mf`, `rf_loopback` (after folding into `rf_blk_delay`) | - |
+| check first | `vmac` | its main module is a shim, but it holds calibration and cosim scripts: `studies/` if anything still uses them, else delete |
+
+`board_support.py` at the top of `examples/`: find its users before moving anything.
+
+The legacy group (`regmap`, `stream_inband`, `shared_mem`) leaves the Examples navigation.
+`stream_inband` survives only as the comparison entry beside `stream_kernel`.
+
+## The catalog
+
+One file, `examples/catalog.yaml`, is the source of truth for the reference section. The docs page and
+`waveflow kb` read it.
+
+```yaml
+- name: ring_stub
+  kind: block                  # showcase | pattern | block
+  source: library              # block only: library | template
+  dir: examples/ring_stub
+  page: docs/reference/ring_stub.md   # optional: the table row is enough when nothing needs explaining
+  patterns: [shared-kernel, credits, feedback-cycle]
+  uses: [StreamArbiter, StreamDemux]   # checked against the code by a test
+  checked: [pysim, csynth, xsi]
+  tool: vitis-2025.1
+  records: [stream_arbiter-..., ...]   # ledger keys, or the template's own record
+  summary: "the smallest cycle with a tag beside the unit and credit on the loop"
+  trap: "a deadlock on a cycle looks like success: assert the counts"
+```
+
+Generated from it:
+
+- **The reference page**: a table by kind and pattern, each row linking code, tests and page.
+- **Cited by**: the guide pages that link each entry, computed from `docs/guide/`. It shows which
+  entries carry weight and which nothing uses.
+- **`waveflow kb examples --pattern <p>` / `--uses <Symbol>`**: a filter on the existing command.
+  Today `waveflow kb` finds examples by the `example_dir:` front-matter key
+  (`waveflow/mcp/knowledge/corpus.py`); the catalog adds pattern and symbol lookup and covers entries
+  that have no page.
+
+Each `waveflow-*` skill names its reference entries, so the agent need not search. For example,
+`waveflow-shared-kernel` points at `ring_stub`, `cg_pool` and `os_filterbank`; `waveflow-device` at
+`mem_copy`, `mm_fir`, `markov`, `bram_ring`.
+
+## Template records
+
+A template is a one-off: no library block, no pysim model, no harness beyond what measures it. It is
+kept running, cheaply, because its number depends on shared generated parts (array utils, stream reads
+and writes, the `ap_fixed` mapping of the fixed-point helpers, an adaptor) that can change cost under
+it. A frozen number would stay true of the past and stop predicting the present, silently.
+
+- **Default tests**: the module builds and its code generates. Catches API drift in seconds.
+- **`-m vitis`**: csynth reruns and is compared with the record within a tolerance. Catches drift in
+  shared parts. csynth only: minutes.
+- **Where the record goes**: preferably the platform's record store (`waveflow/calib/record_store.py`),
+  tagged as a template, so `waveflow-performance` searches one place for library and template costs.
+  The store keys records by a structure digest and re-checks it on read, so a changed module misses
+  its record rather than reading a stale one. To check: whether a one-off from `examples/` can be
+  filed there without becoming a library module, and what tag it needs.
+- **A scaling note** with its range: two or three points along the obvious axis (lanes, width, taps),
+  and a one-line rule where the trend is clear.
+
+## Page shapes
+
+| kind | pages |
+|---|---|
+| **showcase** | `index.md` (problem, result table, diagram and timeline links, front matter `example_dir`, `summary`, `kind`); `theory.md` (the algorithm and the brief: parameters, metric, targets); `workload.md` (seeded scenarios, Sionna channels where relevant); `golden.md` (floating then bit-exact fixed point, the metric that chose the algorithm); `architecture.md` (the sketch YAML, then the built design against it, `waveflow diagram --against`); `interfaces.md` (schemas, the command-response contract per port); `pysim.md` (each module in its harness, the system, timed, a timeline); `rtl.md` (HLS bodies, csynth, RTL word for word against pysim); `calibration.md` (pysim and RTL timelines side by side); `results.md` (every number with its part, clock and tool version); a *how it was built* section with the prompts |
+| **pattern** | one page: the pattern, the files to copy, the trap, the gates it passes; a second page only where a decision needs explaining |
+| **block** | one page: what it computes and its parameters; the harness (how to configure and drive it); the measured points (part, clock, tool version); how to estimate an untried configuration (model, formula or scaling rule); how to use it ("import `X`" or "copy these files; these lines change") |
+
+Every number a page quotes goes under `tests/docs/test_documented_numbers.py`, which is why
+`rf_loopback`'s page never went stale (`plans/rf_example_restructure.md`).
+
+## The skill: `waveflow-example`
+
+Source `waveflow/skills/waveflow-example/SKILL.md`, copied to `.claude/skills/` and `.agents/skills/`
+like the others. Outline:
+
+1. **Decide the kind.** Showcase, pattern or block (library or template)? Or none: a guide snippet
+   (`examples/snippets/`), an RTL gate (next to the tests) or a study (`studies/`). The test: would a
+   user want to build it (showcase); would an agent copy its construct (pattern); would an agent use or
+   price it (block).
+2. **Lay out the folder**: `brief.md`, `sketch.yaml`, the schemas, `golden.py`, `workload.py`,
+   `<name>.py`, `<name>_build.py`, `src/`; tests in `tests/examples/` that assert counts.
+3. **Follow the steps for the kind**, loading the skill for each: `waveflow-architecture` and
+   `waveflow-diagram` (sketch), `waveflow-schema`, `waveflow-fixed-point` (golden),
+   `waveflow-kernel` / `waveflow-pipeline` / `waveflow-device` / `waveflow-shared-kernel` (pysim),
+   `waveflow-kernel-hls`, `waveflow-system` (RTL), `waveflow-timeline` (timelines),
+   `waveflow-performance` (records, calibration, estimates).
+4. **Write the pages** in the shape for the kind (above).
+5. **Register it**: the catalog entry, `docs/examples/diagrams.yaml` (or the reference section's
+   equivalent), the gallery card for a showcase, `test_documented_numbers.py` for quoted numbers, the
+   row in `library.md` for a block, the links from the skills that should point to it.
+6. **Check**: the tests, the diagram staleness test (`tests/viz/test_gallery.py`), the catalog's own
+   test, and the tool version next to every measured number.
+
+Open: repo-only, or also shipped by `waveflow init` so users write up their own designs the same way.
+Most of it applies to both; the registration step is repo-only.
+
+## Dependencies outside the repository
+
+The course site (`hwdesign`, Fall 2026) uses three examples. Its paths will be updated by hand; this
+list is what to tell it.
+
+| example | course material | how |
+|---|---|---|
+| `stream_inband` | the command-response lab (`labs/cmdresp`: `index.md`, `pattern.md`, `inclass.md`, `takehome.md`, `partial/prompt.md`) | the reference design students tell their agent to follow, by URL and through the MCP tools |
+| `systolic` | `demos/systolic` | imports `examples.systolic.engine_harness`, reads `examples/systolic/measured.json` |
+| `xbar_profile` | `demos/xbar` | reads `examples/xbar_profile/results/7z020_xbar_100mhz/xbar_profile.json`, runs `python -m examples.xbar_profile...` |
+
+The course also links guide pages (schema, serialization, array utils, build, `tcl`) and uses
+`waveflow.utils.timing`; a guide rename in this work should keep those URLs or redirect them. Moved
+pages get a redirect (`jekyll-redirect-from`, if the site's Jekyll setup allows it).
+
+## Stages
+
+1. **Catalog.** Write `examples/catalog.yaml` for every folder that stays, with its kind, patterns
+   and `uses`; a test that every `uses` symbol appears in the code and every `dir` exists. No moves.
+2. **Showcase.** Rewrite `docs/examples/index.md` as the gallery (cards, pictures, one-line results);
+   add Ideas; fix `rt_sounder`'s missing entry; nav orders.
+3. **Reference section.** The generated table, the cited-by counts, pages for the entries that have
+   none (`state_toy`, `bram_ring`, `ring_stub`, `cg_pool`, `rf_blk_delay`, `block_scale`); collapse
+   the long walkthroughs (`stream_inband`, `interleaver`, `markov`, `firblock`, `memcpy`) to the
+   pattern or block shape; move pages, with redirects.
+4. **`library.md` wiring.** Each block row links its block example; each block example links its
+   ledger records; templates listed under *What no block covers*.
+5. **Moves out.** Snippets, gates, studies, evaluation; delete the retired folders. Each move updates
+   the imports in `tests/`, the guide's links and `docs/examples/diagrams.yaml`. The guide's
+   `regmap` links (48) go to `mm_fir` or the guide's own pages; `stream_inband` links that teach the
+   contract go to `stream_kernel`.
+6. **kb and skills.** `waveflow kb examples --pattern / --uses`; each `waveflow-*` skill names its
+   entries; the `waveflow-example` skill.
+7. **Templates.** The record-store question above; the complex vector multiply as the first new
+   template, written with the skill, as its test.
+
+Each stage leaves the tests green (`pytest -m "not vitis and not xsi and not gem5 and not sionna"`) and
+the gallery diagrams fresh.
+
+## Open questions
+
+- `stream_inband`: keep as the comparison entry in this repository, or move it to the course's own
+  demos (then it needs a test there against Waveflow's API).
+- The skill: repo-only or shipped by `waveflow init`.
+- Template records in the platform record store, or beside the example.
+- `vmac`: still used?
