@@ -9,8 +9,8 @@ summary: "Every parameter of the design in one place, with a proposed value, whe
 
 > **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
 
-**Status: under construction.** Every value is a **proposal**. The formats are first guesses, to be
-settled by the bit-exact model against floating point.
+The earlier study's parameters, as they were proposed for it; the study on the ray-traced site settles its own
+on [Results: ring and pool](site_study.md).
 
 **Explored** marks what the design-space exploration varies; the rest is fixed for a study.
 **Scored by** says which model is needed to see a parameter's effect:

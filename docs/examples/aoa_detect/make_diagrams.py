@@ -1,6 +1,7 @@
 """make_diagrams.py — the architecture diagram of the emitter detection and AoA example, as static SVG.
 
-Writes ``images/arch_overview.svg`` next to this script, for ``arch.md`` in this folder.
+Writes ``images/arch_overview.svg`` (for ``arch.md``) and ``images/two_modes.svg`` (for ``algo.md``) next to
+this script.
 Run from the repo root::
 
     python docs/examples/aoa_detect/make_diagrams.py
@@ -208,10 +209,37 @@ def arch_overview() -> Svg:
     return s
 
 
+def two_modes() -> Svg:
+    """The per-channel state machine of ``algo.md``: SEARCH and TRACK, what runs in each, what moves between."""
+    s = Svg(900, 330)
+    s.text(24, 34, "Each channel: two modes, a block at a time", size=19, weight="bold")
+    s.text(24, 56, "the cheap test runs every block; the expensive step only when it fires", size=13,
+           color=INK2)
+    # the two states
+    block(s, 40, 120, 300, 150, "SEARCH  (no emitter)",
+          ["a.1  energy gate, every block", "only when a.1 fires:", "a.2  Gram matrix",
+           "a.3  direction scan", "a.4  detection test"], BLUE_T, BLUE, BLUE_D)
+    block(s, 560, 120, 300, 150, "TRACK  θ̂  (an emitter)",
+          ["b.1  energy check, every block", "only when b.1 drops:", "b.2  power in direction θ̂"],
+          VIOLET_T, VIOLET, VIOLET)
+    # transitions
+    s.arrow([(342, 150), (556, 150)], color=BLUE, sw=2.4)
+    s.label(449, 140, "a.1 fires and a.4 detects", color=BLUE_D)
+    s.text(449, 172, "→ the angle θ̂ and SNR γ̂ reported", size=11.5, anchor="middle", color=INK2)
+    s.arrow([(556, 240), (342, 240)], color=VIOLET, sw=2.4)
+    s.label(449, 230, "b.2: the emitter has stopped", color=VIOLET)
+    s.text(449, 262, "→ the departure reported", size=11.5, anchor="middle", color=INK2)
+    # self-loops: nothing happens
+    s.text(190, 300, "otherwise: stay, the block is done", size=11.5, anchor="middle", color=INK2)
+    s.text(710, 300, "otherwise: stay", size=11.5, anchor="middle", color=INK2)
+    return s
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     (OUT / "arch_overview.svg").write_text(arch_overview().render(), encoding="utf-8")
-    print(f"wrote {OUT / 'arch_overview.svg'}")
+    (OUT / "two_modes.svg").write_text(two_modes().render(), encoding="utf-8")
+    print(f"wrote {OUT / 'arch_overview.svg'} and {OUT / 'two_modes.svg'}")
 
 
 if __name__ == "__main__":

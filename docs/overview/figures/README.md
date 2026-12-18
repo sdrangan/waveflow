@@ -59,7 +59,9 @@ SVG drops straight into the page at its natural size.
 
 `talk_flow.png`, `talk_ai.png`, `talk_timing.png`, `talk_waveflow2.png` and `talk_costs.png`, embedded in
 `../motivation.md`, are slides of the agentic DSE talk (`presentations/agentic_dse/`) with their titles cut
-off. Their source is the slide's HTML; after changing a slide, regenerate them:
+off. The same script writes `talk_aoa.png` into `docs/examples/aoa_detect/images/` (for its problem page)
+and copies the site map there (for its workload page). Their source is the slide's HTML; after changing a
+slide, regenerate them:
 
 ```bash
 python presentations/agentic_dse/build_static.py

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330">
+<defs><marker id="ah2a78d6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2a78d6"/></marker><marker id="ah4a3aa7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4a3aa7"/></marker></defs>
+<rect width="900" height="330" fill="#fcfcfb"/>
+<text x="24" y="34" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="19" font-weight="bold" text-anchor="start" fill="#0b0b0b">Each channel: two modes, a block at a time</text>
+<text x="24" y="56" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13" font-weight="normal" text-anchor="start" fill="#52514e">the cheap test runs every block; the expensive step only when it fires</text>
+<rect x="40" y="120" width="300" height="150" rx="8" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.5"/>
+<text x="54" y="144" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="bold" text-anchor="start" fill="#1c5cab">SEARCH  (no emitter)</text>
+<text x="54" y="166.0" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="12" font-weight="normal" text-anchor="start" fill="#52514e">a.1  energy gate, every block</text>
+<text x="54" y="182.8" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="12" font-weight="normal" text-anchor="start" fill="#52514e">only when a.1 fires:</text>
+<text x="54" y="199.6" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="12" font-weight="normal" text-anchor="start" fill="#52514e">a.2  Gram matrix</text>
+<text x="54" y="216.39999999999998" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="12" font-weight="normal" text-anchor="start" fill="#52514e">a.3  direction scan</text>
+<text x="54" y="233.2" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="12" font-weight="normal" text-anchor="start" fill="#52514e">a.4  detection test</text>
+<rect x="560" y="120" width="300" height="150" rx="8" fill="#e9e6f7" stroke="#4a3aa7" stroke-width="1.5"/>
+<text x="574" y="144" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="bold" text-anchor="start" fill="#4a3aa7">TRACK  θ̂  (an emitter)</text>
+<text x="574" y="166.0" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="12" font-weight="normal" text-anchor="start" fill="#52514e">b.1  energy check, every block</text>
+<text x="574" y="182.8" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="12" font-weight="normal" text-anchor="start" fill="#52514e">only when b.1 drops:</text>
+<text x="574" y="199.6" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="12" font-weight="normal" text-anchor="start" fill="#52514e">b.2  power in direction θ̂</text>
+<path d="M 342 150 L 556 150" fill="none" stroke="#2a78d6" stroke-width="2.4" marker-end="url(#ah2a78d6)" stroke-linejoin="round"/>
+<rect x="365.25" y="127" width="167.5" height="18" rx="4" fill="#fcfcfb" stroke="#fcfcfb" stroke-width="0"/>
+<text x="449.0" y="140" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="normal" text-anchor="middle" fill="#1c5cab">a.1 fires and a.4 detects</text>
+<text x="449" y="172" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="normal" text-anchor="middle" fill="#52514e">→ the angle θ̂ and SNR γ̂ reported</text>
+<path d="M 556 240 L 342 240" fill="none" stroke="#4a3aa7" stroke-width="2.4" marker-end="url(#ah4a3aa7)" stroke-linejoin="round"/>
+<rect x="355.8" y="217" width="186.4" height="18" rx="4" fill="#fcfcfb" stroke="#fcfcfb" stroke-width="0"/>
+<text x="449.0" y="230" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="normal" text-anchor="middle" fill="#4a3aa7">b.2: the emitter has stopped</text>
+<text x="449" y="262" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="normal" text-anchor="middle" fill="#52514e">→ the departure reported</text>
+<text x="190" y="300" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="normal" text-anchor="middle" fill="#52514e">otherwise: stay, the block is done</text>
+<text x="710" y="300" xml:space="preserve" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="normal" text-anchor="middle" fill="#52514e">otherwise: stay</text>
+</svg>

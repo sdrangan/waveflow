@@ -7,9 +7,6 @@ summary: "The per-channel algorithm, a two-mode state machine on blocks of B sam
 
 # The algorithm
 
-**Status: under construction.** The stages are fixed; the thresholds' values, the sizes and the
-formats are open.
-
 Each channel runs the same state machine on its blocks, independently of the others. For channel $j$,
 block $n$ is the $n_{rx} \times B$ matrix
 
@@ -22,15 +19,9 @@ $\lVert u \rVert = 1$, the array SNR $\gamma$, noise of power 1 per antenna) are
 
 ## Two modes
 
-```text
-                    gate fires and the scan detects
-        ┌──────────┐ ───────────────────────────────► ┌──────────┐
-        │ SEARCH   │                                  │ TRACK θ̂  │
-        └──────────┘ ◄─────────────────────────────── └──────────┘
-          a.1 every block;                 b.1 every block;
-          a.2 – a.4 only when a.1 fires    b.2 only when b.1 drops
-                        the emitter has stopped (b.2)
-```
+![Each channel's two modes: SEARCH runs the energy gate every block and the Gram matrix, direction scan and detection test only when the gate fires; TRACK runs the energy check every block and the power in the tracked direction only when it drops; a detection moves to TRACK, a departure back to SEARCH](images/two_modes.svg)
+
+*Drawn by `make_diagrams.py` in this folder.*
 
 ## Searching (no emitter detected yet)
 

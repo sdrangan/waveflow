@@ -7,8 +7,13 @@ summary: "The problem statement. C channels, n_rx antennas, a block of B samples
 
 # The problem
 
-**Status: under construction.** This page states the problem. The sizes are proposals, and several
-choices are open (listed at the end).
+Every block, the receiver answers two questions for each channel: is an emitter there, and from what angle?
+Simple in floating point; the catch is that the expensive search runs only when a block's energy crosses a
+threshold, so the work follows the emitters.
+
+![Every block of 256 samples: capture it, test its energy, and only if it crossed compute the Gram matrix and scan for the angle and SNR](images/talk_aoa.png)
+
+*From [the agentic DSE talk](../../../presentations/agentic_dse/), "Hardware basics: when it breaks".*
 
 ## The signal
 

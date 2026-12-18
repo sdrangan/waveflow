@@ -2,25 +2,85 @@
 title: The timing
 parent: Emitter detection and AoA
 nav_order: 6
-summary: "The cycle model of every block for the timed simulation, and where each number comes from: calibrated on the xczu48dr platform (the dispatcher and the arbiter at 128 bits, the ring's read port and the crossbar) or measured at RTL on the block's own HLS body (the capture's end of the block, the vector unit's tail, the controller), each a constant with its source; the systolic unit's computation is still analytic, its engine measured. The ring's read port was the finding that shaped the design, resolved by a full-rate leaf. Then the decision time with no contention, and the whole DUT at RTL against pysim: within the shared front's order, the five designs ranked alike. At the three-sector site (C = 12, two sample words a cycle) every block measured again, and five v4 designs ranked alike at RTL."
+summary: "How pysim times the emitter detector: the cycle model of every block and where each number comes from (calibrated on the xczu48dr platform, measured at RTL on the block's own HLS body with Vitis 2025.1, or analytic). At the study's three-sector site (C = 12, two sample words a cycle): the capture's end of block, the controller, the units and the ring's window, each measured; the whole design at RTL against pysim; how each block was measured, the ring's read port the finding that shaped the design; and the decision times of the earlier study (C = 8)."
 ---
 
 # The timing
 
-These are the cycle models the timed simulation uses, at the [proposed parameters](param.md). Every
-number says where it comes from:
+pysim times the design from a cycle model of each block. Every number says where it comes from:
 
 - **calibrated**: measured at RTL on the `xczu48dr_250mhz_vitis2025_1` platform and filed there;
 - **measured at RTL**: the block's own HLS body, csynth'd and run in its own gate (xsim 2025.1), the
   number a constant in the block's model beside its source (`plans/aoa_capture_rtl.md`,
   `plans/aoa_devices_rtl.md`);
 - **measured elsewhere**: measured on another design, part or clock, used until it is measured here;
-- **analytic**: loop trip counts and pipeline depths estimated before synthesis, refitted to RTL later,
-  as `examples/cg_pool` did for its worker.
+- **analytic**: loop trip counts and pipeline depths, where nothing was measured.
 
 All cycles are at 250 MHz. A block is 2,083 cycles.
 
-## The blocks
+## The study's blocks: C = 12, two words a cycle
+
+The ray-traced site ([the workload](workload.md)) has three sectors of four frequency channels: $C = 12$
+streams, their samples arriving **two sample words a cycle** (1,024 bits a beat, `wpc = 2`) into a ring of
+two 512-bit banks or four of 256. Every block's model was measured again at RTL for it
+(`plans/aoa_site_c12_rtl.md`, Parts A to D; Vitis HLS / Vivado / xsim 2025.1, `xczu48dr` at 4 ns), each
+a constant with its source, as at $C = 8$:
+
+| Block | At $C = 12$ | At $C = 8$ | The model |
+|---|---|---|---|
+| Capture, the sample stage | a beat a cycle (II = 1): 1,536 beats a block at 2 × 512, 1,537 at 4 × 256 -- 74% of the period | a word a cycle, 2,048 -- 98% | |
+| Capture, the end of the block | **67** cycles with catch-up, **53** without; +1 at 4 × 256, -1 at one credit; the sector gate adds none | 41, 38; +3 at 4 × 128, -2 | `capture.END_CYCLES_C12` (`end_cycles_of(..., C)`) |
+| Controller | a message 3 cycles, a result 4 more | 4, 2 | `controller.MSG_CYCLES_C12` |
+| Vector unit | its tail 40 cycles: a check alone 357 at 2 × 512, 661 at 4 × 256 | 39; 356 | `units.CHECK_TAIL_CYCLES_C12` |
+| Systolic unit (v4's: the fed engine, its array RTL since `plans/systolic_core_v2.md`) | a search alone 2,064 (2 × 512, 16 × 16), 4,575 (2 × 512, 8 × 8), 2,368 (4 × 256, 16 × 16), 4,664 (4 × 256, 8 × 8); on the store-less HLS core 2,036, 4,557, 2,340, 4,646 | 2,063, 4,574 (2,033, 4,554) | `units.FED_C12_EXTRA_CYCLES`; the device's `search_unit.SEQ_C12_EXTRA_CYCLES` |
+| The ring's window at 256 bits | the 512-bit fit: a read 2 cycles plus a cycle a word, a write 1 plus a cycle a word, 1 of turnaround; the crossbar 2 / 1 | -- | a platform record, `modules/full_rate_memory_mod-c957022b` |
+
+- **The end of the block grows with $C$**: the decide stage's loops over the channels take a cycle a
+  channel, its notify loop's pipeline is deeper (its send slots taken modulo 12, not masked by 8), and
+  with catch-up its window scan runs at II = 2 (a carried dependence on its flags). A few dozen cycles of
+  a 2,083-cycle block, beside the next block's samples.
+- **The 16 × 16 unit at 4 × 256 joins** two 256-bit ring words into each 512-bit engine word as they
+  arrive; the 8 × 8 unit at 2 × 512 splits each, as at $C = 8$; the other two forward.
+- **Implementation** of the front end (Vivado 2025.1, out of context at 4 ns): it closes at $R$ = 2 and 4
+  at both bank shapes (+0.091 to +0.267 ns), and at $R = 8$ only with block-RAM cascades capped at four
+  (`synth_design -max_bram_cascade_height 4`; [the ring](arch.md#the-ring)). The 256-bit window closes
+  behind a 4-master crossbar at +0.447 ns, and two readers on it take 2,430 and 2,449 cycles at RTL,
+  pysim within 0.21%.
+
+## The whole design at RTL against pysim
+
+Five designs (`examples/aoa_detect/dut_v4.py`, `dut_v4.json`) on 500 blocks of the gated site (seed 1), each built and run at RTL (xsim 2025.1, 183 to
+257 cycles a second). pysim ranks them as the RTL does by the p99 of a search's decision, by the loss and
+by the stream-level loss (Spearman 1 on each). Three are exact in outcome -- the result messages, the
+losses, late reads, drops and counters, each decision within 82 cycles, the p99 within 13. Two were not, and taught the model two things:
+
+- **A late search** (design 5: $R = 2$, one search unit). A unit whose read comes late skips the scan
+  (670 to 1,758 cycles instead of a search's 2,036 to 4,646), while the model charged it a full
+  search, so late reads feed each other: 139 against the RTL's 87, the loss 38.7% against 21.2%.
+  The model now charges a late read the RTL's cost (`units.SearchUnit.LATE_CYCLES`), and design 5 is
+  exact (its result messages, loss and late reads; the p99 4,253.56 in both).
+- **Three reads at once** (design 4). pysim's front finishes the last of three concurrent reads (two
+  banks) about 200 cycles after the RTL; from then on single decisions are up to hundreds of cycles apart,
+  and near the end one notification differs (444 at RTL, 440 in pysim). The loss 29 against 31 missed of
+  222; the ranking unchanged.
+
+On the later systolic core the study's own designs are exact at RTL ([results](site_study.md#at-rtl-the-papers-designs-against-pysim)).
+
+## How the model is checked
+
+- **Each block alone, in its harness**: the units' results equal the golden's `search` and `depart_stat` bit
+  for bit (`tests/examples/test_aoa_units.py`); the controller's result messages equal the golden's
+  decisions through pools of one and two (`tests/examples/test_aoa_system.py`).
+- **Each block at RTL**: its HLS body csynth'd and run in its own gate (xsim 2025.1;
+  `tests/examples/test_aoa_capture_xsi.py`, `test_aoa_check_xsi.py`, `test_aoa_controller_xsi.py`), every
+  constant of its model measured there.
+- **The whole design at RTL** against pysim (`tests/examples/test_aoa_dut_xsi.py`,
+  `tests/examples/test_aoa_dut_core_v2.py`): above, and on the [results](site_study.md) page.
+
+## How each block was measured
+
+Each block was first measured at $C = 8$ (one sector, the earlier study); the method is the same at
+$C = 12$, where every number above was measured again.
 
 ### Capture and power detector
 
@@ -32,8 +92,7 @@ every word taken the cycle it is offered); and the decide stage, a firing a bloc
 reaches the controller **41 cycles** after its block's last word, plus a cycle for each answer that
 block's end drained, plus its send slot (its channel for a departure, $C$ + its place after the
 round-robin pointer for an arrival): `capture.END_CYCLES` and its variants -- 38 without catch-up, 3 more
-at four banks, 2 fewer at one credit -- fitted on 50 notifications with no residual over a cycle. It
-was 16, analytic. Port B is untimed in pysim (`MemSlaveBramWindow.port_b_write` is a method call), so
+at four banks, 2 fewer at one credit -- fitted on 50 notifications with no residual over a cycle.  Port B is untimed in pysim (`MemSlaveBramWindow.port_b_write` is a method call), so
 the kernel's own model charges the one word a cycle ([why it
 matters](arch.md#two-checks-for-the-timing-model)).
 
@@ -95,7 +154,7 @@ buffer (16 KB), then:
 | **A search, alone** (pysim) | **3,109 (1.5 blocks)** | **1,826 (0.9 block)** |
 
 At 0.75 searches a block, one 8 × 8 unit would be 112% busy and one 16 × 16 unit 66%: **two 8 × 8
-units or one 16 × 16**. (At the half-rate port, ~2,180 cycles a read, they were 146% and 100%.)
+units or one 16 × 16**.
 
 **The engine as built is slower** (`plans/aoa_devices_rtl.md` Part D; `examples/systolic/aoa_points.py`,
 Vitis HLS / xsim 2025.1): `SystolicEngine` at 16 × 16 (16 lanes, 128-bit words; csynth 2.92 ns, 1,049
@@ -108,7 +167,7 @@ feeding it at the ring's width is `plans/systolic_engine_fed.md`.
 **Measured at RTL** (`plans/aoa_devices_rtl.md` Part B; `tests/examples/test_aoa_check_xsi.py`). In
 pysim: `CheckUnit`. Read-bound: the data loop takes a word a cycle (II=1), $u^H x$ over the word's lanes
 unrolled, so the computation hides behind the read; then the header's read, the check and the result:
-`units.CHECK_TAIL_CYCLES` = **39 cycles** after the block's last word (it was 20, analytic). At the
+`units.CHECK_TAIL_CYCLES` = **39 cycles** after the block's last word. At the
 design's one 512-bit bank a check alone takes **356 cycles** from its job to its result, at RTL and in
 pysim, and every one of 484 results lands on pysim's cycle (the 1,249 of four 128-bit banks was a read
 of 1,024 words).
@@ -173,53 +232,12 @@ alone takes 1,233 cycles at either width: the crossbar's settings do not depend 
 `XBAR_SETTINGS` (`waveflow/calib/fixtures/bram_window_contention.py`) holds at both. At 256 bits too
 (the ring's banks at $C = 12$; `plans/aoa_site_c12_rtl.md`, Part C): a request 2 cycles, a read beat 1.
 
-## The three-sector site: C = 12, two words a cycle
 
-The ray-traced site ([the workload](workload.md)) has three sectors of four frequency channels: $C = 12$
-streams, their samples arriving **two sample words a cycle** (1,024 bits a beat, `wpc = 2`) into a ring of
-two 512-bit banks or four of 256. Every block's model was measured again at RTL for it
-(`plans/aoa_site_c12_rtl.md`, Parts A to D; Vitis HLS / Vivado / xsim 2025.1, `xczu48dr` at 4 ns), each
-a constant with its source, as at $C = 8$:
+## The earlier study (C = 8): the decision time
 
-| Block | At $C = 12$ | At $C = 8$ | The model |
-|---|---|---|---|
-| Capture, the sample stage | a beat a cycle (II = 1): 1,536 beats a block at 2 × 512, 1,537 at 4 × 256 -- 74% of the period | a word a cycle, 2,048 -- 98% | |
-| Capture, the end of the block | **67** cycles with catch-up, **53** without; +1 at 4 × 256, -1 at one credit; the sector gate adds none | 41, 38; +3 at 4 × 128, -2 | `capture.END_CYCLES_C12` (`end_cycles_of(..., C)`) |
-| Controller | a message 3 cycles, a result 4 more | 4, 2 | `controller.MSG_CYCLES_C12` |
-| Vector unit | its tail 40 cycles: a check alone 357 at 2 × 512, 661 at 4 × 256 | 39; 356 | `units.CHECK_TAIL_CYCLES_C12` |
-| Systolic unit (v4's: the fed engine, its array RTL since `plans/systolic_core_v2.md`) | a search alone 2,064 (2 × 512, 16 × 16), 4,575 (2 × 512, 8 × 8), 2,368 (4 × 256, 16 × 16), 4,664 (4 × 256, 8 × 8); on the store-less HLS core 2,036, 4,557, 2,340, 4,646 | 2,063, 4,574 (2,033, 4,554) | `units.FED_C12_EXTRA_CYCLES`; the device's `search_unit.SEQ_C12_EXTRA_CYCLES` |
-| The ring's window at 256 bits | the 512-bit fit: a read 2 cycles plus a cycle a word, a write 1 plus a cycle a word, 1 of turnaround; the crossbar 2 / 1 | -- | a platform record, `modules/full_rate_memory_mod-c957022b` |
+The numbers the [earlier study](results.md) ran on, one sector of eight channels.
 
-- **The end of the block grows with $C$**: the decide stage's loops over the channels take a cycle a
-  channel, its notify loop's pipeline is deeper (its send slots taken modulo 12, not masked by 8), and
-  with catch-up its window scan runs at II = 2 (a carried dependence on its flags). A few dozen cycles of
-  a 2,083-cycle block, beside the next block's samples.
-- **The 16 × 16 unit at 4 × 256 joins** two 256-bit ring words into each 512-bit engine word as they
-  arrive; the 8 × 8 unit at 2 × 512 splits each, as at $C = 8$; the other two forward.
-- **Implementation** of the front end (Vivado 2025.1, out of context at 4 ns): it closes at $R$ = 2 and 4
-  at both bank shapes (+0.091 to +0.267 ns), and at $R = 8$ only with block-RAM cascades capped at four
-  (`synth_design -max_bram_cascade_height 4`; [the ring](arch.md#the-ring)). The 256-bit window closes
-  behind a 4-master crossbar at +0.447 ns, and two readers on it take 2,430 and 2,449 cycles at RTL,
-  pysim within 0.21%.
-
-**The whole DUT at $C = 12$ against pysim** (Part D; `examples/aoa_detect/dut_v4.py`, `dut_v4.json`):
-five v4 designs on 500 blocks of the gated site (seed 1), each built and run at RTL (xsim 2025.1, 183 to
-257 cycles a second). pysim ranks them as the RTL does by the p99 of a search's decision, by the loss and
-by the stream-level loss (Spearman 1 on each). Three are exact in outcome -- the result messages, the
-losses, late reads, drops and counters, each decision within 82 cycles, the p99 within 13. Two are not:
-
-- **A late search** (design 5: $R = 2$, one search unit). A unit whose read comes late skips the scan
-  (670 to 1,758 cycles instead of a search's 2,036 to 4,646), while the study's model charges it a full
-  search, so late reads feed each other: 139 against the RTL's 87, the loss 38.7% against 21.2%.
-  Charging the RTL's cost makes design 5 exact (its result messages, loss and late reads; the p99 4,253.56
-  in both). **Applied** from the site's cache v6 (`units.SearchUnit.LATE_CYCLES`, the user's decision); the
-  $C = 8$ records (v3) and the site's v4 and v5 were made before it.
-- **Three reads at once** (design 4). pysim's front finishes the last of three concurrent reads (two
-  banks) about 200 cycles after the RTL; from then on single decisions are up to hundreds of cycles apart,
-  and near the end one notification differs (444 at RTL, 440 in pysim). The loss 29 against 31 missed of
-  222; the ranking unchanged.
-
-## The decision time, with no contention
+### The decision time, with no contention
 
 A search, from the block's arrival to the result message, at the proposed values:
 
@@ -235,7 +253,8 @@ About 1,870 cycles (0.9 block) with a 16 × 16 array; at the half-rate port it w
 blocks). An emitter lasts about 5 blocks, so with contention the decision time is a large part
 of its life: the timing changes what is detected.
 
-## At the block rate: first numbers
+
+### At the block rate
 
 The whole DUT in pysim (`AoaSystem`: the capture, the ring, the controller, the pools on the crossbar,
 every stream block and memory timed from the platform's records, the units' compute analytic), on 400
@@ -252,7 +271,7 @@ A search's decision time, from its block's last word to the result message:
 (These runs give each of the ring's windows its own crossbar port and use four banks; behind the one
 adaptor front the generator builds, and with one 512-bit bank, see [First results](results.md).)
 Alone, a search takes 3,144 cycles. This workload asks for 0.78 searches a block, so an
-average-rate analysis ([the blocks](#the-blocks)) puts one systolic unit at 116% busy and two at 58%:
+average-rate analysis ([how each block was measured](#how-each-block-was-measured)) puts one systolic unit at 116% busy and two at 58%:
 two keep up, and the median agrees -- but one search in ten waits two more blocks, and the worst five.
 The arrivals come in clusters (the pulsing episodes, the bursts), and while they last the units are far
 more than 58% busy. A second vector unit makes it no better (it adds readers on the
@@ -261,36 +280,4 @@ the queue outlasts the ring: 62 reads came late.
 
 The decisions differ from the golden's even with nothing late: a channel is `pending` while its job runs
 (1.5 blocks for a search), so a pulse that ends meanwhile is checked a block later than the golden checks
-it, or not at all. That is the timing loss, which step 4 scores against the truth.
-
-## What the timed simulation needs, in order
-
-1. **The capture and power detector**, with the ring (`MemSlaveBramWindow`, port B charged by the
-   kernel). Gate: its notifications equal the golden's gate decisions, block by block.
-2. ~~**The units**~~, each alone in its harness: **built** (`examples/aoa_detect/units.py`,
-   `tests/examples/test_aoa_units.py`). Their results equal the golden's `search` and `depart_stat`, bit
-   for bit; their reads reproduce the RTL's contention within 0.3%; an overwritten slot is reported
-   late.
-3. ~~**The controller**~~, with the pools: **built** (`examples/aoa_detect/controller.py`, the DUT in
-   `system.py`, `tests/examples/test_aoa_system.py`). With the blocks paced so that every job is
-   answered within its block, its result messages are exactly the golden's decisions, through pools of
-   one and of two (the dispatcher and arbiter timed at 128 bits); a search's decision takes 3,144
-   cycles alone ([below](#at-the-block-rate-first-numbers)).
-4. ~~**The whole**~~, on the timing workload: **run** (`examples/aoa_detect/study.py`,
-   `tests/examples/test_aoa_study.py`), scored against the truth with the timing loss and the
-   proxies: [First results](results.md).
-5. ~~**RTL**~~: **built** (`plans/aoa_capture_rtl.md`, `plans/aoa_devices_rtl.md`): each block's HLS body,
-   csynth and its gate, every model constant above measured; and the whole DUT against pysim
-   (`tests/examples/test_aoa_dut_xsi.py`, [First results](results.md)): the result messages the same,
-   each decision time within the shared front's order (a burst a waiting reader), the five designs of the
-   ranking in the same order. The systolic unit is a stand-in there (its formats were open), timed as
-   `systolic_cycles`; its engine, measured, is slower ([below](#systolic-unit-one-search)).
-
-## Open, before building
-
-- ~~**The read path: a full-rate port.**~~ Built and measured (`plans/bram_fullrate_port.md`): the
-  full-rate leaf, the front's outstanding reads, the window's calibrated timing in pysim, its records
-  and the crossbar's settings on the platform (above).
-- ~~**The dispatcher's and arbiter's points at 128 bits.**~~ Measured (above).
-- ~~The crossbar's settings measured at 250 MHz on this part, once a design is on it.~~ Measured at
-  128, 256 and 512 bits ([above](#the-crossbar-at-512-bits)).
+it, or not at all. That is the timing loss, which the [first results](results.md) score against the truth.

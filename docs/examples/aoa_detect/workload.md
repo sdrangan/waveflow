@@ -9,9 +9,6 @@ summary: "How the receiver is driven in a test. Emitters are placed on the groun
 
 > **The study's workload** is [the ray-traced site](#the-ray-traced-site) (three sectors, $C = 12$). The geometric model in the sections before it is the earlier study's ($C = 8$).
 
-**Status: under construction.** The model is fixed; the values are proposals (also listed on
-[The parameters](param.md)).
-
 The workload is everything a test feeds the receiver: where the emitters are, when they are on, and
 the samples that result. It has to be **reproducible** (a seed gives the same samples in pysim and at
 RTL) and come with a **truth log**, since every metric of [the problem](problem.md#what-is-measured) is
@@ -198,6 +195,12 @@ per-element SNR uniform in dB) replaces free space with **Sionna RT** on the Den
 sectors of four frequency channels (stream `j = s * 4 + f`). The traffic process is the one above, run
 **per frequency channel**: one emitter on a frequency at a time, anywhere on the site, heard in every
 sector it has a path to. The design and the user's decisions are in `plans/aoa_sionna_workload.md`.
+
+![The traced Denver site: the emitter positions, coloured by the sector that hears each best, among the buildings](images/site_map.png)
+
+*The 6,422 positions an emitter can be heard from, coloured by the sector that hears it best: 95% have line
+of sight to that sector, and an emitter is heard by 2.1 sectors on average. Drawn by
+`presentations/agentic_dse/figures/make_site_map.py`.*
 
 - **The pool** (`examples/aoa_detect/rt_pool.py`, committed as `data/denver_pool.npz`): 3,000 positions
   per sector drawn by the Denver drop rule (100 m to 2 km, outside buildings, 1.5 m above the ground),

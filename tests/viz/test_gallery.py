@@ -40,7 +40,8 @@ def test_the_diagram_is_current_draws_with_no_warning_and_is_linked(entry) -> No
     dest = SPEC_OBJ.page_dir(entry) / "diagram.html"
     assert dest.exists() and dest.read_text(encoding="utf-8") == page, (
         f"{dest.relative_to(ROOT)} is stale: redraw the gallery (see this module's docstring)")
-    assert "](diagram.html)" in (SPEC_OBJ.page_dir(entry) / "index.md").read_text(encoding="utf-8")
+    pages = SPEC_OBJ.page_dir(entry).glob("*.md")      # the index, or the architecture page
+    assert any("](diagram.html)" in md.read_text(encoding="utf-8") for md in pages), "no page links the diagram"
 
 
 @pytest.mark.parametrize("entry", SKETCHED, ids=[e.page for e in SKETCHED])

@@ -72,7 +72,7 @@ A design without Vitis stops after 3f and says so in its results; its RTL pages 
 
 | page | sections | figure |
 |---|---|---|
-| **index.md** | front matter (`title`, `parent: Examples`, `nav_order`, `has_children: true`, `example_dir`, `summary`); *The problem* (what it computes, and whether its timing depends on the data -- say so plainly when it does not); *Results* (a table: metric, value, part, clock, tool version); *The design* (the picture, the diagram link); *The pages* (a table: page, what it answers); *Run it* (the commands); *How it was built* (the prompts, quoted as typed, and what came back) | the card picture |
+| **index.md** | front matter (`title`, `parent: Examples`, `nav_order`, `has_children: true`, `example_dir`, `summary`); a lead that says **why the example matters**, for a user (what it shows a designer can do) and for an agent (what it is the reference for), and what it computes; whether its timing depends on the data -- say so plainly when it does not; *Results* (a table: metric, value, part, clock, tool version); *The design* (the picture); *The pages* (a table: page, what it answers); *Run it* (the commands); *How it was built* (the prompts, quoted as typed, and what came back) | the card picture |
 | **theory.md** | *The algorithm* (the math); *The brief* (the parameter table from brief.md, the metric and its target, what the host computes); *Assumptions* | |
 | **workload.md** | *Scenarios* (what each tests, its seed); *Where the data comes from* (and how to regenerate it); *What a scenario exercises* (the error cases among them) | the channels or the traffic |
 | **golden.md** | *Floating point*; *The metric* (the curves the algorithm is chosen on, and what they changed); *Fixed point* (the formats table, the loss against floating point) | the metric's curves |
@@ -82,6 +82,18 @@ A design without Vitis stops after 3f and says so in its results; its RTL pages 
 | **rtl.md** | *The HLS bodies* (links into `src/`); *Synthesis* (resources and II, with the tool version); *RTL against pysim* (word for word, per scenario); *What only RTL found* | |
 | **calibration.md** | *What was calibrated* (each stage alone, in its harness); *pysim against RTL* (the timelines side by side, the residual in cycles) | pysim and RTL timelines |
 | **results.md** | every number the example quotes, each with its part, clock and tool version; what is open | |
+
+Write the pages as exposition, the design as it stands, not a diary of how it got there:
+
+- **The current state only.** No status banners that go stale, no crossed-out items, no "what changed on"
+  paragraphs, no model versions a reader must decode. A history worth keeping goes on a back page
+  (`history.md`, last in the example's pages), and the results page links it.
+- **No text diagrams.** A state machine, a flow or a block layout is a figure: Mermaid in the page, or
+  better an SVG drawn by a script in the example (`make_diagrams.py`); never ASCII art in a code block.
+- **Reuse a figure that exists**: a slide of a talk, a map of the scene, exported by a script that writes
+  it into the example's `images/`, not copied by hand.
+- **The design diagram** is linked from the architecture page; a hand-drawn overview there links to it
+  (click the drawing for the design as built).
 
 A page may be split when it grows (the emitter detector's study has several); keep the names above as
 the first page of each topic so they stay findable. The diagram comes from `waveflow diagram` (an entry

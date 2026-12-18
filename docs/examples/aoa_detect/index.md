@@ -4,57 +4,58 @@ parent: Examples
 nav_order: 1
 has_children: true
 example_dir: examples/aoa_detect
-summary: "A multi-antenna receiver watches C channels for emitters that come and go: a capture stores each channel's blocks and flags energy crossings, shared search and check units decide arrivals and departures, and the delay depends on queueing. The study: a three-sector ray-traced site (C = 12), one ring of slots against one pool of buffers, scored per block in pysim over a 516-design space and checked at RTL. At equal memory the pool keeps its block error at 1.5% where the ring reaches 10%; the ring needs twice the memory to qualify. An earlier study at C = 8 (one sector, the ring only) is kept at the end."
+summary: "The case Waveflow's timed simulation is for: a design whose timing depends on its data. A receiver watches frequency channels for emitters that come and go; a cheap energy test runs every block, and the expensive angle search only when it fires, so the work arrives in bursts on search units and a memory the channels share, and whether an answer is lost or late depends on queueing. Throughput, delay and loss show only over long runs: pysim gives the RTL's answers on whole designs in seconds instead of most of an hour, so an optimizer finds the best design in 2.4 to 3.4 times less tool time. At equal memory a pool of buffers keeps its block error at 1.6% where a ring of slots reaches 9.1%."
 ---
 # Emitter detection and AoA
 
-**Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
+Waveflow adds a Python model of the hardware, **pysim**: a fast, loosely-timed simulation whose timing is
+calibrated against the RTL. It earns its keep on designs whose **timing depends on the data**. There,
+throughput, delay and loss show only over long simulations, and RTL simulation is too slow to run them for
+every design an exploration considers. This example is the simplest such design we could find, and the one
+we use to test whether a calibrated simulator makes design-space exploration cheaper.
 
-**Status: in progress.** The study's results are on [Results: ring and pool](site_study.md): the
-three-sector ray-traced site at $C = 12$, one ring and one pool, in pysim and at RTL. An earlier study at
-$C = 8$ (one sector, the ring only) is kept in its own section at the end.
+The receiver watches several frequency channels on an antenna array for emitters that come and go. Every
+block, a cheap energy test runs on each channel; only when it fires does the expensive search for the
+emitter's angle run, about 25 times the cost. So the work arrives when the emitters do, in bursts, on search
+units and a memory that the channels share. Whether an answer is lost or late depends on queueing, which a
+bit-exact model, with no notion of time, cannot see:
 
-A receiver with $n_{rx}$ antennas watches $C$ frequency channels. In each channel an emitter appears
-from time to time, stays at a fixed angle of arrival (AoA) for a while, then stops. The receiver must
-**detect each emitter, estimate its AoA and SNR, and notice when it stops**, with as little delay as
-possible.
+![In hardware, three sources of timing: buffers that overflow, units and a memory port the streams contend for, and searches that take about a block](../../overview/figures/talk_timing.png)
 
-Each channel runs a small state machine on blocks of $B$ samples:
+**Why it is worth reading.** For a designer, it shows what a calibrated simulator buys: the same answers as
+RTL on whole designs, in seconds instead of most of an hour, so a design space can be explored on long
+traces. For an agent, it is the reference for a design with shared units, queues and data-dependent timing:
+a capture that never stalls, a controller dispatching jobs to pools of units, and two ways to hold the
+blocks they read (a ring of slots, a pool of buffers).
 
-- **Searching:** a cheap energy gate on each block; if it fires, the block's spatial covariance (a
-  Gram matrix) and a scan over candidate directions, both on a shared systolic unit.
-- **Tracking:** a cheap check that the energy, and if needed the power in the emitter's direction,
-  is still there.
+**What it found** (pysim calibrated against Vitis HLS, Vivado and xsim 2025.1 on the `xczu48dr` at 250 MHz):
 
-All $C$ channels deliver a block at the same instant, so the controller dispatches several jobs at
-once. A search costs several times a tracking check, and how many channels are searching follows the
-emitters and the gate's false alarms. So the work arrives in bursts, on hardware and memory the
-channels share, and the **delay from an emitter's onset to its detection** depends on queueing and
-contention. That makes it a test of design-space exploration with a calibrated simulator (pysim)
-against RTL simulation alone.
+- **The memory design decides the error.** At equal memory, a pool of buffers keeps its block error at
+  **1.6%** where a ring of slots reaches **9.1%**; the ring needs twice the memory to qualify.
+- **pysim gives the RTL's answers.** On the paper's three designs, every count, decision and block-error rate
+  is the RTL's, the 99th-percentile delay within 10 cycles; a design takes 10 to 16 s in pysim against about
+  0.7 hours at RTL.
+- **It makes exploration cheaper.** The same optimizer finds the best design in **2.4 to 3.4 times less tool
+  time** with pysim than at RTL; on short RTL traces it never finds it at two of the three resource levels.
+
+These pages describe the application. The design-space exploration built on it -- the optimizer, and agents
+with and without the simulator -- is [Agentic design-space exploration](../../evaluation/agentic_dse/index.md).
 
 ## Pages
-
-**The study**
 
 | Page | What it covers |
 |---|---|
 | [The problem](problem.md) | The signal model, the emitters' on/off process, what is measured, and what can be designed. |
 | [The algorithm](algo.md) | The per-channel search / track state machine, each stage's maths and cost, and its thresholds. |
-| [The architecture](arch.md) | The capture and power detector, the ring of blocks, the hardware controller, and the pools of search and check units, with a diagram (the pool of buffers is on the results page). |
-| [The workload](workload.md) | How a test drives the receiver; the study's workload is [the ray-traced site](workload.md#the-ray-traced-site): three sectors of a Denver scene traced with Sionna RT, emitters switched on and off with bursts and pulsing. |
-| [Results: ring and pool](site_study.md) | The paper's two designs, one ring and one pool; the data, the per-block metric (miss plus false-alarm rate against the golden, and the delay until each block's answer is final), the front over 516 designs, the 10,000-block check, the pool's hold depth, the thresholds searched in pysim, and pysim against RTL. |
-| [The timing](timing.md) | The cycle model of every block and where each number comes from, measured at RTL; the study's are in [the three-sector site](timing.md#the-three-sector-site-c--12-two-words-a-cycle). |
+| [The architecture](arch.md) | The capture and power detector, the ring, the controller and the pools of search and check units, with a diagram. |
+| [The workload](workload.md) | A cell site ray-traced with Sionna RT: three sectors, emitters switched on and off with bursts and pulsing. |
+| [Results: ring and pool](site_study.md) | The two memory designs, the per-block metric, the front over 516 designs, the thresholds searched in pysim, pysim against RTL, and the optimizer replayed. |
+| [The timing](timing.md) | The cycle model of every block and where each number comes from, measured at RTL. |
+| [History](history.md) | How the models and the study's load got to where the results state them. |
 
-**Earlier study (C = 8)**: one sector, eight channels, the geometric workload, the ring only (models v1 to v3).
-
-| Page | What it covers |
-|---|---|
-| [The parameters](param.md) | Every parameter with a proposed value and whether it is explored. |
-| [First results](results.md) | The whole design in pysim at eleven design points: the timing loss is the channels' blind time while their jobs run; four proxies for the decision time, none of which predicts a missed emitter without pysim. |
-| [The design-space benchmark](dse.md) | A test of design methods on a Pareto front over 432 designs, with a truth oracle standing in for RTL. |
-| [The flow's cost and accuracy](flow_cost.md) | What each tool step provides and costs, and how accurate pysim is against the RTL, block by block and for the whole design. |
-| [One optimizer, two arms](optimizer.md) | The same optimizer (TPE) searching the space at RTL and in pysim, on a clock of measured tool time. |
+**An earlier, smaller study** (one sector, the ring only) is kept for its records:
+[the parameters](param.md), [first results](results.md), [the design-space benchmark](dse.md),
+[the flow's cost and accuracy](flow_cost.md) and [one optimizer, two arms](optimizer.md).
 
 ## Code
 
