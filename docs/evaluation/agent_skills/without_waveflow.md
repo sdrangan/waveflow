@@ -101,8 +101,13 @@ caught the formula error and its own bug, and reproduced the course demo. This i
 - **A model to explore with.** The calibrated pysim answers a change in the design in seconds. That pays when
   the timing depends on the data, which this design's does not ([Explore designs](../../overview/explore.md)).
 
-**What to change in Waveflow.** The `rx` body should use adders for the ±1 ± j pilots, and the FIR body a
-3-multiplier complex product; both are small changes to the chest_kr bodies.
+**What we changed.** Neither DSP saving is Vitis's doing: the Waveflow run's golden chose a general
+complex multiply for both, and the HLS body copies the golden call for call, as the skills require. Vitis
+built what it was asked. Waveflow's library already had the three-multiply product (`cmult3`, the same bits
+as `cmult`); the fixed-point skill listed it but did not say when to use it. Its rules now say so, and that
+a product by a sign is not a multiply. The chest_kr bodies are left as they are, with a note on each, so
+the page's measured numbers stay true; rerunning csynth with both changes, expected at about 24 DSPs for
+the estimator, is a lab-machine run we can make if it is wanted.
 
 ## Reproduce
 

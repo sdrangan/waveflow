@@ -85,6 +85,17 @@ streams and `run_iter` are the `waveflow-kernel` skill; its loops and pragmas `w
    the generated headers (`<elem>_array_utils::value_type`) and the scale a named constant generated
    from the Python. If a step has no twin, do not hand-roll it in one language only: propose the
    missing helper (`waveflow-start`'s rule on gaps).
+6. **Choose the cheap form of each multiply in the golden**, because rule 5 carries it to the
+   hardware unchanged and HLS cannot see what the values will be.
+   - **A product by a sign is not a multiply.** A pilot, a QPSK symbol or a twiddle that is only
+     ever `+-1 +- j` (or `+-1`, `+-j`) only negates and swaps parts, which adders do. Through `cmult`
+     as an `ap_fixed<2,2>` it costs multipliers, because a `<2,2>` also holds -2 and 0 and HLS keeps
+     them: in `examples/chest_kr` this cost 12 DSPs. The toolkit has no product by sign bits yet:
+     propose it (`waveflow-start`'s rule on gaps) rather than pay the DSPs or hand-roll it.
+   - **A complex product on DSPs is `cmult3`**: the same bits as `cmult` with three multiplies
+     instead of four (a quarter of the DSPs), the pre-add landing in the DSP's pre-adder. Use
+     `cmult` when the operands are narrow enough for fabric, or the extra adder's width costs more
+     than the multiply it saves; say which.
 
 ## Float first, and the metric that chooses
 
@@ -175,3 +186,5 @@ With `waveflow_get_doc` (MCP) or `waveflow kb --text doc <path>`; look every API
 - [ ] A test compares the golden with floating point against a stated error bound.
 - [ ] The HLS body is the golden's calls, one for one, from the table; its types come from the
       generated headers, its scale from a named constant.
+- [ ] No multiply by a value that is only a sign; each complex product on DSPs is `cmult3`, or the
+      reason for `cmult` is stated.

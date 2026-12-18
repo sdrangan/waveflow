@@ -109,6 +109,12 @@ clock estimated at 2.91 ns:
 | `fir`, P = 16 | 64 | 52 | 5,499 | 7,800 | 59,046 |
 | **the estimator, P = 8** | **44** (1.0%) | **52** (2.4%) | **4,344** | **7,286** (1.7%) | 111,461 of 124,996 |
 
+> **Not the leanest arithmetic.** `rx` multiplies by the pilots' signs through `cmult` (12 DSPs that adders
+> would do), and the FIR's products use `cmult` where `cmult3` gives the same bits with a quarter fewer
+> DSPs. With both, the estimator is expected at about 24 DSPs (not rerun). Found by
+> [a baseline without Waveflow](../../evaluation/agent_skills/without_waveflow.md); the fixed-point skill
+> now says when to use each.
+
 C4 assumed 24 to 32 DSPs: a complex MAC takes 4. Its memory estimate missed a buffer. The table takes 32
 BRAM_18K (16 memories of 1,058 x 18 bits, just over 1,024 deep). The slot's pilots take 18 more (1,638 x 160
 bits): the FIR reads a pilot every 33 cycles and they arrive every 2, so it must hold them all.

@@ -2,6 +2,7 @@
 
 **Status: done (2026-12-17)**, on the lab machine (Vitis HLS, Vivado and xsim 2025.1). Results and what
 departed from the steps: [Result](#result), at the end.
+**C6b, leaner arithmetic: to do** ([C6b](#c6b-leaner-arithmetic), after the result).
 
 ## Goal
 
@@ -126,3 +127,72 @@ Where it departed from the steps, and why:
 Nothing Waveflow lacked blocked a step. One observation for later: a pysim interface carries no FIFO or
 register-slice latency, so a composite's pysim runs a few cycles early end to end, by the count of slices
 and FIFOs on the path.
+
+## C6b: leaner arithmetic
+
+**Status: to do.** Run on the lab machine (Vitis HLS, Vivado and xsim 2025.1), after `git pull`.
+
+**Why.** A baseline without Waveflow
+([`docs/evaluation/agent_skills/without_waveflow.md`](../docs/evaluation/agent_skills/without_waveflow.md))
+built the same estimator in 12 DSPs against C6's 44. Two of the reasons are arithmetic the golden chose and
+the bodies copied, and chest_kr is a reference example that later runs copy:
+
+- `rx` multiplies each pilot by its sign through `cx.cmult` / `complex_utils::cmult` with the sign an
+  `ap_fixed<2,2>`. The sign is only ever `+-1 +- j`, but a `<2,2>` also holds -2 and 0, so HLS keeps the
+  multipliers: 12 DSPs that adders would do.
+- The FIR's products use `cmult` (4 multiplies); `cmult3` gives the same bits with 3.
+
+Expected after both: `rx` 0 DSP, the FIR at P = 8 24 DSP, the estimator about 24. The H estimate is the
+same bits (both changes are exact), so the expected outputs and the latency should not move. The 65-tap
+length stays: it is what meets 0.25 dB on Munich. The fixed-point skill's rule 6 now states both rules.
+
+### Steps
+
+1. **The missing helper: a complex product by a sign** (Waveflow has none; the skill says to propose it,
+   and this plan does). Follow `cmult3` (`waveflow/utils/complexutils.py`, `waveflow/build/complex_utils.hpp`,
+   `tests/linalg/test_cmult3.py`):
+   - Python `cx.cmult_sign(va, a, vs, s)` and `cx.cmult_sign_format(a)`: `va * vs` where every component of
+     `vs` is `+1` or `-1` (assert it); computed with negations and adds only. The exact result format is
+     the operand's plus one bit, `(W+1, I+1)` (a component is `+-ar +- ai`).
+   - C++ `complex_utils::cmult_sign(a, s)`: the same, reading only each component's sign bit of `s`, so no
+     multiplier is built; the same result type as Python's format.
+   - Tests: Python against `cx.cmult` on every sign and corner values (equal values, format one bit
+     narrower); the C++ against the Python in the same harness the `cmult3` conformance uses
+     (`tests/examples/test_complex_conformance.py`, `-m vitis` where it needs csim).
+   - Docs: a row in the fixed-point skill's twin table (`waveflow/skills/waveflow-fixed-point/SKILL.md`,
+     copied to `.claude/skills/` and `.agents/skills/`), and change rule 6's sign item from "propose it" to
+     "use `cmult_sign`"; a line in `docs/guide/vectorization/hls/complex.md` beside `cmult3`.
+2. **The golden** (`examples/chest_kr/golden.py`):
+   - `ls_fixed`: `cx.cmult_sign(yq_p, Y_FMT, conj(xq_p), ...)`. `HP_FMT` becomes the helper's format,
+     `<17, 4>` instead of `<20, 7>`: take it from `cmult_sign_format`, never typed. Update the formats table
+     in the docstring and everything downstream that names a width (the `E_HP` edge, the FIR's product and
+     accumulator formats, `chest_config.h` via the build).
+   - `fir_fixed`: `cx.cmult3` in place of `cx.cmult`.
+   - Check: `tests/examples/test_chest_kr_*` (tool-free) pass, and the H estimates are bit-identical to
+     before on every scenario (add an assertion against the pre-change expected outputs, or compare the
+     saved ones).
+3. **The bodies**, call for call: `dmrs_ls_task.h` with `complex_utils::cmult_sign`, `wiener_fir_task.h`
+   with `complex_utils::cmult3`. Remove the `NOTE (2026-12): not the leanest arithmetic` header in each.
+4. **csynth** of each stage at P = 8 (P = 4 and 16 if cheap), as in C6 step 3. If `rx` still takes DSPs or
+   the FIR more than 24, find out why before going on (a pragma, a bind, the pre-adder width) and say so.
+5. **RTL**: `compare` on `test`, `bad_table` and `stream`, word for word; the latency measured. If it moved
+   from 108,122, recalibrate (C6 step 5) and redraw `timeline_rtl`; if not, keep the records.
+6. **Docs**:
+   - `docs/examples/chest_kr/index.md`: remove the "Not the leanest arithmetic" box; update the resources
+     table, the summary and the C6 text with the new numbers (Vitis 2025.1 named), and one sentence that the
+     DSPs fell from 44 to N after the baseline.
+   - `docs/gettingstarted/rtl.md` and `docs/gettingstarted/diagram.md`: their DSP numbers.
+   - `docs/evaluation/agent_skills/without_waveflow.md`: the hardware table and "What we changed" with the
+     measured numbers, in place of "expected".
+   - This section's status, and a short result as in C6.
+7. **Tests**: `pytest -m "not vitis and not xsi and not gem5 and not sionna"` passes; `pytest -m xsi
+   tests/examples/test_chest_kr_xsi.py` passes; the new helper's `-m vitis` test passes.
+
+### Done when
+
+- `cmult_sign` exists in Python and C++, tested against `cmult`, and the skill uses it.
+- csynth at P = 8 on Vitis 2025.1: `rx` 0 DSP and the FIR 24 DSP, or the difference explained.
+- `compare` passes on the three scenarios, and the latency matches pysim as in C6.
+- The pages above carry the measured numbers, and no "not the leanest" note is left.
+
+If something does not fit, stop as in C6: name it here and wait for review.
