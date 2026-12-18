@@ -13,7 +13,7 @@ RTL simulation uses Icarus Verilog 12. Synthesis estimates use Yosys 0.33:
 ```
 apt-get install -y iverilog yosys
 ```
-Run every command from this folder (`baseline_chest/`).
+Run every command from this folder (`evaluation/baseline_chest/`). These files were written by an agent with no Waveflow, as the baseline in `docs/evaluation/agent_skills/without_waveflow.md`; they are kept unchanged and are not part of Waveflow.
 
 ## Files
 | File | What it is |

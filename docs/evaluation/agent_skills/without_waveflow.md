@@ -107,5 +107,5 @@ caught the formula error and its own bug, and reproduced the course demo. This i
 ## Reproduce
 
 The baseline's files are in
-[`baseline_chest/`](https://github.com/sdrangan/waveflow/tree/main/baseline_chest) with a README that gives
+[`evaluation/baseline_chest/`](https://github.com/sdrangan/waveflow/tree/main/evaluation/baseline_chest) with a README that gives
 the command for each result above. They need numpy, Sionna (`sionna-no-rt`), Icarus Verilog and Yosys.
