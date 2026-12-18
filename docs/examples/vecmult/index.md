@@ -1,6 +1,6 @@
 ---
 title: Vector multiply resource modeling
-parent: Examples
+parent: Reference examples
 nav_order: 21
 has_children: true
 example_dir: examples/vecmult
@@ -10,7 +10,7 @@ summary: "Measuring and modelling what a design costs. A free-running vector mul
 
 **Block diagram:** [the design, interactive](diagram.html) -- drawn from its Python; double-click a block to look inside, hover for its resources.
 
-This example builds on the free-running kernels of [the reference examples](../index.md#reference-examples) — blocks that are
+This example builds on the free-running kernels of [the reference examples](../../refexamples/index.md) — blocks that are
 never started and never return, paced only by back-pressure. `vecmult` is the smallest
 design in the tree that takes such a kernel all the way to a *number*: how many LUTs, flip-flops,
 DSPs and block RAMs it occupies, and how that changes as you turn its knobs.

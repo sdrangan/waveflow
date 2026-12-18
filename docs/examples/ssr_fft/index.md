@@ -1,7 +1,7 @@
 ---
 title: Waveflow's FFT, at full rate
-parent: Examples
-nav_order: 24
+parent: Reference examples
+nav_order: 11
 has_children: true
 example_dir: examples/ssr_fft
 summary: "Waveflow's own SSR FFT (SsrFft): one RadixWord stream in and out -- four complex samples a beat -- a new frame every L/R cycles -- the rate the architecture is built for and 7.5 to 10 times AMD's Vitis L1 core as shipped -- bit-exact with that core. Built as free-running Waveflow modules: one hls::task per commutator, stage and buffer, the top generated from the module graph, the XSI testbench from the testbench graph. Measured at RTL on the RFSoC 4x2 from L = 16 to 4096: the interval, a latency that does not depend on arrival, the pysim against the RTL, and what the throughput costs in resources."

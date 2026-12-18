@@ -3,7 +3,7 @@ title: Examples
 parent: Waveflow
 nav_order: 3
 has_children: true
-summary: "Designs built with Waveflow, each from a question to RTL: an emitter detector on shared hardware where queueing sets the delay, a channel estimator taken from a chat to calibrated RTL, a filter bank on one shared FFT, an FFT correlator, a channel sounder in a ray-traced street, and algorithms as programs on a programmable vector unit. Then the reference examples agents copy from: one per construct (a kernel, a pipeline, memory, a bus, credits, the RF converter) and one per library block, each checked at RTL."
+summary: "Designs built with Waveflow, each from a question to RTL: an emitter detector on shared hardware where queueing sets the delay, a channel estimator taken from a chat to calibrated RTL, a filter bank on one shared FFT, an FFT correlator, a channel sounder in a ray-traced street, and algorithms as programs on a programmable vector unit. The reference examples agents copy from, one per construct and one per library block, have their own section."
 ---
 
 # Examples
@@ -90,45 +90,5 @@ Waveflow suits, see [Ideas](ideas.md).
 
 ## Reference examples
 
-The smallest checked design for each construct, and a harness for each library block. They are what an
-agent copies from: each one is listed with its patterns, the Waveflow names it shows and the tests that
-check it in [`examples/catalog.yaml`](https://github.com/sdrangan/waveflow/blob/main/examples/catalog.yaml),
-and `waveflow kb --text examples` finds them.
-
-**Patterns** -- how to write your own kernel or device:
-
-- [Free-running polynomial](stream_kernel/index.md) -- one kernel on streams, the command-response
-  protocol, its HLS body, harness and system flow; [on a bus](stream_kernel_mm/index.md), behind
-  memory-mapped queues with a software host.
-- [Block equalizer](block_eq/index.md) -- a composite: stages at different rates, a `StreamBroadcast`,
-  each stage in its own harness.
-- [Composite kernel interleaver](interleaver/index.md) -- blocks of BRAM between stages, and a stage's
-  own timing model fitted.
-- [Block FIR with state](firblock/index.md) -- state across firings, fixed point, two bodies for one
-  specification.
-- [A memory reached three ways](bram_access/index.md) -- hand-written Verilog joined by a wrapper, a
-  dual-port BRAM shared by two tasks.
-- [A memory-mapped FIR](mm_fir/index.md) -- a register bank and queues, a config ordered against its data.
-- [Two kernels on a bus](markov/index.md) -- a credit stream across the crossbar, several bus masters.
-- Without a page yet (stage 5 of `plans/examples_restructure.md`): `examples/state_toy` (state that
-  survives at RTL), `examples/bram_ring` (a BRAM window's port B), `examples/ring_stub` (the smallest
-  feedback cycle with credits), `examples/rf_blk_delay` (the default RF pattern: a sample buffer at each
-  end).
-- [The host-launched polynomial](stream_inband/index.md) -- the legacy path (`ap_start`, a register
-  map, a sequential testbench, csim and cosim), kept as the one example of it. New designs use the
-  free-running polynomial.
-
-**Blocks** -- a block in a harness: how to drive it and what it costs:
-
-- [Waveflow's FFT, at full rate](ssr_fft/index.md) (`SsrFft`),
-  [a systolic matrix multiply, measured](systolic/index.md) (`SystolicEngine`),
-  [toy vector programs](vecunit/index.md) (`VecUnit`),
-  [the Vitis FFT](vitis_fft/index.md) (vendor IP wrapped),
-  [free-running memory copy](memcpy/index.md) (`MemRStream` / `MemWStream`),
-  [what a crossbar costs](xbar_profile/index.md) (the AXI crossbar),
-  [playing a stored waveform](rf_shot_tx/index.md), [capturing without losing anything](rf_shot_rx/index.md)
-  and [measuring a delay with an address](rf_shot_loopback/index.md) (the RF shot buffers),
-  [a micro-scheduler on a CPU](cpu_sched/index.md) (`Processor`); `examples/cg_pool`
-  (`StreamDispatch`, no page yet).
-- A template to copy and change rather than import: [vector multiply resource modeling](vecmult/index.md),
-  a sweep and a resource model fitted from it.
+The smallest checked design for each construct, and a harness for each library block: what an agent
+copies from. They have [their own section](../refexamples/index.md).

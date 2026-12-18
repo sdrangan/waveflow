@@ -1,7 +1,7 @@
 ---
 title: Block equalizer
-parent: Examples
-nav_order: 13
+parent: Reference examples
+nav_order: 3
 has_children: true
 example_dir: examples/block_eq
 summary: "The second kernel example: a stream-only pipeline of three free-running modules. One input stream carries, per command, the channel estimates and the received symbols; the framework's StreamBroadcast gives a copy to each of two stages -- gain computes the MMSE equalizer g = conj(h)/(|h|^2+N) once a row (a division), apply multiplies every symbol by its row's g -- and gain passes g to apply on an internal stream. Each stage keeps consuming its own copy (the broadcast's rule), errors are fatal (a zero noise, a burst that ends early), and the arithmetic is float32 in a fixed operation order, bit-exact with signed zeros. Each stage is verified alone in its own harness, then the composite, in pysim and at RTL -- one hand-written body serving a stage in both places."

@@ -1,7 +1,7 @@
 ---
 title: Micro-scheduler on a CPU
-parent: Examples
-nav_order: 30
+parent: Reference examples
+nav_order: 20
 example_dir: examples/cpu_sched
 summary: "Software on a calibrated processor, beside hardware: a micro-scheduler runs on the A53 platform model, keeps a ready list with the very algorithm the platform was calibrated on, and dispatches seeded Poisson jobs to SimpFun accelerators over AXI-Lite with interrupt completion. The report prices every scheduler operation -- latency, queueing, energy, footprint, confidence -- and the scheduler's trace is replayed on gem5 to check the model."
 ---

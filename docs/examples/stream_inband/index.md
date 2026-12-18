@@ -1,8 +1,8 @@
 ---
 title: Streaming polynomial
-parent: Legacy examples
+parent: Reference examples
 grand_parent: Examples
-nav_order: 2
+nav_order: 9
 has_children: true
 example_dir: examples/stream_inband
 summary: "The command-response contract between a host and a streaming kernel, taught on a polynomial accelerator. Commands and their configuration travel on the input stream -- each DATA header carries its own coefficients -- responses on the output stream, and AXI-Lite carries only ap_start/ap_done and a halted/error/tx_id status. On an error the kernel closes its output burst with TLAST and returns; the host resets and starts again. Seven numbered rules, the reason for each, the alternatives and why they are worse, then the build: a pure bit-exact model, pysim, a hand-written C++ body behind a generated boundary, csim and cosim at 32 and 64 bits, all checked against expected responses computed from intent."

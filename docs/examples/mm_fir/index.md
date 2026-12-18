@@ -1,7 +1,7 @@
 ---
 title: A memory-mapped FIR
-parent: Examples
-nav_order: 19
+parent: Reference examples
+nav_order: 7
 has_children: true
 example_dir: examples/mm_fir
 summary: "A kernel the host configures over the bus. A free-running FIR whose taps are a register bank and whose samples and results are queues, all behind an AXI slave port that a host program writes and reads through AMD's crossbar. The kernel stays stream-only; a memory-mapped adaptor in the RTL top turns bus transactions into its messages. Because a config and the samples travel on different streams, the order between them is carried in the messages: each packet's in-band header names the config it needs by its id, the kernel waits for that config, and a response FIFO echoes which config each packet was filtered with. Bit-exact against an exact-integer golden in pysim and at RTL, in two adaptor topologies."

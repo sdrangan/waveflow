@@ -1,7 +1,7 @@
 ---
 title: Capturing without losing anything
-parent: Examples
-nav_order: 28
+parent: Reference examples
+nav_order: 18
 has_children: true
 audience: python
 example_dir: examples/rf_shot_rx

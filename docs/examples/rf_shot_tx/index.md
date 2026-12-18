@@ -1,7 +1,7 @@
 ---
 title: Playing a stored waveform
-parent: Examples
-nav_order: 27
+parent: Reference examples
+nav_order: 17
 has_children: true
 audience: python
 example_dir: examples/rf_shot_tx

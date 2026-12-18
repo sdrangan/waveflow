@@ -1,6 +1,6 @@
 ---
 title: Free-running memory copy
-parent: Examples
+parent: Reference examples
 nav_order: 15
 has_children: true
 example_dir: examples/mem_copy
