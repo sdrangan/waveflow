@@ -76,7 +76,7 @@ bound on `compute`'s return). `cmd.n` is the runtime length actually transferred
 range `[i0, i1)` between the port and a resident buffer, in **element coordinates** —
 the kernel never divides by the packing factor. It is the resident-range access shape;
 the [reference](./reference.md) lists it alongside the throughput `read_array_lane`
-loop (which [complex.md](./complex.md) uses for data-dependent addressing).
+loop.
 
 ## The hook is pure compute
 
@@ -116,8 +116,8 @@ Reach for the block pattern when:
 
 Move on when the data won't fit or arrives incrementally — process it as it streams
 ([stream.md](./stream.md)) — or when the access pattern itself depends on runtime
-command fields (gather/scatter, strided rows) — drive the port from the datapath
-([complex.md](./complex.md)).
+command fields (gather/scatter, strided rows) — compute the address in the kernel and send it to
+a memory adaptor as a read command ([complex.md](./complex.md)).
 
 ## See also
 

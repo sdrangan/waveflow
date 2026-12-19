@@ -66,7 +66,7 @@ difficulty. Ask what your operand looks like:
 |---|---|---|---|
 | a **fixed-size block** you can name up front | codegen (auto-gen `read_array`/`write_array` in `run_proc`) | pure compute over a materialized C++ array | [Block](./block.md) |
 | a **stream** that arrives incrementally | the hook's own lane loop | read loop + compute + write, with `TLAST`/framing | [Stream](./stream.md) |
-| a **data-dependent memory region** (strided rows, gather/scatter) | the datapath itself, over the `m_axi` port | strided `read_array_lane` + the datapath | [Complex](./complex.md) |
+| a **data-dependent memory region** (strided rows, gather/scatter), or a **complex fixed-point** datapath | a `MemRStream` adaptor, sent a read command per region | a lane loop of `complex_utils` calls, one quantization | [Complex](./complex.md) |
 
 Start at [Writing a hook](./writing.md) for the mechanism (it uses the simplest case — a scalar hook
 with no data movement), then jump to the pattern that matches your operand.
@@ -76,7 +76,7 @@ with no data movement), then jump to the pattern that matches your operand.
 - [Writing a hook](./writing.md) — the `@synthesizable` contract, the namespace, the bit-exact Python sibling, `#pragma HLS INLINE`, and `.cpp` vs `.tpp`, walked through the scalar `simp_fun` hook.
 - [Block — load, compute, store](./block.md) — auto-generated `read_array`/`write_array` I/O, a pure-compute hook. The array generalization of the regmap kernel.
 - [Stream — process as you read](./stream.md) — the lane loop over an AXI-Stream port (`read_axi4_stream_lane` / `write_axi4_stream_lane`, `pf` lanes, `TLAST`).
-- [Complex — data-dependent addressing](./complex.md) — driving the `m_axi` port from the datapath (`read_array_lane` with a running pointer), and the two VMAC csynth gotchas.
+- [Complex — runtime addresses and a complex datapath](./complex.md) — a read command sent to a `MemRStream` for an address the command names, and a bit-exact complex lane loop (fir_block's framer, fft_corr's conjugate multiply).
 - [Kernel transfer reference](./reference.md) — the in-kernel transfer-call cheat sheet (`read_array_lane` / `read_array_slice` / stream variants) and the Python↔C++ mapping table.
 - [Writing a BFM model](./bfm_model.md) — the `bfm_model()` hook: the C++ testbench model that drives a
   boundary port from outside the DUT.

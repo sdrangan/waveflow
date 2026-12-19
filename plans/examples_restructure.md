@@ -379,11 +379,12 @@ What writing it corrected in this plan:
    - `regmap`: the board-packaging, codegen-check, host-activated and register-map tests (about 15
      files) and `pyproject.toml`'s package data; 17 guide pages link it.
    - `simdcore`, `simdcore_cg`, `simdcore_mf`: `tests/simdcore/` (the frozen SIMD core's own tests).
-   - `shared_mem`: the `hist` codegen and cosim tests, `waveflow/mcp/resources/schema_examples/hist.py`,
-     and `vmac`. Its docs pages are the reference design of `docs/guide/timing/aximm.md` and are listed
+   - `shared_mem`: the `hist` codegen and cosim tests and `waveflow/mcp/resources/schema_examples/hist.py`. Its docs pages are the reference design of `docs/guide/timing/aximm.md` and are listed
      in Get started's next steps, so dropping them means rewriting that page.
-   - `vmac`: the only fixture of `HwStmtExtractor` on an `AXIMMQueue` consumer
-     (`tests/hw/test_extract_vmac.py`) and the worked example of `custom_hooks/complex.md`.
+   - `vmac`: deleted (2026-12-19) with its tests, including its extractor fixture (the `AXIMMQueue`
+     consumer style is superseded by `mm_views`; `test_extract_poly.py` and `test_aximm_queue_stmt.py`
+     still cover the extractor). `custom_hooks/complex.md` was rewritten on fir_block's framer (a
+     runtime address sent to a `MemRStream`) and fft_corr's conjugate multiply (the complex datapath).
    - `basic_vec`: done (2026-12-19), as a snippet rather than a deletion: the code is the guide's
      vectorization chapter's worked MAC, now `examples/snippets/basic_vec/`; its four docs pages are gone.
    Each needs its dependents re-pointed (a replacement fixture, a page rewritten) or retired with it.

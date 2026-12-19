@@ -1,140 +1,120 @@
 ---
-title: Complex — data-dependent addressing
+title: Complex — runtime addresses and a complex datapath
 parent: Custom Hooks
 nav_order: 4
 audience: hls
-api: [read_array_lane, write_array_lane, read_array_slice, synthesizable]
-summary: "The complex hook pattern: the access pattern itself depends on runtime command fields (strided rows, per-row gather), so the datapath drives the m_axi port — a read_array_lane loop over a running word pointer. Walked through VMAC, with the two csynth gotchas (scalar *_core args; #pragma HLS INLINE so m_axi binds to the top)."
+api: [MemRStream, read_stream_lane, write_stream_lane, cmult, cshift, cx_requantize]
+summary: "The complex hook pattern, in the free-running flow: when where to read depends on a command's fields, the kernel computes the address and sends it to a MemRStream as a read command (it never drives m_axi itself); when the datapath is complex fixed point, the hand-written body is a lane loop through the generated routines with full-precision complex_utils calls and one quantization. Walked through fir_block's framer and fft_corr's conjugate multiply."
 ---
 
-# Complex — data-dependent addressing
+# Complex — runtime addresses and a complex datapath
 
-The [block](./block.md) pattern works when you can name the operand range up front. But some kernels
-compute *where to read* from runtime command fields — strided matrix rows, a per-row gather, a
-scatter whose stride is a register. There the load can't be hoisted into `run_proc`; the **datapath
-itself** walks the `m_axi` port, address by address.
+The [block](./block.md) and [stream](./stream.md) patterns cover an operand you can name up front or
+one that arrives in order. This page covers the two harder cases a hand-written body meets:
 
-The worked example is VMAC
-([`examples/vmac/vmac_compute_impl.tpp`](../../../examples/vmac/vmac_compute_impl.tpp)): a complex
-vector engine that reads row-major operand matrices `A` (and `B`) at command-given base addresses and
-row strides, runs a complex element-wise op with an optional reduction, and writes the result back —
-all over one `m_axi` master.
+- **the address depends on the command**: a base address, a length, a stride from the command's
+  fields;
+- **the datapath is complex fixed point**: products and scales whose precision has to match the Python
+  golden bit for bit.
 
-## A running-pointer lane loop
+In the free-running flow both have one answer each, and neither is hand-built pointer arithmetic on an
+`m_axi` port.
 
-The shape is the throughput [`read_array_lane`](./reference.md) loop over an `m_axi` pointer you
-advance yourself: a word pointer per operand, bumped one word per beat (each beat is `PF` complex
-columns) and by the row stride per row. The element→word conversion is a helper because the addresses
-are runtime:
+## Runtime addresses: send the address, let the adaptor read
 
-```cpp
-// row bases / strides in *word* units (regions are PF-aligned; elem_to_word checks it)
-const ap_uint<MEM_AWIDTH> a_w0 = elem_to_word<PF>(a_addr);
-const ap_int<MEM_AWIDTH>  a_rsw = elem_to_word<PF>(a_rs);
+A Waveflow [kernel](../systems/kernels.md) works on streams only. When the data it needs sits at an
+address its command names, the kernel **computes the address and sends a read command** to a
+[`MemRStream`](../interface/axi_mm/master.md#memrstream-in-band) adaptor, which runs the burst and
+streams the words back. The address arithmetic stays in the kernel, where the command is; the bus stays
+in the adaptor, which is generated.
 
-ap_uint<MEM_AWIDTH> a_row = a_w0;
-for (int i = 0; i < (int)n_rows; ++i) {
-    ap_uint<MEM_AWIDTH> a_w = a_row;
-    for (int col0 = 0; col0 < (int)n_cols; col0 += PF) {
-#pragma HLS PIPELINE II=1
-        const int cols = ((int)n_cols - col0 < PF) ? ((int)n_cols - col0) : PF;
-        CX a_lane[PF];
-#pragma HLS ARRAY_PARTITION variable=a_lane complete dim=1
-        vmac_in_au::read_array_lane<MEM_BW>(mem + a_w, a_lane, cols);   // PF columns this beat
-        // ... compute ...
-        a_w += 1;                                                       // advance the word pointer
-    }
-    a_row += a_rsw;                                                     // advance by the row stride
-}
-```
-
-`read_array_lane<MEM_BW>(mem + a_w, lane, cols)` reads the `PF` elements at the running pointer; you
-own the pointer arithmetic (contrast the [stream](./stream.md) loop, which self-sequences). A single
-arbitrary element — VMAC's per-row scalar `alpha[i]` at `al_addr + i*al_stride` — uses
-[`read_array_slice`](./reference.md) instead (one element at a computed index, in element
-coordinates). The result lane is written with `write_array_lane`.
-
-## The complex datapath
-
-The math is hand-written because it needs exact fixed-point control: `complex_utils`
-`cmult`/`cadd`/`conj` on `std::complex<ap_fixed>` lanes, a **wide complex accumulator** carrying full
-precision, and a **single** requantize to the output format at writeback:
+The worked example is the block FIR's framer,
+[`examples/fir_block/fir_cmd_rx_task.h`](../../../examples/fir_block/fir_cmd_rx_task.h): it reads a
+`FirCmd`, turns its sample count into a word count, and sends one `MemRCmd` with the command's
+descriptor riding behind it:
 
 ```cpp
-typedef ap_fixed<ACC_BW, ACC_BW - 2 * F_IN> ACC_FX;   // accumulator: frac depth 2*F_in, no rounding
-typedef std::complex<ACC_FX> ACC_CX;
-...
-ACC_CX r = complex_utils::cwiden<ACC_CX>(complex_utils::cmult(a_lane[k], complex_utils::conj(b_lane[k])));
-if (reduce) acc[j] = complex_utils::cwiden<ACC_CX>(complex_utils::cadd(acc[j], r));
-else        y_lane[k] = complex_utils::cx_requantize<CXO, REQ_FX>(r);   // the one rounding
+const int LW = fir_au::lane_capacity<MEM_DW>();   // samples a word, from the generated routines
+MemRCmd memr;
+memr.addr = c.src_off;                              // the address the command named
+memr.len = ((int)c.n + LW - 1) / LW;                // n samples is ceil(n / LW) words
+memr.fwd_bursts = 1;                                // relay the descriptor that follows
+memr.write_framed_stream<MEM_DW>(cmd_out);
 ```
 
-Full precision is held in the `ap_fixed` value until the single `cx_requantize`, so the `.tpp`
-reproduces the Python golden (`VmacAccel.execute`) bit-for-bit. The kernel is **one fixed-format
-datapath** configured at runtime by `op` / `reduce` (loop-invariant muxes, no II hit); the template
-parameters are **widths only**, so every `ap_fixed` type is compile-time.
+The rules that come with it:
 
-## The two csynth gotchas
+- **Addresses are in the adaptor's units**, not bytes
+  ([Addressing](../interface/axi_mm/master.md#addressing--element-coordinates-not-bytes)); only the
+  schema-aware kernel knows how many samples a word holds, so it does the conversion.
+- **Strided rows or a gather are a read command each**: a loop in the kernel that sends one `MemRCmd`
+  per row, at `base + i * stride`. [`SystolicEngineMem`](../dsp/systolic/systolic_engine_mem.md) computes
+  the address of each tile of `A`, `B` and `C` from the bases in its job descriptor this way.
+- **The descriptor rides with the data** (`fwd_bursts`), so the stage that receives the burst knows what
+  it is without a side channel ([The in-band protocol](../interface/axi_mm/master.md#memrstream-in-band)).
 
-Driving the port from the datapath surfaces two non-obvious rules — both about how the hook meets the
-synthesizable top.
+## A complex datapath: full precision, one quantization
 
-### 1. Pass scalars to a `*_core` function — not a struct by value
-
-Passing the nested `VmacCmd` **struct by value** into the synthesizable path mis-decomposes through
-HLS's array/struct optimization at csynth: loop bounds fold to 0 and the kernel is dead-code
-eliminated. The fix is a `*_core` function that takes the command as **flat scalar arguments** (each
-keeping its precise type), with the struct-taking wrapper kept only for the csim testbench:
+The worked example is the conjugate multiply of the FFT correlator,
+[`examples/fft_corr/src/conj_mult_task.h`](../../../examples/fft_corr/src/conj_mult_task.h). Per word it
+takes four bins of each spectrum and writes four samples of `xhat * conj(yhat) / 2^SH`:
 
 ```cpp
-// Scalar-arg core — the synthesizable top calls THIS directly.
-template <int MEM_BW, int MEM_AWIDTH, /* … widths … */>
-void vmac_compute_core(
-    ap_uint<MEM_BW>* mem,
-    int op, bool reduce, ap_uint<16> n_rows, ap_uint<16> n_cols,
-    ap_uint<MEM_AWIDTH> a_addr, ap_int<MEM_AWIDTH> a_rs, /* … */) {
-#pragma HLS INLINE
-    // ... datapath ...
+corr_cx_spec::read_stream_lane<CORR_W_SPEC>(s_x, a);   // the generated lane routines
+corr_cx_spec::read_stream_lane<CORR_W_SPEC>(s_y, b);
+for (int q = 0; q < PF; ++q) {
+#pragma HLS UNROLL
+    const auto p = complex_utils::cmult(a[q], complex_utils::conj(b[q]));
+    z[q] = complex_utils::cx_requantize<in_c, req_t>(complex_utils::cshift<-CORR_SH>(p));
 }
-
-// Thin struct-taking wrapper — fine for the csim harness; unwraps cmd into the core's scalars.
-template <int MEM_BW, int MEM_AWIDTH, /* … */>
-void vmac_compute(VmacCmd cmd, ap_uint<MEM_BW>* mem) {
-    vmac_compute_core<MEM_BW, MEM_AWIDTH, /* … */>(
-        mem, (int)cmd.op, (bool)cmd.reduce, cmd.n_rows, cmd.n_cols,
-        cmd.a.addr, cmd.a.row_stride, /* … */);
-}
+corr_cx_in::write_stream_lane<CORR_W_X>(z, m_z);
 ```
 
-Keeping the precise field types (`ap_uint<MEM_AWIDTH>` addresses, signed strides, `ap_uint<16>`
-shape) also keeps the address arithmetic sized by `MEM_AWIDTH` rather than a stray 32-bit `int`.
+Three things make it bit-exact with the Python golden:
 
-### 2. `#pragma HLS INLINE` so `m_axi` binds to the top
+- **Every call has a Python twin.** `cmult`, `conj`, `cshift` and `cx_requantize` in `complex_utils.hpp`
+  are the HLS side of `waveflow.utils.complexutils` and `fixputils`; the golden makes the same calls in
+  the same order ([the scale](../../examples/fft_corr/golden.md#the-scale)). No re/im formula is written
+  by hand.
+- **Full precision until the end.** The product is exact (`ap_fixed<56,28>`); `cshift` moves the binary
+  point, so the division by `2^SH` costs no hardware; the **one** lossy step is `cx_requantize` into the
+  next block's format, with the overflow mode chosen (`AP_TRN, AP_SAT`: saturate, never wrap).
+- **Lanes through the generated routines.** The body never slices a word: `read_stream_lane` and
+  `write_stream_lane` of each element type unpack and pack the `PF` lanes
+  ([the lane loop](../vectorization/hls/loop_optimization.md#the-lane-loop-several-samples-per-word-packing-and-unpacking)).
 
-The `*_core` function carries `#pragma HLS INLINE` so it is inlined **into the synthesizable top**.
-That way the `m_axi` reads/writes belong to the top's `gmem` port. Left as a separate module, the
-function would have "no outputs" and the `gmem` port would dangle. Any small helper that touches the
-memory pointer — VMAC's `elem_to_word` — is `INLINE` for the same reason. (This is the general
-[`#pragma HLS INLINE`](./writing.md) rule; here the `m_axi` binding makes it load-bearing.)
+The formats are chosen on the golden first ([The correlator's golden](../../examples/fft_corr/golden.md));
+the HLS body only repeats the calls.
 
-## The hook is a `.tpp`
+## The traps
 
-`vmac_compute` is a function template over the `HwParam` widths (`MEM_BW`, `DATA_BW`, …), so — like
-every width-parameterized hook — it lives in a `.tpp` the generated header includes (see
-[the `.cpp` vs `.tpp` rule](./writing.md#cpp-vs-tpp)).
+- **A library multiply that rounds early.** `ssr_fft_hls::ssr_cmul` rounds each partial product into
+  its first operand's type; a product of two spectra overflows that type and wraps. The exact `cmult`
+  followed by a single requantize does not.
+- **A blocking read at the head of a free-running loop.** `conj_mult_task` runs free on two streams and
+  reads only when `empty()` says both have a word. A blocking read there strands a burst's last words
+  in the pipeline ([a free-running element
+  stage](../vectorization/hls/loop_optimization.md#a-free-running-element-stage-a-word-whenever-its-inputs-have-one)).
+- **A hand-packed word.** Packing lanes with shifts and masks drifts from the schema the first time a
+  format changes; the generated routines do not.
+
+The full walk-through, with the timing of frames back to back, is the correlator's
+[RTL page](../../examples/fft_corr/rtl.md#the-multiply).
 
 ## When to use it
 
-Reach for the complex pattern when:
-
-- the **access pattern depends on runtime command fields** — strided rows, per-row gather, a scatter
-  whose stride is a register;
-- you need **hand-tuned fixed-point** intermediates (a wide accumulator, a single requantize) that the
-  extractor can't express;
-- the operand is in memory (so it is `m_axi`, not a [stream](./stream.md)) but isn't a simple
-  resident block (so not [block](./block.md)).
+- the **address comes from the command** (a base, a length, a stride): compute it in the kernel and send
+  a `MemRCmd`;
+- the **datapath is complex fixed point** whose intermediates must match the golden: a lane loop of
+  `complex_utils` calls with one quantization;
+- for an operand that is a simple resident block, use [block](./block.md); for one that arrives in order
+  on a stream with no address, [stream](./stream.md).
 
 ## See also
 
-- [Kernel transfer reference](./reference.md) — `read_array_lane` / `read_array_slice` / `write_array_lane`.
-- [`examples/vmac`](../../../examples/vmac/vmac_compute_impl.tpp) — the worked complex datapath.
+- [Kernel transfer reference](./reference.md) — the transfer calls in one place.
+- [Master side — streaming memory kernels](../interface/axi_mm/master.md) — `MemRStream` and `MemWStream`.
+- [The correlator's golden](../../examples/fft_corr/golden.md) — the formats, chosen on the golden.
+- [`examples/fir_block/fir_cmd_rx_task.h`](../../../examples/fir_block/fir_cmd_rx_task.h) and
+  [`examples/fft_corr/src/conj_mult_task.h`](../../../examples/fft_corr/src/conj_mult_task.h) — the two
+  worked bodies.

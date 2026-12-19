@@ -4,8 +4,7 @@
 // This is the C++ twin of the synthesizable Python AXIMMQueue.get typed single-element
 // path (waveflow/hw/aximm_queue.py); the extractor lowers `cmd = self.cmd_queue.get(self.Cmd)`
 // to a call to `aximm_queue_impl::queue_get<CmdT, MEM_BW, BASE, CAP, EW>(gmem, cmd)`
-// (waveflow/build/hwgen.py::_emit_aximm_queue_get).  Mirrors the vmac_compute_impl.tpp hook
-// pattern: the synthesizable top includes this header and calls the templated function; the
+// (waveflow/build/hwgen.py::_emit_aximm_queue_get).  A templated hook: the synthesizable top includes this header and calls the templated function; the
 // ring geometry is fixed by the Python AXIMMQueueLayout and passed as template params.
 //
 // Ring layout (mirror AXIMMQueueLayout, byte-addressed AXI-MM; one control field per word):
@@ -23,8 +22,7 @@
 //   3) advance head = (head + 1) % CAP and publish it (one m_axi write);
 //   4) deserialize the slot words into the typed command.
 //
-// `% CAP` is a mask because CAP is a power of two (a static_assert enforces it, like the
-// elem_to_word PF check in vmac_compute_impl.tpp — a non-power-of-two would synthesize a
+// `% CAP` is a mask because CAP is a power of two (a static_assert enforces it: a non-power-of-two would synthesize a
 // real hardware divider on the head-advance).
 
 #ifndef WAVEFLOW_BUILD_AXIMM_QUEUE_IMPL_TPP
@@ -41,7 +39,7 @@ namespace aximm_queue_impl {
 static const int AXIMM_Q_CONTROL_WORDS = 4;
 
 // Blocking single-element ring dequeue over the m_axi `gmem` pointer.
-//   CmdT    : the generated command struct (e.g. VmacCmd).
+//   CmdT    : the generated command struct (e.g. a FirCmd).
 //   MEM_BW  : memory data width in bits (the gmem word width).
 //   BASE    : ring base BYTE address (must be word-aligned).
 //   CAP     : ring capacity in slots (power of two).

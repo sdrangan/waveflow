@@ -52,7 +52,7 @@ out_bw:   HwParam[int] = 32
 aximm_bw: HwParam[int] = 32
 ```
 
-(VMAC parameterizes its operand / accumulator / output widths the same way.) Three properties matter:
+Three properties matter:
 
 - **Int-like in simulation.** A `HwParam` field behaves as a normal Python integer — arithmetic,
   comparison, indexing all work — so the SimPy model runs with the concrete value.

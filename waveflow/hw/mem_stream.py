@@ -38,7 +38,7 @@ simplification, deferred: the downstream consumer still treats the whole burst a
 ``tend``; the named exit is a ``SimField`` — see ``plans/component.md``.)
 
 The command struct C++ generates from the :class:`MRCmd` / :class:`MWCmd` schema (the same
-``DataSchemaStep`` path that emits ``VmacCmd`` / ``FIRCmd``), so the sim ``.get()`` and the kernel
+``DataSchemaStep`` path that emits ``FirCmd``), so the sim ``.get()`` and the kernel
 struct share one source.
 """
 from __future__ import annotations

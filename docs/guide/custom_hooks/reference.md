@@ -30,7 +30,7 @@ au::read_array_slice<WORD_BW>(mem, i0, i1, x);     // elements [i0, i1) → x[0 
 au::write_array_slice<WORD_BW>(x, mem, i0, i1);    // x → words [i0, i1)  (unaligned ends RMW)
 ```
 
-**The lane loop — `read_array_lane` / `write_array_lane`** (the [complex](./complex.md) shape). For
+**The lane loop — `read_array_lane` / `write_array_lane`**. For
 throughput: each call moves the next `LW = lane_capacity<WORD_BW>()` elements at a running word
 pointer (you advance it by `get_nwords<WORD_BW>(LW)` words):
 
@@ -58,7 +58,7 @@ A plain FIFO (no `TLAST`) uses `read_stream_lane<WORD_BW>(s, dst, n)` /
 - **Load-to-array** ([block](./block.md)) — pull a whole operand resident, then compute at leisure:
   `read_array_slice<WORD_BW>(mem, x)` into a local array. Use when you need random access (a
   coefficient table, a strided row) and don't need cycle-level scheduling.
-- **Lane loop (throughput)** ([complex](./complex.md)) — step by `LW`, read a lane buffer, `UNROLL`
+- **Lane loop (throughput)** — step by `LW`, read a lane buffer, `UNROLL`
   the compute across lanes, write back; advance the word pointer by `WPU`. One shape covers both
   regimes (vectorized and wide-element `pf = 0`). The full annotated loop with its three pragmas
   (`ARRAY_PARTITION complete` / `UNROLL` / `PIPELINE II=1`) is in

@@ -33,7 +33,7 @@ class HwParam(Generic[T]):
     the HLS template params).  The schema ``Param`` is the **type-based** binding
     (``Schema.specialize(width=…)`` produces a type).  They meet at the
     *instance → type bridge*: a component exposes a computed property
-    (e.g. ``VmacAccel.Cmd``) that feeds its ``HwParam`` values into a
+    (e.g. a ``Cmd`` property) that feeds its ``HwParam`` values into a
     ``ParamSchema``'s ``Param`` specialization.  Both build on the single symbolic
     core in :mod:`waveflow.hw.param`; ``HwParam`` keeps this annotation surface so
     existing components are unaffected.

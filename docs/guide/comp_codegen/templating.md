@@ -66,10 +66,9 @@ emits `var_kernel`, `var_kernel_bw64`, and `var_kernel_bw128` — three concrete
 literal widths of 32, 64 and 128, with no `template <...>` block on any of them.
 
 > **No example in this repo uses `param_supports`**, so there is no worked reference to read — the
-> snippet above is synthetic (though its output is verified). Where you *have* seen per-configuration
-> kernels, as in `examples/vmac`'s `gen/ob8_q0_o0_m16/` tree, they come from a different mechanism: the
-> build script generates a source set per configuration rather than one class declaring its variants.
-> Reach for `param_supports` when one component should ship several fixed-width tops; reach for a build
+> snippet above is synthetic (though its output is verified). Per-configuration kernels can also come
+> from a different mechanism: a build script that generates a source set per configuration rather than
+> one class declaring its variants. Reach for `param_supports` when one component should ship several fixed-width tops; reach for a build
 > sweep when the configurations differ by more than `HwParam` values.
 
 `param_supports` belongs to the hook-based codegen (one class emitting several tops in one file). In

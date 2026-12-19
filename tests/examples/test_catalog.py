@@ -48,7 +48,7 @@ NOT_CATALOGUED = {
     "data": "shared data: the Denver scene aoa_detect traces",
     # retired: to delete
     "regmap": "retired", "shared_mem": "retired", "simdcore": "retired",
-    "simdcore_cg": "retired", "simdcore_mf": "retired", "vmac": "retired",
+    "simdcore_cg": "retired", "simdcore_mf": "retired",
     "rf_loopback": "retired once folded into rf_blk_delay",
 }
 

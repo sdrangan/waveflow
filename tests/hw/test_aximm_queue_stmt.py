@@ -42,7 +42,7 @@ class _QueueConsumer(HwModule):
 
     @property
     def Cmd(self) -> type:
-        """Instance-specialized schema, read as ``self.Cmd`` (cf. VmacAccel.Cmd)."""
+        """Instance-specialized schema, read as ``self.Cmd`` (a component's computed ``Cmd`` property)."""
         return _DemoCmd
 
     def run_proc(self):

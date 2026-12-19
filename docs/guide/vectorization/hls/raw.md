@@ -201,7 +201,7 @@ The same loop covers the **wide-element regime for free**: when `pf = 0`, `LW = 
 simply ignored (`LW = 1`).
 
 Widen `WORD_BW` and `PF` rises with it; the same loop retires more elements per cycle. That is the
-bus-width → throughput relationship made concrete (and what the VMAC `mem_dwidth` sweep measures).
+bus-width → throughput relationship made concrete.
 
 ### Streams instead of memory
 

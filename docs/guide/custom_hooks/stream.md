@@ -67,8 +67,8 @@ ap_uint<8> transaction(const PolyCmdHdr& cmd_hdr,             // carries the coe
 
 Three things distinguish this from the [block](./block.md) pattern's resident burst:
 
-- **No running pointer.** A stream self-sequences — each lane call advances it — so unlike the
-  `m_axi` [complex](./complex.md) loop you never compute a word address.
+- **No running pointer.** A stream self-sequences — each lane call advances it — so unlike an
+  `m_axi` lane loop you never compute a word address.
 - **The tail lane is short.** `lane_count = min(nrem, pf)`; the `UNROLL`-ed compute guards `k <
   lane_count` so the partial final lane doesn't process junk.
 - **`TLAST` framing.** The read returns a `tlast_status`; the write asserts `TLAST` on the last lane,

@@ -246,8 +246,8 @@ def _emit_aximm_queue_get(stmt: AXIMMQueueGetStmt, ctx: CodegenCtx) -> str:
     """``cmd = self.cmd_queue.get(self.Cmd)`` → declare the command local and call the
     hand-written ring-dequeue hook (``aximm_queue_impl::queue_get``).
 
-    Strategy A (decision D5): the dequeue is a hand-written C++ hook, mirroring the
-    ``vmac_compute_impl.tpp`` pattern, rather than inlined codegen.  The ring geometry
+    Strategy A (decision D5): the dequeue is a hand-written C++ hook (a templated
+    ``.tpp`` function the top includes) rather than inlined codegen.  The ring geometry
     (base / capacity / elem_words) is fixed by the Python :class:`AXIMMQueueLayout` and
     passed as template params; the m_axi pointer is the queue master's bound port (the
     same ``gmem`` the datapath uses).  ``inputs[0]`` is the command schema class;
