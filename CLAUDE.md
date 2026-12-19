@@ -36,6 +36,7 @@ pytest -m vitis
 # csynth of each top (they skip loudly if the RTL is absent).  The flow is driven by run.bat on
 # Windows and run.sh on Linux -- see waveflow.build.trace_steps.xsi_runner_cmd and
 # the xsi_tb_codegen plan (commit 3052952).
+python -m waveflow.scripts.xsi_prereqs    # first: every example's csynth the gates read (hours; --dry-run lists)
 pytest -m xsi
 
 # Run only the processor-model ground-truth gates (plans/cpu_model.md): gem5 v25.1 HPI in Docker
