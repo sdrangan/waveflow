@@ -58,7 +58,8 @@ shipped platform's limits, measured:
 
 - **small operations** — single calls of a few tens of cycles can be off by up to about 40 %;
 - **back-to-back sequences** — the model over-prices a scheduler running operations back to back by
-  about 20 % in total, a near-constant 20–40 cycles per call ([Calibration](calibration.md));
+  43.1 % in total with the shipped platform's gcc 13.3.0 (19.6 % at gcc 12.2.0), almost all of it
+  the `add` model ([Calibration](calibration.md));
 - **the ground truth** is gem5's HPI and McPAT at 22 nm, without an operating system or DRAM energy.
 
 A DSE that ranks configurations by processor load is less exposed than one that needs absolute

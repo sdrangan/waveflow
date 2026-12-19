@@ -89,7 +89,8 @@ Answer these, in order, briefly:
 6. **The order to build it, and the skill for each piece**: the messages (`waveflow-schema`), each
    kernel in Python and its harness test (`waveflow-kernel`), its fixed-point arithmetic and formats
    (`waveflow-fixed-point`), its HLS body (`waveflow-kernel-hls`), a
-   composite (`waveflow-pipeline`), a kernel shared or on a cycle (`waveflow-shared-kernel`), a device's
+   composite (`waveflow-pipeline`), a kernel shared or on a cycle (`waveflow-shared-kernel`), a library
+   block configured, tested and priced rather than rebuilt (`waveflow-blocks`), a device's
    adaptors (`waveflow-device`), a device beside the RF converters and its sample buffers
    (`waveflow-rf`), the system and its tests
    (`waveflow-system`), and how fast it runs and what it takes of the part, each module timed in its
