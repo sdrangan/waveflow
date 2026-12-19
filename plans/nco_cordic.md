@@ -1,6 +1,6 @@
 # Plan: NCO and CORDIC -- a sincos core, a rotation core, and the kernels on them
 
-**Status: PROPOSED 2026-12-19. Stage 0 (this plan) written with the user; nothing built.**
+**Status: ACCEPTED 2026-12-19. Stage 1 in progress.**
 
 ## Why
 
@@ -104,6 +104,56 @@ Timing is set by the design: one word a cycle, II = 1, and a latency of `n_iter`
 (CORDIC) or a fixed handful (LUT). Each kernel states it as a timed phase, and the RTL checks it
 (Stage 6).
 
+## Timing and resources: harnesses, models, held-out checks
+
+Each kernel gets its own harness and its own records, as `waveflow-performance` says. Nothing is fitted
+to a parent.
+
+**Timing.**
+- Every kernel declares timed phases at its own ports: per command, a `start` span from the command's
+  read to the first output word (the pipeline fill: `n_iter` + c for CORDIC, a few cycles for the LUT),
+  then a word a cycle at II = 1, then a `drain` span to the `Resp` / `Status`.
+- The seeds come from the body's structure and are labelled placeholders until calibrated.
+- `workload("calib")` sweeps `n` and gaps between commands; `calib_holdout` holds out values of `n`
+  (for example 48 and 200).
+- `add_calib_steps` times it at RTL and files the fit through `ModuleStore` on
+  `xczu48dr_250mhz_vitis2025_1`.
+- A kernel meant to sit inside a composite (`CxMult` in the shared-tone pattern) is also calibrated
+  with `context="internal"`.
+
+**Resources: a `VitisResourceModel` per kernel.**
+- `resource_structure()` sits beside each body, as `FirCompute`'s does
+  (`docs/guide/resource_model/vitis.md`).
+- **Counted, no free parameters:**
+  - DSPs: `MultGroup`s for the LUT sincos's Taylor correction (2 a lane), the `"multiply"` datapath
+    (4 a lane, or 3 with `cmult3`), and `gain_comp` (2 a lane, unless it becomes shift-add);
+  - BRAM: the LUT's quarter-wave table, `bram_estimate(copies, 2^(Wa-2) / ..., Wo, part)`, with one
+    copy for every two lanes (a dual-port block serves two), and a LUTRAM count when it falls below
+    the threshold;
+  - the `hls::stream`s through `fifo_blocks`.
+- **Fitted LUT / FF basis**, starting from the body's terms:
+  - `S · n_iter · w_int`: the CORDIC's x, y, z adder bits, `w_int` the internal width;
+  - `S · W_out`: the output requantize;
+  - `S`: per-lane glue;
+  - `Wp`: the accumulator.
+  - A term is kept only if it lowers the leave-one-out error. Each counter gets its own subset
+    (`fit_basis`).
+- **The sweep** runs csynth on Vitis HLS 2025.1, xczu48dr, 4 ns:
+  - `S` ∈ {1, 4};
+  - `impl` ∈ {cordic, lut};
+  - `datapath` ∈ {cordic, multiply};
+  - `n_iter` ∈ {10, 14, 18};
+  - the output and data widths ∈ {12, 16, 18}.
+  - The points are chosen to cover the space, not the full product, about 30-40 builds.
+- **Held out:** about 6 points chosen before the fit and never fitted (an interior `n_iter` = 14
+  point, a width of 18 against a fit at 12 / 16, both values of `S`). The model is judged only on them:
+  - DSP and BRAM exact;
+  - LUT and FF within 5 % mean and 10 % worst. The `SystolicEngine` model reached 3.7 / 3.3 % mean
+    held out.
+  - The numbers and the held-out table go on the guide page, with the tool version.
+- **Extrapolation:** the model's range is the sweep's box. Outside it, `lookup` refuses and names the
+  command that measures the point.
+
 ## Where it lives
 
 | what | where |
@@ -112,7 +162,7 @@ Timing is set by the design: one word a cycle, II = 1, and a latency of `n_iter`
 | schemas | `waveflow/dsp/nco/types.py` (`NcoCmd`, `NcoResp`, `NcoStatus`, sample words) |
 | pysim kernels | `waveflow/dsp/nco/hw.py` (`SinCos`, `Nco`, later `CxMult`, `CordicVector`) |
 | HLS | `waveflow/dsp/nco/src/wf_cordic.h`, `wf_sincos_lut.h`, `nco_tasks.h`; codegen in `waveflow/dsp/nco/hls.py` |
-| calibration | `waveflow/dsp/nco/calib.py`, records on `xczu48dr_250mhz_vitis2025_1` |
+| calibration | `waveflow/dsp/nco/calib.py` (the sweep, the held-out split, `python -m waveflow.dsp.nco.calib`), records on `xczu48dr_250mhz_vitis2025_1`; `resource_structure()` in `hw.py` |
 | tests | `tests/dsp/nco/` (model, pysim, codegen; `-m vitis` csim / csynth; `-m xsi` gates) |
 | guide | `docs/guide/dsp/nco/index.md` (the blocks), `cordic.md` (the theory: iterations, gain, error against width and iterations, LUT vs CORDIC); rows in `systems/library.md`, removed from *What no block covers* |
 | skills | a line in `waveflow-rf` (the NCO beside the RFDC's hard mixer) and `waveflow-fixed-point` (the core functions), sources in `waveflow/skills/` and their two copies |
@@ -129,22 +179,22 @@ The layout mirrors `waveflow/dsp/ssr_fft/` (`model.py`, `hw.py`, `hls.py`, `cali
 | 3 | `SinCos`: pysim kernel, codegen, harness test that asserts counts | pysim and codegen tests pass |
 | 4 | `Nco`, source and mixer, both datapaths, `gain_comp`: pysim, codegen; tests: a phase carried across commands, a tone's frequency exact to the bin, a rotated tone lands at DC, the fatal error on a bad `n` | pysim and codegen tests pass |
 | 5 | guide pages, library rows, skill lines | the pages build into the `kb` index; `waveflow kb search "NCO mixer frequency offset"` finds them first |
-| 6 | RTL: `-m xsi` gates for `SinCos` and `Nco` (both datapaths, `S` = 1 and 4), exact cycle counts; csynth resources on a grid (impl, formats, `n_iter`, `S`) filed on `xczu48dr_250mhz_vitis2025_1`; a 250 MHz routed probe as `streams/rfsoc_probe.py` does | gates pass at Vitis / Vivado 2025.1; records `EXACT` on the grid; timing met or the slowest path named |
+| 6a | RTL gates: `-m xsi` for `SinCos` and `Nco` (both datapaths, `S` = 1 and 4), exact cycle counts | gates pass at Vitis / Vivado 2025.1 |
+| 6b | timing calibration: `add_calib_steps` per kernel, records filed | pysim within the fit's bound of the RTL on the held-out `n` |
+| 6c | resource sweep and model: csynth on the grid, the `VitisResourceModel` fitted, checked on the held-out points; a 250 MHz routed probe as `streams/rfsoc_probe.py` does | DSP / BRAM exact, LUT / FF ≤ 5 % mean, ≤ 10 % worst held out; timing met or the slowest path named |
 | 7 | the shared tone: `CxMult`, and the pattern `Nco(source=True)` → `StreamBroadcast` → N × `CxMult`, priced against N mixers | pysim and RTL; the crossover N where sharing wins, by DSP and LUT |
 | 8 | `cordic_vector` and `CordicVector` | as Stages 1-3 and 6 for it |
 | 9 | a curated example (frequency-offset correction after the RFDC, or an RF-loop tone), written to `waveflow-example` | the user's call, as for `StreamDispatch` |
 
 ## Open questions
 
-1. **Throughput.** Which `S` (samples a cycle; each port's word width follows, D7) matter first: 1 and
-   4, or the RFDC's 8? This sets the calibration grid and how many CORDIC pipelines run in parallel.
-2. **Precision targets.** Which SFDR or phase error to aim at by default (e.g. 16-bit outputs, about
-   90 dBc)? This fixes the defaults for `Wp` (32?), `Wa`, `n_iter`, and whether `gain_comp` defaults on.
-3. **Is `dphase` per command or per sample?** Per sample (FM, Doppler or carrier tracking in a loop)
-   would add a `s_dphase` stream to `Nco`. The plan assumes per command; a loop's update arrives as the
-   next command with `continue_phase`.
-4. **Dithering** of the truncated phase, to trade spurs for noise: is it wanted, or left out until a
-   design asks?
+1. ~~Throughput~~ **DECIDED 2026-12-19: `S` = 1 and 4.**
+2. **Precision targets.** The plan assumes a 16-bit output, `Wp` = 32, `Wa` = 18, `n_iter` = 16
+   (CORDIC) and `gain_comp` on, unless the user says otherwise. Stage 1's error table shows what each
+   choice buys.
+3. ~~`dphase` per command or per sample~~ **DECIDED 2026-12-19: per command** (a loop's update arrives
+   as the next command with `continue_phase`).
+4. ~~Dithering~~ **DECIDED 2026-12-19: none.**
 5. **`SinCos`'s protocol**: a plain stream block (no command; the framing passes through, as with
    `StreamBroadcast`), or command-response like everything else? The plan leans to a plain stream,
    because it holds no state and has no error to report.
@@ -158,5 +208,6 @@ The layout mirrors `waveflow/dsp/ssr_fft/` (`model.py`, `hw.py`, `hls.py`, `cali
 
 | date | stage | what happened |
 |---|---|---|
+| 2026-12-19 | 0 | The user's answers: `S` = 1 and 4, `dphase` per command, no dither. A section added on the timing and resource harnesses and a resource model judged on held-out points (Stages 6b, 6c). The lab machine is busy for about 10 hours: Stages 1, 3 and 4 (pysim, no Vitis) go first. |
 | 2026-12-19 | 0 | Revised with the user: independent port widths with derived lanes were tried and set aside; D7 stays `S` samples a cycle, each port's width derived, because the body stays a plain lane loop. Kept from that revision: an output format and shift on the rotating kernels (D9). |
 | 2026-12-19 | 0 | Plan written with the user: a sincos core separate from rotation, CORDIC and LUT implementations, the mixer's two datapaths, separate kernels by interface. |
