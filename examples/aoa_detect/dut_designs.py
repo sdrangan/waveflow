@@ -12,7 +12,7 @@ in each backend, and their rank correlation (Spearman).
 
     python -m examples.aoa_detect.dut_designs      -> examples/aoa_detect/dut_designs.json
 
-The RTL runs must be there (``dut_build``, or ``tests/examples/test_aoa_dut_xsi.py``).
+The RTL runs must be there (``dut_build``, or ``archive/tests/examples/test_aoa_dut_xsi.py``).
 """
 from __future__ import annotations
 

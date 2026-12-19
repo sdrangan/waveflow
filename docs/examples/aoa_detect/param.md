@@ -7,7 +7,7 @@ summary: "Every parameter of the design in one place, with a proposed value, whe
 
 # The parameters
 
-> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md). Its RTL gates were archived on 2026-12-19 (`archive/tests/examples/`), so the RTL numbers here are a record, no longer re-checked.
 
 The earlier study's parameters, as they were proposed for it; the study on the ray-traced site settles its own
 on [Results: ring and pool](site_study.md).

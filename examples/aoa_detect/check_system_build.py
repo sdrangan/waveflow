@@ -10,7 +10,7 @@ pysim, xsim 2025.1 and ``compare``.
 
     python -m examples.aoa_detect.check_system_build --banks 1 --scenario late
 
-The gate is ``tests/examples/test_aoa_check_xsi.py``.
+The gate is ``archive/tests/examples/test_aoa_check_xsi.py``.
 """
 from __future__ import annotations
 

@@ -14,7 +14,7 @@ top, the reader's and the writer's), the Verilog top with AMD's crossbar, the sc
 At ``C = 12`` (``plans/aoa_site_c12_rtl.md``) the runs are :data:`RUNS_C12`, under ``rtl512_c12/`` and
 ``rtl256_c12/``; their gate is ``tests/examples/test_aoa_capture_c12.py``.
 
-The gate is ``tests/examples/test_aoa_capture_xsi.py``.
+The gate is ``archive/tests/examples/test_aoa_capture_xsi.py``.
 """
 from __future__ import annotations
 

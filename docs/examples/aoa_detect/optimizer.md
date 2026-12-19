@@ -7,7 +7,7 @@ summary: "The same black-box optimizer (Optuna's TPE) searches the 432 designs o
 
 # One optimizer, two arms
 
-> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md). Its RTL gates were archived on 2026-12-19 (`archive/tests/examples/`), so the RTL numbers here are a record, no longer re-checked.
 
 **Status: v3 results, replayed.** The metrics are pysim's with the search units as built and measured at
 RTL (cache v3); the clock is each tool step's measured time (Vitis HLS / Vivado / xsim 2025.1).

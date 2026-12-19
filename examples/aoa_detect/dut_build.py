@@ -10,7 +10,7 @@ every top, the Verilog system top with AMD's crossbar, the scenario, pysim, xsim
 
     python -m examples.aoa_detect.dut_build --scenario scripted
 
-The gate is ``tests/examples/test_aoa_dut_xsi.py``.
+The gate is ``archive/tests/examples/test_aoa_dut_xsi.py``.
 """
 from __future__ import annotations
 

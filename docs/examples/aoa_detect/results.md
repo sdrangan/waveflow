@@ -7,7 +7,7 @@ summary: "The whole design in pysim on 2,000 blocks of the timing workload, scor
 
 # First results
 
-> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md).
+> **Earlier study (C = 8).** This page covers the first study: one sector, eight channels, the geometric workload and the ring only (models v1 to v3). The paper's results -- the three-sector ray-traced site, one ring and one pool -- are on [Results: ring and pool](site_study.md). Its RTL gates were archived on 2026-12-19 (`archive/tests/examples/`), so the RTL numbers here are a record, no longer re-checked.
 
 What each step of the flow costs, how accurate pysim is against the RTL, and every design as a point of
 resource level against delay and missed detections: [The flow's cost and accuracy](flow_cost.md).
@@ -263,7 +263,7 @@ panels is `plans/systolic_engine_fed.md`.
 ## The whole DUT at RTL against pysim
 
 Every device of the design, csynth'd by Vitis HLS 2025.1 for `xczu48dr` at 4 ns, on the crossbar at RTL
-(xsim 2025.1; `examples/aoa_detect/dut_system.py`, `tests/examples/test_aoa_dut_xsi.py`): the front end,
+(xsim 2025.1; `examples/aoa_detect/dut_system.py`, `archive/tests/examples/test_aoa_dut_xsi.py`): the front end,
 the controller with its pools, the vector units, and the systolic units as stand-ins that read the
 ring as the unit does and answer with the golden's result at `systolic_cycles` (their formats were not
 settled when it was built). The pysim model the RTL is held to is `AoaSystem` with the same shape.

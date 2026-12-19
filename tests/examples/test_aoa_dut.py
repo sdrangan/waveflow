@@ -2,7 +2,7 @@
 
 The system the RTL gate runs (``dut_system``) is the study's model: in pysim it gives ``AoaSystem``'s
 decisions at ``AoaSystem``'s cycles; the stand-in's table is the golden's search; its top is the unit's
-task and its reader's.  The RTL gates are ``tests/examples/test_aoa_dut_xsi.py``.
+task and its reader's.  The RTL gates are ``archive/tests/examples/test_aoa_dut_xsi.py``.
 """
 from __future__ import annotations
 

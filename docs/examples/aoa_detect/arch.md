@@ -59,7 +59,7 @@ the ring's rate. Two 16 × 16 engines a unit would double its DSPs, so the
 two commands share one, as the study prices it. `SystolicEngine` itself is characterized at 8 × 8 and
 16 × 16 (`examples/systolic/aoa_points.py`: the search on the fed engine, 566 cycles back to back; 612 on the
 HLS core). The whole DUT is `examples/aoa_detect/dut_system.py`, its
-gate `tests/examples/test_aoa_dut_xsi.py`: against pysim within the shared front's order, five designs
+gate `archive/tests/examples/test_aoa_dut_xsi.py`: against pysim within the shared front's order, five designs
 ranked alike ([First results](results.md#the-whole-dut-at-rtl-against-pysim)). At $C = 12$ (the three-sector
 site, `plans/aoa_site_c12_rtl.md`) each device was rebuilt and gated against pysim again, and the whole DUT
 is `examples/aoa_detect/dut_v4.py`: five v4 designs on the gated site, ranked alike by RTL and pysim

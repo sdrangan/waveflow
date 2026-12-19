@@ -75,7 +75,7 @@ MSG_BW = 128
 TAIL_CYCLES = 20
 #: The vector unit's tail, from its block's last word to its result: the header's 1-word read (issued
 #: after the block), its check, ``pb``'s requantization, the result's write.  Measured at one bank
-#: (``tests/examples/test_aoa_check_xsi.py``, xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at 4 ns): a job
+#: (``archive/tests/examples/test_aoa_check_xsi.py``, xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at 4 ns): a job
 #: alone takes 356 cycles from its word's acceptance to its result at RTL, pysim's read of the block 316
 #: of them; the trace puts 39.5 between the block's last beat at the reader's port and the result.  It
 #: was ``TAIL_CYCLES`` (20, analytic).  A constant with its source, not a platform record: the gate pins

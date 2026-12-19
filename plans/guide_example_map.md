@@ -206,3 +206,9 @@ its own under `tests/fixtures/`. Order: simdcore, vitis_fft, vecmult, regmap, rf
   `tests/fixtures/calib/zynq7020_vecmult/` (the negative integration term). The skill
   `waveflow-performance` suggests the basis terms. New resource measurements go on the RFSoC part;
   `fir_block`'s records stay on xc7z020 until its sweep is re-run there.
+- **aoa_detect's earlier study (C = 8): its gates archived (2026-12-19).** The paper is the C = 12
+  site; the C = 8 study (models v1 to v3) is a record on its five "Earlier study" pages. Its 57 XSI gates
+  and three HLS test files went to `archive/tests/examples/` (`WANT_XSI_GATES` 654 -> 597): a quarter of
+  the aoa group, the one that bounds a parallel `-m xsi` run, and about 7 GB of build folders. The code
+  stays (shared, `C` a parameter); its C = 8-only scripts (`dut_system`, `dut_build`, `dut_real`,
+  `dut_designs`, the `*_system_build` scenarios at C = 8) can follow if nothing at C = 12 needs them.

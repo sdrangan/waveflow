@@ -71,11 +71,15 @@ On the later systolic core the study's own designs are exact at RTL ([results](s
 - **Each block alone, in its harness**: the units' results equal the golden's `search` and `depart_stat` bit
   for bit (`tests/examples/test_aoa_units.py`); the controller's result messages equal the golden's
   decisions through pools of one and two (`tests/examples/test_aoa_system.py`).
-- **Each block at RTL**: its HLS body csynth'd and run in its own gate (xsim 2025.1;
-  `tests/examples/test_aoa_capture_xsi.py`, `test_aoa_check_xsi.py`, `test_aoa_controller_xsi.py`), every
-  constant of its model measured there.
-- **The whole design at RTL** against pysim (`tests/examples/test_aoa_dut_xsi.py`,
+- **Each block at RTL**: its HLS body csynth'd and run in its own gate at C = 12 (xsim 2025.1;
+  `tests/examples/test_aoa_capture_c12.py`, `test_aoa_capture_pool.py`, `test_aoa_controller_c12.py`,
+  `test_aoa_readers_c12.py`, `test_aoa_units_pool.py`), every constant of its model measured there.
+- **The whole design at RTL** against pysim (`tests/examples/test_aoa_dut_pool.py`,
   `tests/examples/test_aoa_dut_core_v2.py`): above, and on the [results](site_study.md) page.
+- **The earlier study's gates (C = 8)**, each block and the whole design, were archived on 2026-12-19
+  (`archive/tests/examples/`): they guarded that study's records, which are history now, and the C = 12
+  gates above cover the same bodies. The C = 8 numbers on this site were measured by them and are no longer
+  re-checked.
 
 ## How each block was measured
 
@@ -84,7 +88,7 @@ $C = 12$, where every number above was measured again.
 
 ### Capture and power detector
 
-**Measured at RTL** (`plans/aoa_capture_rtl.md`; `tests/examples/test_aoa_capture_xsi.py`, 22 gates). Two
+**Measured at RTL** (`plans/aoa_capture_rtl.md`; `archive/tests/examples/test_aoa_capture_xsi.py`, 22 gates). Two
 stages, so the end of one block overlaps the next block's samples: the sample stage, one pipelined loop
 at a word a cycle over the block's $C \cdot B = 2048$ words of 512 bits (each written to the ring through
 port B and added into its channel's energy -- the loop **98% busy**, and at RTL after the first block
@@ -164,7 +168,7 @@ feeding it at the ring's width is `plans/systolic_engine_fed.md`.
 
 ### Vector unit: one departure check
 
-**Measured at RTL** (`plans/aoa_devices_rtl.md` Part B; `tests/examples/test_aoa_check_xsi.py`). In
+**Measured at RTL** (`plans/aoa_devices_rtl.md` Part B; `archive/tests/examples/test_aoa_check_xsi.py`). In
 pysim: `CheckUnit`. Read-bound: the data loop takes a word a cycle (II=1), $u^H x$ over the word's lanes
 unrolled, so the computation hides behind the read; then the header's read, the check and the result:
 `units.CHECK_TAIL_CYCLES` = **39 cycles** after the block's last word. At the
@@ -196,7 +200,7 @@ see.
 
 ### Controller
 
-**Measured at RTL** (`plans/aoa_devices_rtl.md` Part C; `tests/examples/test_aoa_controller_xsi.py`), with
+**Measured at RTL** (`plans/aoa_devices_rtl.md` Part C; `archive/tests/examples/test_aoa_controller_xsi.py`), with
 the pools' blocks in one device. A notification to its job at a unit: 7 or 9 cycles at RTL, 10 in pysim
 on `controller.MSG_CYCLES` = 4; a result to its state message 10 to 13, a result costing
 `RESULT_EXTRA_CYCLES` = 2 more (its pending entry and threshold reads, two messages out). Every one of

@@ -377,7 +377,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: replay through rf_loopback's pass-through retired with test_rt_sounder_xsi.py.
 #: 656 - 2 -> 654 on 2026-12-19 (plans/guide_example_map.md): the SIMD core archived with its gates
 #: (archive/tests/simdcore/test_unit_xsi.py).
-WANT_XSI_GATES = 654
+#: 654 -> 597 on 2026-12-19: the earlier aoa_detect study's (C = 8) RTL gates archived
+#: (archive/tests/examples/test_aoa_{capture,check,controller,dut,dut_real}_xsi.py, 57 gates); the paper's
+#: C = 12 gates cover the same bodies.
+WANT_XSI_GATES = 597
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

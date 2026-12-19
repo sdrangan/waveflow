@@ -7,7 +7,7 @@ read-back reader (``examples/aoa_detect/capture_system.py``).  In pysim each sys
 equal the reactive ``CaptureBench``'s word for word (the golden's decisions in ``golden``), and the
 reader's words -- the ring's last blocks, their headers, the counters -- equal the samples and the
 bench's.  Without tools, each system's top generates.  The RTL gate is
-``tests/examples/test_aoa_capture_xsi.py``.
+``archive/tests/examples/test_aoa_capture_xsi.py``.
 """
 from __future__ import annotations
 

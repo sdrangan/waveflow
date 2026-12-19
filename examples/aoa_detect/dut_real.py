@@ -72,7 +72,7 @@ def _pct(x) -> dict:
 
 def _bound() -> int:
     """Part E's bound on each result's decision time, RTL against the model: (readers - 1) bursts of the
-    shared front (``tests/examples/test_aoa_dut_xsi.bound``: 19 cycles a burst)."""
+    shared front (``archive/tests/examples/test_aoa_dut_xsi.bound``: 19 cycles a burst)."""
     from examples.aoa_detect.dut_system import DESIGNS
 
     _nb, ns, nc, _cu = DESIGNS[RUN[1]]

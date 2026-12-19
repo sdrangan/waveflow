@@ -192,7 +192,7 @@ class TestParallelRuns:
         ("tests/examples/test_rf_shot_tx_abs_xsi.py::t", "rf_shot_tx"),
         ("tests/examples/test_rf_shot_tx_xsi.py::t[a]", "rf_shot_tx"),
         ("tests/examples/test_rf_shot_rx_xsi.py::t", "rf_shot_rx"),
-        ("tests/examples/test_aoa_dut_xsi.py::t", "aoa_detect"),
+        ("tests/examples/test_aoa_dut_pool.py::t", "aoa_detect"),
         ("tests/examples/test_rf_dut_system_xsi.py::t", "rf_loopback"),
         ("tests/build/test_mm_queue_xsi.py::t", "xsi_work_ip"),
         ("tests/build/test_axi_xbar_xsi.py::t", "xsi_work_ip"),

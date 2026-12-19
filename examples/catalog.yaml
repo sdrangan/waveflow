@@ -71,7 +71,7 @@ entries:
     patterns: [shared-kernel, worker-pool, ray-traced-channel, dse, bram-port, memory-master, timeline]
     uses: [DutTop, BramWindow, AXIMMCrossBarIF, FramedStreamIFMaster]
     tests: [tests/examples/test_aoa_detect.py, tests/examples/test_aoa_system.py,
-            tests/examples/test_aoa_dut_xsi.py, tests/examples/test_aoa_rt_workload.py,
+            tests/examples/test_aoa_dut_pool.py, tests/examples/test_aoa_rt_workload.py,
             tests/examples/test_aoa_study.py]
     checked: [pysim, csynth, xsi, sionna]
     summary: "emitters on C channels, searched and tracked on shared units, where the detection delay depends on queueing"

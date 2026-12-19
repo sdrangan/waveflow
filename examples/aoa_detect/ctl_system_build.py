@@ -8,7 +8,7 @@ the scenario, pysim, xsim 2025.1 and ``compare``.
 
     python -m examples.aoa_detect.ctl_system_build
 
-The gate is ``tests/examples/test_aoa_controller_xsi.py``.
+The gate is ``archive/tests/examples/test_aoa_controller_xsi.py``.
 """
 from __future__ import annotations
 
