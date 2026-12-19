@@ -38,6 +38,9 @@ pytest -m vitis
 # the xsi_tb_codegen plan (commit 3052952).
 python -m waveflow.scripts.xsi_prereqs    # first: every example's csynth the gates read (hours; --dry-run lists)
 pytest -m xsi
+# In parallel (pytest-xdist, in the dev extra): tests sharing a build folder stay on one worker
+# (tests/conftest.py::XDIST_GROUPS), and the main process still fails a run that skipped or missed a gate.
+pytest -m xsi -n 8 --dist loadgroup
 
 # Run only the processor-model ground-truth gates (plans/cpu_model.md): gem5 v25.1 HPI in Docker
 # (ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1), McPAT, the Vitis 2025.1 aarch64 gcc; the tools at

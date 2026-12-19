@@ -430,6 +430,11 @@ _GATES = {
 #: write and read it are plain functions.  Keyed by marker: at most one is active per session.
 _SELECTED: dict[str, set[str]] = {m: set() for m in _GATES}
 _SKIPPED: dict[str, dict[str, str]] = {m: {} for m in _GATES}
+#: Every test that skipped (not an xfail), with its reason, whether or not it was known to be a gate
+#: when it reported.  Under pytest-xdist the main process hears every report but collects nothing:
+#: it learns which tests were gates only when the workers finish (``pytest_testnodedown``), so the
+#: skips are matched against the gates at the end (``_problems``).
+_SKIP_SEEN: dict[str, str] = {}
 #: The XSI names other code and docs refer to.
 _XSI_SELECTED = _SELECTED["xsi"]
 _XSI_SKIPPED = _SKIPPED["xsi"]
@@ -525,6 +530,45 @@ QUARANTINE: dict[str, str] = {
         _Q_CG,
 }
 
+#: Parallel runs (pytest-xdist, ``-n <workers> --dist loadgroup``): tests that build into the same
+#: folder must run on one worker, because nothing in the build code locks a folder.  Each test gets an
+#: ``xdist_group`` at collection (``_xdist_group``):
+#:
+#: - a test file whose path starts with a prefix below takes that group -- folders shared across
+#:   files that the naming rule does not catch (the crossbar IP cache, the aoa_detect builds such as
+#:   ``rtl512`` shared by its capture, check, controller and DUT gates);
+#: - a file ``tests/examples/test_<name>...`` takes the group of the longest example, gate or study
+#:   folder ``<name>`` that starts its name (``test_mem_copy_unit_xsi`` and
+#:   ``test_mem_copy_system_xsi`` both build ``examples/mem_copy``);
+#: - any other file is its own group, so a module-scoped fixture never runs on two workers at once.
+#:
+#: Without pytest-xdist the marker does nothing.
+XDIST_GROUPS: dict[str, str] = {
+    "tests/examples/test_aoa_": "aoa_detect",
+    "tests/examples/test_rf_dut_system": "rf_loopback",
+    "tests/build/test_axi_xbar": "xsi_work_ip",
+    "tests/build/test_mm_": "xsi_work_ip",
+}
+_REPO = Path(__file__).resolve().parents[1]
+_DESIGN_DIRS = sorted({d.name for top in ("examples", "tests/gates", "studies")
+                       if (_REPO / top).is_dir() for d in (_REPO / top).iterdir()
+                       if d.is_dir() and not d.name.startswith(("_", "."))}, key=len, reverse=True)
+
+
+def _xdist_group(nodeid: str) -> str:
+    """The pytest-xdist group of a test: see ``XDIST_GROUPS``."""
+    path = nodeid.split("::")[0]
+    for prefix, group in XDIST_GROUPS.items():
+        if path.startswith(prefix):
+            return group
+    if path.startswith("tests/examples/test_"):
+        stem = path[len("tests/examples/test_"):].removesuffix(".py")
+        for name in _DESIGN_DIRS:
+            if stem == name or stem.startswith(name + "_"):
+                return name
+    return path
+
+
 #: Filled in at collection: ``(nodeid, gate markers it carries, reason)`` per quarantined test.
 _QUARANTINED: list[tuple[str, frozenset, str]] = []
 
@@ -541,6 +585,9 @@ def pytest_collection_modifyitems(config, items):
     ``WAVEFLOW_NO_QUARANTINE=1`` turns it off -- the gate-floor measurement counts every gate that
     exists (``tests/build/test_xsi_session_gate.py``)."""
     _QUARANTINED.clear()
+    for item in items:
+        if item.get_closest_marker("xdist_group") is None:
+            item.add_marker(pytest.mark.xdist_group(_xdist_group(item.nodeid)))
     if os.environ.get("WAVEFLOW_NO_QUARANTINE"):
         return
     keep, drop = [], []
@@ -604,11 +651,10 @@ def pytest_collection_finish(session):
 
 
 def pytest_runtest_logreport(report):
-    for marker in _GATES:
-        # An xfail ran and failed as recorded (pytest reports it as skipped, with ``wasxfail``): it
-        # measured.  Only a test that did not run is a skip the session must refuse.
-        if report.nodeid in _SELECTED[marker] and report.skipped and not hasattr(report, "wasxfail"):
-            _SKIPPED[marker].setdefault(report.nodeid, _skip_reason(report))
+    # An xfail ran and failed as recorded (pytest reports it as skipped, with ``wasxfail``): it
+    # measured.  Only a test that did not run is a skip the session must refuse.
+    if report.skipped and not hasattr(report, "wasxfail"):
+        _SKIP_SEEN.setdefault(report.nodeid, _skip_reason(report))
 
 
 def _skip_reason(report) -> str:
@@ -624,9 +670,10 @@ def _problems(config) -> list[str]:
     """The session-level failures, as lines to print.  Empty when the run really did measure."""
     out: list[str] = []
     for marker, (want, label) in _GATES.items():
-        selected, skipped = _SELECTED[marker], _SKIPPED[marker]
+        selected = _SELECTED[marker]
         if not selected:
             continue
+        skipped = {**{n: why for n, why in _SKIP_SEEN.items() if n in selected}, **_SKIPPED[marker]}
         if skipped:
             out.append(f"{len(skipped)} of {len(selected)} {label} gates SKIPPED -- this session "
                        f"measured less than it appears to have:")
@@ -667,6 +714,36 @@ def pytest_sessionfinish(session, exitstatus):
     Skipping is the right thing for an individual gate to do -- see the module docstring.  What must
     not happen is the session reporting success afterwards.  An already-failing run keeps its own
     exit status; this only turns a green one red.
+
+    A pytest-xdist worker decides nothing: it hands what it collected to the main process
+    (``config.workeroutput``, merged by ``pytest_testnodedown``), which decides for the run.
     """
+    workeroutput = getattr(session.config, "workeroutput", None)
+    if workeroutput is not None:
+        workeroutput["waveflow_gates"] = {
+            "selected": {m: sorted(ids) for m, ids in _SELECTED.items()},
+            "quarantined": [[n, sorted(marks), why] for n, marks, why in _QUARANTINED],
+        }
+        return
     if _problems(session.config) and session.exitstatus == pytest.ExitCode.OK:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    """pytest-xdist, in the main process: merge a finished worker's gates and quarantine.
+
+    Every worker collects the whole suite, so each reports the same lists; the union is the run's.
+    Without this the main process would know of no gate at all, and a parallel run that skipped every
+    gate, or collected none, would pass.
+    """
+    out = getattr(node, "workeroutput", {}).get("waveflow_gates")
+    if not out:
+        return
+    for marker, ids in out["selected"].items():
+        _SELECTED.setdefault(marker, set()).update(ids)
+    known = {n for n, _m, _w in _QUARANTINED}
+    for nodeid, marks, why in out["quarantined"]:
+        if nodeid not in known:
+            _QUARANTINED.append((nodeid, frozenset(marks), why))
+            known.add(nodeid)

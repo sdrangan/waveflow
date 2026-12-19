@@ -36,6 +36,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
+    "pytest-xdist",
     "black",
     "ruff",
     "mypy",
@@ -152,6 +153,7 @@ markers = [
     "xsi: marks tests as requiring Vivado xsim + mingw g++ AND a prior csynth (RTL-level BFM gates)",
     "gem5: marks tests as requiring gem5 (WAVEFLOW_GEM5_ROOT), Docker and an aarch64 cross gcc (processor-model ground truth)",
     "sionna: marks tests as requiring Sionna RT (pip install -e '.[sionna]'): ray tracing on the CPU or GPU",
+    "xdist_group(name): tests that must share one pytest-xdist worker (set in tests/conftest.py::XDIST_GROUPS)",
     "phase1: HwModule codegen phase 14 — phase 1 (HwTestbench + extractor mode)",
     "phase2: HwModule codegen phase 14 — phase 2 (HlsCodegenStep.is_testbench)",
     "phase3: HwModule codegen phase 14 — phase 3 (DUT binding + dut.run)",

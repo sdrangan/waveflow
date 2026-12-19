@@ -153,3 +153,50 @@ def test_the_recorded_floor_matches_what_the_suite_actually_has(gate):
         f"{total} xsi-marked tests collected, but WANT_XSI_GATES is {gate.WANT_XSI_GATES}. "
         f"If gates were deliberately added or removed, update tests/conftest.py::WANT_XSI_GATES; "
         f"never lower it to make a run go green.\n{out[-3000:]}")
+
+
+class TestParallelRuns:
+    """pytest-xdist: the workers collect, the main process decides (``pytest_testnodedown``)."""
+
+    def test_a_worker_hands_its_gates_to_the_main_process(self, gate):
+        gate._XSI_SELECTED.update({"t0", "t1"})
+        gate._QUARANTINED.append(("q0", frozenset({"xsi"}), "why"))
+        config = SimpleNamespace(workeroutput={})
+        session = SimpleNamespace(config=config, exitstatus=pytest.ExitCode.OK)
+        gate.pytest_sessionfinish(session, 0)
+        out = config.workeroutput["waveflow_gates"]
+        assert out["selected"]["xsi"] == ["t0", "t1"]
+        assert out["quarantined"] == [["q0", ["xsi"], "why"]]
+        assert session.exitstatus == pytest.ExitCode.OK, "a worker decides nothing"
+
+    def test_the_main_process_fails_a_run_whose_workers_skipped(self, gate):
+        """The main process collects nothing; it hears the skips before it knows the gates."""
+        gate.pytest_runtest_logreport(SimpleNamespace(
+            nodeid="t3", skipped=True, longrepr=("x.py", 1, "Skipped: no RTL")))
+        node = SimpleNamespace(workeroutput={"waveflow_gates": {
+            "selected": {"xsi": [f"t{i}" for i in range(gate.WANT_XSI_GATES)]},
+            "quarantined": []}})
+        gate.pytest_testnodedown(node, None)
+        gate.pytest_testnodedown(node, None)          # every worker reports the same lists
+        problems = "\n".join(gate._problems(_config()))
+        assert f"1 of {gate.WANT_XSI_GATES} XSI gates SKIPPED" in problems
+        assert "no RTL" in problems
+
+    def test_a_parallel_run_that_collected_no_gate_reports_nothing_to_merge(self, gate):
+        gate.pytest_testnodedown(SimpleNamespace(workeroutput={}), None)
+        assert gate._problems(_config()) == []
+
+    @pytest.mark.parametrize("nodeid, group", [
+        ("tests/examples/test_mem_copy_unit_xsi.py::t", "mem_copy"),
+        ("tests/examples/test_mem_copy_system_xsi.py::t", "mem_copy"),
+        ("tests/examples/test_rf_shot_tx_abs_xsi.py::t", "rf_shot_tx"),
+        ("tests/examples/test_rf_shot_tx_xsi.py::t[a]", "rf_shot_tx"),
+        ("tests/examples/test_rf_shot_rx_xsi.py::t", "rf_shot_rx"),
+        ("tests/examples/test_aoa_dut_xsi.py::t", "aoa_detect"),
+        ("tests/examples/test_rf_dut_system_xsi.py::t", "rf_loopback"),
+        ("tests/build/test_mm_queue_xsi.py::t", "xsi_work_ip"),
+        ("tests/build/test_axi_xbar_xsi.py::t", "xsi_work_ip"),
+        ("tests/streams/test_stream_timing.py::t[x]", "tests/streams/test_stream_timing.py"),
+    ])
+    def test_tests_that_share_a_build_folder_share_a_group(self, gate, nodeid, group):
+        assert gate._xdist_group(nodeid) == group
