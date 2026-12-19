@@ -1,0 +1,28 @@
+{
+  "key": "axi_crossbar-c9521318",
+  "cls_name": "AxiCrossbar",
+  "cls_module": "waveflow.build.axi_xbar",
+  "params": {
+    "mode": "SASD",
+    "n_si": 3,
+    "n_mi": 3,
+    "data_width": 64,
+    "addr_width": 32,
+    "id_width": 2,
+    "mi": [
+      [
+        0,
+        16
+      ],
+      [
+        65536,
+        16
+      ],
+      [
+        131072,
+        16
+      ]
+    ]
+  },
+  "signature": "c95213180acd9bd7d92679de166ed584a5d943cd558f425e932fa09ef77f2749"
+}

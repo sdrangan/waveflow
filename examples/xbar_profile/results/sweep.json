@@ -1,0 +1,204 @@
+{
+  "grid": {
+    "dw": [
+      32,
+      64
+    ],
+    "shape": [
+      "1x2",
+      "2x1",
+      "2x2",
+      "3x3",
+      "4x4"
+    ],
+    "mode": [
+      "SAMD",
+      "SASD"
+    ]
+  },
+  "complete": true,
+  "n_points": 20,
+  "total_seconds": 3299.5,
+  "points": {
+    "dw32_shape1x2_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 138.11,
+        "filed": [
+          "axi_crossbar-2418f16c"
+        ]
+      }
+    },
+    "dw32_shape1x2_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 159.97,
+        "filed": [
+          "axi_crossbar-23787b0c"
+        ]
+      }
+    },
+    "dw32_shape2x1_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 164.51,
+        "filed": [
+          "axi_crossbar-bd029afd"
+        ]
+      }
+    },
+    "dw32_shape2x1_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 160.9,
+        "filed": [
+          "axi_crossbar-e7b2b5df"
+        ]
+      }
+    },
+    "dw32_shape2x2_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 166.64,
+        "filed": [
+          "axi_crossbar-11338dd0"
+        ]
+      }
+    },
+    "dw32_shape2x2_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 162.1,
+        "filed": [
+          "axi_crossbar-c3020d49"
+        ]
+      }
+    },
+    "dw32_shape3x3_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 170.7,
+        "filed": [
+          "axi_crossbar-b0b58199"
+        ]
+      }
+    },
+    "dw32_shape3x3_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 164.71,
+        "filed": [
+          "axi_crossbar-dcff774b"
+        ]
+      }
+    },
+    "dw32_shape4x4_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 174.61,
+        "filed": [
+          "axi_crossbar-9ca19e07"
+        ]
+      }
+    },
+    "dw32_shape4x4_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 164.63,
+        "filed": [
+          "axi_crossbar-511efa02"
+        ]
+      }
+    },
+    "dw64_shape1x2_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 164.28,
+        "filed": [
+          "axi_crossbar-1fdaa5dc"
+        ]
+      }
+    },
+    "dw64_shape1x2_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 163.98,
+        "filed": [
+          "axi_crossbar-6515ab3d"
+        ]
+      }
+    },
+    "dw64_shape2x1_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 164.75,
+        "filed": [
+          "axi_crossbar-f3026eec"
+        ]
+      }
+    },
+    "dw64_shape2x1_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 161.92,
+        "filed": [
+          "axi_crossbar-7fa0b6a3"
+        ]
+      }
+    },
+    "dw64_shape2x2_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 166.57,
+        "filed": [
+          "axi_crossbar-19c4c211"
+        ]
+      }
+    },
+    "dw64_shape2x2_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 165.05,
+        "filed": [
+          "axi_crossbar-e314a3f2"
+        ]
+      }
+    },
+    "dw64_shape3x3_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 171.48,
+        "filed": [
+          "axi_crossbar-2ab7a797"
+        ]
+      }
+    },
+    "dw64_shape3x3_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 164.73,
+        "filed": [
+          "axi_crossbar-c9521318"
+        ]
+      }
+    },
+    "dw64_shape4x4_modeSAMD": {
+      "records": {
+        "ok": true,
+        "elapsed": 176.7,
+        "filed": [
+          "axi_crossbar-aafb602d"
+        ]
+      }
+    },
+    "dw64_shape4x4_modeSASD": {
+      "records": {
+        "ok": true,
+        "elapsed": 173.12,
+        "filed": [
+          "axi_crossbar-e28cd940"
+        ]
+      }
+    }
+  }
+}
