@@ -17,7 +17,7 @@ and from the review of the 25 reference examples (2026-12-19).
 - **Patterns:** `stream_kernel`, `stream_kernel_mm`, `block_eq`, `state_toy`, `mm_fir`, `markov`,
   `ring_stub`, `bram_access`, `rf_blk_delay`, and `stream_inband` (the one legacy example).
 - **Blocks:** `memcpy`, `ssr_fft`, `systolic`, `vecunit`, `cg_pool`, `rf_shot_tx`, `rf_shot_rx`,
-  `cpu_sched`.
+  `cpu_sched`, `xbar_profile`.
 - **Showcases:** all nine stay. They are for users, and current.
 
 **Keep, but cut down or bring up to date**
@@ -26,6 +26,13 @@ and from the review of the 25 reference examples (2026-12-19).
   pattern shape, and fix the link to the old `pysilicon` repository.
 - `bram_ring`: the worked case of the BRAM window (an AXI-MM slave view). Switch its readback to the
   in-band `MemRStream`.
+- `xbar_profile`: **the interconnect block.** It already profiles AMD's `axi_crossbar` in both modes, SAMD
+  (a crossbar) and SASD (a shared bus), at shapes 1x2 to 4x4 and widths 32 and 64: routed area and
+  slack, and XSI latency probes (single, burst, pairs in parallel, all to one slave). Missing: its
+  records live in an untracked work tier, so publish them into the platform; a default test that renders
+  its tables from the committed records; and a check that the pysim crossbar (`AXIMMCrossBarIF`) takes its
+  latencies from those records, and models SASD as well as SAMD (not yet checked). The part is `xczu7ev`, the closest the no-cost Vivado
+  synthesizes; `xczu48dr` needs a licence.
 - `interleaver`: **the stream-of-blocks pattern**, the worked example of both
   `interface/primitive/sob.md` (the interface) and `timing/sob.md` (its trace); `SystolicEngine` uses
   SOBs inside, but as a library block, not a lesson. Collapse its 13 subpages to the pattern shape around
@@ -41,7 +48,6 @@ and from the review of the 25 reference examples (2026-12-19).
 | `simdcore`, `simdcore_cg`, `simdcore_mf` | a frozen core | `docs/guide/dsp/simdcore/` is archived with them |
 | `vecmult` | an old build, no tool version on its records | the resource-model chapter points to `firblock` (or a new template) |
 | `vitis_fft` | `SsrFft` supersedes it; its records carry no tool version | the `vitis_l1/fft` chapter (6 pages) is archived with it, or kept as "wrapping vendor IP" |
-| `xbar_profile` | a census, not an example; no tests | its records stay in the platform; the script moves to `waveflow/calib` or `studies/` |
 | `rf_shot_loopback` | optional: becomes a page under `rf_shot_rx` | `rf/rfshotbuf` links it five times |
 
 **Write when a section needs it (the gaps)**
