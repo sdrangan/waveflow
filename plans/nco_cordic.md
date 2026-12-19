@@ -45,8 +45,15 @@ Parameters are for variations that keep the ports the same (formats, lanes, whic
   DSP a component). `False` leaves the gain `K ≈ 1.6468` in and reports it on the block, so a design can
   fold it into a later scale. The default is open question 2. Sincos always folds `1/K` into its initial
   `x`, so this question is only for rotation.
-- **D7. Lanes.** With `S` samples a bus word, lane `k` uses `φ + k·Δ`, and the accumulator advances by
-  `S·Δ` a word. The `k·Δ` offsets are computed once a command, not once a word. The lane loop follows
+- **D7. Lanes.** The packing factor is not a parameter of its own. It follows the word layout rule
+  (`pf = W // elem_bits`, `lane_capacity<W>()` in the generated array utils). Ports carry different
+  elements, though: an angle of `Wa` bits, a (cos, sin) pair of `2·Wo`, a complex sample of `2·Wd`. So
+  one shared word width `W` would give each port a different PF, and the ports would not keep up with one
+  another. The block therefore takes **`S`, the samples a cycle**, and derives each port's word width as
+  `S × its element's bits`, as `SsrFft` derives `2·W·R` from `R` (`waveflow/dsp/ssr_fft/types.py`).
+  A design that has to meet a given width, such as the RFDC's `samp_per_word`, gets a helper that turns
+  it into `S` (open question 1). With `S` samples a word, lane `k` uses `φ + k·Δ`, and the accumulator
+  advances by `S·Δ` a word. The `k·Δ` offsets are computed once a command, not once a word. The lane loop follows
   `docs/guide/vectorization/hls/loop_optimization.md`: one word per iteration with the compute
   unrolled, and words unpacked through the generated `<elem>_array_utils`, never by hand.
 - **D8. `Nco` follows `docs/guide/systems/command_response.md`.** A command carries `tx_id`, `n`,
@@ -121,8 +128,10 @@ The layout mirrors `waveflow/dsp/ssr_fft/` (`model.py`, `hw.py`, `hls.py`, `cali
 
 ## Open questions
 
-1. **Throughput and lanes.** Which `S` (samples a word) matter first: 1 and 4, or the RFDC's 8? This sets
-   the calibration grid and how many CORDIC pipelines run in parallel.
+1. **Throughput and lanes.** Which `S` (samples a cycle; each port's word width follows, D7) matter
+   first: 1 and 4, or the RFDC's 8? This sets the calibration grid and how many CORDIC pipelines run in
+   parallel. A second question: should the block also accept a word width and derive `S` from it
+   (`S = W // elem_bits`, refusing when the ports disagree), or only `S`?
 2. **Precision targets.** Which SFDR or phase error to aim at by default (e.g. 16-bit outputs, about
    90 dBc)? This fixes the defaults for `Wp` (32?), `Wa`, `n_iter`, and whether `gain_comp` defaults on.
 3. **Is `dphase` per command or per sample?** Per sample (FM, Doppler or carrier tracking in a loop)
