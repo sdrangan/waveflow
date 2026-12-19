@@ -1103,7 +1103,7 @@ def _rfenv_guide_phrases() -> list[str]:
     doppler_hz = _bound(ref, r"abs\(doppler\[0\] - v / LAM\) <= (\S+)$")
     live_rel = _bound(live, r"rel_err\(y_live, y_cached\) <= (\S+)$")
 
-    tb = rs.run_channel_mode()
+    tb = rs.run_sounder()
     cmp = rs.compare_taps(tb.paths, rs.estimate_taps(tb))
     return [
         f"**D = `filt_len` / {d_div}** samples",
@@ -1167,11 +1167,9 @@ def _neg(x: float, fmt: str) -> str:
 def _rt_sounder_phrases() -> list[str]:
     import math
 
-    from examples.rf_loopback.rf_dut_build import XSI_NWORDS_BLK
     from examples.rt_sounder import rt_sounder as rs
-    from tests.examples import test_rf_loopback_xsi as iq
-    from tests.examples import test_rt_sounder_xsi as gate
     from waveflow.rfenv.apply import DEFAULT_FILT_LEN, ChannelApplier, taps
+    from waveflow.toolchain.toolchain import CALIBRATED_TOOL_VERSION
 
     ps = rs.channel()
     ok = ps.valid[0, 0]
@@ -1220,21 +1218,11 @@ def _rt_sounder_phrases() -> list[str]:
             f"exact sinc by up to {worst_window_db(DEFAULT_FILT_LEN):.2f} dB"
         ),
         f"with {rs.FILT_LEN}, by {worst_window_db(rs.FILT_LEN):.3f} dB",
-        f"sent at {rs.SOURCE_TX_POWER_DBM:.0f} dBm",
-        (
-            f"a {rs.SOURCE_NOISE_FIGURE_DB:.0f} dB noise figure, and the strongest tap at "
-            f"{_neg(rs.TARGET_DBFS, '.0f')} dBFS"
-        ),
-        (
-            f"{rs.SOURCE_SAMP_RATE / 1e6:.0f} MSa/s, {rs.SOURCE_NBLK} blocks of {rs.SOURCE_BLKSIZE} "
-            f"samples"
-        ),
-        f"reads a whole {XSI_NWORDS_BLK}-word block",
-        (
-            f"drops {gate.WANT_ADC_DROPPED} of the {iq.WANT_IQ_ADC_WORDS} words, in "
-            f"{len(gate.WANT_SRC_GAPS)} gaps, and {iq.WANT_IQ_DATA_BLOCKS_OUT} data blocks reach the "
-            f"sink, among {iq.WANT_IQ_SINK_BLOCKS} grid periods"
-        ),
+        f"{rs.DEPTH} words of memory at each end, {rs.NSAMP} complex samples",
+        f"two whole windows of {rs.REGION_WORDS} words",
+        # The shot buffers' own RTL gates ran at the calibrated tool version.
+        "Vitis HLS and Vivado {}.{}".format(*CALIBRATED_TOOL_VERSION),
+        "Vitis / Vivado {}.{}".format(*CALIBRATED_TOOL_VERSION),
     ]
 
 

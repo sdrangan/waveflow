@@ -63,13 +63,13 @@ Waveflow suits, see [Ideas](ideas.md).
 </div>
 
 <div class="wf-card">
-  <a class="wf-pic" href="rt_sounder/"><img src="cards/rt_sounder.svg" alt="Block diagram: a driver into the RF data converter's DAC, a ray-traced channel back into its ADC, a sink"></a>
+  <a class="wf-pic" href="rt_sounder/"><img src="cards/rt_sounder.svg" alt="Block diagram: the host loads a transmit shot buffer that plays into the RF data converter's DAC, a ray-traced channel back into its ADC, a receive shot buffer that hands the host windows"></a>
   <div class="wf-body">
     <h3><a href="rt_sounder/">A channel sounder in a ray-traced street</a></h3>
     <p>A street canyon traced with NVIDIA Sionna RT, sounded through the RF data converter: a Zadoff-Chu
-    sequence out of the DAC, through the channel, back into the ADC.</p>
+    sequence played from a transmit shot buffer, through the channel, captured into a receive shot buffer.</p>
     <p class="wf-result">Every traced tap within 30 dB of the strongest recovered at its own lag, within
-    0.5 dB; the rendered signal replays through RTL word for word.</p>
+    0.5 dB; only the declared loop latency passes (pysim).</p>
     <p class="wf-links"><a href="rt_sounder/diagram.html">diagram</a></p>
   </div>
 </div>

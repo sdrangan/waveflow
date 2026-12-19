@@ -95,8 +95,10 @@ def test_ports_belong_to_the_class_that_declares_them(index) -> None:
                 )
 
 
-def test_hostactivated_subclasses_are_exactly_these_two() -> None:
-    """``HostActivated`` is subclassed in two TOC examples and nowhere else."""
+def test_hostactivated_subclasses_are_exactly_these_three() -> None:
+    """``HostActivated`` is subclassed in three TOC examples and nowhere else: the legacy reference
+    (``stream_inband``), ``regmap`` until it is archived, and the bus accelerator ``cpu_sched``'s
+    software drives (``examples/cpu_sched/accel.py``)."""
     result = waveflow_find_usage("HostActivated")
     assert result["found"]
     bases = {
@@ -105,7 +107,7 @@ def test_hostactivated_subclasses_are_exactly_these_two() -> None:
         for u in uses
         if u["how"] == "base"
     }
-    assert bases == {"regmap", "stream_inband"}
+    assert bases == {"cpu_sched", "regmap", "stream_inband"}
 
 
 def test_kernel_body_in_stream_inband() -> None:

@@ -39,13 +39,9 @@ The build skips the trace while the file still describes the scene and the insta
 version of sionna-rt, Mitsuba or Dr.Jit it traces again and rewrites the committed file, which then
 shows as a change to review.
 
-## The signals
+## The signal
 
-- **Channel mode.** The DAC plays a Zadoff-Chu sequence of length 1021 at half full scale, period after
-  period (`zc_words`, written as a stream bundle by `write_scenario`). `gain_db` puts the strongest tap
-  at −10 dBFS at the ADC; noise is off.
-- **Source mode.** `RtSignalSource` puts what the receiver hears onto the ADC edge: the same sequence
-  sent at 30 dBm, through the channel, with a 7 dB noise figure, and the strongest tap at −10 dBFS. It
-  runs at the RF loopback's I/Q geometry, 128 MSa/s, 8 blocks of 256 samples, so its rendered bundle
-  can be replayed through that design's RTL. The noise is drawn from the source node's name, so both
-  backends name the testbench the same.
+The host loads one period of a Zadoff-Chu sequence of length 1024 at half full scale into the
+transmitter, quantized to the converter's word (`zc_stored`, written as the driver's bundle by
+`write_scenario`), with a command that loops it. `gain_db` puts the strongest tap at −10 dBFS at the
+ADC; noise is off.

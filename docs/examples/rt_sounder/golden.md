@@ -18,7 +18,7 @@ estimate is compared with.
 `compare_taps` compares every tap within 30 dB of the strongest, at its lag, in dB relative to Sionna's
 strongest tap, and also reports the strongest tap the sounder finds outside that set. The pass is
 every tap within 0.5 dB, the strongest at the same lag, and nothing at a lag outside the set rising
-above the window by more than the same 0.5 dB (`test_channel_mode_recovers_the_ray_traced_taps`).
+above the window by more than the same 0.5 dB (`test_the_sounder_recovers_the_ray_traced_taps`).
 
 ## The interpolator
 

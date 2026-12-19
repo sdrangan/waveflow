@@ -97,7 +97,7 @@ Status: **ok**, the worked case is current; **legacy**, it is the host-launched 
 | `dsp/ssr_fft/` (8) | ssr_fft | ssr_fft | ok |
 | `dsp/systolic/` (4) | systolic | systolic | ok |
 | `dsp/vecunit/` (10) | vecunit, vecunit_cg, vecunit_mf | the same | ok |
-| `dsp/simdcore/` (3), `dsp/legacy/` (2) | simdcore*, mimo_cg | archive with the code | archive |
+| `dsp/simdcore/` (3), `dsp/legacy/` (2) | simdcore, simdcore_cg, simdcore_mf, mimo_cg | archive with the code | archive |
 | `vitis_l1/fft/` (6) | vitis_fft | archive, or keep as the vendor-IP case | decide |
 
 ### Code generation and HLS

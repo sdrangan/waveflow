@@ -245,13 +245,15 @@ adc_if.bind("tx", chan.rf_out)
 adc_if.bind("rx", rfdc.rx_rf)
 ```
 
-The [channel sounder](../../../examples/rt_sounder/index.md) builds both graphs whole.
+The [channel sounder](../../../examples/rt_sounder/index.md) builds the `RtChannel` graph whole, with a
+shot buffer at each end.
 
 ### At RTL
 
 `RtChannel` is pysim-only: an XSI graph cannot contain it. `RtSignalSource` can: its twin is the
 existing `RfFileSource`, replaying the bundle `render_bundle()` writes from the same computation, so
-the RTL sees the same bytes pysim did. Render at the bound edge's geometry (the method refuses
+the RTL sees the same bytes pysim did (`test_source_plays_what_it_renders`; no RTL gate replays one
+since the sounder moved to the shot buffers). Render at the bound edge's geometry (the method refuses
 another), and give the graph the same name in both backends: the noise is keyed by the node's name.
 `in_bundle` is the node's only `DynParam`.
 
@@ -269,10 +271,10 @@ another), and give the graph the same name in both backends: the noise is keyed 
 | `taps()` | Sionna's `Paths.taps()` | relative error 1e-3 |
 | live mode | a channel file traced by the same install | relative error 1e-6 |
 | the sounder | `taps()`, every tap within 30 dB of the strongest | 0.5 dB |
-| the XSI replay | the pysim run | every word that reaches the sink, bit for bit |
+| the rendered bundle | the blocks the source plays in pysim | bit for bit |
 | without Sionna | every non-Sionna test, imports blocked | all pass |
 
-The sounder's measured worst case is 0.124 dB, over 17 taps.
+The sounder's measured worst case is 0.125 dB, over 17 taps.
 
 ## Limits
 

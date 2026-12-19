@@ -44,8 +44,12 @@ The guide's basic timing pages (a VCD of a stream, activity from pysim and RTL) 
 `stream_inband` to `stream_kernel`. To follow, once those pages are rewritten: the trace steps on
 `stream_kernel` (`--through extract_bursts`) and the figures they render.
 
-## 4. `rt_sounder` at RTL, if its DUT changes
+## 4. `rt_sounder` at RTL, the two shot buffers as one system
 
-`rt_sounder` uses `rf_loopback`'s pass-through as its DUT, RTL included. If that moves (see the map), its
-XSI run reruns (`python -m examples.rt_sounder.rt_sounder_build --list-steps` names the RTL rungs).
-To follow, with the exact command.
+Rebuilt on 2026-12-19 on `RfShotTx` and `RfShotRx` (no longer on `rf_loopback`'s pass-through; its
+source-mode replay and `test_rt_sounder_xsi.py` are retired). It runs in pysim only; each buffer is
+gated at RTL alone (`rf_shot_tx`, `rf_shot_rx`, Vitis / Vivado 2025.1). The system run is new work
+before it is a lab run: lower `RtSounderTB` to an XSI harness with `RtChannel`'s output replayed as a
+bundle on the ADC edge (the channel is the air, never RTL), the two buffers' RTL between the host and
+the converter models, and the windows compared with pysim's by sample index after the startup
+transient. To follow, with the exact command, once that harness exists.

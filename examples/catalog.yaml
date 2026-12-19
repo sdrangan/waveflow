@@ -112,11 +112,11 @@ entries:
     kind: showcase
     dir: examples/rt_sounder
     page: docs/examples/rt_sounder/index.md
-    patterns: [ray-traced-channel, rf-converter]
-    uses: [Rfdc, RtChannel, RtSignalSource, RFSampIF]
-    tests: [tests/examples/test_rt_sounder.py, tests/examples/test_rt_sounder_xsi.py]
-    checked: [pysim, xsi]
-    summary: "a channel sounder: a Zadoff-Chu sequence through a converter and a street traced with Sionna RT"
+    patterns: [ray-traced-channel, rf-buffer, rf-converter, command-response]
+    uses: [Rfdc, RfShotTx, RfShotRx, RtChannel, RFSampIF]
+    tests: [tests/examples/test_rt_sounder.py]
+    checked: [pysim]
+    summary: "a channel sounder: a Zadoff-Chu sequence played from a shot buffer, through a converter and a street traced with Sionna RT, captured into another"
 
   - name: vecunit_cg
     kind: showcase
