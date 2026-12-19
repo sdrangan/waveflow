@@ -67,7 +67,7 @@ def test_rtl_state_persists_across_firings(rtl_run):
 
     Run through the system flow (``examples/state_toy/state_toy_system_build.py``): the accumulator
     is the DUT, the driver and the sink answer through their own models.  Needs a prior csynth
-    (``state_accum.tcl``) and Vivado; a stale or missing csynth fails the run rather than passing.
+    (``state_accum.tcl``) and Vivado; a stale or missing csynth skips loudly rather than passing.
     """
     check_xsi(rtl_run)
 
