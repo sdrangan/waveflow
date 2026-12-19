@@ -47,7 +47,7 @@ NOT_CATALOGUED = {
     # the Denver scene: aoa_detect's workload (a showcase reads it, so it stays beside the examples)
     "data": "shared data: the Denver scene aoa_detect traces",
     # retired: to delete
-    "regmap": "retired", "shared_mem": "retired", "simdcore": "retired",
+    "regmap": "retired", "simdcore": "retired",
     "simdcore_cg": "retired", "simdcore_mf": "retired",
     "rf_loopback": "retired once folded into rf_blk_delay",
 }

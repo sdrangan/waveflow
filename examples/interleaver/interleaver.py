@@ -29,8 +29,8 @@ DEFAULT_N = 256
 #
 # It is a distinct *subclass* rather than ``specialize(...).__name__ = "IlElem"``: ``specialize`` returns
 # a cached class keyed by (bitwidth, signed, include_dir), so that shared object is the very same
-# ``UInt32`` another example (shared_mem/hist) specializes with the same key — renaming it in place would
-# corrupt that example's codegen (its array-utils namespace derives from ``__name__``).  A subclass gets
+# ``UInt32`` another module may specialize with the same key — renaming it in place would
+# corrupt that module's codegen (its array-utils namespace derives from ``__name__``).  A subclass gets
 # its own name while inheriting bitwidth/signed/include_dir/cpp_type untouched.
 class IlElem(IntField.specialize(bitwidth=32, signed=False, include_dir=INCLUDE_DIR)):  # type: ignore[misc]
     pass

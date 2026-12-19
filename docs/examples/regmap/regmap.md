@@ -39,9 +39,8 @@ the kernel's *control plane*.
 > flows over higher-bandwidth interfaces — AXI-Stream (data that streams through)
 > or AXI memory-mapped (data in shared DRAM). This `simp_fun` example has *only*
 > AXI-Lite registers and no data bus at all, so you can see the control plane by
-> itself. The later examples add the data interfaces:
-> [stream_inband](../stream_inband/) (AXI-Stream) and
-> [shared_mem](../shared_mem/) (AXI memory-mapped).
+> itself. [stream_inband](../stream_inband/) adds the data interface (AXI-Stream); memory is reached
+> through the [memory adaptors](../memcpy/) (AXI memory-mapped).
 
 ## The example: an affine function with a ReLU
 

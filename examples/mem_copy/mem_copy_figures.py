@@ -233,7 +233,7 @@ class SyncDocsFiguresStep(BuildStep):
 
     Copies each manifest entry and writes a ``sync_status.json`` provenance record (per figure:
     source path, content hash) next to the committed assets — the cheap staleness signal a docs lint
-    can check without re-running Vitis.  Mirrors the shared_mem / regmap workflow.
+    can check without re-running Vitis.  Mirrors the regmap workflow.
     """
 
     description: str = "Copy the timing figures into docs/images and record provenance."

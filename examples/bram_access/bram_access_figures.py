@@ -21,7 +21,7 @@ wrapper's hazard manifest in ``<work>/hazards.json``, whose ``scope`` resolves t
 Generated SVGs land in ``results/`` (gitignored); :class:`SyncDocsFiguresStep` promotes them — on
 demand, via an explicit manifest — into ``docs/examples/bram_access/images/`` as committed assets, so
 a docs figure only changes when you intend it to and the change is a reviewable ``git diff``.  Same
-shape as ``mem_copy``'s and ``shared_mem``'s.
+shape as ``mem_copy``'s.
 
 Run it with::
 
@@ -182,7 +182,7 @@ class SyncDocsFiguresStep(BuildStep):
 
     Copies each manifest entry and writes a ``sync_status.json`` provenance record (per figure:
     source path, content hash) beside the committed assets — the cheap staleness signal a docs lint
-    can check without re-running Vivado.  Mirrors the ``mem_copy`` / ``shared_mem`` workflow.
+    can check without re-running Vivado.  Mirrors the ``mem_copy`` workflow.
     """
 
     description: str = "Copy the activity figures into docs/images and record provenance."

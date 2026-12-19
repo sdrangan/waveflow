@@ -248,7 +248,7 @@ class SyncDocsFiguresStep(BuildStep):
     Copies ``results/timing_diagram.svg`` -> ``docs/examples/regmap/images/`` and
     writes a ``sync_status.json`` provenance record (source path + content hash) --
     the cheap staleness signal a docs lint can check without re-running Vitis.
-    Mirrors the shared_mem committed-figure workflow.  Run on demand via
+    Mirrors the mem_copy committed-figure workflow.  Run on demand via
     ``python simp_fun_build.py --through sync_docs_figures``; review the resulting
     ``git diff`` under ``docs/examples/regmap/images/`` and commit.
     """

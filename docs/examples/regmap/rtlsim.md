@@ -181,7 +181,7 @@ So this page renders the same diagram without anyone re-running Vitis, a copy is
 
 ![Register-map timing diagram — the ap_start launch, the busy window, and ap_done completion, Python vs cosim cycle counts](./images/timing_diagram.svg)
 
-It is promoted from the generated `results/timing_diagram.svg` by `SyncDocsFiguresStep`, mirroring the [shared_mem committed-figure workflow](../shared_mem/timing.md). To **refresh** it after a code or timing change:
+It is promoted from the generated `results/timing_diagram.svg` by `SyncDocsFiguresStep`, the committed-figure workflow [memcpy](../memcpy/timing.md) also uses. To **refresh** it after a code or timing change:
 
 ```bash
 cd examples/regmap
@@ -190,7 +190,7 @@ python simp_fun_build.py --through sync_docs_figures          # copy it into doc
 git diff -- docs/examples/regmap/images/                      # review the change, then commit
 ```
 
-Unlike the shared_mem figures (which re-render from a committed VCD with no Vitis), this diagram measures the real cosim cycle count, so a refresh runs the Vitis flow. Either way the committed figure changes only when you deliberately sync it — a reviewable `git diff`, never silent churn from a routine run.
+This diagram measures the real cosim cycle count, so a refresh runs the Vitis flow. Either way the committed figure changes only when you deliberately sync it — a reviewable `git diff`, never silent churn from a routine run.
 
 ## End-to-end inspection
 

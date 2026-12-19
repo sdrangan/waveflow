@@ -33,8 +33,8 @@ def test_every_manifest_figure_is_committed():
 def test_sync_status_records_every_figure():
     """The provenance record is the staleness signal a docs lint would read; it has to be complete.
 
-    Not committed -- the repo's global ``*.json`` ignore covers it, matching how shared_mem and
-    regmap do it (they commit the SVGs only) -- so this checks it when a local sync has produced
+    Not committed -- the repo's global ``*.json`` ignore covers it, matching how
+    regmap does it (they commit the SVGs only) -- so this checks it when a local sync has produced
     one and skips otherwise."""
     path = REPO / "docs/examples/memcpy/images/sync_status.json"
     if not path.exists():

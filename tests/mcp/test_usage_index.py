@@ -95,8 +95,8 @@ def test_ports_belong_to_the_class_that_declares_them(index) -> None:
                 )
 
 
-def test_hostactivated_subclasses_are_exactly_these_three() -> None:
-    """``HostActivated`` is subclassed in three TOC examples and nowhere else."""
+def test_hostactivated_subclasses_are_exactly_these_two() -> None:
+    """``HostActivated`` is subclassed in two TOC examples and nowhere else."""
     result = waveflow_find_usage("HostActivated")
     assert result["found"]
     bases = {
@@ -105,7 +105,7 @@ def test_hostactivated_subclasses_are_exactly_these_three() -> None:
         for u in uses
         if u["how"] == "base"
     }
-    assert bases == {"regmap", "shared_mem", "stream_inband"}
+    assert bases == {"regmap", "stream_inband"}
 
 
 def test_kernel_body_in_stream_inband() -> None:

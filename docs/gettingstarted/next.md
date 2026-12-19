@@ -34,7 +34,7 @@ Each has a page that says what it shows; the code is in `examples/`. A few to st
 | [Free-running polynomial](../examples/stream_kernel/index.md) | the smallest kernel: the API, one piece at a time |
 | [An FFT correlator](../examples/fft_corr/index.md) | library FFTs as blocks in your own design |
 | [One FFT shared by every channel](../examples/os_filterbank/index.md) | a shared unit, an arbiter, results routed back |
-| [Histogram with shared memory](../examples/shared_mem/index.md) | the payload in memory, buffers by address |
+| [Memory copy](../examples/memcpy/index.md) | the payload in memory, buffers by address |
 | [Emitter detection and AoA](../examples/aoa_detect/index.md) | timing that depends on the data; the design-space study above |
 | [A channel sounder in a ray-traced street](../examples/rt_sounder/index.md) | a Sionna-traced channel between the converters |
 | [Micro-scheduler on a CPU](../examples/cpu_sched/index.md) | software on a calibrated processor, beside the hardware |

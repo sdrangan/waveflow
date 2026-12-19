@@ -379,8 +379,10 @@ What writing it corrected in this plan:
    - `regmap`: the board-packaging, codegen-check, host-activated and register-map tests (about 15
      files) and `pyproject.toml`'s package data; 17 guide pages link it.
    - `simdcore`, `simdcore_cg`, `simdcore_mf`: `tests/simdcore/` (the frozen SIMD core's own tests).
-   - `shared_mem`: the `hist` codegen and cosim tests and `waveflow/mcp/resources/schema_examples/hist.py`. Its docs pages are the reference design of `docs/guide/timing/aximm.md` and are listed
-     in Get started's next steps, so dropping them means rewriting that page.
+   - `shared_mem`: deleted (2026-12-19) with its `hist` tests; `timing/aximm.md` now works on memcpy's
+     two bundles (`gmem0` reads, `gmem1` writes) through `BoundTrace.aximm_bursts`, and Get started's
+     next steps lists memcpy in its place. The host-launched memory-array lowering (`MMArrayReadStmt`)
+     lost its only test with it.
    - `vmac`: deleted (2026-12-19) with its tests, including its extractor fixture (the `AXIMMQueue`
      consumer style is superseded by `mm_views`; `test_extract_poly.py` and `test_aximm_queue_stmt.py`
      still cover the extractor). `custom_hooks/complex.md` was rewritten on fir_block's framer (a

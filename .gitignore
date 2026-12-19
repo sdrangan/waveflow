@@ -181,12 +181,6 @@ examples/stream_inband/results
 # Generated VCD output (use tests/fixtures/poly/timing/ for committed fixtures)
 examples/stream_inband/vcd/
 
-examples/shared_mem/include/
-examples/shared_mem/waveflow_hist_proj/
-examples/shared_mem/logs/
-examples/shared_mem/gen/
-examples/shared_mem/data/
-examples/shared_mem/results/
 
 
 # mem_copy build outputs: the trace manifest + timing table + the rendered figures.  The figures

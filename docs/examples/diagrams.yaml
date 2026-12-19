@@ -47,5 +47,4 @@ pages:
   mimo_cg: {none: "a study on retired blocks (waveflow/linalg/legacy)"}
   # Host-activated (legacy)
   regmap: {none: "one host-launched kernel: a single block"}
-  shared_mem: {none: "one host-launched kernel: a single block"}
   stream_inband: {none: "one host-launched kernel: a single block"}

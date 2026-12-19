@@ -43,7 +43,6 @@ from waveflow.simulation.simulation import Simulation
 
 from examples.snippets.block_scale.block_scale import BlockScaleTBHls
 from examples.regmap.simp_fun import SimpFun, SimpFunTBHls
-from examples.shared_mem.hist import HistAccel, HistTBHls
 from tests.fixtures.poly_extracted.poly_extracted import PolyTBHls
 from examples.snippets.toy.toy import ScaledSquare, Square
 
@@ -109,7 +108,7 @@ def test_the_local_baseline_fixture_really_passes():
 
 @pytest.mark.parametrize(
     "source",
-    [SimpFun, HistAccel, SimpFunTBHls, PolyTBHls, HistTBHls, BlockScaleTBHls],
+    [SimpFun, SimpFunTBHls, PolyTBHls, BlockScaleTBHls],
     ids=lambda c: c.__name__,
 )
 def test_real_sources_pass(source):
@@ -125,10 +124,8 @@ def test_real_sources_pass(source):
     "source, target",
     [
         (SimpFun, CONTROL_DRIVEN_KERNEL),
-        (HistAccel, CONTROL_DRIVEN_KERNEL),
         (SimpFunTBHls, SEQUENTIAL_VITIS_TB),
         (PolyTBHls, SEQUENTIAL_VITIS_TB),
-        (HistTBHls, SEQUENTIAL_VITIS_TB),
         (BlockScaleTBHls, SEQUENTIAL_VITIS_TB),
     ],
     ids=lambda x: getattr(x, "__name__", x),
@@ -338,13 +335,11 @@ def test_unmigrated_plain_hwcomponent_says_so_and_does_not_send_you_in_a_circle(
 
     BlockScale is a plain HwModule with a run_proc body — the "interim un-migrated
     leaf" that codegen_dispatch explicitly still handles.  So `kernel_files_to_str` WORKS for it
-    while `check` cannot answer: one of the four real kernels.
+    while `check` cannot answer: one of the three real kernels.
 
-    (HistAccel used to be the other one.  It is now a HostActivated — see
-    `test_hist_is_migrated_and_checkable` below — which is why this covers BlockScale
-    alone.  When block_scale migrates too, this test has no source left and should be deleted
-    along with `_no_targets_message`'s HwModule branch; `_NoDeclaredTargets` above already
-    covers the message shape synthetically.)
+    When block_scale migrates, this test has no source left and should be deleted along with
+    `_no_targets_message`'s HwModule branch; `_NoDeclaredTargets` above already covers the message
+    shape synthetically.
 
     The trap this pins: with an empty potential_targets, *no* target name can pass gate 2, so a
     message saying "name one explicitly" is a dead end — the caller tries a name, gets refused, and
@@ -366,28 +361,6 @@ def test_unmigrated_plain_hwcomponent_says_so_and_does_not_send_you_in_a_circle(
 
     assert kernel_files_to_str(BlockScale), \
         "BlockScale migrated? then update this test and the message"
-
-
-def test_hist_is_migrated_and_checkable():
-    """HistAccel is a HostActivated: `check` now returns a real verdict where it used to abstain.
-
-    This is the structural half of the Stage-4 contract, and the pair to the test above.  hist
-    keeps its command **in-band on s_in** — only the control plane moved onto the regmap.  The
-    regmap is control-only (`VitisRegMap({})`, no application registers), which is what fills the
-    `0x00 : reserved` slot in the AXI-Lite slave that `m_axi ... offset=slave` already forced into
-    existence for `m_mem` at `0x10`.
-    """
-    from examples.shared_mem.hist import HistAccel
-
-    assert issubclass(HistAccel, HostActivated)
-    assert potential_targets(HistAccel) == frozenset({CONTROL_DRIVEN_KERNEL})
-    assert check(HistAccel) == (True, None)
-    assert check(HistAccel, CONTROL_DRIVEN_KERNEL) == (True, None)
-
-    # The control plane is the ONLY thing that moved: no application registers were added, so the
-    # kernel signature is unchanged and the command still rides in-band on s_in.
-    comp = elaborate(HistAccel)
-    assert [n for n, f in comp.regmap._fields.items() if not f.is_vitis_auto] == []
 
 
 # ==============================================================================================
@@ -657,18 +630,18 @@ def test_the_gate_does_not_fire_on_non_spawns(body):
 def test_no_real_kernel_or_tb_trips_the_sequential_gate():
     """Stage 3's stated gate: the new rule fires on NOTHING that exists today.
 
-    Driven through the real extractor rather than `check`, because one of the four kernels
+    Driven through the real extractor rather than `check`, because one of the three kernels
     (BlockScale) is still an un-migrated plain HwModule that `check` abstains on at
     gate 2 — it would never reach gate 4, so a `check`-level assertion would prove nothing about
-    it.  `extract_*` is what `generate` runs, so this covers all four for real.
+    it.  `extract_*` is what `generate` runs, so this covers all three for real.
     """
     from examples.snippets.block_scale.block_scale import BlockScale
     from tests.fixtures.poly_extracted.poly_extracted import PolyAccel
     from waveflow.build.hwcodegen import extract_kernel, extract_testbench
 
-    for cls in (SimpFun, PolyAccel, HistAccel, BlockScale):
+    for cls in (SimpFun, PolyAccel, BlockScale):
         extract_kernel(elaborate(cls))          # must not raise
-    for cls in (SimpFunTBHls, PolyTBHls, HistTBHls, BlockScaleTBHls):
+    for cls in (SimpFunTBHls, PolyTBHls, BlockScaleTBHls):
         extract_testbench(elaborate(cls))       # must not raise
 
 
@@ -1065,7 +1038,7 @@ def test_check_relays_the_structural_rule_verbatim():
 
 def test_the_real_leaves_are_flat_so_the_contract_holds_for_them():
     """(a) holds for every real leaf — the rule is a guard, not a burden."""
-    for cls in (SimpFun, HistAccel, Square):
+    for cls in (SimpFun, Square):
         comp = elaborate(cls)
         assert not comp.sub_comps, cls.__name__
         assert not comp.interfaces, cls.__name__

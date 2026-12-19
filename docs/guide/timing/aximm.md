@@ -3,53 +3,65 @@ title: AXI4 Memory-Mapped Timing Analysis
 parent: Timing Analysis Tools
 nav_order: 6
 has_children: false
-summary: "Pulling AXI4 memory-mapped activity out of a VCD: add_aximm_signals loads the read and write address, data and handshake nets from one prefix — including the burst-length and last-beat signals on an AXI4-Full interface — and the accepted read and write bursts come out as data. Worked on the histogram example's m_axi_gmem master."
+summary: "Pulling AXI4 memory-mapped activity out of an RTL trace: the accepted read and write bursts of an m_axi bundle come out as data, with the address phase, the data phase and every beat classed as transfer, idle or stall. From a traced run, BoundTrace.aximm_bursts(bundle) does it by exact net; by hand, VcdParser.add_aximm_signals loads one prefix. Worked on the memcpy example's two bundles, gmem0 (reads) and gmem1 (writes)."
 ---
 
 # AXI4 Memory-Mapped Analysis
 
-The VcdParser class has specific methods for identifying AXI4 memory-mapped signals in a VCD, plotting those signals on a timing diagram, and extracting accepted read and write bursts.
+Waveflow reads AXI4 memory-mapped activity out of a VCD: the accepted read and write bursts of an
+`m_axi` bundle, each with its address, its data, and what the data channel did on every cycle the burst
+was active.
 
-This page uses the [histogram example](../../examples/shared_mem/) as the reference design. In that example, the `hist` accelerator uses an AXI4 memory-mapped master interface named `m_axi_gmem` to read input samples and bin edges from memory and to write histogram counts back to memory.
+This page uses the [memcpy example](../../examples/memcpy/index.md) as the reference design. Its
+`MemRStream` reads the source region over bundle `gmem0` and its `MemWStream` writes the destination
+region over bundle `gmem1`, so one bundle carries only read bursts and the other only write bursts
+([memcpy timing](../../examples/memcpy/timing.md) shows the two busy at once).
 
-## Loading the AXI4 Memory-Mapped Signals
+## From a traced run
 
-After you have created a [VcdParser](./vcd.md), you can load the AXI4 memory-mapped signals into the parser as follows.
+A free-running kernel is traced by the four [trace steps](./trace_steps.md):
 
-The histogram example uses signals with names like:
-
-- `apatb_hist_top.AESL_inst_hist.m_axi_gmem_ARADDR[63:0]`
-- `apatb_hist_top.AESL_inst_hist.m_axi_gmem_RDATA[31:0]`
-- `apatb_hist_top.AESL_inst_hist.m_axi_gmem_AWADDR[63:0]`
-- `apatb_hist_top.AESL_inst_hist.m_axi_gmem_WDATA[31:0]`
-
-You can find these names from the printout of the VCD signals as described in [parsing the VCD outputs](./parsing.md). After identifying the AXI-MM prefix, you can load the interface signals with:
-
-```python
-# Create a parsing class
-vp = VcdParser(vcd)
-
-# Get the clock signal name
-clk_name = vp.add_clock_signal()
-
-top_name = 'AESL_inst_hist'
-gmem_prefix = f"{top_name}.m_axi_gmem_"
-
-# Load the AXI-MM interface signals
-aximm_sigs, aximm_bw = vp.add_aximm_signals(
-    prefix=gmem_prefix,
-    dir='both',
-    lite_only=False,
-    short_name_prefix='gmem',
-)
-
-print(aximm_sigs)
-print(aximm_bw)
+```bash
+python examples/mem_copy/mem_copy_build.py --through extract_bursts
 ```
 
-This loads the standard AXI4 read and write address, data, and handshake signals. For AXI4-Full interfaces it will also load burst-length and last-beat signals such as `ARLEN`, `AWLEN`, `RLAST`, and `WLAST` when they are present.
+The run leaves a VCD and a manifest naming every net. `load_trace` binds the two, and
+`aximm_bursts` takes a bundle by name, so no signal name is typed by hand:
 
-The `short_name_prefix` option keeps the labels compact on the timing diagram.
+```python
+from waveflow.utils.trace import load_trace
+
+bt = load_trace("results/mem_copy_trace.json", "xsi/mem_copy_trace.vcd")
+_, read_bursts, clk_period = bt.aximm_bursts("gmem0")    # the reader's bundle
+write_bursts, _, _ = bt.aximm_bursts("gmem1")            # the writer's bundle
+```
+
+## By hand, from a VCD
+
+For a VCD without a manifest (a cosim dump from [Extracting VCD Files](./vcd.md), say), load one
+bundle's signals from their common prefix. Find the prefix in the printout of the VCD signals
+([parsing the VCD outputs](./parsing.md)); for a bundle `gmem0` the nets end in `m_axi_gmem0_ARADDR`,
+`m_axi_gmem0_RDATA`, and so on:
+
+```python
+vp = VcdParser(vcd)
+clk_name = vp.add_clock_signal()
+
+aximm_sigs, aximm_bw = vp.add_aximm_signals(
+    prefix=f"{top_name}.m_axi_gmem0_",    # top_name: the kernel's instance in the dump
+    dir='both',
+    lite_only=False,
+    short_name_prefix='gmem0',
+)
+write_bursts, read_bursts, clk_period = vp.extract_aximm_bursts(
+    clk_name=clk_name,
+    aximm_sigs=aximm_sigs,
+)
+```
+
+This loads the AXI4 read and write address, data and handshake signals. For AXI4-Full it also loads
+the burst-length and last-beat signals (`ARLEN`, `AWLEN`, `RLAST`, `WLAST`) when they are present.
+`short_name_prefix` keeps the labels short on a timing diagram.
 
 ## Plotting the Timing Diagram
 
@@ -79,49 +91,19 @@ For AXI-MM analysis it is often useful to zoom into a smaller range after burst 
 - `AWVALID` and `AWREADY` for accepted write-address requests
 - `WVALID` and `WREADY` for write-data beats
 
-## Extracting AXI4-MM Bursts
+## The bursts
 
-You can extract both write bursts and read bursts directly from the AXI-MM signals:
-
-```python
-write_bursts, read_bursts, clk_period = vp.extract_aximm_bursts(
-    clk_name=clk_name,
-    aximm_sigs=aximm_sigs,
-)
-
-print('Write bursts:')
-for i, burst in enumerate(write_bursts):
-    print(
-        f"Burst {i}: addr=0x{int(burst['addr']):x}, "
-        f"tstart={burst['tstart']}, data_tstart={burst['data_tstart']}, "
-        f"data_tend={burst['data_tend']}, beat_type={burst['beat_type']}"
-    )
-
-print('\nRead bursts:')
-for i, burst in enumerate(read_bursts):
-    print(
-        f"Burst {i}: addr=0x{int(burst['addr']):x}, "
-        f"tstart={burst['tstart']}, data_tstart={burst['data_tstart']}, "
-        f"data_tend={burst['data_tend']}, beat_type={burst['beat_type']}"
-    )
-```
-
-For the histogram example, the extracted read bursts typically correspond to:
-
-- input sample data reads
-- bin-edge reads
-
-and the extracted write bursts correspond to:
-
-- histogram count writes
-
-If you want a JSON report, the histogram example wrapper already does this through:
+Each burst is a dict: `addr`, `data` (the accepted beats), `tstart`, `data_tstart`, `data_tend`,
+`beat_type`, `queue_wait_cycles`, and `arlen` / `awlen` when the bundle carries them:
 
 ```python
-report = hist_test.extract_bursts()
+for i, b in enumerate(read_bursts):
+    print(f"read {i}: addr=0x{int(b['addr']):x} tstart={b['tstart']} "
+          f"data_tstart={b['data_tstart']} data_tend={b['data_tend']} beats={len(b['data'])}")
 ```
 
-The JSON includes both decimal `data` and fixed-width hexadecimal `data_hex` so the bus words are easier to inspect.
+In memcpy a job's read bursts on `gmem0` cover the source region and its write bursts on `gmem1` the
+destination region; the [firing table](./trace_steps.md) counts them per firing (`nwords`, `num_trans`).
 
 ## Meaning of Burst Timing Fields
 
@@ -165,13 +147,11 @@ where $N$ is the length of `beat_type` and $T_{clk}$ is the extracted clock peri
 
 `beat_type` is a per-cycle list describing what happened on the data channel while this burst was active.
 
-The numeric values are defined by the `beat_type_enum` section of the JSON report:
+The values are `AximmBeatType` (`waveflow.utils.vcd`):
 
 - `0 = transfer`
 - `1 = idle`
 - `2 = stall`
-
-The JSON also includes `beat_type_names`, which is usually easier to read.
 
 For read bursts:
 
@@ -248,20 +228,14 @@ $$
 
 so that burst waited 16 clock cycles after the address handshake before its data phase began.
 
-## Reading the Burst Data
+## Reading the burst data
 
-Each burst includes:
-
-- `data`: bus words in decimal form
-- `data_hex`: the same words in fixed-width hexadecimal form
-
-The hex form is often easier to compare against bus waveforms, while the decimal form is convenient for direct deserialization.
-
-For example, if a read burst returns 32-bit float payload words, you can deserialize the decimal `data` list directly:
+`data` holds the bus words of the accepted beats. memcpy copies opaque 64-bit words, so its words are
+the data. When the words pack an element type, deserialize them through the type, never by hand: for
+64-bit words holding two `Int32` samples each,
 
 ```python
-values = read_array(read_bursts[0]['data'], elem_type=Float32, word_bw=32, shape=(16,))
-print(values)
+values = read_array(read_bursts[0]['data'], elem_type=Int32, word_bw=64, shape=(2 * len(read_bursts[0]['data']),))
 ```
 
-If you only want to inspect the raw bus traffic, `data_hex` is usually the better starting point.
+`read_array` is the Python side of the generated array utilities (`waveflow.hw.arrayutils`).

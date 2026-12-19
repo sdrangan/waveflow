@@ -391,7 +391,7 @@ word-to-word gaps through the 64-word read: [1]
 ## How the figures are committed and refreshed
 
 Both SVGs on this page are **committed assets**, not rendered at build time. The workflow is the one
-`mem_copy` and `shared_mem` use:
+`mem_copy` uses:
 
 ```bash
 cd examples/bram_access

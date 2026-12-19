@@ -19,8 +19,6 @@ Two are the worked material of the **sequential (host-activated) flow**, now und
 
 - [Register mapped simple function](regmap/index.md) -- a host-launched kernel over an AXI-Lite register
   map: the launch protocol, a sequential testbench, csim and cosim.
-- [Histogram with shared memory](shared_mem/index.md) -- a host-launched histogram that reads and writes
-  several buffers in memory over one `m_axi` master.
 
 The others came before the system flow:
 

@@ -2,7 +2,7 @@
 Curated schema definitions from the histogram accelerator example.
 
 This file contains the data schemas for the histogram accelerator,
-extracted from examples/shared_mem/hist_demo.py for use as teaching examples.
+kept as a teaching example (the example it came from is retired).
 """
 from __future__ import annotations
 
