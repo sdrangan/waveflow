@@ -15,3 +15,4 @@ Why each was retired, and what replaced it, is in `plans/guide_example_map.md`.
 | archived | on | what replaced it |
 |---|---|---|
 | the SIMD core: `waveflow/simdcore/`, `waveflow/build/simdcore_core.h`, `examples/simdcore*`, its tests and the guide's `dsp/simdcore/` | 2026-12-19 | the vector unit (`waveflow/vecunit/`, `docs/guide/dsp/vecunit/`) |
+| the Vitis BLAS `gemv` model: `waveflow/vitis_l1/gemv.py`, `fixed.py` and `tests/vitis_l1/gemv/` | 2026-12-19 | nothing: no module was ever built on it; the systolic engine is the library's matrix product |

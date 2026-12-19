@@ -148,8 +148,8 @@ Status: **ok**, the worked case is current; **legacy**, it is the host-launched 
 
 ## Decided (2026-12-19)
 
-1. `vitis_fft` and its six-page chapter are archived: `SsrFft` supersedes it, and `xbar_profile` is now
-   the case of measuring vendor IP.
+1. `vitis_fft` and its six-page chapter were to be archived. **Reversed the same day** (see *Archiving*
+   below): `SsrFft` is checked against it, so it stays as the vendor-IP block.
 2. `rf_shot_loopback` stays as it is; its references to `rf_loopback` go.
 3. The host-launched codegen and hook pages move under Legacy flows and point to `stream_inband`.
 4. Blockers and archiving first, then the gaps chapter by chapter. Runs that need the lab's licensed
@@ -171,3 +171,18 @@ Status: **ok**, the worked case is current; **legacy**, it is the host-launched 
   docs**: their pages leave the sidebar and the knowledge base (to `docs/archive/`, unpublished), the
   catalog marks them archived, and the code stays where it is as the fixtures it has become, until
   each fixture is replaced. `simdcore*` can go whole.
+
+## Archiving (2026-12-19)
+
+Decided with the user: archive the code too, not only the pages, since code also occupies tests. A
+top-level `archive/` keeps each file at its original path (`archive/README.md`); tests of an archived
+example go with it, and a test that used it as a fixture for a feature still in use gets a fixture of
+its own under `tests/fixtures/`. Order: simdcore, vitis_fft, vecmult, regmap, rf_loopback.
+
+- **simdcore**: archived whole (package, HLS body, three examples, tests, guide pages).
+- **vitis_fft: kept.** `SsrFft`'s bit-exact model is `waveflow.vitis_l1.fft` / `cxquant` / `twiddle`;
+  `tests/dsp/ssr_fft/test_hw.py` and `test_xsi.py` check it against `VitisFft`'s testbench and golden;
+  its guide pages and `ssr_fft_figures.py` compare against `VitisFft`'s calibrated records; and
+  `os_filterbank` imports `cxquant`. It stays as the vendor-IP block (the catalog's `vendor-ip`
+  pattern). Only the unused Vitis BLAS `gemv` model (`gemv.py`, `fixed.py`, `tests/vitis_l1/gemv/`) was
+  archived.

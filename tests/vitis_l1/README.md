@@ -8,7 +8,6 @@ a `pip install`.
 ```
 tests/vitis_l1/
 ├── fft/     the DSP L1 SSR FFT       (fixed point, R=4, L=4^S)
-└── gemv/    the BLAS L1 matrix-vector multiply
 ```
 
 Each of the two has the same shape:
@@ -54,14 +53,9 @@ ISO mode hides.
 that take `WF_TRACE` calls, and is placed ahead of the library on the include path so it shadows
 only those three.  Without `-DWF_FFT_TRACE` every `WF_TRACE` expands to `do {} while (0)`, so the
 overlay is behaviourally the vendor tree.  The verification packages build against the pristine
-library regardless.  Same idea on the GEMV side: `cpp/vendor_patched/dotHelper_patched.hpp` is one
-changed line, included ahead of the shipped header so nothing in the vendor tree is edited.
+library regardless.
 
-**`gemv/cpp/gen_input_f64.py` is not host-reproducible.**  It scales by `10.0 ** rng.integers(...)`,
-and libm `pow` differs in the last bit between glibc and mingw, so ~81 of 3077 input values move by
-1–2 ULP across hosts.  The golden is insensitive to it (those are subdominant terms in sums spanning
-1e-12…1e12) and the gates pass either way, but a regeneration on a different host will still show
-`data/input_f64_M3_N128.txt` as changed.  See `PLAN.md`.
+The GEMV model and its gates are archived (`archive/tests/vitis_l1/gemv/`).
 
 ## Conventions these gates are built on
 
