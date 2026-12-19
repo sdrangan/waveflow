@@ -48,6 +48,8 @@ exclude:
   # Blind-test specs, answer keys and results -- inputs for agents, not site pages (the site's
   # Evaluation section is docs/evaluation/).
   - evaluation/
+  # Retired examples and their code, kept for reference (archive/README.md).
+  - archive/
   - CLAUDE.md
   - pyproject.toml
   - Gemfile

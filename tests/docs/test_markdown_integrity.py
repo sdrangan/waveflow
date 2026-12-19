@@ -66,7 +66,9 @@ def _tracked_markdown() -> list[Path]:
                              capture_output=True, text=True, check=True)
         return out.stdout.split()
 
-    paths = {REPO / p for p in _ls() + _ls("--others", "--exclude-standard")}
+    # archive/ holds retired pages at their old paths (archive/README.md): not built, not checked.
+    paths = {REPO / p for p in _ls() + _ls("--others", "--exclude-standard")
+             if not p.startswith("archive/")}
     return sorted(p for p in paths if p.is_file())
 
 

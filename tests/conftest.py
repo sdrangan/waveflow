@@ -375,7 +375,9 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: (tests/examples/test_chest_kr_xsi.py).
 #: 657 - 1 -> 656 on 2026-12-19 (plans/guide_example_map.md): the sounder rebuilt on the shot buffers; its
 #: replay through rf_loopback's pass-through retired with test_rt_sounder_xsi.py.
-WANT_XSI_GATES = 656
+#: 656 - 2 -> 654 on 2026-12-19 (plans/guide_example_map.md): the SIMD core archived with its gates
+#: (archive/tests/simdcore/test_unit_xsi.py).
+WANT_XSI_GATES = 654
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

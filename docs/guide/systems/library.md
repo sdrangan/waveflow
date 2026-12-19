@@ -42,7 +42,7 @@ Conventions](../dsp/linalg_common.md#cost-data)).
 | **spread one job stream over a pool of identical workers**, each job to one that is free: jobs of data-dependent length on M copies of a kernel | `StreamDispatch` (`waveflow.streams`) | framed streams; credits back as a worker's index on `s_free` (an arbiter's `m_sel`) | a job a firing, copied a word a cycle; measured at RTL (250 MHz): 3-6 idle cycles between jobs first-free, 3-15 round-robin, by `n_out`, and 4-12 more a credit; pysim models it when the block names `xczu48dr_250mhz_vitis2025_1` (the block alone: a pool's credit firings cost less, so its timed pysim runs 6-15% long; which worker takes a job is the RTL's), else jobs back to back | records on the RFSoC platform at 2 and 4 workers (lookup `EXACT`); 16 workers measured routed, no model | [StreamDispatch](../streams/dispatch.md) | [a pool of workers](../../examples/cg_pool/index.md) |
 
 Not for new designs: `SystolicUnit` and `CgVectorUnit` (retired, [Retired Components](../dsp/legacy/index.md)),
-the SIMD core (experimental and frozen, [SIMD Core](../dsp/simdcore/index.md): use the vector unit),
+the SIMD core (archived in `archive/`: use the vector unit),
 and the Vitis `gemv` (a bit-exact model only, no module).
 
 **Worked designs that are not library blocks**, to copy rather than instantiate: the patterns in
