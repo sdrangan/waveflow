@@ -31,15 +31,21 @@ That is the whole choice, and it is checkable against your own design rather tha
 **No — nothing overlaps.** Load a waveform, *then* play it. Capture a window, *then* transfer it. Use
 the **shot** family.
 
-**Yes — they overlap.** Load the next waveform while the current one plays. Drain a capture while
-still capturing. Use the **streaming** family.
+**Yes — they overlap.** Load the next waveform while the current one plays. Use the **streaming**
+family.
+
+**Continuous capture is the shot receiver.** `RfShotRx` captures without stopping into two regions,
+filling one while a reader drains the other, and reports every loss (`n_dropped`, `CAP_LOST`) — so a
+receiver that runs indefinitely (spectrum monitoring, a channelizer feeding memory) uses it, and with
+absolute indexing every window carries its position on the sample grid. The writer and the reader
+never share a region, so on receive the question above is answered "no" by construction.
 
 ## What the names resolve to
 
 | family | transmit | receive |
 |---|---|---|
 | **`RfShotBuf`** (finite) | [`RfShotTx`](./rfshotbuf/tx.md) — `waveflow/hw/rf_shot_tx.py` | [`RfShotRx`](./rfshotbuf/rx.md) — `waveflow/hw/rf_shot_rx.py` |
-| **`RfStreamBuf`** (continuous) | `RfTxStream` — `waveflow/hw/rf_tx_stream.py` | `RfSampBufRx` — `waveflow/hw/rf_samp_buf.py` |
+| **`RfStreamBuf`** (continuous) | `RfTxStream` — `waveflow/hw/rf_tx_stream.py` | none: continuous capture is `RfShotRx` (the older `RfSampBufRx`, `waveflow/hw/rf_samp_buf.py`, remains for `rf_blk_delay`) |
 
 **Status, and it is not uniform.** Every class in that table is built and gated at RTL, but they are
 not at the same stage of their own design:
@@ -47,12 +53,11 @@ not at the same stage of their own design:
 - **The shot family is complete and on one mechanism.** Both halves sit on the same
   `LockedT2pMemIF`, and both are gated through real Verilog: `RfShotTx` by
   `tests/examples/test_rf_shot_tx_xsi.py`, `RfShotRx` by `tests/examples/test_rf_shot_rx_xsi.py`.
-- **The streaming family is mid-redesign.** `RfTxStream` is the finished, stream-based transmitter
-  (`plans/rf_samp_new.md` Stage 1, gated by `tests/examples/test_rf_circ_play_xsi.py`).
-  `RfSampBufRx` is the *older* BRAM-and-progress-channel receiver it is meant to replace; the
-  stream-based receiver is Stage 2 of that plan and is **not built**. `RfSampBufRx` works and is
-  gated, so it is what you use today — but read `plans/rf_samp_new.md` before building on its
-  internals.
+- **The streaming family is a transmitter.** `RfTxStream` is the finished, stream-based transmitter
+  (`plans/rf_samp_new.md` Stage 1, gated by `tests/examples/test_rf_circ_play_xsi.py`). A
+  stream-based receiver was planned (Stage 2) and is **not needed**: `RfShotRx` already captures
+  continuously. `RfSampBufRx` and `RfSampBufTx` are the *older* BRAM-and-progress-channel pair, kept
+  because `rf_blk_delay` still uses them; a new design uses `RfShotRx`.
 
 ## What follows from "no"
 
