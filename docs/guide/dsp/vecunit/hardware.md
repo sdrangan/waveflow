@@ -28,5 +28,6 @@ python -m waveflow.vecunit.report /tmp/vu_cg    # job cycles at RTL, csynth's re
 The tests: `tests/vecunit/` (every instruction against an exact-rational reference, random programs
 chained against serial, the assembler's rules, the pysim unit against the interpreter) and the RTL
 gates `pytest -m xsi tests/vecunit/test_unit_xsi.py` (a generic configuration on random jobs, CG and
-the matched filter, each RTL run bit-exact against pysim). Co-simulation cannot judge these
+the matched filter, each RTL run bit-exact against pysim; their csynth is built beforehand by
+`python -m tests.vecunit.xsi_units`, never by the test). Co-simulation cannot judge these
 free-running tasks with run-time stream-of-blocks locks; the XSI flow can.

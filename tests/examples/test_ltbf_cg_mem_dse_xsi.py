@@ -32,6 +32,16 @@ def _toolchain() -> None:
         pytest.skip("Vitis HLS not found; the XSI gate needs it")
     if not toolchain.find_vivado_path():
         pytest.skip("Vivado (xsim) not found; the XSI gate needs it")
+    _sionna()
+
+
+def _sionna() -> None:
+    """The study's antenna geometry is Sionna's (``ltbf_link.element_positions``): no scene is traced,
+    but the package must be installed."""
+    import importlib.util
+
+    if not (importlib.util.find_spec("sionna") and importlib.util.find_spec("mitsuba")):
+        pytest.skip("XSI gate prerequisite missing: Sionna RT -- pip install -e \".[sionna]\"")
 
 
 @pytest.mark.xsi

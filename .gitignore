@@ -458,3 +458,4 @@ examples/aoa_detect/impl_c12/
 # The knowledge bundle, written into the package only while a wheel or sdist is built
 # (build_backend/waveflow_build.py).
 waveflow/_kb/
+tests/vecunit/_xsi_work/

@@ -89,6 +89,7 @@ With Vitis HLS and Vivado 2025.1:
 ```bash
 python -m examples.vecunit_cg.harness --root /tmp/vu_cg --through compare --workload steady # + csynth, XSI
 python -m waveflow.vecunit.report /tmp/vu_cg
+python -m tests.vecunit.xsi_units cg cg_128                                                 # the gates' csynth (hours)
 pytest -m xsi tests/vecunit/test_unit_xsi.py                                                # the RTL gates
 python -m examples.vecunit_cg.cg_measure --root /tmp/vu_cg_m                                # the catalogue behind timing.md
 ```

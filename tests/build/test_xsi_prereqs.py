@@ -26,3 +26,27 @@ def test_a_missing_build_is_a_prerequisite_and_a_real_failure_is_not():
     assert _is_prerequisite("Source file not found: examples/rf_shot_tx/include")
     assert not _is_prerequisite("2 trace mismatches")
     assert not _is_prerequisite(None)
+
+
+def test_every_extra_build_names_a_module_and_a_tcl_that_exist():
+    """The hand-listed builds (codegen first, the rest after the DAGs) name real modules: a renamed
+    example must not leave the list running nothing."""
+    import importlib.util
+
+    from waveflow.scripts.xsi_prereqs import AFTER, BEFORE
+
+    for b in BEFORE + AFTER:
+        if b.argv:
+            assert b.argv[1] == "-m" and importlib.util.find_spec(b.argv[2]), b.label
+        else:
+            folder, tcl = b.label.split()
+            assert (ROOT / folder).is_dir() and tcl.endswith(".tcl"), b.label
+
+
+def test_a_csynth_step_under_another_name_is_found():
+    """``csynth_abs`` and ``inc_csynth`` are csynth steps too: the absolute-index builds were missed
+    when only names ending in ``csynth`` counted."""
+    from waveflow.scripts import xsi_prereqs as X
+
+    script = ROOT / "examples/rf_shot_rx/rf_shot_rx_build.py"
+    assert "csynth_abs" in X.csynth_steps(script)

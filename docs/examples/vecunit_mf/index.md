@@ -94,6 +94,7 @@ With Vitis HLS and Vivado 2025.1:
 ```bash
 python -m examples.vecunit_mf.harness --root /tmp/vu_mf --through compare --workload steady
 python -m waveflow.vecunit.report /tmp/vu_mf                              # cycles, bounds, resources
+python -m tests.vecunit.xsi_units mf mf_128                               # the gates' csynth (hours)
 pytest -m xsi tests/vecunit/test_unit_xsi.py                              # the RTL gates
 python -m examples.vecunit_mf.mf_measure --root /tmp/vu_mf_m              # the sweep: 12 runs, 5 builds
 ```

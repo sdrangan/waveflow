@@ -23,6 +23,11 @@ from waveflow.toolchain import toolchain
 def test_dselib_through_the_six_points(tmp_path):
     if not (toolchain.find_vitis_path() and toolchain.find_vivado_path()):
         pytest.skip("Vitis HLS and Vivado (xsim) are needed")
+    import importlib.util
+
+    if not (importlib.util.find_spec("sionna") and importlib.util.find_spec("mitsuba")):
+        # The study's antenna geometry is Sionna's (ltbf_link.element_positions); no scene is traced.
+        pytest.skip("XSI gate prerequisite missing: Sionna RT -- pip install -e \".[sionna]\"")
     pd = pytest.importorskip("pandas")
     from studies.dse_cg import service as sv
     from studies.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor

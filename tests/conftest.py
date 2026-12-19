@@ -380,7 +380,10 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: 654 -> 597 on 2026-12-19: the earlier aoa_detect study's (C = 8) RTL gates archived
 #: (archive/tests/examples/test_aoa_{capture,check,controller,dut,dut_real}_xsi.py, 57 gates); the paper's
 #: C = 12 gates cover the same bodies.
-WANT_XSI_GATES = 597
+#: 597 -> 592 on 2026-12-19 (a test checks; a measurement is recorded): markov's routed-area check is a
+#: record test plus an opt-in re-measure, and its tie-off comparison runs under ``-m vivado``
+#: (tests/examples/test_markov_{routes,tieoffs}.py; 3 + 2 gates).
+WANT_XSI_GATES = 592
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
