@@ -1,0 +1,146 @@
+# The guide mapped to examples
+
+**Status:** draft, 2026-12-19, for review. Follows stage 7 of `plans/examples_restructure.md`.
+
+**The idea.** Every guide section names **one** example as its worked case: the smallest current design
+that shows what the section teaches. An example that no section needs goes to `archive/`: kept for
+reference, but out of the sidebar, the knowledge base and the default tests. Where a section has no
+current example, a small new one is written when that section is next worked on, not before.
+
+The table was drawn from the links each guide page makes today (a count of `examples/<name>` per page)
+and from the review of the 25 reference examples (2026-12-19).
+
+## The verdicts in one place
+
+**Core: keep as each section's worked case**
+
+- **Patterns:** `stream_kernel`, `stream_kernel_mm`, `block_eq`, `state_toy`, `mm_fir`, `markov`,
+  `ring_stub`, `bram_access`, `rf_blk_delay`, and `stream_inband` (the one legacy example).
+- **Blocks:** `memcpy`, `ssr_fft`, `systolic`, `vecunit`, `cg_pool`, `rf_shot_tx`, `rf_shot_rx`,
+  `cpu_sched`.
+- **Showcases:** all nine stay. They are for users, and current.
+
+**Keep, but cut down or bring up to date**
+
+- `firblock`: the worked case of the resource-model and platform chapters. Trim its 12 subpages to the
+  pattern shape, and fix the link to the old `pysilicon` repository.
+- `bram_ring`: the worked case of the BRAM window (an AXI-MM slave view). Switch its readback to the
+  in-band `MemRStream`.
+- `interleaver`: the only stream of blocks (`timing/sob.md`). Collapse it to one page, and move the
+  `MemRStream` unit gate it holds next to memcpy.
+
+**Archive**
+
+| folder | why | what must move first |
+|---|---|---|
+| `regmap` | host-launched; about 47 guide links | the host-launched guide pages point to `stream_inband` |
+| `rf_loopback` | superseded by `rf_blk_delay` | rt_sounder imports it; rf_blk_delay's page links its counterexample |
+| `simdcore`, `simdcore_cg`, `simdcore_mf` | a frozen core | `docs/guide/dsp/simdcore/` is archived with them |
+| `vecmult` | an old build, no tool version on its records | the resource-model chapter points to `firblock` (or a new template) |
+| `vitis_fft` | `SsrFft` supersedes it; its records carry no tool version | the `vitis_l1/fft` chapter (6 pages) is archived with it, or kept as "wrapping vendor IP" |
+| `xbar_profile` | a census, not an example; no tests | its records stay in the platform; the script moves to `waveflow/calib` or `studies/` |
+| `rf_shot_loopback` | optional: becomes a page under `rf_shot_rx` | `rf/rfshotbuf` links it five times |
+
+**Write when a section needs it (the gaps)**
+
+| new example | for which section | size |
+|---|---|---|
+| `stream_blocks`: broadcast, framer, pass, and a demux routing results back by tag, each in a harness | `streams/` (7 pages, today only os_filterbank) | small |
+| `var_len`: a kernel whose output length depends on the data (START, items, END as a tagged union) | `schema/python/tagged_union.md`, `systems/command_response.md` | small |
+| a timeline and `estimate_system` on `stream_kernel` or `block_eq` | `timing/activity*.md`, `resource/systems.md` | an addition, not a new example |
+| the free-running basics: running a simulation, logging, and a VCD of a stream, on `stream_kernel` | `sim/`, `timing/vcd.md`, `timing/axistream.md` | page edits; today they use `stream_inband` |
+
+## The map, section by section
+
+Status: **ok**, the worked case is current; **legacy**, it is the host-launched path (`stream_inband`);
+**repoint**, it uses an example due for archiving; **gap**, there is none.
+
+### Concepts and the flow
+
+| section | what it teaches | worked case today | proposed | status |
+|---|---|---|---|---|
+| `systems/` (17 pages) | architecture, kernels, devices, command-response, the flow, pysim, RTL, verification | stream_kernel, block_eq, markov, stream_kernel_mm, memcpy, os_filterbank | the same | ok |
+| `systems/shared_kernels.md` | one kernel, several clients | os_filterbank, ring_stub | ring_stub, cg_pool | ok |
+| `systems/library.md` | the library blocks and their records | ssr_fft, systolic, vecunit, cg_pool | the same; memcpy gains adaptor records | ok |
+| `flows/units*.md` (7) | module by module: harness, calibration, composing, hostile stand-ins | memcpy, markov, stream_kernel_mm | the same | ok |
+| `flows/sequential*.md`, `flows/board_packaging.md` | the sequential flow, board packaging | regmap | stream_inband | legacy, repoint |
+| `flows/parametrization.md` | `HwParam` | stream_inband | stream_kernel | repoint |
+
+### Building blocks
+
+| section | what it teaches | worked case today | proposed | status |
+|---|---|---|---|---|
+| `schema/python/` (8) | fields, lists, arrays, unions, fixed point, complex | snippets, stream_inband | snippets; `var_len` for tagged unions | gap (tagged union) |
+| `schema/hls/` (4) | serialization, codegen, test data | none | stream_kernel | gap (a link only) |
+| `streams/` (7) | arbiter, broadcast, demux, dispatch, framer, pass | os_filterbank (a showcase) | `stream_blocks` (new); cg_pool for dispatch | gap |
+| `interface/primitive/` (5) | FIFO, AXI-Stream, BRAM interface | bram_access, stream_inband | bram_access, stream_kernel | ok |
+| `interface/axi_mm/` (10) | memory adaptors, slave views, crossbar, register maps | mm_fir, memcpy, bram_ring, markov, interleaver | mm_fir, memcpy, bram_ring, markov | ok (bram_ring to update) |
+| `memory/` (4) | HwState, MemMgr, MemoryMod | snippets, state_toy | the same | ok |
+| `rf/rfdc/` (11) | the converters and their edges | rf_loopback, rf_blk_delay | rf_blk_delay | repoint |
+| `rf/rfshotbuf/`, `rf/rfstreambuf/` | the shot and stream buffers | rf_shot_tx, rf_shot_rx, rf_shot_loopback, gates | the same | ok |
+| `rf/rfenv/` | the ray-traced channel | rt_sounder | rt_sounder | ok |
+| `cpu/` (4) | the processor model | cpu_sched | cpu_sched, its accelerator made free-running | repoint (it imports regmap) |
+
+### DSP blocks
+
+| section | worked case today | proposed | status |
+|---|---|---|---|
+| `dsp/ssr_fft/` (8) | ssr_fft | ssr_fft | ok |
+| `dsp/systolic/` (4) | systolic | systolic | ok |
+| `dsp/vecunit/` (10) | vecunit, vecunit_cg, vecunit_mf | the same | ok |
+| `dsp/simdcore/` (3), `dsp/legacy/` (2) | simdcore*, mimo_cg | archive with the code | archive |
+| `vitis_l1/fft/` (6) | vitis_fft | archive, or keep as the vendor-IP case | decide |
+
+### Code generation and HLS
+
+| section | what it teaches | worked case today | proposed | status |
+|---|---|---|---|---|
+| `comp_codegen/freerunning*.md` (3) | a free-running kernel and composite in HLS | snippets/toy, memcpy, block_eq | the same | ok |
+| `comp_codegen/` host-launched pages (`hostactivated`, `host_launch`, `testbench`, `automatic`, `codegen`, `interface`, `structure`) | the host-launched kernel and its sequential testbench | regmap (20 links) | stream_inband; the pages under Legacy flows | legacy, repoint |
+| `comp_codegen/rtl_module.md` | a module realized as Verilog | bram_access | bram_access | ok |
+| `comp_codegen/xsi_tb.md` | the XSI testbench | state_toy | state_toy | ok |
+| `custom_hooks/` (9) | hand-written bodies: block, stream, complex, body-only | regmap, stream_inband, block_scale, fft_corr, firblock | the host-launched hooks under Legacy; complex stays on fft_corr and firblock | legacy, repoint |
+| `vectorization/python/` (6) | lane packing in Python | snippets/basic_vec | the same | ok |
+| `vectorization/hls/` (6) | loop patterns for HLS bodies | mm_fir, markov, fft_corr | the same | ok |
+
+### Timing, resources, calibration
+
+| section | what it teaches | worked case today | proposed | status |
+|---|---|---|---|---|
+| `timing/` trace pages (`trace_steps`, `trace_pitfalls`, `aximm`, `activity`) | RTL traces and bursts | memcpy, snippets/timing | the same | ok |
+| `timing/vcd.md`, `axistream.md`, `cosim_timing.md` | a cosim VCD of a stream | stream_inband | stream_kernel (an XSI trace) | legacy, repoint |
+| `timing/sob.md` | a stream of blocks | interleaver | interleaver (cut down) | ok |
+| `timing/activity_trace.md` | pysim and RTL activity side by side | stream_inband | stream_kernel or block_eq, with a timeline | repoint |
+| `timing_model/` (14) | timed phases, fitting, composites, the mem-stream residual | stream_inband, os_filterbank, memcpy, fft_corr | stream_kernel for the phase and fit pages | repoint (fit, timed_phases) |
+| `calib/` (8) | records, models, the corpus | vecmult (one link) | memcpy or ssr_fft | repoint |
+| `resource_model/` (9) | fitting and predicting resources | vecmult (9 links), firblock | firblock, or a new template | repoint |
+| `resource/` (5) | csynth reports, composites, systems | firblock, markov, mm_fir | the same, plus `estimate_system` on block_eq | gap (estimate_system) |
+| `platform/` (5) | platforms and their records | memcpy, firblock | the same | ok |
+
+### Tools
+
+| section | worked case today | proposed | status |
+|---|---|---|---|
+| `build/` (13) | stream_inband (12 links), markov, memcpy, vecmult, interleaver | stream_inband for the Vitis/TCL pages (legacy); `sweep.md` from vecmult to ssr_fft or systolic | repoint (sweep) |
+| `sim/` (7) | stream_inband, memcpy | stream_kernel | repoint |
+| `ai_tooling/`, `dse/`, `installation/`, `developer/` | no example needed | none | ok |
+
+## What it costs
+
+- **Archive** (mechanical, a session): move the folders to `archive/`, exclude them from the sidebar,
+  the knowledge base and the default tests, and repoint links with the stage-7 script. First,
+  rt_sounder off rf_loopback and cpu_sched off regmap: a session each.
+- **Repoint the legacy pages** (a session): the host-launched pages move under Legacy flows and point
+  to `stream_inband`.
+- **Repoint the basics to `stream_kernel`** (sim, timing VCD, parametrization, timing-model fit): page
+  edits, a session or two. Some need a trace run of stream_kernel at RTL (Vitis 2025.1, on your machine).
+- **Resource model** off vecmult: firblock already has a resource fit (`resource_fit.md`); if not enough, a small template.
+- **New examples** (`stream_blocks`, `var_len`): a session each, when their sections are worked on.
+
+## To decide
+
+1. `vitis_fft` and its six-page chapter: archive, or keep as the one case of wrapping vendor IP?
+2. `rf_shot_loopback`: keep, or fold into `rf_shot_rx` as a page?
+3. The host-launched codegen and hook pages: move under Legacy flows (pointing to `stream_inband`), or
+   archive with regmap?
+4. The order: blockers and archive first, then the gaps by chapter?
