@@ -10,13 +10,14 @@ summary: "Getting a number out: predict for one module, compose for a hierarchy.
 
 ## One module
 
-Once the `add_rm` method of a `HwModule` is defined, we can use the `predict` method to estimate the resources consumed by  a particular configuration.  For example, in the [vector multiplier example](../../examples/vecmult/):
+Once the `add_rm` method of a `HwModule` is defined, we can use the `predict` method to estimate the resources consumed by  a particular configuration.  For example, the compute stage of [`fir_block`](../../examples/firblock/resource_model.md), on its committed records (`zynq7020_bfm_100mhz`: xc7z020 at 100 MHz):
 
 ```python
-top = elaborate(VecMult, {"dwid": 64, "vlen": 4096}, name="vec_mult")
-top.add_rm(platform)
-top.resource_model.predict(top)
-# {'lut': 1370, 'ff': 598, 'dsp': 4, 'bram': 4, 'uram': 0, 'srl': 0}
+comp = elaborate(FirCompute, {"mem_dwidth": 32, "ntap": 32, "samp_w": 16, "samp_i": 2,
+                              "unroll_lane": False}, name="compute")
+comp.add_rm(platform)
+comp.resource_model.predict(comp)
+# {'dsp': 32, 'bram': 0, 'uram': 0, 'srl': 0, 'lut': 4390, 'ff': 7461}
 ```
 
 `predict` takes the **component**, not a feature vector — see
@@ -77,7 +78,9 @@ realizations at each width.
 > The term can be **negative** when HLS shares logic across a module boundary. Nothing clamps it. A
 > negative own-cost is information rather than an error — it is exactly the cross-block surprise that
 > whole-design synthesis exists to catch, and it is invisible if modules are only ever measured
-> standalone. `VecMult` shows a small one: `lut: -2`.
+> standalone. The single-task vector multiply this chapter used to follow (archived) measured one of
+`lut: -2` at every one of its 16 points; its records are a test fixture
+(`tests/fixtures/calib/zynq7020_vecmult`).
 
 ## Confidence
 
@@ -91,22 +94,22 @@ Every model returns a `Confidence` beside its counters, and a composed estimate 
 | `EXTRAPOLATED` | outside it — and what you cross on the way out is usually a *regime boundary*   |
 | `UNCALIBRATED` | no fit backs this number                                                          |
 
-A `VitisResourceModel` illustrates why the weakest link is the right rule. Two of its counters are
-zero-parameter rules that reproduce every measurement; two are regressions. The composed verdict is
-**`INTERPOLATED`**, not `EXACT`:
+`fir_block` illustrates why the weakest link is the right rule. Four of its five modules are
+measured directly (`EXACT`), and so are `FirCompute`'s DSP and BRAM, from zero-parameter rules; its LUT
+and FF are regressions. The composed verdict is **`INTERPOLATED`**, not `EXACT`:
 
 ```text
-total   {'lut': 1370, 'ff': 597, 'dsp': 4, 'bram': 4}
+total   {'lut': 9336, 'ff': 11453, 'dsp': 32, 'bram': 2, 'uram': 0, 'srl': 0}
 level   INTERPOLATED
-weakest [('vec_mult', 'VecMult')]
+weakest [('fir_block.fir_block_compute', 'FirCompute')]
 ```
 
 An estimate reporting `EXACT` while half of it is a fit would be the most misleading thing this layer
 could do.
 
-The facts carry the reasons, not just the level — for that module: *"lut: form reproduces all 15
-calibration points exactly (4 free parameters); ff: inside the calibrated region; worst residual on
-the corpus was 1.3%"*.
+The facts carry the reasons, not just the level — for that module: *"lut: inside the calibrated
+region; worst residual on the corpus was 22.5%"*, and the same for `ff` at 19.1%, each over its 26
+points.
 
 `EXTRAPOLATED` deserves particular attention on this axis. Leaving the measured region usually means
 crossing a *binding* threshold — DSP-versus-LUT inference, block-RAM-versus-LUTRAM partitioning — and

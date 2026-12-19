@@ -3,8 +3,8 @@ title: VitisResourceModel
 parent: Resource Models
 nav_order: 5
 audience: python
-api: [VitisResourceModel, DesignStructure, MultGroup, MemArray, PerLane, Crossbar, Counter, ReductionTree, LutFfBasis, dsp_count, bram_estimate, lutram_luts, device_for, require_same_device]
-summary: "The default model kind for an AMD/Xilinx target, field by field. A design declares what it contains as a DesignStructure: multiplier groups and partitioned arrays, which device rules price exactly with no free parameters, plus a LutFfBasis naming the quantities LUT and FF are allowed to grow in. Includes how to choose those terms — when you need LW, when you need LW-squared, and when the log2 refinement earns its keep — and how the fit holds out both the counted part and the regimes a counter has no rule for."
+api: [VitisResourceModel, DesignStructure, MultGroup, PerLane, Crossbar, Counter, ReductionTree, LutFfBasis, dsp_count, dsp_per_mult, bram_estimate, fifo_blocks, lutram_luts, device_for, require_same_device]
+summary: "The default model kind for an AMD/Xilinx target, field by field. A design declares what it contains as a DesignStructure: multiplier groups, which a device rule prices, the block RAM, UltraRAM and LUTRAM it counts itself with plain calls to the device rules (bram_estimate, fifo_blocks, lutram_luts), and a LutFfBasis naming the quantities LUT and FF are allowed to grow in. Includes a table of basis terms to start from, how to choose among them, and how the fit holds out the counted part."
 ---
 
 # `VitisResourceModel`
@@ -17,23 +17,48 @@ follow.
 
 `resource_structure()` is an ordinary method on the **module**, declared beside `kernel_task()` —
 because it is a fact about the *design* rather than about any model of it. The multiplies and the
-`ARRAY_PARTITION` factor are true whether or not anyone ever estimates resources, and keeping the
-declaration next to the body it describes is what stops the two drifting.
+buffers are true whether or not anyone ever estimates resources, and keeping the declaration next to
+the body it describes is what stops the two drifting.
+
+`FirCompute`, the fitted module of [`fir_block`](../../examples/firblock/resource_model.md):
 
 ```python
 def resource_structure(self):
-    lw = self.lw
+    ntap, samp_w = int(self.ntap), int(self.samp_w)
+    n_mult = n_multipliers(ntap, samp_w, int(self.mem_dwidth), bool(self.unroll_lane))
+    acc_bits = 2 * samp_w + math.ceil(math.log2(max(2, ntap)))
+    delay_entries = ntap + (lw - 1 if self.unroll_lane else 0)
     return DesignStructure(
-        multipliers  = [MultGroup(count=lw, operand_bits=16)],                # -> dsp
-        memories     = [MemArray(banks=lw, depth=math.ceil(self.vlen / lw),   # -> bram
-                                 elem_bits=16)],                              #    or lut
-        lut_ff_basis = LutFfBasis(bases=[lw, lw ** 2]),                       # -> lut, ff
+        multipliers=[MultGroup(count=n_mult, operand_bits=samp_w)],          # -> dsp
+        # no bram: the taps and the delay line are partitioned into registers
+        lut_ff_basis=LutFfBasis(                                              # -> lut, ff
+            bases=[n_mult, samp_w * (ntap + delay_entries), n_mult * acc_bits],
+            names=("n_mult", "store_bits", "mac_bits")),
     )
 ```
 
-Three fields, in two groups: the first two are **counted** by device rules with no free parameters,
-the third states the **shape** of what is left over so it can be regressed. Nothing else is required,
-and a module that never overrides `resource_structure` fails loudly rather than deriving nothing.
+A design with memory counts it in the same declaration, with plain calls to the device rules:
+
+```python
+from waveflow.calib.device_rules import bram_estimate, fifo_blocks, lutram_luts
+
+def resource_structure(self):
+    part = self.PART
+    buf = bram_estimate(self.lw, math.ceil(self.depth / self.lw), 24, part)   # a partitioned buffer
+    return DesignStructure(
+        multipliers=[MultGroup(count=self.lw, operand_bits=18)],
+        bram=buf.blocks + fifo_blocks(512, 64, part),                          # + one deep FIFO
+        lutram_luts=lutram_luts(self.lw, math.ceil(self.depth / self.lw), 24, part)
+                    if buf.binding == "lutram" else 0,
+        lut_ff_basis=LutFfBasis(bases=[self.lw, math.log2(self.depth)],
+                                names=("lanes", "addr_bits")),
+    )
+```
+
+Two groups of fields: the **counted** ones (`multipliers`, `bram`, `uram`, `lutram_luts`) carry no free
+parameters, and `lut_ff_basis` states the **shape** of what is left over so it can be regressed.
+Nothing else is required, and a module that never overrides `resource_structure` fails loudly rather
+than deriving nothing.
 
 ## The counted half
 
@@ -49,21 +74,35 @@ different widths — a coefficient multiply and an address multiply, say — dec
 rather than averaging them, since the DSP cost per multiply is a step function of width and an average
 lands between steps.
 
-### `MemArray(banks, depth, elem_bits, uram=False)` → `bram` **or** `lut`
+### `bram`, `uram`, `lutram_luts` → counted by you, with the rules {#counting-memory}
 
-| field | what it is | where you get it |
+Memory is counted by the author, not declared to a wrapper: you wrote the buffers, so you know how many
+there are, how they are partitioned and which are FIFOs, and a call per buffer says it in the module's
+own words. The rules (below) supply what you should not have to know: the block shapes, the rounding,
+and where HLS stops using a block at all.
+
+| field | what it is | count it with |
+|---|---|---|
+| `bram` | 18K blocks (a BRAM36 is two) | `bram_estimate(banks, depth, elem_bits, part).blocks` per array; `fifo_blocks(depth, bits, part)` per `hls::stream` |
+| `uram` | UltraRAM blocks | your own count, only where a `BIND_STORAGE` pragma asks for URAM |
+| `lutram_luts` | LUTs spent on storage HLS put in distributed RAM | `lutram_luts(banks, depth, elem_bits, part)` for an array whose `bram_estimate(...).binding` is `"lutram"` |
+
+The arguments are facts whoever wrote the body already knows:
+
+| argument | what it is | where you get it |
 |---|---|---|
 | `banks` | the `ARRAY_PARTITION` factor | the pragma, directly. An unpartitioned array is `banks=1` |
-| `depth` | entries **per bank** | `ceil(extent / banks)` — every bank is allocated to the deepest |
+| `depth` | entries **per bank** | `ceil(extent / banks)` — every bank is allocated to the deepest. A stream-of-blocks buffer is its halves × its words |
 | `elem_bits` | width of one element | the array's element type |
-| `uram` | bind to UltraRAM | `True` only if you wrote a `BIND_STORAGE` pragma saying so |
+| `depth, bits` of a FIFO | the stream's `DEPTH` pragma and its word width | the declaration |
 
-Those numbers price the array **whichever primitive it lands in** — see
-[the device rules](#the-device-rules) below. You do not choose between them and you do not declare the
-threshold; a bank too shallow for a block simply starts being priced by `lutram_luts` instead.
+A fully partitioned array is in registers, and counts nothing here: its bits are a fabric term
+(`store_bits` above). Declaring no `bram` is then the **assertion** that the design holds none — a
+configuration that spilled into a block shows up as a failure rather than passing unnoticed.
 
-Note what is **not** in either declaration: no port widths, no block shapes, no thresholds. Only facts
-whoever wrote the body already knows, because they wrote them.
+`lutram_luts` is subtracted from a `lut` measurement before the fit and added back to its prediction,
+so a design that straddles the threshold needs no points excluded (see
+[how the fit works](#how-the-fit-works)).
 
 ## The fitted half: `LutFfBasis`
 
@@ -77,76 +116,81 @@ LUT and FF have no device rule, and the reason decides the whole design of this 
 So you state the **shape** rather than the cost:
 
 ```python
-lut_ff_basis = LutFfBasis(bases=[lw, lw ** 2], names=("lw", "lw2"))
+lut_ff_basis = LutFfBasis(bases=[n_mult, store_bits, mac_bits],
+                          names=("n_mult", "store_bits", "mac_bits"))
 ```
 
 | field | what it is |
 |---|---|
 | `bases` | the term **values** at this configuration, evaluated by the module that knows its own parameters. Any Python expression |
-| `names` | optional labels, so a fitted formula reads `c1·lw2` rather than `c1·b1`. Defaults to `b0`, `b1`, … |
+| `names` | optional labels, so a fitted formula reads `c1·store_bits` rather than `c1·b1`. Defaults to `b0`, `b1`, … |
 
 The model fits `c0 + c1·bases[0] + c2·bases[1] + …` per counter and finds the coefficients itself.
 **Do not declare a constant term**: every regression carries an intercept already, and a column of
-ones would be collinear with it.
+ones would be collinear with it. A counter may use a subset of the terms (`fit_basis` in
+[binding](./getrm.md)); `FirCompute`'s FF uses two of its three.
 
 ### Choosing the terms {#choosing-terms}
 
 This is the only genuinely open decision in the declaration, so it is worth doing deliberately. Each
-term stands for a structure with a known growth law:
+term stands for a structure with a known growth law. Start from the rows that describe your body:
 
 | term | the structure it stands for | declare it when |
 |---|---|---|
 | *(intercept)* | control that does not scale — an FSM, a command decode, handshakes | **never** — it is automatic |
-| `LW` | anything replicated **once per lane** | almost always, in a vectorized design |
-| `log2(N)` | a counter or address register naming one of `N` items | the design indexes a large array or counts to a parameterized bound |
+| `lanes` (`LW`) | anything replicated **once per lane**: adders, comparators, enables, per-lane registers | a loop is unrolled `LW` times — almost every vectorized design |
+| `n_mult` | the registers and glue around each multiplier | the design multiplies; often the same as `lanes` |
+| `mac_bits` = `n_mult × acc_bits` | accumulator and pipeline registers, at their width | multiply-accumulates, where the accumulator width moves with a parameter |
+| `store_bits` | an array partitioned into **registers**, in bits | an array is fully partitioned (it counts no `bram`) |
+| `addr_bits` = `log2(depth)` | a counter or address register over `depth` items | the design indexes a buffer or counts to a parameterized bound |
+| `fifo_bits` | FIFOs too small for a block: shift registers and flip-flops | `fifo_blocks` returns 0 for streams whose depth × width moves with a parameter |
 | `LW²` | **any-to-any routing** — a lane's data can reach any position | an index into the lanes is a **runtime** value |
 | `LW²·log2(LW)` | the *select depth* of that same routing | you already have `LW²` and it is not enough |
 
-The three lane terms, in order of how often it is wrong to omit them:
+`fir_block` uses `n_mult`, `store_bits` and `mac_bits`: partitioned taps and a delay line, and a MAC
+per multiplier. Three notes on the lane terms, in order of how often it is wrong to omit them:
 
 **`LW` — the default.** If a loop is unrolled `LW` times there are `LW` copies of whatever is inside
-it: adders, comparators, enables, per-lane registers. Nearly every vectorized design needs this term,
-and a design needing *only* this term is one whose cost is linear in throughput — the comfortable
+it. A design needing *only* this term is one whose cost is linear in throughput — the comfortable
 case.
 
 **`LW²` — the one people miss.** Ask whether any index into your lanes is decided at runtime. If a
 beat can place a variable number of lanes at variable positions, the hardware contains a
 variable-position mux, and an `LW`-input `LW`-output routing network has `~LW²` switch points. This is
 why a design offering a runtime length costs *quadratically* in lane count while an otherwise
-identical fixed-length design costs linearly. Omitting it does not give a slightly-off model; on
-`VecMult` it gives a [43 % one](../../examples/vecmult/resmodfit.md#why-the-obvious-features-fail),
-because a quadratic cost cannot be approximated by a line across an 8× range of `LW`.
+identical fixed-length design costs linearly. Omitting it does not give a slightly-off model: a
+quadratic cost cannot be approximated by a line across an 8× range of `LW`.
 
 **`LW²·log2(LW)` — the refinement.** Each of those `LW`-way muxes needs `log2(LW)` select bits, so the
 network has depth as well as width. This is the second-order correction to `LW²` rather than an
-independent structure — **so reach for it only after `LW²` alone proves insufficient.** On `VecMult`,
-`[LW, LW²]` already fits LUT to 0.25 % held out but FF to only 10.4 %; adding the third term takes FF
-to 1.7 % and LUT to exact.
+independent structure — **so reach for it only after `LW²` alone proves insufficient** on held-out
+points.
 
 {: .warning }
 > **The two quadratic terms are nearly collinear** over any small range of `LW`, with a consequence
-> you must not trip over: their fitted coefficients are **not individually meaningful**. On `VecMult`
-> the FF coefficients alternate in sign and the model still predicts well. Read the prediction, not
-> the coefficients — and never conclude from a negative coefficient that a structure has negative cost.
+> you must not trip over: their fitted coefficients are **not individually meaningful**, and may
+> alternate in sign while the model still predicts well. Read the prediction, not the coefficients —
+> and never conclude from a negative coefficient that a structure has negative cost.
 
 ### How the fit works {#how-the-fit-works}
 
 Ordinary linear least squares in the declared terms, per counter, with three refinements that matter:
 
-**The counted part is held out.** Where a device rule already accounts for part of a counter,
+**The counted part is held out.** Where the declaration already accounts for part of a counter,
 `derived_offset` subtracts it from the measurement before fitting and adds it back when predicting —
 so the regression only ever models the fabric it is actually responsible for. The one case today is
-storage that landed in distributed RAM: `lut` has that rule, so a LUTRAM-regime point contributes a
-usable measurement instead of a contaminating one.
+`lutram_luts`: storage that landed in distributed RAM contributes a usable `lut` measurement instead of
+a contaminating one.
 
 **Rows are chosen per counter, not per corpus.** `fit_rows(df, counter)` decides which measurements a
-given counter learns from. The default drops LUTRAM-regime rows from every fitted counter *except*
-`lut`, because those counters have no rule for what moved and the row therefore describes hardware
-their basis cannot express. It is a **no-op** for a corpus that does not straddle the boundary.
+given counter learns from. Where a corpus records `lutram_luts`, the rows that hold some are dropped
+from every fitted counter *except* `lut`, because those counters have no rule for what moved and the
+row therefore describes hardware their basis cannot express. It is a **no-op** for a corpus that does
+not straddle the boundary.
 
 **Validation is held out, always.** Fitted on all your points, even a wrong basis looks good — a model
 with as many terms as measurements interpolates them exactly and predicts nothing. Leave-one-out is
-the honest number, and it is what every figure above is quoted in.
+the honest number; [`fir_block`'s fit](../../examples/firblock/resource_fit.md) quotes it.
 
 {: .note }
 > **Terms are not free.** Each is another coefficient to determine, so it needs more measurements to
@@ -160,26 +204,19 @@ This decides whether the model generalizes, and it has one rule:
 
 > **Declare the quantity the hardware is built from, not the one the caller passes in.**
 
-`VecMult` has two lengths and only one of them is hardware:
+`FirCompute` has two lengths and only one of them is hardware:
 
 | | | declared? |
 |---|---|---|
-| `vlen` | a `HwParam` — the **compile-time bound** on the buffer | **yes** — it sizes the array |
-| `n` | a field in the runtime command | **no** — it costs nothing in area |
+| `ntap` | a `HwParam` — the **compile-time** tap count, which sizes the arrays and the multipliers | **yes** |
+| `n` | a field in the runtime command (`FirCmd`) — the block length | **no** — it costs nothing in area |
 
-A design fed only short vectors still pays for the bound it was built with. Declaring `n` would model
-a *workload*; declaring `vlen` models the *circuit*. The distinction is checkable:
+A design fed only short blocks still pays for the hardware it was built with. Declaring `n` would model
+a *workload*; declaring `ntap` models the *circuit*.
 
-```python
-def test_runtime_length_does_not_change_the_hardware():
-    a = elaborate(VecMult, {"dwid": 64, "vlen": 1024}, name="a")
-    b = elaborate(VecMult, {"dwid": 64, "vlen": 1024}, name="b")
-    assert structure_signature(a) == structure_signature(b)
-```
-
-Equally, a **derived** quantity usually beats a raw parameter. `VecMult` bases its terms on `lw`
-rather than `dwid`, because the lane count is what replicates — and it stays right if the sample width
-ever changes.
+Equally, a **derived** quantity usually beats a raw parameter. `FirCompute` bases its terms on
+`n_mult` and `store_bits` rather than on `mem_dwidth` and `unroll_lane`, because those are what
+replicate — and one basis then spans both of its kernel bodies.
 
 ## The device rules
 
@@ -191,6 +228,7 @@ simply wrong on the other.
 
 ```python
 dsp_count(n_mult, operand_bits, part) -> int
+dsp_per_mult(operand_bits, part) -> float
 ```
 
 Three regimes, from the port geometry alone:
@@ -208,12 +246,17 @@ Rounds up once at the end, so a lone packed multiply still costs a whole DSP.
 
 ```python
 bram_estimate(n_banks, depth, elem_bits, part) -> BramEstimate(blocks, binding, ...)
+fifo_blocks(depth, bits, part) -> int
 ```
 
-Three things the rule knows and a design should not have to:
+Three things the rules know and a design should not have to:
 
 **A block has legal port shapes, not a bit budget.** 16-bit elements use the ×18 shape, so one BRAM18
-holds **1024** entries — not `18432/16 = 1152`.
+holds **1024** entries — not `18432/16 = 1152`. On UltraScale+ the tool takes whichever legal shape
+costs fewest blocks: a bank of 4,096 × 24 bits is three columns of 2K × 9, **6** blocks, not two of
+1K × 18 (8) — Vitis HLS 2025.1 on xczu48dr, the systolic engine's buffers
+([`waveflow/linalg/cost.py`](../dsp/systolic/index.md), exact on its 23 calibration points). On
+7-series the narrowest port that holds an element is used, with columns of the widest beyond it.
 
 **Each bank rounds up independently.** That ceiling is the whole law:
 
@@ -227,17 +270,13 @@ partitioning free). A grid that samples only one of them will validate a law it 
 
 **Below a threshold HLS declines block RAM entirely.** Measured on xc7z020: a bank of **1008 bits goes
 to LUTRAM, 1024 goes to block RAM**. So the rule returns `blocks=0` with `binding="lutram"` — a
-*predicted regime*, not an unmodelled corner.
+*predicted regime*, not an unmodelled corner. A FIFO of 1,024 bits or less, or two deep, goes to shift
+registers and flip-flops: `fifo_blocks` returns 0 (2025.1, xczu48dr).
 
 {: .warning }
-> The rule reports a **binding**, not just a number, and says `uncertain` in the band between the two
-> measured points rather than picking a side. A caller that needs a count and a caller that needs a
-> confidence want different things, and collapsing them is how an under-determined band becomes a
-> confident wrong answer.
->
-> One limit it states about itself: with a single element width, the corpus behind it cannot
-> distinguish "depth ≥ 64" from "bits ≥ 1024" — they coincide at every measured point. It is written
-> in bits because 1024 is the round number; confirming that needs a second element width.
+> The rule reports a **binding**, not just a number, and says `uncertain` in a band between two
+> measured points rather than picking a side. Read it when you count: an array in that band is a guess
+> either way, and the module's comment is the place to say which side you took.
 
 ### LUTRAM
 
@@ -246,7 +285,7 @@ lutram_luts(n_banks, depth, elem_bits, part) -> int
 ```
 
 `bram_estimate` returning `blocks=0` is only half an answer: the storage did not disappear, it moved
-into fabric. This prices it, from the **same three declared numbers** and with zero fitted parameters:
+into fabric. This prices it, from the **same three numbers** and with zero fitted parameters:
 
 ```text
 LUTs = n_banks × depth × elem_bits / 64
@@ -255,24 +294,19 @@ LUTs = n_banks × depth × elem_bits / 64
 A SLICEM LUT6 is a 64×1 RAM, so distributed RAM is as countable as a block. Note there is **no
 per-bank ceiling** here, and that asymmetry with `bram_estimate` is measured rather than assumed — a
 LUT6 splits into two 32×1 RAMs, so shallow banks share one instead of each claiming their own.
-Rounding per bank would cost 256 at a 16-bank, 32-deep, 16-bit array where the measured truth is 128.
-
-The payoff is that a design straddling the threshold does not need points excluded from its fit: the
-LUTRAM contribution is subtracted from the measurement before fitting and added back when predicting,
-so the regression only ever models the fabric it is responsible for. See
-[VecMult's corner](../../examples/vecmult/resmodfit.md#lutram-luts) for the verification.
+Rounding per bank would cost 256 at a 16-bank, 32-deep, 16-bit array where the measured truth is 128
+(xc7z020, 2025.1; the table is in the rule's docstring).
 
 {: .warning }
-> **Flip-flops are deliberately not modelled here.** Measured at the corner, the FF cost is *flat in
-> depth* — the same at 8192 bits and at 4096 — so it is per-lane registering rather than storage, and
-> the available lane counts did not determine a form. A design straddling the threshold should expect
-> LUT to be exact and FF to carry the regime error.
+> **Flip-flops are deliberately not modelled here.** Measured at that corner, the FF cost is *flat in
+> depth* — the same at 8192 bits and at 4096 — so it is per-lane registering rather than storage. A
+> design straddling the threshold should expect LUT to be exact and FF to carry the regime error.
 
 ### URAM and SRL
 
-`uram` is a **declared** counter, predicted 0 unless a `MemArray(uram=True)` asks for it — because
-URAM binding is a design decision (`BIND_STORAGE`), not a device choice. Predicting zero is different
-from omitting the counter, and the difference matters: an omitted counter contributes silently.
+`uram` predicts 0 unless the declaration counts some — because URAM binding is a design decision
+(`BIND_STORAGE`), not a device choice. Predicting zero is different from omitting the counter, and the
+difference matters: an omitted counter contributes silently.
 
 `srl` is *subsumed*. It is not a separate primitive — it is a LUT in a `SLICEM` spent as a shift
 register — so the LUT figures the model is fitted against already account for it.
@@ -295,9 +329,10 @@ the wrong one"* is the subtler case, and it invalidates the fitted half as well 
 
 | counter | from | free parameters |
 |---|---|---|
-| `dsp`, `bram`, `uram` | declared structure + device rules | **0** |
+| `dsp` | `MultGroup`s and the DSP rule | **0** |
+| `bram`, `uram` | the author's count, with the BRAM rules | **0** |
 | `srl` | subsumed into `lut` | — |
-| `lut` | `lutram_luts` for any array in the LUTRAM regime, **plus** a regression for the rest | yes, for the fabric part |
+| `lut` | `lutram_luts` as counted, **plus** a regression for the rest | yes, for the fabric part |
 | `ff` | regression on the declared fabric terms | yes |
 
 Anything outside that — an ASIC platform's `cell_area`, say — is reported by name in the confidence
@@ -335,6 +370,6 @@ in arithmetic. It remains supported because the mapping above is genuinely the r
 
 - [FPGA resources](../resource/xilinx.md) — what these primitives are, and the DSP48E1 geometry the
   rules rest on.
-- [The VecMult example](../../examples/vecmult/vitis_resmod.md) — this page's contents as a walkthrough:
-  what the class does for you, and where each declared number is read off the kernel body. Its
-  [next page](../../examples/vecmult/resmodfit.md) has the measured numbers.
+- [The `fir_block` resource model](../../examples/firblock/resource_model.md) — this page's contents on
+  a real design: where each declared number is read off the kernel body, and how a composite sums its
+  children. Its [fit page](../../examples/firblock/resource_fit.md) has the measured numbers.

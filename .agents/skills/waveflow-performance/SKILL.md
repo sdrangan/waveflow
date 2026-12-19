@@ -105,6 +105,44 @@ while the span is open.
 statuses come within 0.14% of the RTL (`docs/examples/fft_corr/calibration.md`). Copy its shapes.
 `os_filterbank` does the same around a shared FFT.
 
+## A resource model for your own module
+
+A module that will be priced at configurations nobody synthesized gets a `VitisResourceModel`
+(`resource_model/vitis.md`; `fir_block`'s `FirCompute` is the worked case,
+`docs/examples/firblock/resource_model.md`). Its `resource_structure()` sits beside the body and
+returns a `DesignStructure` with two halves:
+
+- **Counted, no free parameters.** `multipliers=[MultGroup(count, operand_bits)]` for DSPs. Block RAM,
+  UltraRAM and LUTRAM you count yourself, with a plain call per buffer you wrote:
+  `bram_estimate(banks, depth_per_bank, elem_bits, part).blocks` for an array (its `.binding` says
+  `"lutram"` below the threshold, then count `lutram_luts(...)` instead), `fifo_blocks(depth, bits,
+  part)` for each `hls::stream`, a URAM count only where a `BIND_STORAGE` pragma asks for it. Pass
+  the sums as `bram=`, `uram=`, `lutram_luts=`. A fully partitioned array is registers, not a block:
+  count none, and put its bits in the basis. Do not write a memory wrapper of your own.
+- **Fitted.** `lut_ff_basis=LutFfBasis(bases=[...], names=(...))` for LUT and FF, regressed per
+  counter on the sweep's records. Start from the terms that describe your body, with no constant
+  (the intercept is automatic):
+
+| term | stands for | when |
+|---|---|---|
+| `lanes` (`LW`) | logic replicated per lane | a loop unrolled `LW` times |
+| `n_mult` | the registers and glue around each multiplier | the design multiplies |
+| `n_mult * acc_bits` | accumulator and pipeline registers at their width | multiply-accumulate; the accumulator widens with a parameter |
+| `store_bits` | arrays partitioned into registers, in bits | a fully partitioned array |
+| `log2(depth)` | address registers and counters | the body indexes a buffer or counts to a parameter |
+| bits of FIFOs under a block | shift registers | `fifo_blocks` returns 0 for streams that scale with a parameter |
+| `LW**2` | any-to-any lane routing | an index into the lanes is decided at run time |
+| `LW**2 * log2(LW)` | the routing's select depth | only after `LW**2` alone misses on held-out points |
+
+  Use the quantities the hardware is built from (a `HwParam`, a derived lane or multiplier count),
+  never a runtime command field. Keep a term only if it lowers the **leave-one-out** error, not the
+  in-sample fit, and give each counter its own subset when they grow differently (`fit_basis`).
+  Read predictions, not coefficients: the two quadratic terms are collinear.
+
+Count with the part's rules (`waveflow.calib.device_rules`, keyed on the part): on UltraScale+ the
+BRAM layout is the cheapest legal shape, measured with Vitis HLS 2025.1 on xczu48dr. Then sweep
+(`build/sweep.md`), fit (`resource_model/fit.md`) and check through `compose`.
+
 ## Timed before RTL: a plan
 
 From an open question (`waveflow-architecture`, *From the answer to the brief*) the design is timed in

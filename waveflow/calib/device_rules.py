@@ -11,7 +11,7 @@ A resource *prior* is a formula rather than a fit, and its content splits cleanl
 
 This module owns the second half, so a model author supplies only the first.  Before it existed the
 DSP48E1 geometry lived in ``examples/fir_block/fir_block_resource.py`` and the BRAM18 geometry in
-``examples/vecmult/vecmult_corpus.py`` -- two private copies of the same part, with nothing keeping
+``examples/vecmult/vecmult_corpus.py`` (now in ``archive/``) -- two private copies of the same part, with nothing keeping
 them honest and a third copy accruing in prose on a docs page.
 
 Rules are keyed on the **part**, because that is what they are properties of: a DSP48E1 is 25x18 and
@@ -331,7 +331,7 @@ def lutram_luts(n_banks: int, depth: int, elem_bits: int, part: "str | None" = N
     Flip-flops are deliberately **not** modelled here.  Their cost at the corner is flat in depth
     (140 at 8192 bits and at 4096), so it is per-lane registering rather than storage, and three lane
     counts did not determine a form.  Predicting a number for LUT and nothing for FF is the honest
-    split; see ``docs/examples/vecmult/resmodfit.md``.
+    split; the measurement is in ``archive/docs/examples/vecmult/resmodfit.md``.
     """
     g = device_for(part).bram
     total_bits = int(n_banks) * int(depth) * int(elem_bits)

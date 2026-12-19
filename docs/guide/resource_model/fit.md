@@ -52,9 +52,9 @@ One synthesis gives one point. A [sweep](../build/sweep.md) drives the build DAG
 files a record per point:
 
 ```bash
-python -m examples.vecmult.vecmult_sweep --dry-run   # codegen only, no toolchain
-python -m examples.vecmult.vecmult_sweep             # the full grid
-python -m examples.vecmult.vecmult_sweep --resume    # continue a stopped run
+python -m examples.fir_block.fir_block_sweep --dry-run   # codegen only, no toolchain
+python -m examples.fir_block.fir_block_sweep             # the full grid
+python -m examples.fir_block.fir_block_sweep --resume    # continue a stopped run
 ```
 
 Two properties are worth knowing because getting either wrong corrupts the data rather than failing:
@@ -124,8 +124,8 @@ of these is cheaper*. A flattering mean error can hide a reversed pair near the 
 that ranks configurations correctly is more useful than one with a better average that does not.
 
 **The model, not the formulas.** Checking a prior's formula directly can show green counters while the
-installed model disagrees with itself — a gap in `VecMult` was invisible until the model was actually
-[composed](./predict.md). Test through `compose`, not around it.
+installed model disagrees with itself — a gap in a model's own declaration is invisible until the
+model is actually [composed](./predict.md). Test through `compose`, not around it.
 
 ## Next
 
@@ -137,5 +137,5 @@ installed model disagrees with itself — a gap in `VecMult` was invisible until
 
 - [Model calibration](../calib/) — the shared `fit` / `load_or_fit` / artifact machinery both axes use.
 - [Platform workflow](../platform/workflow.md) — the work tier, publishing, and what is committed.
-- [The VecMult example](../../examples/vecmult/resmodfit.md) — all of this on a real design, with the
-  sweep that produced the numbers.
+- [The `fir_block` fit](../../examples/firblock/resource_fit.md) — all of this on a real design, with
+  the sweep that produced the numbers.

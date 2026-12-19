@@ -132,8 +132,8 @@ That is a **coverage** question, and it is what separates the model kinds:
 
 The trade is bias against coverage. A lookup assumes nothing about the shape of the function, so
 nothing it assumes can be wrong — but it answers only where you measured. A fitted model commits to a
-shape and, in exchange, answers between the points. `examples/vecmult` fits four coefficients from 15
-rows and predicts anywhere in the region; a lookup over the same space would need every point.
+shape and, in exchange, answers between the points. `fir_block`'s compute stage fits four LUT
+coefficients from 26 rows and predicts anywhere in the region; a lookup over the same space would need every point.
 
 Whichever number you land on, the way to *produce* those rows is a
 [sweep](../build/sweep.md): a grid of design points run through the build DAG, each filing what its

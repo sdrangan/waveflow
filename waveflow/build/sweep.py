@@ -244,10 +244,12 @@ class SweepRunner:
     def _config(self, point: "Mapping[str, Any]", stage: Stage):
         from waveflow.build.build import BuildConfig
 
-        kw: dict = {"root_dir": self.root_dir, "params": {**point, **self.extra_params}}
+        kw: dict = {"root_dir": self.root_dir, "params": {**point, **self.extra_params},
+                    # The part and the clock are the design point's, not the platform's: a dry run
+                    # (no platform) still builds for the part asked for.
+                    "part": self.part, "clk_freq": self.clk_freq}
         if stage.use_platform and self.platform is not None:
-            kw.update(platform=self.platform, platforms_root=self.platforms_root,
-                      part=self.part, clk_freq=self.clk_freq)
+            kw.update(platform=self.platform, platforms_root=self.platforms_root)
         return BuildConfig(**kw)
 
     def run_stage(self, point: "Mapping[str, Any]", stage: Stage) -> dict:

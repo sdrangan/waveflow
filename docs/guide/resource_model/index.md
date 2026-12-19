@@ -86,9 +86,10 @@ Simplest first — each page has one job.
 8. [Resource measurements](./resources.md) — attributing a `csynth` report to the modules that caused
    it, the two traps that otherwise corrupt the numbers, and the `InspectSynthStep` build rung.
 
-A fully worked instance, built and measured end to end, is
-[the VecMult example](../../examples/vecmult/); the advanced case — a composite, with state and an
-interface term — is [the block FIR](../../examples/firblock/resource_model.md).
+The worked instance, built and measured end to end, is
+[the block FIR](../../examples/firblock/resource_model.md): a composite of four modules, one of them
+fitted, with an interface term. Block RAM counted with the device rules is the
+[systolic engine's](../dsp/systolic/index.md) (Vitis HLS 2025.1 on xczu48dr).
 
 ## See also
 

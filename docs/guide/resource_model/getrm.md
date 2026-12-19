@@ -12,7 +12,7 @@ summary: "How a model gets attached to a design: one classmethod, get_rm(platfor
 One classmethod on the design says which model prices it:
 
 ```python
-class VecMult(FreeRunMod):
+class FirCompute(FreeRunMod):
 
     @classmethod
     def get_rm(cls, platform):
@@ -33,11 +33,13 @@ lives with it.
 @classmethod
 def get_rm(cls, platform):
     part = getattr(platform, "part", None) or PART
-    require_same_device(part, PART, what="VecMult's resource model")
+    require_same_device(part, PART, what="FirCompute's resource model")
     store = ModuleStore(getattr(platform, "dir", None) or COMMITTED_CALIB)
     return VitisResourceModel(
-        name="vec_mult", part=part, platform=platform,
-        cls_name="VecMult", comp_class=cls, store=store,
+        name="fir_compute", part=part, platform=platform,
+        cls_name="FirCompute", comp_class=cls, store=store,
+        fit_basis={"ff": ["store_bits", "n_mult"],                   # a subset per counter
+                   "lut": ["n_mult", "store_bits", "mac_bits"]},
     ).load_or_fit()
 ```
 
@@ -64,8 +66,8 @@ keyed (class, platform)   ✓   one object, cached, prices every configuration
 ```
 
 Parameters are **absent from the key**, and that is a direct consequence of the model being
-instance-agnostic. One `VitisResourceModel` for `VecMult` prices `dwid=64, vlen=4096` and
-`dwid=256, vlen=1024` equally well. Had the structure been bound, the key would have needed every
+instance-agnostic. One `VitisResourceModel` for `FirCompute` prices `ntap=8, samp_w=8` and
+`ntap=32, samp_w=24` equally well. Had the structure been bound, the key would have needed every
 parameter and the cache would be one entry per design point.
 
 ### Refuse the wrong platform

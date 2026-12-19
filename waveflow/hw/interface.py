@@ -1422,8 +1422,8 @@ class StreamGetArrayStmt(SynthCallStmt):
     an eight-element read lowered to the same single-element C++ as ``get(T)``.  The two forms were
     indistinguishable after lowering.
 
-    Latent rather than live: no shipped artifact reaches it (``vecmult`` is the only design that
-    writes the array form in an extracted body, and its task body is hand-written).  A distinct
+    Latent rather than live: no shipped artifact reaches it (``vecmult``, now archived, was the
+    only design that wrote the array form in an extracted body, and its task body was hand-written).  A distinct
     class is what lets ``to_cpp`` refuse it by name instead of emitting a wrong answer.
     """
 

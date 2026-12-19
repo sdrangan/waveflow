@@ -94,7 +94,7 @@ class TestAFailingPointIsData:
 
 
 class TestIncrementalSave:
-    """The lesson `vecmult_sweep.py` wrote into a docstring and the other two did not have."""
+    """The lesson the first sweep (``vecmult``, now archived) wrote into a docstring and the others did not have."""
 
     def test_the_summary_is_written_after_every_point(self, tmp_path):
         seen = []
@@ -167,6 +167,24 @@ class TestStages:
         r.run(ParamGrid(a=(1,)), [Stage("codegen", use_platform=False), Stage("resources")],
               verbose=False)
         assert captured == [None, "work_plat"]
+
+    def test_a_dry_run_stage_still_builds_for_the_part(self, tmp_path):
+        """The part and the clock are the point's, not the platform's.  A dry run once dropped them
+        with the platform, so ``xbar_profile_sweep --part xczu48dr... --dry-run`` built for the
+        default part (found on the lab machine, 2026-12-19)."""
+        captured = []
+
+        class _Cap(_FakeDag):
+            def run(self, config, through=None, force=False):
+                captured.append((config.part, config.clk_freq))
+                return super().run(config, through, force)
+
+        r = _runner(tmp_path, factory=_Cap, platform="work_plat",
+                    platforms_root=tmp_path / "calib" / "work",
+                    part="xczu48dr-ffvg1517-2-e", clk_freq=250e6)
+        r.run(ParamGrid(a=(1,)), [Stage("codegen", use_platform=False), Stage("resources")],
+              verbose=False)
+        assert captured == [("xczu48dr-ffvg1517-2-e", 250e6)] * 2
 
 
 class TestResume:

@@ -40,34 +40,31 @@ def _page(rel: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# vecmult — the measured BRAM sweep
+# The device rules' BRAM numbers, as the VitisResourceModel page quotes them
 # ---------------------------------------------------------------------------
 
-def test_vecmult_sweep_table_matches_the_corpus():
-    """`sweep.md`'s BRAM table is the example's whole point — the block-RAM knee, measured.
+def test_the_vitis_page_bram_numbers_are_the_rules():
+    """`resource_model/vitis.md` teaches counting memory with plain rule calls, on numbers the rules
+    give: the UltraScale+ cheapest shape (a 4,096 x 24 bank in 6 blocks, not 8; Vitis HLS 2025.1 on
+    xczu48dr, the systolic engine's buffers), the 7-series layout, the LUTRAM threshold (1008 bits
+    to LUTRAM, 1024 to a block) and the LUTRAM corner (128 LUTs, not 256 rounded per bank)."""
+    from waveflow.calib.device_rules import bram_estimate, fifo_blocks, lutram_luts
+    from waveflow.linalg.cost import PART as ZU48, engine_bram18
 
-    Checked cell by cell rather than in aggregate, because the *shape* is the claim: banks shallower
-    than a block, the rounding plateau, and the LUTRAM corner where it drops to zero.  An aggregate
-    check would pass on a table that got the interesting cell wrong.
-    """
-    from examples.vecmult.vecmult_corpus import GRID
-
-    text = _page("examples/vecmult/sweep.md")
-    rows = re.findall(r"^\|\s*\*\*(\d+)\*\*\s*\|(.+)\|\s*$", text, flags=re.M)
-    assert rows, "no bolded vlen rows found in sweep.md — has the table been restructured?"
-
-    dwids = [32, 64, 128, 256]                      # LW = 2, 4, 8, 16 at samp_w=16
-    checked = 0
-    for vlen_s, body in rows:
-        vlen = int(vlen_s)
-        cells = [c.strip().strip("*") for c in body.split("|")]
-        for dwid, cell in zip(dwids, cells):
-            want = GRID[(vlen, dwid)]["bram"]
-            assert int(cell) == want, (
-                f"sweep.md quotes bram={cell} at (vlen={vlen}, dwid={dwid}); "
-                f"the committed corpus says {want}")
-            checked += 1
-    assert checked == 16, f"expected all 16 sweep points to be quoted, checked {checked}"
+    text = _page("guide/resource_model/vitis.md")
+    z7 = "xc7z020clg484-1"
+    assert bram_estimate(1, 4096, 24, ZU48).blocks == 6 == engine_bram18("mem", 4096, 24)
+    assert bram_estimate(1, 4096, 24, z7).blocks == 8
+    assert "**6** blocks" in text and "1K × 18 (8)" in text
+    assert "Vitis HLS 2025.1 on xczu48dr" in text
+    assert bram_estimate(1, 63, 16, z7).binding == "lutram" and 63 * 16 == 1008
+    assert bram_estimate(1, 64, 16, z7).binding == "bram" and 64 * 16 == 1024
+    assert "**1008 bits goes\nto LUTRAM, 1024 goes to block RAM**" in text
+    assert fifo_blocks(32, 32, ZU48) == 0 and fifo_blocks(2, 4096, ZU48) == 0
+    assert "A FIFO of 1,024 bits or less, or two deep" in text
+    assert lutram_luts(16, 32, 16, z7) == 128
+    assert "Rounding per bank would cost 256 at a 16-bank, 32-deep, 16-bit array where the measured truth is 128" \
+        in " ".join(text.split())
 
 
 # ---------------------------------------------------------------------------
@@ -850,7 +847,7 @@ def test_the_pages_still_contain_tables_to_check():
     Cheap insurance: a check that silently stops checking is worse than no check, because the green
     tick is then evidence of nothing.
     """
-    assert re.search(r"^\|\s*\*\*\d+\*\*\s*\|", _page("examples/vecmult/sweep.md"), flags=re.M)
+    assert "## The device rules" in _page("guide/resource_model/vitis.md")
     assert "rank correlation" in _page("examples/firblock/resource_fit.md")
     # The RF pages' claims live in tables, a counter dict and two pycon blocks; prose would make
     # every one of them vacuous.

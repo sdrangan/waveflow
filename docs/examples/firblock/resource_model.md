@@ -16,7 +16,7 @@ hierarchy. What the measurements say about whether they hold is
 evidence do not get read as one thing.
 
 The general machinery is [Resource Models](../../guide/resource_model/); this is one design's use of
-it, and the thing it adds over [`VecMult`](../vecmult/vitis_resmod.md) is **composition**.
+it, and what it shows beyond a single module is **composition**.
 
 ## The five modules
 
@@ -73,7 +73,7 @@ def resource_structure(self):
     delay_entries = self.ntap + (lw - 1 if self.unroll_lane else 0)
     return DesignStructure(
         multipliers  = mults,                                        # -> dsp
-        # no `memories`: the arrays are partitioned into registers   # -> bram = 0
+        # no `bram`: the arrays are partitioned into registers       # -> bram = 0
         lut_ff_basis = LutFfBasis(
             bases=[n_mult, self.samp_w * (self.ntap + delay_entries), n_mult * acc_bits],
             names=("n_mult", "store_bits", "mac_bits")),             # -> lut, ff
@@ -111,11 +111,13 @@ any grid. It is [exact at all 24 measured points](./resource_fit.md#dsp-the-prio
 > the arithmetic and leaving it as a fudge: the residual is said out loud in the design's own terms,
 > and a future part that pairs it successfully changes the answer without anyone editing a constant.
 
-### No `memories` → BRAM = 0 {#bram-a-prior-that-asserts-zero}
+### No `bram` → BRAM = 0 {#bram-a-prior-that-asserts-zero}
 
 The absence is the declaration. The tap and history arrays carry an `ARRAY_PARTITION` from their
 [`add_state`](./state.md) declaration, which maps their storage into LUTs and registers — so the
-design declares **no** `MemArray`, and `VitisResourceModel` predicts `bram: 0`.
+design counts **no** `bram`, and `VitisResourceModel` predicts `bram: 0`. A design that does hold
+block RAM counts it in the same declaration with plain calls to the device rules
+([`bram_estimate`, `fifo_blocks`](../../guide/resource_model/vitis.md#counting-memory)).
 
 Not a default, and not "no BRAM was observed": it is a falsifiable claim about this design's own
 pragmas, so a future configuration that *does* spill into block RAM shows up as a failure rather than
@@ -140,7 +142,7 @@ fit_basis = {"ff":  ["store_bits", "n_mult"],
              "lut": ["n_mult", "store_bits", "mac_bits"]}
 ```
 
-**Separate bases per counter is the one thing this design needs that `VecMult` does not.** FF tracks
+**Separate bases per counter.** FF tracks
 storage with a multiplier term for the MAC pipeline; LUT needs the accumulator width as well.
 Declaring a term does not oblige every counter to use it.
 
@@ -290,7 +292,5 @@ cannot drift apart.
 
 - [The sweep and its results](./resource_fit.md) — the measurements these models are checked against.
 - [`VitisResourceModel`](../../guide/resource_model/vitis.md) — the declaration vocabulary in full.
-- [The VecMult example](../vecmult/vitis_resmod.md) — the same shape on a single module, without the
-  composition.
 - [The two kernels](./kernels.md) — the bodies the multiplier counts are read off.
 - [Fixed point](./fixedpoint.md) — where `acc_bits` comes from.

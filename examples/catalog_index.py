@@ -94,10 +94,11 @@ def render() -> str:
     out += _table(pats, uses=False)
     out += ["", "## Blocks", "", "A library block in a harness: how to drive it and what it costs.", ""]
     out += _table(lib, uses=True)
-    out += ["", "## Templates", "",
-            "A one-off datapath with no library block, measured so a similar block can be estimated: "
-            "copy it and change it rather than import it.", ""]
-    out += _table(tpl, uses=True)
+    if tpl:                                     # none since vecmult was archived (2026-12-19)
+        out += ["", "## Templates", "",
+                "A one-off datapath with no library block, measured so a similar block can be "
+                "estimated: copy it and change it rather than import it.", ""]
+        out += _table(tpl, uses=True)
     out += ["", END]
     return "\n".join(out)
 

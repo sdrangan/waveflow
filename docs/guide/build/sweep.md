@@ -16,17 +16,18 @@ as a function of its parameters or the parameters of a workload. Since sweeping 
 Waveflow provides a simple method for performing such sweeps.
 
 The basic syntax for performing sweeps in Waveflow can be illustrated by example. The following code
-initiates a sweep over two parameters, `vlen` and `dwid`, for the
-[vector multiplier example](../../examples/vecmult/):
+(`examples/fir_block/fir_block_sweep.py`, shortened) initiates a sweep over three parameters, `ntap`,
+`samp_w` and `unroll_lane`, for the [block FIR](../../examples/firblock/resource_fit.md):
 
 ```python
-GRID   = ParamGrid(vlen=(512, 1024, 4096, 16384), dwid=(32, 64, 128, 256))
-RUNNER = SweepRunner(dag_factory=build_vecmult_dag, root_dir=HERE,
-                     platform="zynq7020_vecmult_sweep", platforms_root=HERE / "calib" / "work",
+GRID   = ParamGrid(ntap=(8, 16, 32), samp_w=(8, 12, 16, 24), unroll_lane=(False, True),
+                   mem_dwidth=(32,), samp_i=(2,))
+RUNNER = SweepRunner(dag_factory=build_fir_block_dag, root_dir=HERE,
+                     platform="zynq7020_fir_sweep", platforms_root=HERE / "calib" / "work",
                      part="xc7z020clg484-1", clk_freq=100e6)
 
 def main(argv=None):
-    return sweep_cli(RUNNER, GRID, description="Sweep vecmult resource points",
+    return sweep_cli(RUNNER, GRID, description="Sweep fir_block resource points",
                      stages=[Stage("resources")],
                      dry_run_stages=[Stage("codegen_dut", use_platform=False)], argv=argv)
 ```
@@ -56,7 +57,7 @@ ParamGrid(**axes, _workload=())
 |---|---|
 | `len(grid)` | number of points |
 | `iter(grid)` | one `dict` per point, in declaration order |
-| `grid.label(point)` | a filesystem- and log-safe name, e.g. `vlen512_dwid32` |
+| `grid.label(point)` | a filesystem- and log-safe name, e.g. `ntap8_samp_w16_unroll_laneoff` |
 | `grid.subset(**overrides)` | a narrowed grid; `None` leaves an axis alone |
 | `grid.build_axes` / `grid.workload_axes` | the two kinds, separated |
 
@@ -68,13 +69,13 @@ ParamGrid(**axes, _workload=())
 ### Order is worth choosing
 
 ```python
-ParamGrid(vlen=(512, 1024), dwid=(32, 64))
-# vlen is the OUTER loop:
-#   {vlen: 512, dwid: 32}, {vlen: 512, dwid: 64}, {vlen: 1024, dwid: 32}, ...
+ParamGrid(ntap=(8, 16), samp_w=(8, 16))
+# ntap is the OUTER loop:
+#   {ntap: 8, samp_w: 8}, {ntap: 8, samp_w: 16}, {ntap: 16, samp_w: 8}, ...
 ```
 
-`vecmult` puts `vlen` outside because its grid is organised along the
-[BRAM regimes](../../examples/vecmult/sweep.md), so a partial run covers whole regimes rather than a
+Put outside the axis a partial run should cover whole: a grid organised along a cost's regimes (the
+block-RAM knee, say) names the regime axis first, so a stopped run covers whole regimes rather than a
 slice of each.
 
 ### A single-value axis is a constant
@@ -188,10 +189,10 @@ attaching a platform would only invite a half-written library.
 A failing point looks like this, and the sweep carries on:
 
 ```text
-[7/16] vlen4096_dwid128 resources ...
+[7/24] ntap8_samp_w24_unroll_laneoff resources ...
     FAILED  csynth: II not met
-[8/16] vlen4096_dwid256 resources ...
-    ok  54.1s  filed 1
+[8/24] ntap8_samp_w24_unroll_laneon resources ...
+    ok  54.1s  filed 4
 ```
 
 A point that fails to synthesize is information about the design space; a sweep that quietly covered
@@ -201,8 +202,8 @@ later be told it was interpolating.
 ### The summary is a log, not a corpus
 
 ```json
-{"point": {"vlen": 512, "dwid": 64},
- "stages": {"resources": {"ok": true, "elapsed": 54.1, "filed": ["vec_mult-e934dd1a"]}}}
+{"point": {"ntap": 8, "samp_w": 16, "unroll_lane": false},
+ "stages": {"resources": {"ok": true, "elapsed": 54.1, "filed": ["fir_compute-…", "fir_cmd_rx-…"]}}}
 ```
 
 What was attempted, what failed, how long it took, and **pointers** to what was filed. The numbers
@@ -220,8 +221,8 @@ and a store-only resume would retry it on every run.
 A sweep writes to an **untracked work tier** and a deliberate act promotes it:
 
 ```bash
-waveflow_calib publish examples/vecmult/calib/work/zynq7020_vecmult_sweep \
-                       examples/vecmult/calib/platforms/zynq7020_vecmult --apply
+waveflow_calib publish examples/fir_block/calib/work/zynq7020_fir_sweep \
+                       examples/fir_block/calib/platforms/zynq7020_bfm_100mhz --apply
 ```
 
 A sweep churns and re-runs freely; a library is reviewed. Naming a tracked library directly would let
@@ -231,8 +232,8 @@ A sweep churns and re-runs freely; a library is reviewed. Naming a tracked libra
 {: .warning }
 > **Setting a platform at all is what makes a sweep produce records.** Without one,
 > `InspectSynthStep` attributes the report and has nowhere shared to file it, so the measurements
-> survive only as numbers a human copies into source. That is not hypothetical: it is exactly how
-> `examples/vecmult`'s corpus began life.
+> survive only as numbers a human copies into source. That is not hypothetical: it is how the first
+> sweep's corpus (a vector multiply, since archived) began life.
 
 ## `sweep_cli` — the entry point
 
@@ -258,8 +259,8 @@ The sibling of [`run_dag_cli`](./corecomp.md), one level up. It supplies `--dry-
 `--out`, and **one `--<axis>` flag per numeric or string axis, derived from the grid**:
 
 ```bash
-python -m examples.vecmult.vecmult_sweep --dry-run          # codegen only, no toolchain
-python -m examples.vecmult.vecmult_sweep --vlen 512 --resume
+python -m examples.fir_block.fir_block_sweep --dry-run       # codegen only, no toolchain
+python -m examples.fir_block.fir_block_sweep --ntap 8 --resume
 python -m examples.fir_block.fir_block_sweep --ntap 8 16 --realization unroll
 ```
 
@@ -279,10 +280,10 @@ sweep_cli(..., extra_args=[(("--realization",), {"choices": tuple(_REALIZATIONS)
 with the design rather than in the framework.
 
 {: .note }
-> **A label must not change when the grid is narrowed.** `--vlen 512` leaves that axis with one value,
+> **A label must not change when the grid is narrowed.** `--ntap 8` leaves that axis with one value,
 > which makes it *look* like a constant — and a label recomputed from the narrowed grid would drop it.
-> `--vlen 512 --resume` would then look for `dwid64` in a summary written as `vlen512_dwid64`, match
-> nothing, and silently re-run every point it already had. `ParamGrid` carries its label axes through
+> `--ntap 8 --resume` would then look for `samp_w8_unroll_laneoff` in a summary written as
+> `ntap8_samp_w8_unroll_laneoff`, match nothing, and silently re-run every point it already had. `ParamGrid` carries its label axes through
 > `subset()` for this reason; it was a real bug, found by running the CLI rather than by reasoning
 > about it.
 
@@ -291,5 +292,5 @@ with the design rather than in the framework.
 - [Core Components](./corecomp.md) — the `BuildDag` and `BuildConfig` a sweep drives.
 - [The corpus](../calib/corpus.md) — what the filed records become, and why it is derived rather than
   maintained.
-- [The sweep](../../examples/vecmult/sweep.md) — a real 16-point grid and what it was designed to
-  separate.
+- [The `fir_block` sweep](../../examples/firblock/resource_fit.md) — a real 24-point grid and the fit
+  it produced.

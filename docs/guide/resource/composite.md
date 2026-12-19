@@ -78,7 +78,7 @@ Nothing above needs doing by hand in a build DAG that includes the step.
 [`InspectSynthStep`](../build/vitis.md) is the rung after `csynth`: it consumes the `report_dir`
 artifact, attributes it, writes `results/resources.json`, and files each module's figures into the
 platform's [module store](../resource_model/resources.md) (when the build selects a platform).
-`fir_block`, `vecmult`, `regmap` and `stream_inband` add it; a system built by `add_system_steps`
+`fir_block`, `regmap` and `stream_inband` add it; a system built by `add_system_steps`
 gets the same attribution for every kernel from its `kernel_resources` step
 ([Systems](./systems.md)).  A DAG without it attributes nothing.
 

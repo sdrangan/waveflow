@@ -82,7 +82,7 @@ The composite's own cost is a measurement like any other, so it is **filed** rat
 one `integration` record per synthesis, deduplicated by boundary.
 
 ```python
-InterfaceResourceModel(name="shell", store=store, cls_name="VecMult").load_table()
+InterfaceResourceModel(name="shell", store=store, cls_name="FirBlock").load_table()
 ```
 
 That dedup is what makes the invariance *derivable* rather than asserted: a 24-point sweep files 24
@@ -99,9 +99,10 @@ measurements have not been filed yet supply one directly.
 
 ## The term is never clamped at zero
 
-On a single-task design the term can come out **negative** — on
-[`vecmult`](../../examples/vecmult/resmodfit.md#integration-term) it is `-2` LUT, the tool optimizing
-two LUTs away as it flattens the only instance into the top.
+On a single-task design the term can come out **negative** — on a single-task vector multiply
+(archived; its 16 records are the fixture `tests/fixtures/calib/zynq7020_vecmult`, which
+`tests/calib/test_cross_axis.py` checks) it is `-2` LUT at every point, the tool optimizing two LUTs
+away as it flattens the only instance into the top.
 
 Nothing clamps that. A negative own-cost is the signal that additivity is leaking across a module
 boundary, and hiding it would hide exactly what whole-design synthesis exists to catch.
@@ -120,4 +121,3 @@ appears.
 
 - [Block FIR resource models](../../examples/firblock/resource_model.md) — where the term reaches
   30 % of the design.
-- [VecMult's resource model](../../examples/vecmult/resmodfit.md#integration-term) — where it is `-2`.

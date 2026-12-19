@@ -101,7 +101,6 @@ QUERIES: list[tuple[str, tuple[str, ...]]] = [
     ("cycle count from a VCD waveform", ("docs/guide/timing/",)),
     ("csynth II latency resource report", ("docs/guide/",)),
     # --- the examples themselves ------------------------------------------
-    ("store then multiply a vector", ("docs/examples/vecmult/",)),
     ("polynomial accelerator example", ("docs/examples/stream_inband/",)),
     ("put a kernel on a bus", ("docs/examples/stream_kernel_mm/",)),
 ]
@@ -117,11 +116,6 @@ def search():
 #: Queries known to miss, each with why.  Non-strict: the case still runs, and reports XPASS once
 #: the ranking recovers -- then drop it from here.
 KNOWN_MISSES = {
-    "store then multiply a vector": (
-        "since paper/mimo-cg merged into feat/cpu-model (2026-10-11), five linalg / mimo_cg sections "
-        "on vector units outrank docs/examples/vecmult/, which ranks 6th; tuning retrieval is the "
-        "knowledge base's call, not the merge's"
-    ),
 }
 
 

@@ -55,7 +55,6 @@ TOC_EXAMPLES = {
     "stream_kernel",
     "stream_kernel_mm",
     "systolic",
-    "vecmult",
     "vecunit",
     "vecunit_cg",
     "vecunit_mf",
@@ -192,7 +191,7 @@ def test_get_example_returns_whole_files() -> None:
 
 
 def test_get_example_rejects_a_file_from_another_example() -> None:
-    result = waveflow_get_example("stream_inband", file="vecmult.py")
+    result = waveflow_get_example("stream_inband", file="fir_block.py")
     assert "error" in result
 
 

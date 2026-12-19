@@ -6,8 +6,8 @@ because a missing key is indistinguishable from a configuration nobody measured.
 
 That is not hypothetical.  ``FirCompute`` held its timing model under a second attribute name that
 ``_CONTEXT_ATTRS`` did not cover, so a ``LinCalibModel`` refactor moved its key and orphaned 26
-committed records with every gate green.  ``vecmult``, whose modules carry no timing model, was
-unaffected — the control that made the diagnosis conclusive.
+committed records with every gate green.  ``vecmult`` (since archived), whose modules carry no
+timing model, was unaffected — the control that made the diagnosis conclusive.
 
 Three things are pinned here:
 
@@ -30,7 +30,6 @@ REPO = Path(__file__).resolve().parents[2]
 GOLDEN = Path(__file__).resolve().parent / "golden" / "module_keys.json"
 
 FIR_PLATFORM = REPO / "examples" / "fir_block" / "calib" / "platforms" / "zynq7020_bfm_100mhz"
-VEC_PLATFORM = REPO / "examples" / "vecmult" / "calib" / "platforms" / "zynq7020_vecmult"
 
 
 # ---------------------------------------------------------------------------
@@ -44,12 +43,6 @@ def _fir_points() -> list:
             for (n, w, u) in sorted(GRID)]
 
 
-def _vec_points() -> list:
-    from examples.vecmult.vecmult_corpus import GRID
-
-    return [{"dwid": d, "vlen": v} for (v, d) in sorted(GRID)]
-
-
 def _walk(cls, params: dict, name: str) -> list:
     """``[(cls_name, key, params), ...]`` for one elaborated design."""
     top = elaborate(cls, params, name=name)
@@ -59,11 +52,9 @@ def _walk(cls, params: dict, name: str) -> list:
 def _design_keys() -> dict:
     """``{example: {cls_name: {key: params}}}`` over each example's whole corpus grid."""
     from examples.fir_block.fir_block import FirBlock
-    from examples.vecmult.vecmult import VecMult
 
     out: dict = {}
-    for label, cls, points, name in (("fir_block", FirBlock, _fir_points(), "fir_block"),
-                                     ("vecmult", VecMult, _vec_points(), "vec_mult")):
+    for label, cls, points, name in (("fir_block", FirBlock, _fir_points(), "fir_block"),):
         per: dict = {}
         for p in points:
             for cls_name, key, params in _walk(cls, p, name):
@@ -106,11 +97,9 @@ def test_no_calibration_model_reaches_a_signature():
     instead of only that something did.
     """
     from examples.fir_block.fir_block import FirBlock
-    from examples.vecmult.vecmult import VecMult
 
     leaks: dict = {}
-    for cls, params, name in ((FirBlock, _fir_points()[0], "fir_block"),
-                              (VecMult, _vec_points()[0], "vec_mult")):
+    for cls, params, name in ((FirBlock, _fir_points()[0], "fir_block"),):
         top = elaborate(cls, params, name=name)
         for _p, comp, ident in walk_modules(top):
             text = _serialize(structure_signature(comp))
@@ -186,7 +175,6 @@ def test_mutating_a_model_does_not_move_a_key():
 
 @pytest.mark.parametrize("example,platform,composite", [
     ("fir_block", FIR_PLATFORM, "FirBlock"),
-    ("vecmult", VEC_PLATFORM, None),
 ])
 def test_every_leaf_key_resolves_in_the_committed_store(example, platform, composite):
     """A store whose keys a current elaboration cannot reach is a library that silently answers zero.

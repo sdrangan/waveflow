@@ -95,13 +95,14 @@ When predictions are summed — over the modules of a hierarchy, or over the tar
 result takes the **minimum** level, not an average, and names what sits there:
 
 ```text
-total   {'lut': 1370, 'ff': 597, 'dsp': 4, 'bram': 4}
+total   {'lut': 9336, 'ff': 11453, 'dsp': 32, 'bram': 2, 'uram': 0, 'srl': 0}
 level   INTERPOLATED
-weakest [('vec_mult', 'VecMult')]
+weakest [('fir_block.fir_block_compute', 'FirCompute')]
 ```
 
-That example has two targets from zero-parameter rules that reproduce every measurement, and two from
-a regression. It still reports `INTERPOLATED`. An estimate claiming `EXACT` while half of it is a fit
+That example ([`fir_block`](../../examples/firblock/resource_model.md) on its committed records) has
+four modules measured directly and a fifth whose DSP and BRAM come from zero-parameter rules and whose
+LUT and FF come from a regression. It still reports `INTERPOLATED`. An estimate claiming `EXACT` while half of it is a fit
 would be the most misleading thing this layer could do.
 
 `weakest()` is the actionable half: it is the list of things you would recalibrate first.

@@ -17,14 +17,6 @@ from waveflow.build.sweep import ParamGrid, Stage, SweepRunner
 class TestReproducesTheExistingSweeps:
     """Element for element, including order — the collapse must not move a single point."""
 
-    def test_vecmult_sequence_is_unchanged(self):
-        from examples.vecmult.vecmult_sweep import DWIDS, VLENS
-        from examples.vecmult.vecmult_sweep import points as original
-
-        grid = ParamGrid(vlen=VLENS, dwid=DWIDS)         # vlen outer, as the original iterates
-        assert [dict(sorted(p.items())) for p in grid] == \
-               [dict(sorted(p.items())) for p in original()]
-
     def test_fir_block_sequence_is_unchanged(self):
         from examples.fir_block.fir_block import DEFAULT_SAMP_I
         from examples.fir_block.fir_block_sweep import MEM_DWS, NTAPS, REALIZATIONS, SAMP_WS

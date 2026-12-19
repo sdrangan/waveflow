@@ -26,7 +26,7 @@ GENERATED_DIRS = ("include", "gen", "xsi")
 NOT_YET_MIGRATED = frozenset({
     "bram_access", "fir_block", "interleaver", "mem_copy", "mm_fir", "regmap", "rf_blk_delay",
     "rf_loopback", "rf_relayout", "rf_repeat_play", "rf_samp_buf_rx", "rf_samp_buf_tx",
-    "rf_shot_rx", "rf_shot_tx", "state_toy", "vecmult",
+    "rf_shot_rx", "rf_shot_tx", "state_toy",
 })
 
 

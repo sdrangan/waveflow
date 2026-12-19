@@ -65,12 +65,10 @@ one configuration: no model covers it.
 - resampling, digital up / down conversion, NCOs (the RFSoC's converters do some of this in hard
   blocks: [The RF data converter](../rf/rfdc/index.md)).
 
-**A template** covers a one-off datapath of this kind once it has been measured: a block with no library
-part, swept over its parameters with a resource model fitted from the sweep, so a similar block can be
-estimated before its csynth. Copy it and change it rather than import it:
-
-- [Vector multiply resource modeling](../../examples/vecmult/index.md) -- an element-wise
-  multiply, DSP and BRAM exact by structure, LUT and FF fitted (records on `zynq7020_vecmult`).
+For a one-off datapath of this kind, estimate before csynth with a resource model of your own: DSP and
+block RAM counted with the device rules, LUT and FF fitted on a basis you choose
+([`VitisResourceModel`](../resource_model/vitis.md)); [`fir_block`](../../examples/firblock/resource_model.md)
+is the worked case.
 
 ## The processor's calibrated software
 

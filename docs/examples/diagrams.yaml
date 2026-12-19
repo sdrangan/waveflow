@@ -36,7 +36,6 @@ pages:
   rf_shot_loopback: {target: "examples.rf_shot_loopback.rf_shot_loopback:RfShotLoopbackTB"}
   rt_sounder: {target: "examples.rt_sounder.rt_sounder:RtSounderTB"}
   aoa_detect: {target: "examples.aoa_detect.dut_system:dut_system"}
-  vecmult: {target: "examples.vecmult.vecmult_sim:VecMultTB"}
   vecunit: {target: "examples.vecunit.toy_unit:ToyVecUnit"}
   vecunit_cg: {target: "examples.vecunit_cg.cg_unit:CgVecUnit"}
   vecunit_mf: {target: "examples.vecunit_mf.mf_unit:MfVecUnit"}

@@ -417,17 +417,3 @@ entries:
     checked: [pysim]
     records: ["waveflow/calib/platforms/a53_hpi_1200mhz_gem5v25_1_vitis2025_1/*"]
     summary: "a micro-scheduler as software on the calibrated Cortex-A53 beside the hardware"
-
-  # ---- blocks: template ----------------------------------------------------------------------
-
-  - name: vecmult
-    kind: block
-    source: template
-    dir: examples/vecmult
-    page: docs/examples/vecmult/index.md
-    patterns: [resource-model]
-    uses: [ParamGrid, ModuleStore, KernelTask]
-    tests: [tests/examples/test_vecmult.py]
-    checked: [pysim]
-    records: ["examples/vecmult/calib/platforms/zynq7020_vecmult"]
-    summary: "a vector multiply swept over two parameters and a resource model fitted from the sweep"

@@ -60,12 +60,4 @@ A library block in a harness: how to drive it and what it costs.
 | [Measuring a delay with an address](../examples/rf_shot_loopback/index.md) | the two shot buffers closed through one converter, a delay read as an address difference | `RfShotTx`, `RfShotRx`, `RfSampDelay` | pysim |
 | [Micro-scheduler on a CPU](../examples/cpu_sched/index.md) | a micro-scheduler as software on the calibrated Cortex-A53 beside the hardware | `Processor`, `SwFunction`, `CpuPlatform`, `CpuReport` | pysim |
 
-## Templates
-
-A one-off datapath with no library block, measured so a similar block can be estimated: copy it and change it rather than import it.
-
-| example | what it shows | drives | checked |
-|---|---|---|---|
-| [Vector multiply resource modeling](../examples/vecmult/index.md) | a vector multiply swept over two parameters and a resource model fitted from the sweep | `ParamGrid`, `ModuleStore`, `KernelTask` | pysim |
-
 <!-- catalog:end -->

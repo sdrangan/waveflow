@@ -66,11 +66,6 @@ PARAPHRASES: list[tuple[str, str, str]] = [
         "docs/guide/custom_hooks/stream.md",
         BROWSE,
     ),
-    (
-        "store some numbers then multiply them",
-        "docs/examples/vecmult/",
-        BROWSE,
-    ),
     # The two the rotate blind-test agent was stuck on (PR #209).  Measured by
     # BM25 on 2026-10-01, after the "What a SeqTB body can express" section:
     # the loop question's top hit is that section; the TLAST one reaches the

@@ -198,3 +198,11 @@ its own under `tests/fixtures/`. Order: simdcore, vitis_fft, vecmult, regmap, rf
   Each is archived when its chapter is reworked onto its replacement (resource model onto `firblock`
   or a new template; the host-launched pages onto `stream_inband`; the RF converter chapter onto
   `rf_blk_delay` and the shot buffers), with its test fixtures moved to `tests/fixtures/` then.
+- **vecmult: archived (2026-12-19)**, with the resource-model chapter reworked onto `firblock`.
+  `MemArray` retired with it: memory is counted in `DesignStructure` with plain calls to the device
+  rules (`bram_estimate`, `fifo_blocks`, `lutram_luts`), and `bram_estimate` now lays out an UltraScale+
+  array in its cheapest shape, the systolic engine's measurements (Vitis HLS 2025.1, xczu48dr), so
+  `engine_bram18` and the framework share one rule. Its 16 records are the fixture
+  `tests/fixtures/calib/zynq7020_vecmult/` (the negative integration term). The skill
+  `waveflow-performance` suggests the basis terms. New resource measurements go on the RFSoC part;
+  `fir_block`'s records stay on xc7z020 until its sweep is re-run there.

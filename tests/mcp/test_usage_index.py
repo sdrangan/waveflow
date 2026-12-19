@@ -9,8 +9,11 @@ each of those drops entries with no error anywhere.
 So the check is an exact set for three examples, read off the source by hand
 rather than generated from the index.  ``regmap`` is the smallest
 host-activated design, ``stream_inband`` is the one the lab's frame is modeled
-on, and ``vecmult`` is a free-running composite -- between them they cover
-every form the Python parser looks for.
+on, and ``interleaver`` is a free-running pipeline spread over three files
+-- between them they cover every form the Python parser looks for.  (Two
+forms it does not see, recorded rather than asserted: a base reached through
+a call, ``IlElem(IntField.specialize(...))``, and a composite's boundary
+ports aliased from its children, ``self.s_cmd = self.rx.s_cmd``.)
 """
 from __future__ import annotations
 
@@ -43,15 +46,18 @@ EXPECTED_MODULES: dict[str, dict[str, str]] = {
         "PolyCmdHdr": "schema (list)",
         "PolyRespHdr": "schema (list)",
     },
-    # A free-running composite, spread over two files: the design in
-    # `vecmult.py`, the testbench and its stimulus in `vecmult_sim.py`.
-    "vecmult": {
-        "VecCmd": "schema (list)",
-        "VecResp": "schema (list)",
-        "VecMult": "free-running module",
-        "VecSource": "simulation object",
-        "VecCapture": "simulation object",
-        "VecMultTB": "free-running module",
+    # A free-running pipeline, spread over three files: the command in
+    # `interleaver.py`, the stages in `interleaver_inband.py`, the testbench in
+    # `interleaver_inband_sim.py`.
+    "interleaver": {
+        "InterleaverCmd": "schema (list)",
+        "IlDesc": "schema (list)",
+        "CmdRxInband": "free-running module",
+        "IlLoadInband": "free-running module",
+        "IlComputeInband": "free-running module",
+        "IlStoreInband": "free-running module",
+        "InterleaverInband": "free-running module",
+        "InterleaverInbandTB": "free-running module",
     },
 }
 
@@ -63,12 +69,14 @@ EXPECTED_PORTS: dict[str, dict[str, set[str]]] = {
         "PolyAccel": {"s_in", "m_out", "s_lite"},
         "PolyTB": {"m_in", "s_out", "m_lite"},
     },
-    # Two classes in one file each declaring a port of the same name: the
-    # check that attribution is per class and not per file.
-    "vecmult": {
-        "VecMult": {"s_in", "z_out"},
-        "VecSource": {"stream_ep"},
-        "VecCapture": {"stream_ep"},
+    # Four classes in one file declaring ports of the same names (`desc_in`,
+    # `p_blk`, `y_blk`, ...): the check that attribution is per class and not
+    # per file.
+    "interleaver": {
+        "CmdRxInband": {"s_cmd", "cmd_out"},
+        "IlLoadInband": {"s_in", "desc_out", "p_blk", "x_blk"},
+        "IlComputeInband": {"desc_in", "p_blk", "x_blk", "desc_out", "y_blk"},
+        "IlStoreInband": {"desc_in", "y_blk", "cmd_out"},
     },
 }
 

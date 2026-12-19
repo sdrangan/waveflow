@@ -530,9 +530,8 @@ class FirCompute(FreeRunMod):
         This is the only module in the design whose area moves with the knobs being explored, so it
         is the only one that needs a fit; the other three keep the inherited lookup.
 
-        The two counters are given **different bases**, which is the one thing this design needs that
-        ``VecMult`` does not.  FF tracks storage with a multiplier term for the MAC pipeline; LUT
-        needs the accumulator width as well.  Chosen by held-out error over the 24-point grid rather
+        The two counters are given **different bases**.  FF tracks storage with a multiplier term for
+        the MAC pipeline; LUT needs the accumulator width as well.  Chosen by held-out error over the 24-point grid rather
         than in-sample fit, and **pooled across realizations**: forking the fit serial-vs-unrolled was
         tried and made LUT worse, because 12 points against 4 free parameters overfits.  The
         realization forks the module *key*, and the regression carries the difference through

@@ -57,10 +57,11 @@ class TestTransformCannotSeeTheComponent:
 
     def test_predict_routes_through_get_params(self, tmp_path):
         """So a live component and a recorded row take the identical path to a number."""
-        from examples.vecmult.vecmult import VecMult
+        from examples.fir_block.fir_block import FirCompute
         from waveflow.build.elaborate import elaborate
 
-        top = elaborate(VecMult, {"dwid": 128, "vlen": 4096}, name="vec_mult")
+        top = elaborate(FirCompute, {"mem_dwidth": 32, "ntap": 32, "samp_w": 16, "samp_i": 2,
+                                     "unroll_lane": False}, name="fir_compute")
         top.add_rm(None)
         m = top.resource_model
         assert m.transform(m.get_params(top)) == m.transform(m.get_params(top))
@@ -71,10 +72,11 @@ class TestTransformCannotSeeTheComponent:
         If `transform` needed anything `get_params` did not return, a corpus could be re-read but
         never re-fitted — and nothing would say so, because the missing column simply would not exist.
         """
-        from examples.vecmult.vecmult import VecMult
+        from examples.fir_block.fir_block import FirCompute
         from waveflow.build.elaborate import elaborate
 
-        top = elaborate(VecMult, {"dwid": 128, "vlen": 4096}, name="vec_mult")
+        top = elaborate(FirCompute, {"mem_dwidth": 32, "ntap": 32, "samp_w": 16, "samp_i": 2,
+                                     "unroll_lane": False}, name="fir_compute")
         top.add_rm(None)
         m = top.resource_model
         row = m.get_params(top)
@@ -91,30 +93,31 @@ class TestTransformCannotSeeTheComponent:
     def test_vitis_records_the_declaration_not_the_cost_dictionary(self):
         """The corpus row carries what the module *declared*, alongside the raw parameters.
 
-        `VecMult` states its fabric basis directly (`LutFfBasis`), so the declaration IS the terms
+        `FirCompute` states its fabric basis directly (`LutFfBasis`), so the declaration IS the terms
         and the columns are `basis_*`.  What must still hold is that the raw parameters travel with
-        them: a revised basis has to be re-derivable from measurements already on disk, and `dwid`
-        is what makes that possible.  A row of terms alone would strand every point the moment the
+        them: a revised basis has to be re-derivable from measurements already on disk, and `ntap`
+        and `samp_w` are what make that possible.  A row of terms alone would strand every point the moment the
         modelling claim changed.
 
         The structural vocabulary (`xbar0_lanes` -> `xbar_sw`) keeps its own split for designs that
         use it; `TestVitisStructuralVocabulary` below covers that path.
         """
-        from examples.vecmult.vecmult import VecMult
+        from examples.fir_block.fir_block import FirCompute
         from waveflow.build.elaborate import elaborate
 
-        top = elaborate(VecMult, {"dwid": 128, "vlen": 4096}, name="vec_mult")
+        top = elaborate(FirCompute, {"mem_dwidth": 32, "ntap": 32, "samp_w": 16, "samp_i": 2,
+                                     "unroll_lane": False}, name="fir_compute")
         top.add_rm(None)
         row = top.resource_model.get_params(top)
-        assert "mult0_count" in row and "mem0_banks" in row       # the device-rule declaration
-        assert "basis_lw" in row and "basis_lw2" in row           # the fitted declaration
-        assert "dwid" in row and "vlen" in row                    # ...and what it is re-derivable from
+        assert "mult0_count" in row                               # the device-rule declaration
+        assert "basis_n_mult" in row and "basis_store_bits" in row  # the fitted declaration
+        assert "ntap" in row and "samp_w" in row                  # ...and what it is re-derivable from
 
 
 class TestVitisStructuralVocabulary:
     """The named-structure path (`PerLane`/`Crossbar`), which infers the basis instead of taking it.
 
-    Kept as a first-class test rather than folded into `VecMult`'s, because the two declaration
+    Kept as a first-class test rather than folded into `FirCompute`'s, because the two declaration
     styles are separately reachable and a design using either must not silently get the other's
     terms.
     """

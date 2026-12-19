@@ -20,8 +20,12 @@ import pytest
 from waveflow.calib.record_store import INTEGRATION_TARGET, ModuleStore
 
 REPO = Path(__file__).resolve().parents[2]
-TRACKED = REPO / "examples" / "vecmult" / "calib" / "platforms" / "zynq7020_vecmult"
-WORK = REPO / "examples" / "vecmult" / "calib" / "work" / "zynq7020_vecmult_sweep"
+#: ``fir_block``'s committed library and the work tier its sweep writes (``fir_block_sweep.PLATFORM``).
+#: The library holds two points the sweep's grid does not visit (``mem_dwidth=64``), so the sweep's
+#: keys are compared as a subset of the library's.  (``vecmult``, the first sweep checked here, is
+#: archived in ``archive/``.)
+TRACKED = REPO / "examples" / "fir_block" / "calib" / "platforms" / "zynq7020_bfm_100mhz"
+WORK = REPO / "examples" / "fir_block" / "calib" / "work" / "zynq7020_fir_sweep"
 
 COUNTERS = ("lut", "ff", "dsp", "bram")
 
@@ -46,18 +50,17 @@ def _measurements(store: ModuleStore) -> dict:
 @pytest.fixture(scope="module")
 def both_stores():
     if not TRACKED.is_dir():
-        pytest.skip("no tracked vecmult platform to compare against")
+        pytest.skip("no tracked fir_block platform to compare against")
     if not WORK.is_dir():
-        pytest.skip("no work-tier sweep output — run `python -m examples.vecmult.vecmult_sweep`")
+        pytest.skip("no work-tier sweep output — run `python -m examples.fir_block.fir_block_sweep`")
     return _measurements(ModuleStore(TRACKED)), _measurements(ModuleStore(WORK))
 
 
 def test_the_same_modules_are_addressed(both_stores):
     """Same keys means same structures measured — a re-sweep that moved a key changed the design."""
     tracked, work = both_stores
-    assert set(work) == set(tracked), (
-        f"keys differ: only in work {sorted(set(work) - set(tracked))}, "
-        f"only in tracked {sorted(set(tracked) - set(work))}")
+    assert set(work) <= set(tracked), (
+        f"keys the library does not hold: {sorted(set(work) - set(tracked))}")
 
 
 def test_the_same_counters_are_filed(both_stores):

@@ -13,7 +13,8 @@ Regenerate deliberately with::
 
     python -m tests.calib.test_harmonize_equivalence --regenerate
 
-and expect the diff to be empty.  A non-empty diff during the refactor is a bug until proven
+and expect the diff to be empty.  (The ``vecmult`` axis left with that example, archived in
+``archive/`` on 2026-12-19; items 2-4 below are its history.)  A non-empty diff during the refactor is a bug until proven
 otherwise.  Two exceptions were sanctioned, both deliberate and both recorded in the plan:
 
 1. **P1's ``platform_dir`` key fix**, which moves module keys on purpose.
@@ -72,24 +73,6 @@ def _round(d: dict) -> dict:
 # Snapshot builders — one per axis
 # ---------------------------------------------------------------------------
 
-def _vecmult_snapshot() -> dict:
-    """Every corpus point of `VecMult`, predicted through the installed model and ``compose``."""
-    from examples.vecmult.vecmult import VecMult
-    from examples.vecmult.vecmult_corpus import GRID
-
-    out = {}
-    for (vlen, dwid) in sorted(GRID):
-        top = elaborate(VecMult, {"dwid": dwid, "vlen": vlen}, name="vec_mult")
-        top.add_rm(None)                       # VecMult carries its own corpus; no platform needed
-        est = compose(top)
-        out[f"vlen{vlen}_dw{dwid}"] = {
-            "total": _round(est.total),
-            "level": est.level.value,
-            "own": _round(top.resource_model.predict(top)),
-        }
-    return out
-
-
 def _fir_block_snapshot() -> dict:
     """`FirBlock` composed against its committed platform — exercises all four model kinds at once.
 
@@ -143,7 +126,6 @@ def _timing_snapshot() -> dict:
 
 def build_snapshot() -> dict:
     return {
-        "vecmult": _vecmult_snapshot(),
         "fir_block": _fir_block_snapshot(),
         "timing_numeric": _timing_snapshot(),
     }
@@ -165,7 +147,7 @@ def current() -> dict:
     return build_snapshot()
 
 
-@pytest.mark.parametrize("axis", ["vecmult", "fir_block", "timing_numeric"])
+@pytest.mark.parametrize("axis", ["fir_block", "timing_numeric"])
 def test_predictions_are_unchanged(axis, golden, current):
     """Every recorded prediction still comes out identical.
 
@@ -180,10 +162,8 @@ def test_predictions_are_unchanged(axis, golden, current):
 def test_snapshot_covers_every_corpus_point():
     """The gate is only as good as its coverage — a snapshot missing points proves nothing."""
     from examples.fir_block.fir_block_corpus import GRID as FIR_GRID
-    from examples.vecmult.vecmult_corpus import GRID as VEC_GRID
 
     snap = build_snapshot()
-    assert len(snap["vecmult"]) == len(VEC_GRID) == 16
     assert len(snap["fir_block"]) == len(FIR_GRID) == 24
 
 

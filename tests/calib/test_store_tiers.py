@@ -84,8 +84,8 @@ def test_the_default_lookup_sees_what_the_build_filed(tmp_path):
 
 
 def test_a_published_fitted_model_does_not_move_when_a_record_lands(tmp_path):
-    from examples.vecmult.vecmult import VecMult
-    from examples.vecmult.vecmult_corpus import COMMITTED_CALIB
+    from examples.fir_block.fir_block import FirCompute
+    from examples.fir_block.fir_block_corpus import COMMITTED_CALIB
     from waveflow.build.elaborate import elaborate
     from waveflow.calib.module_key import identify_instance
     from waveflow.hw.hw_module import HwModule
@@ -93,12 +93,13 @@ def test_a_published_fitted_model_does_not_move_when_a_record_lands(tmp_path):
     shutil.copytree(COMMITTED_CALIB, tmp_path / "pub" / COMMITTED_CALIB.name)
     p = Platform.resolve(tmp_path / "work", COMMITTED_CALIB.name, fallbacks=[tmp_path / "pub"])
     HwModule._RM_CACHE.clear()
-    VecMult.get_rm(p).save_model()                       # publish the fit beside the library
-    comp = elaborate(VecMult, {}, name="vec_mult")
-    before = VecMult.get_rm(p).predict(comp)
+    FirCompute.get_rm(p).save_model()                    # publish the fit beside the library
+    comp = elaborate(FirCompute, {"mem_dwidth": 32, "ntap": 32, "samp_w": 16, "samp_i": 2,
+                                  "unroll_lane": False}, name="fir_compute")
+    before = FirCompute.get_rm(p).predict(comp)
 
     ident = identify_instance(comp, require_bound=False)
     p.module_store().append(resource_record(ident, {"lut": 10 ** 6, "ff": 10 ** 6},
                                             source="hls_estimate"), identity=ident)
     assert p.module_store().best(ident.key, "resource").payload["lut"] == 10 ** 6   # lookup sees it
-    assert VecMult.get_rm(p).predict(comp) == before                                 # the fit does not
+    assert FirCompute.get_rm(p).predict(comp) == before                                 # the fit does not

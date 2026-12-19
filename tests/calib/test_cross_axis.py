@@ -203,12 +203,13 @@ class TestConcatCalibModel:
 
     def test_get_params_is_the_union_so_one_row_serves_every_sub_model(self):
         """Otherwise the concat would be unfittable from its own corpus."""
-        from examples.vecmult.vecmult import VecMult
+        from examples.fir_block.fir_block import FirCompute
         from waveflow.build.elaborate import elaborate
 
-        top = elaborate(VecMult, {"dwid": 128, "vlen": 4096}, name="vec_mult")
+        top = elaborate(FirCompute, {"mem_dwidth": 32, "ntap": 32, "samp_w": 16, "samp_i": 2,
+                                     "unroll_lane": False}, name="fir_compute")
         a = PriorCalibModel(name="a", formulas={"dsp": lambda f: 1})
-        m = ConcatCalibModel(models=(a, LinCalibModel(basis=["dwid"], target="lut", name="b")))
+        m = ConcatCalibModel(models=(a, LinCalibModel(basis=["ntap"], target="lut", name="b")))
         assert set(m.get_params(top)) >= set(a.get_params(top))
 
     def test_params_round_trip(self):
@@ -336,7 +337,9 @@ class TestAgainstTheCommittedStore:
 # The integration term — a measurement, not a constant
 # ---------------------------------------------------------------------------
 
-VEC_PLATFORM = REPO / "examples" / "vecmult" / "calib" / "platforms" / "zynq7020_vecmult"
+#: The records of ``vecmult`` (archived in ``archive/``), kept as data: the one single-task design whose
+#: integration term is negative, measured on xc7z020 at 16 grid points.
+VEC_PLATFORM = REPO / "tests" / "fixtures" / "calib" / "zynq7020_vecmult"
 
 
 class TestIntegrationRecords:
@@ -352,7 +355,7 @@ class TestIntegrationRecords:
         from waveflow.calib.record_store import ModuleStore
 
         if not VEC_PLATFORM.is_dir():
-            pytest.skip("vecmult platform library not present")
+            pytest.skip("the vecmult fixture records are not present")
         return ModuleStore(VEC_PLATFORM)
 
     def test_the_term_is_filed_at_all(self, store):
