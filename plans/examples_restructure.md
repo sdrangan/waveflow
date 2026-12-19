@@ -380,10 +380,12 @@ What writing it corrected in this plan:
      files) and `pyproject.toml`'s package data; 17 guide pages link it.
    - `simdcore`, `simdcore_cg`, `simdcore_mf`: `tests/simdcore/` (the frozen SIMD core's own tests).
    - `shared_mem`: the `hist` codegen and cosim tests, `waveflow/mcp/resources/schema_examples/hist.py`,
-     and `vmac`.
+     and `vmac`. Its docs pages are the reference design of `docs/guide/timing/aximm.md` and are listed
+     in Get started's next steps, so dropping them means rewriting that page.
    - `vmac`: the only fixture of `HwStmtExtractor` on an `AXIMMQueue` consumer
      (`tests/hw/test_extract_vmac.py`) and the worked example of `custom_hooks/complex.md`.
-   - `basic_vec`: the worked example of the guide's vectorization chapter (five pages).
+   - `basic_vec`: done (2026-12-19), as a snippet rather than a deletion: the code is the guide's
+     vectorization chapter's worked MAC, now `examples/snippets/basic_vec/`; its four docs pages are gone.
    Each needs its dependents re-pointed (a replacement fixture, a page rewritten) or retired with it.
 8. **kb and the other skills.** `waveflow kb examples --pattern / --uses` and the MCP equivalent,
    reading the catalog. `tests/mcp/test_knowledge_corpus.py` today keeps `state_toy` *out* of the
