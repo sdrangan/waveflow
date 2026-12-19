@@ -26,8 +26,11 @@ and from the review of the 25 reference examples (2026-12-19).
   pattern shape, and fix the link to the old `pysilicon` repository.
 - `bram_ring`: the worked case of the BRAM window (an AXI-MM slave view). Switch its readback to the
   in-band `MemRStream`.
-- `interleaver`: the only stream of blocks (`timing/sob.md`). Collapse it to one page, and move the
-  `MemRStream` unit gate it holds next to memcpy.
+- `interleaver`: **the stream-of-blocks pattern**, the worked example of both
+  `interface/primitive/sob.md` (the interface) and `timing/sob.md` (its trace); `SystolicEngine` uses
+  SOBs inside, but as a library block, not a lesson. Collapse its 13 subpages to the pattern shape around
+  the SOB (load, compute, store on blocks of BRAM), and move the `MemRStream` unit gate it holds next
+  to memcpy.
 
 **Archive**
 
@@ -73,7 +76,7 @@ Status: **ok**, the worked case is current; **legacy**, it is the host-launched 
 | `schema/python/` (8) | fields, lists, arrays, unions, fixed point, complex | snippets, stream_inband | snippets; `var_len` for tagged unions | gap (tagged union) |
 | `schema/hls/` (4) | serialization, codegen, test data | none | stream_kernel | gap (a link only) |
 | `streams/` (7) | arbiter, broadcast, demux, dispatch, framer, pass | os_filterbank (a showcase) | `stream_blocks` (new); cg_pool for dispatch | gap |
-| `interface/primitive/` (5) | FIFO, AXI-Stream, BRAM interface | bram_access, stream_inband | bram_access, stream_kernel | ok |
+| `interface/primitive/` (5) | FIFO, AXI-Stream, BRAM interface, stream of blocks | bram_access, stream_inband, interleaver | bram_access, stream_kernel, interleaver (SOB) | ok |
 | `interface/axi_mm/` (10) | memory adaptors, slave views, crossbar, register maps | mm_fir, memcpy, bram_ring, markov, interleaver | mm_fir, memcpy, bram_ring, markov | ok (bram_ring to update) |
 | `memory/` (4) | HwState, MemMgr, MemoryMod | snippets, state_toy | the same | ok |
 | `rf/rfdc/` (11) | the converters and their edges | rf_loopback, rf_blk_delay | rf_blk_delay | repoint |
