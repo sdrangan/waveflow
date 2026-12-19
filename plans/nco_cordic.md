@@ -1,6 +1,6 @@
 # Plan: NCO and CORDIC -- a sincos core, a rotation core, and the kernels on them
 
-**Status: ACCEPTED 2026-12-19. Stages 1, 3, 4 DONE (core; `SinCos` and `Nco` in pysim with codegen). Stage 2 half done (the C++ core bit-exact under g++ on the open `ap_fixed` headers; Vitis csim still to run). Next, on the lab machine: Stage 2's csim, then 6a (XSI gates), 6b, 6c.**
+**Status: ACCEPTED 2026-12-19; PAUSED 2026-12-19 awaiting the lab machine. Stages 1, 3, 4 DONE (core; `SinCos` and `Nco` in pysim with codegen), merged to main. Stage 2 half done (the C++ core bit-exact under g++ on the open `ap_fixed` headers). To resume, on the lab machine (Vitis/Vivado 2025.1): Stage 2's csim of the task bodies, then 6a (XSI gates: `python -m waveflow.dsp.nco.rtl <root> --block sincos|nco|nco_src`), 6b, 6c.**
 
 ## Why
 
@@ -90,6 +90,7 @@ measure the error against (max error, SFDR of a tone). Internal CORDIC widths ar
 
 | block | ports | parameters | notes |
 |---|---|---|---|
+| 2026-12-19 | - | Paused and merged to main; the lab machine is busy. Resume at Stage 2's csim. |
 | `SinCos` | `s_in`: angles; `m_out`: (cos, sin) | `impl`, `S`, angle and output formats, `n_iter` | Interface 1. No state. Is it a plain stream block, like `StreamBroadcast`, or command-response (open question 5)? |
 | `Nco(source=True)` | `s_cmd`; `m_out`: e^{jθ} samples + `Resp`; `m_status` | `impl`, `S`, `out_fmt`, `Wp`, `Wa` | A tone generator: `phase_acc` → `sincos`. |
 | `Nco(source=False)` | the same, plus `s_data`: complex samples in, rotated out | as above, plus the data format, `datapath`, `gain_comp`, `shift` | Interface 2, the mixer. Down-conversion is a negative `dphase`. |
