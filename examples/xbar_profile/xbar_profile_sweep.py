@@ -31,6 +31,7 @@ from examples.xbar_profile.xbar_profile_build import (  # noqa: E402
     PLATFORM,
     PLATFORMS_ROOT,
     build_xbar_profile_dag,
+    platform_name,
 )
 
 #: Width outermost, so a partial run covers every shape and mode at one width first.
@@ -47,8 +48,21 @@ DRY_RUN_STAGES = [Stage("ip", use_platform=False)]
 
 
 def main(argv: "list[str] | None" = None) -> int:
+    # ``--part`` picks the part and with it the work-tier platform (one part a platform), as the
+    # single-point build does: ``--part xczu48dr-ffvg1517-2-e`` measures the RFSoC itself, where the
+    # Vivado licence covers it.
+    import argparse
+    import sys
+
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--part", default=PART)
+    known, rest = pre.parse_known_args(sys.argv[1:] if argv is None else argv)
+    RUNNER.part = known.part
+    RUNNER.platform = platform_name(known.part)
     return sweep_cli(RUNNER, GRID, description="Sweep axi_crossbar area, timing closure and latency",
-                     stages=STAGES, dry_run_stages=DRY_RUN_STAGES, argv=argv)
+                     stages=STAGES, dry_run_stages=DRY_RUN_STAGES, argv=rest,
+                     extra_args=[(("--part",), {"default": PART, "help": f"part to measure on "
+                                                f"(default {PART}, a stand-in for the RFSoC)"})])
 
 
 if __name__ == "__main__":

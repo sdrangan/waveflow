@@ -146,10 +146,28 @@ Status: **ok**, the worked case is current; **legacy**, it is the host-launched 
 - **Resource model** off vecmult: firblock already has a resource fit (`resource_fit.md`); if not enough, a small template.
 - **New examples** (`stream_blocks`, `var_len`): a session each, when their sections are worked on.
 
-## To decide
+## Decided (2026-12-19)
 
-1. `vitis_fft` and its six-page chapter: archive, or keep as the one case of wrapping vendor IP?
-2. `rf_shot_loopback`: keep, or fold into `rf_shot_rx` as a page?
-3. The host-launched codegen and hook pages: move under Legacy flows (pointing to `stream_inband`), or
-   archive with regmap?
-4. The order: blockers and archive first, then the gaps by chapter?
+1. `vitis_fft` and its six-page chapter are archived: `SsrFft` supersedes it, and `xbar_profile` is now
+   the case of measuring vendor IP.
+2. `rf_shot_loopback` stays as it is; its references to `rf_loopback` go.
+3. The host-launched codegen and hook pages move under Legacy flows and point to `stream_inband`.
+4. Blockers and archiving first, then the gaps chapter by chapter. Runs that need the lab's licensed
+   Vivado are in `plans/lab_runs.md`.
+
+## What starting found
+
+- **cpu_sched** is off regmap: its accelerator is its own module (`examples/cpu_sched/accel.py`),
+  behaviour unchanged.
+- **Every other archive candidate is a fixture.** Tests and even package code import them:
+  - `regmap`: 16 test files (codegen check, hw testbench, regmap, host-activated, board packaging,
+    kernel resources, frames, usage index), `waveflow/build/resource_steps.py`, three snippets.
+  - `vecmult`: 11 test files (the sweep, calibration tiers and keys, documented numbers) and
+    `waveflow/calib/device_rules.py`, `vitis_model.py`.
+  - `vitis_fft`: `waveflow/vitis_l1/rtl.py`, `testbench.py`, `waveflow/simulation/stream_tb.py`.
+  - `rf_loopback`: `rt_sounder` (its DUT and RTL), five test files, the RF gates' prose.
+  - `simdcore*`: only `tests/simdcore/` and its own example tests: the one clean case.
+  So moving their code out of `examples/` breaks tests and the package. **Archive should mean the
+  docs**: their pages leave the sidebar and the knowledge base (to `docs/archive/`, unpublished), the
+  catalog marks them archived, and the code stays where it is as the fixtures it has become, until
+  each fixture is replaced. `simdcore*` can go whole.
