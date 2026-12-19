@@ -18,6 +18,14 @@ and diagnostic, not the required output.
 `SsrFft`, the systolic engine, the stream blocks and the processor model; programmable or custom for the
 low-rate glue is a choice each arm makes (*Programmable or custom*).
 
+**Revised 2026-12-19 (later)**: the metric and the S0 data are settled. `G` is computed from
+**interference-only blank frames**, before any user is scheduled or its channel estimated, so it is scored
+by its capacity **averaged over the desired users it may later serve**: line-of-sight users over the
+120-degree sector, per-element SNR uniform in dB over -15 to 20 dB, SINR capped at 25 dB, the average a
+fixed quadrature (*The metric*). The first data are the Denver pool's paths turned into
+frequency-selective signatures on a 16-element (4 x 4) array, with `Q` computed analytically from them
+(*Workloads*). Stage 0 starts with the Python golden and its bench.
+
 ## Why
 
 The present detector assumes **one emitter per fixed frequency channel** and reports its strongest
@@ -254,6 +262,31 @@ From `waveflow.rfenv` (Sionna RT; the ray-traced site of the present study is th
   samples or a reproducible conditional channel distribution. Also retain source directions, bands and
   powers where available for diagnostic metrics. Keep truth and held-out traces from the design agents.
 
+### The first data (S0)
+
+Decided 2026-12-19, for the Python golden and its bench; the rest of the list above follows once the
+bench works.
+
+- **The site and the array**: the Denver pool of the present study (`examples/aoa_detect/data/denver_pool.npz`:
+  6,422 positions, three sectors, up to four traced paths per position and sector, each with its amplitude,
+  delay and direction of arrival), 3.5 GHz, a **4 x 4 array (16 elements)** per sector. Start at 16 to see
+  how hard the problem is; a larger array is a later workload, not a change to the bench.
+- **The observation**: **blank frames carry interference only**; no desired user transmits in `X`. The
+  interference is measured there, and `G` is committed from it before users are scheduled.
+- **The band**: one wideband FFT per sector over the 30.72 MHz in place of the present four channels;
+  `n_fft` still open (256 or 512).
+- **Signatures**: frequency-selective, built from every traced path,
+  `u_k(f) = sum_p alpha_p a(theta_p) exp(-j 2 pi f tau_p)`, not the line-of-sight steering vector alone
+  that the present workload uses; otherwise multipath never reaches the data. Four paths per sector is
+  thin multipath; richer scenes come later.
+- **Sources**: flat spectra on random intervals `[f1, f2]`, from a few bins to the whole band, overlaps
+  allowed; powers from the paths' loss and a transmit-power range; arrivals and departures by the
+  present on/off process (proposed default; mobility later).
+- **The truth `Q`**: analytic, `Q(f) = sum_k P_k(f) u_k(f) u_k(f)^H + sigma^2 I`, so the oracle is exact
+  and has no sampling noise.
+- **Storage**: path sets and seeds; samples are generated deterministically on demand.
+- **Splits**: by position (interferers held out from both arms); by scene once there is a second one.
+
 ## The metric
 
 The primary wireless metric is **receiver capacity and regret**, rather than source-matching accuracy. For
@@ -266,17 +299,45 @@ gain operator. The receive beam is `w = G h`; its interference-limited SNR and c
 
 Here `G` is an inverse-covariance-like **beamforming operator**, not the whitening transform itself:
 if `W = Q^(-1/2)` whitens the signal, matched filtering after whitening yields `G = W^H W = Q^(-1)`.
-The oracle beam uses `G = Q^(-1)`, with `gamma_oracle = h^H Q^(-1) h`. Define
-`J(G,Q) = E_h[C(G,Q,h)]` and capacity regret as `E_h[C(Q^(-1),Q,h) - C(G,Q,h)]`. Specify the
-channel distribution, signal power and frequency/subframe weights before the study; use the same held-out
-channel samples and traces for each design. Define how `Q` is obtained and its covariance averaging
+The oracle beam uses `G = Q^(-1)`, with `gamma_oracle = h^H Q^(-1) h`.
+
+**`G` is chosen before `h` is known.** It is computed from blank frames that hold interference only,
+before users are scheduled or their channels estimated, so it cannot be tuned to one user: it has to
+suppress every strong interferer anywhere a user might be. The score is therefore the capacity
+**averaged over the users `G` may serve**, with the SINR capped where real receivers stop gaining
+(self-noise, the highest MCS; about 25 dB in most systems):
+
+    C(G, Q, h) = log2(1 + min(gamma(G, Q, h), gamma_max)),   gamma_max = 25 dB
+    Cbar(G, Q) = E_h[ C(G, Q, h) ]
+
+and the capacity regret is `Cbar(Q^(-1), Q) - Cbar(G, Q)`. The desired users, decided 2026-12-19:
+
+- `h = sqrt(snr) a(phi, theta)`, a line-of-sight steering vector of the 4 x 4 array, the same at every bin;
+- **azimuth** `phi` uniform over the 120-degree sector; **elevation** over -13 to -0.5 degrees (the
+  present workload's range for users on the ground seen from the 25 m mast);
+- **SNR per element**, before beamforming, uniform in dB over **-15 to 20 dB** (about -3 to 32 dB after
+  the array's 12 dB; the cap trims the top).
+
+The expectation is a **fixed quadrature** over azimuth, elevation and SNR, published with the bench and
+the same for every design: the score has no sampling noise. Report the regret per SNR slice as well as
+the mean. A ray-traced `h` is a possible secondary score.
+
+`G = Q^(-1)` stays optimal: it maximizes `gamma` for every `h` at once, and the cap is monotone, so the
+regret is never negative. With the cap the optimum is no longer unique (any `G` reaching `gamma_max` for
+an `h` ties there); the regret is still exact. `gamma` is unchanged by `G -> cG`, so arms need not agree
+on a normalization, only on the encoding. The cap is not differentiable at `gamma_max`; that does not
+matter for scoring, and a method that trains on it may use a smooth cap for its own loss.
+
+Specify the frequency/subframe weights before the study; use the same held-out traces for each design. Define how `Q` is obtained and its covariance averaging
 interval, numerical precision and the treatment of invalid or zero-output beams in the evaluator, rather
 than silently dropping them. The instantaneous-truth oracle is an upper bound, not a causal implementable
 estimator.
 
 For timed evaluation use the latest fully committed `G` applicable to each bin at the subframe being
 scored, against **that subframe's true `Q`**. Thus delayed updates, queues and stale estimates affect
-capacity. L0's floating-point results are explicitly untimed estimates, not measured hardware performance.
+capacity. The **blank-frame period** -- how often interference is measured -- is a parameter of the bench
+with one default: `G` from one blank frame serves until the next, so interferers arriving or leaving in
+between cost capacity. L0's floating-point results are explicitly untimed estimates, not measured hardware performance.
 Report mean capacity and regret, a lower-tail capacity (such as the fifth percentile), and performance
 under bursts and near band edges. Compare with the oracle, no suppression (`G = I`), and a practical
 sample-covariance/shrinkage estimator under the same observations and output constraints.
@@ -342,14 +403,16 @@ before execution. Shared preparation is reported separately from the arm budgets
   estimates.
 - The matched arm budget, replication count, resource constraints and independent lab infrastructure.
 - The common block versions, characterization coverage, interface and toy XSI infrastructure.
-- The sector's bandwidth and `n_fft`; whether the present four channels become one wideband FFT per sector.
-- Whether sources persist across blocks (which justifies tracking), and whether they move.
+- `n_fft` (256 or 512) for the one wideband FFT per sector over 30.72 MHz.
+- The blank-frame period's default.
+- Whether sources move (they come and go by the on/off process in S0).
 - Under multipath, whether `U` holds one steering vector per source or a mixture (one angle to refine, or
   several).
 - The partitioning problem (above).
 - The fixed-point formats, selected and validated in L1.
-- The desired-channel distribution, signal power, frequency/time weighting and invalid-output policy for
-  capacity scoring; the output-bandwidth budgets, matrix encoding and downstream application cost model.
+- The frequency/time weighting and invalid-output policy for capacity scoring; the quadrature's grid;
+  the output-bandwidth budgets, matrix encoding and downstream application cost model. (The
+  desired-user distribution and the SINR cap are settled: *The metric*.)
 
 ## Not in scope
 
