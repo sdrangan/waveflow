@@ -34,7 +34,7 @@ A scheduler that is *software*, on the calibrated Cortex-A53 of the
   over (`dispatch`), and a periodic aging pass promotes the least urgent waiting job (`reprio`). Each
   call runs the calibrated `sched_ops` algorithm on the real list and is priced by the platform's models
   from the counters it reports.
-- **The accelerators** are two host-activated [`SimpFun`](../regmap/index.md) kernels behind their own
+- **The accelerators** are two host-activated `SimpFun` kernels ([`accel.py`](../../../examples/cpu_sched/accel.py)) behind their own
   AXI-Lite links: a dispatcher writes `x`, `a`, `b`, launches, sleeps on the interrupt and reads `y`. The
   bus time is the bus model's; the core is free meanwhile.
 

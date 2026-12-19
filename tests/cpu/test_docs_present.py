@@ -12,11 +12,11 @@ import pytest
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 PAGES = {
-    "guide/cpu/index.md": ("Processor Model", "Guide"),
+    "guide/cpu/index.md": ("Processor Model", "Reference"),
     "guide/cpu/scheduling.md": ("Scheduling", "Processor Model"),
     "guide/cpu/calibration.md": ("Calibration", "Processor Model"),
     "guide/cpu/dse.md": ("Using it in a DSE", "Processor Model"),
-    "examples/cpu_sched/index.md": ("Micro-scheduler on a CPU", "Examples"),
+    "examples/cpu_sched/index.md": ("Micro-scheduler on a CPU", "Reference examples"),
 }
 
 

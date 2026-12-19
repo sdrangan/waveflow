@@ -11,7 +11,7 @@ The worked example of ``plans/cpu_model.md`` (step 13): the processor model's fi
   was calibrated on (``waveflow/cpu/calib/kernels/sched_ops.py``) on the *real* list, and is priced
   by the platform's fitted cycle and energy models from the counters it reports.  The hand-off to an
   accelerator costs a ``dispatch``.
-* **The accelerators are hardware.**  Each :class:`~examples.regmap.simp_fun.SimpFun` sits behind its
+* **The accelerators are hardware.**  Each :class:`~examples.cpu_sched.accel.SimpFun` sits behind its
   own AXI-Lite link; a dispatcher programs ``x``, ``a``, ``b``, launches it and sleeps on its
   interrupt -- bus time is the bus model's, never the CPU's (the processor's core is free meanwhile).
 * **Outputs.**  The processor's report (per-operation latency, queueing, utilization, energy,
@@ -33,7 +33,7 @@ from typing import Any
 
 import simpy
 
-from examples.regmap.simp_fun import SimpFun, relu_affine
+from examples.cpu_sched.accel import SimpFun, relu_affine
 from waveflow.cpu.calib.kernels.sched_ops import (
     _Counters,
     tg_insert,

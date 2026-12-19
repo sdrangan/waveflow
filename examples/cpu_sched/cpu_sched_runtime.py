@@ -388,11 +388,11 @@ AREAS = (
     ),
     (
         "software bodies (list operations, driver)",
-        ("waveflow/cpu/calib/kernels/", "waveflow/cpu/bench.py", "examples/cpu_sched/"),
+        ("waveflow/cpu/calib/kernels/", "waveflow/cpu/bench.py", "examples/cpu_sched/cpu_sched.py"),
     ),
     (
         "bus, registers, accelerators",
-        ("waveflow/hw/", "examples/regmap/", "waveflow/utils/"),
+        ("waveflow/hw/", "examples/cpu_sched/accel.py", "waveflow/utils/"),
     ),
 )
 OTHER = "other"
