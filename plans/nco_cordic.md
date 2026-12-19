@@ -1,0 +1,216 @@
+# Plan: NCO and CORDIC -- a sincos core, a rotation core, and the kernels on them
+
+**Status: ACCEPTED 2026-12-19; PAUSED 2026-12-19 awaiting the lab machine. Stages 1, 3, 4 DONE (core; `SinCos` and `Nco` in pysim with codegen), merged to main. Stage 2 half done (the C++ core bit-exact under g++ on the open `ap_fixed` headers). To resume, on the lab machine (Vitis/Vivado 2025.1): Stage 2's csim of the task bodies, then 6a (XSI gates: `python -m waveflow.dsp.nco.rtl <root> --block sincos|nco|nco_src`), 6b, 6c.**
+
+## Why
+
+`docs/guide/systems/library.md`, *What no block covers*, lists CORDIC, phase (`atan2`) and NCOs as gaps.
+Every radio design ends up needing one of them: a frequency-offset correction after the RFDC, a tone to
+sound a channel, a second mixing stage at baseband, the phase of a correlation peak. Today a design writes
+its own each time, and nothing gives its cost.
+
+Two interfaces came up first, and they are not the same block:
+
+1. **angles in, (cos, sin) out**: no state, one sample in, one sample out;
+2. **phase0 and dphase in a command, complex samples in, the samples rotated out**: a phase accumulator
+   that carries from sample to sample (and maybe across commands), in the command-response shape.
+
+A port set that changes with a `mode=` parameter would mean every schema, test, timing record and guide
+page splits by case. So the plan follows the `SsrFft` precedent instead. **One shared core of functions**
+(each a bit-exact Python model with its HLS twin), and **thin kernels on top, one per interface**.
+Parameters are for variations that keep the ports the same (formats, lanes, which implementation).
+
+## Decisions
+
+- **D1. Separate the sincos core from rotation.** A mixer does not always need the rotation, and a tone
+  does not need a data path. In CORDIC terms, sincos is rotation applied to a constant:
+  `sincos(z) = cordic_rotate(1/K, 0, z)`. So the code is shared, and HLS trims the first stages after
+  constant-propagating the fixed input.
+- **D2. Two sincos implementations**, behind one signature, with `impl` as a build parameter:
+  - `"cordic"`: shift-add stages, no DSP, no BRAM, latency about one stage per bit;
+  - `"lut"`: a quarter-wave table plus a first-order Taylor correction,
+    `sin(θ0 + δ) ≈ sin θ0 + δ·cos θ0` (the usual DDS form). One or two BRAMs plus one DSP, low
+    latency. It is often smaller than CORDIC at moderate precision.
+- **D3. Two mixer datapaths**, with `datapath` as a build parameter of the mixer (the ports do not change):
+  - `"cordic"`: CORDIC rotation on the data sample. No DSP; the gain K lands on the data (D6);
+  - `"multiply"`: sincos, then a complex multiply (`cmult` / `cmult3` in `complex_utils.hpp`). 3-4 DSP
+    per lane; the precision is easy to control, and one sincos can be **shared by many channels**
+    (Stage 7).
+- **D4. Phase is unsigned, in turns**: a `Wp`-bit word where `2^Wp` is a full turn, so the accumulator
+  wraps for free. An angle input is in turns as well, never radians. Sincos uses the top `Wa ≤ Wp` bits
+  (truncated; dithering is open question 4). The CORDIC's `atan` table is in turns.
+- **D5. Quadrant pre-rotation.** The top two bits of the angle (three for an octant fold in the LUT) map
+  it into `[-π/4, π/4]`, so the CORDIC converges and the LUT holds a quarter wave.
+- **D6. CORDIC gain on data.** `gain_comp=True` multiplies by `1/K` (a constant, CSD shift-add or one
+  DSP a component). `False` leaves the gain `K ≈ 1.6468` in and reports it on the block, so a design can
+  fold it into a later scale. The default is open question 2. Sincos always folds `1/K` into its initial
+  `x`, so this question is only for rotation.
+- **D7. Lanes.** The packing factor is not a parameter of its own. It follows the word layout rule
+  (`pf = W // elem_bits`, `lane_capacity<W>()` in the generated array utils). Ports carry different
+  elements, though: an angle of `Wa` bits, a (cos, sin) pair of `2·Wo`, a complex sample of `2·Wd`. So
+  one shared word width `W` would give each port a different PF, and the ports would not keep up with one
+  another. The block therefore takes **`S`, the samples a cycle**, and derives each port's word width as
+  `S × its element's bits`, as `SsrFft` derives `2·W·R` from `R` (`waveflow/dsp/ssr_fft/types.py`).
+  A design that has to meet a given width, such as the RFDC's `samp_per_word`, gets a small helper that turns
+  that width into `S`; it is not a block parameter. With `S` samples a word, lane `k` uses `φ + k·Δ`, and the accumulator
+  advances by `S·Δ` a word. The `k·Δ` offsets are computed once a command, not once a word. The lane loop follows
+  `docs/guide/vectorization/hls/loop_optimization.md`: one word per iteration with the compute
+  unrolled, and words unpacked through the generated `<elem>_array_utils`, never by hand.
+- **D8. `Nco` follows `docs/guide/systems/command_response.md`.** A command carries `tx_id`, `n`,
+  `phase0`, `dphase` and a `continue_phase` flag (ignore `phase0` and keep the accumulator). The results
+  are headed by a `Resp` that echoes it, with a `Status` per command on its own stream. An `n` that is not
+  a multiple of `S` is an error and is fatal: close the output, report it, stop taking input.
+- **D9. The output format is the user's, and a shift sets where the scale lands.** The rotating
+  kernels (`Nco` mixer, `CxMult`, `CordicVector`'s magnitude) take `out_fmt` and an integer `shift`.
+  The full-precision result (the rotation's or `cmult`'s growth, plus the CORDIC gain if
+  `gain_comp=False`) is scaled by `2^shift` (`cshift`, moving the binary point, not the bits), then
+  requantized to `out_fmt` with its rounding and overflow modes (`cx_requantize`; `quantize` in the
+  golden). Defaults: `shift = 0`, round to nearest, saturate. A shift cannot absorb `K ≈ 1.6468`, which
+  is not a power of two; it can only bring it within a factor of √2. That is why `gain_comp` stays a
+  separate choice. `SinCos` and the tone source have unit amplitude by construction: `out_fmt` only.
+
+## The core (functions, not kernels)
+
+```text
+phase_acc(phase0, dphase, n, lanes)           # the NCO's state -> per-sample phases, wrapping
+sincos(angle, impl="cordic"|"lut", fmt...)    # angle in turns -> (cos, sin)
+cordic_rotate(x, y, z, n_iter, fmt...)        # used by sincos(impl="cordic") and by the mixer
+cordic_vector(x, y, n_iter, fmt...)           # later (Stage 8): -> (magnitude, angle)
+```
+
+Each function is a bit-exact integer model in numpy, vectorized over samples, built on `fixputils` /
+`complexutils` formats (`waveflow-fixed-point`). Next to it is a floating-point reference that the tests
+measure the error against (max error, SFDR of a tone). Internal CORDIC widths are the input width plus
+`ceil(log2 n_iter) + 2` guard bits. The HLS twins are templated headers:
+
+- `wf_cordic.h`: `cordic_rotate`, `cordic_vector`, `sincos_cordic`; fully unrolled, PIPELINE II=1;
+- `wf_sincos_lut.h`: `sincos_lut`, its table generated from the same Python that the model reads.
+
+## The kernels
+
+| block | ports | parameters | notes |
+|---|---|---|---|
+| 2026-12-19 | - | Paused and merged to main; the lab machine is busy. Resume at Stage 2's csim. |
+| `SinCos` | `s_in`: angles; `m_out`: (cos, sin) | `impl`, `S`, angle and output formats, `n_iter` | Interface 1. No state. Is it a plain stream block, like `StreamBroadcast`, or command-response (open question 5)? |
+| `Nco(source=True)` | `s_cmd`; `m_out`: e^{jθ} samples + `Resp`; `m_status` | `impl`, `S`, `out_fmt`, `Wp`, `Wa` | A tone generator: `phase_acc` → `sincos`. |
+| `Nco(source=False)` | the same, plus `s_data`: complex samples in, rotated out | as above, plus the data format, `datapath`, `gain_comp`, `shift` | Interface 2, the mixer. Down-conversion is a negative `dphase`. |
+| `CxMult` (Stage 7) | `s_a`, `s_b` → `m_out`, element-wise complex product | `S`, formats, `out_fmt`, `shift` | So one tone can be shared: `Nco(source=True)` → `StreamBroadcast` → N × `CxMult`. Whether it is a library block or an example's pattern is open question 6. |
+| `CordicVector` (Stage 8) | complex in → (magnitude, angle) out | `n_iter`, `S`, formats | `atan2` / magnitude, for phase detectors and AGC. |
+
+`source=True` only drops `s_data`: the command schema, the accumulator and its tests are the same. That is
+the same kind of change as `SsrFft`'s `direction="runtime"` adding a port. If the two forms turn out to
+share little code, they split into two blocks (an exit, not the plan).
+
+Timing is set by the design: one word a cycle, II = 1, and a latency of `n_iter` + a few cycles
+(CORDIC) or a fixed handful (LUT). Each kernel states it as a timed phase, and the RTL checks it
+(Stage 6).
+
+## Timing and resources: harnesses, models, held-out checks
+
+Each kernel gets its own harness and its own records, as `waveflow-performance` says. Nothing is fitted
+to a parent.
+
+**Timing.**
+- Every kernel declares timed phases at its own ports: per command, a `start` span from the command's
+  read to the first output word (the pipeline fill: `n_iter` + c for CORDIC, a few cycles for the LUT),
+  then a word a cycle at II = 1, then a `drain` span to the `Resp` / `Status`.
+- The seeds come from the body's structure and are labelled placeholders until calibrated.
+- `workload("calib")` sweeps `n` and gaps between commands; `calib_holdout` holds out values of `n`
+  (for example 48 and 200).
+- `add_calib_steps` times it at RTL and files the fit through `ModuleStore` on
+  `xczu48dr_250mhz_vitis2025_1`.
+- A kernel meant to sit inside a composite (`CxMult` in the shared-tone pattern) is also calibrated
+  with `context="internal"`.
+
+**Resources: a `VitisResourceModel` per kernel.**
+- `resource_structure()` sits beside each body, as `FirCompute`'s does
+  (`docs/guide/resource_model/vitis.md`).
+- **Counted, no free parameters:**
+  - DSPs: `MultGroup`s for the LUT sincos's Taylor correction (2 a lane), the `"multiply"` datapath
+    (4 a lane, or 3 with `cmult3`), and `gain_comp` (2 a lane, unless it becomes shift-add);
+  - BRAM: the LUT's quarter-wave sine table (`2^lut_addr` entries). Cos is read from the same table
+    at the mirrored address, so each lane uses both ports of its own copy: `S` copies,
+    `bram_estimate(S, 2^lut_addr, W_tab, part)`, and a LUTRAM count when it falls below the threshold;
+  - the `hls::stream`s through `fifo_blocks`.
+- **Fitted LUT / FF basis**, starting from the body's terms:
+  - `S · n_iter · w_int`: the CORDIC's x, y, z adder bits, `w_int` the internal width;
+  - `S · W_out`: the output requantize;
+  - `S`: per-lane glue;
+  - `Wp`: the accumulator.
+  - A term is kept only if it lowers the leave-one-out error. Each counter gets its own subset
+    (`fit_basis`).
+- **The sweep** runs csynth on Vitis HLS 2025.1, xczu48dr, 4 ns:
+  - `S` ∈ {1, 4};
+  - `impl` ∈ {cordic, lut};
+  - `datapath` ∈ {cordic, multiply};
+  - `n_iter` ∈ {10, 14, 18};
+  - the output and data widths ∈ {12, 16, 18}.
+  - The points are chosen to cover the space, not the full product, about 30-40 builds.
+- **Held out:** about 6 points chosen before the fit and never fitted (an interior `n_iter` = 14
+  point, a width of 18 against a fit at 12 / 16, both values of `S`). The model is judged only on them:
+  - DSP and BRAM exact;
+  - LUT and FF within 5 % mean and 10 % worst. The `SystolicEngine` model reached 3.7 / 3.3 % mean
+    held out.
+  - The numbers and the held-out table go on the guide page, with the tool version.
+- **Extrapolation:** the model's range is the sweep's box. Outside it, `lookup` refuses and names the
+  command that measures the point.
+
+## Where it lives
+
+| what | where |
+|---|---|
+| core models | `waveflow/dsp/nco/model.py` (`phase_acc`, `sincos`, `cordic_rotate`, `cordic_vector`, the LUT tables) |
+| schemas | `waveflow/dsp/nco/types.py` (`NcoCmd`, `NcoResp`, `NcoStatus`, sample words) |
+| pysim kernels | `waveflow/dsp/nco/hw.py` (`SinCos`, `Nco`, later `CxMult`, `CordicVector`) |
+| HLS | `waveflow/dsp/nco/src/wf_cordic.h`, `wf_sincos_lut.h`, `nco_tasks.h`; codegen in `waveflow/dsp/nco/hls.py` |
+| calibration | `waveflow/dsp/nco/calib.py` (the sweep, the held-out split, `python -m waveflow.dsp.nco.calib`), records on `xczu48dr_250mhz_vitis2025_1`; `resource_structure()` in `hw.py` |
+| tests | `tests/dsp/nco/` (model, pysim, codegen; `-m vitis` csim / csynth; `-m xsi` gates) |
+| guide | `docs/guide/dsp/nco/index.md` (the blocks), `cordic.md` (the theory: iterations, gain, error against width and iterations, LUT vs CORDIC); rows in `systems/library.md`, removed from *What no block covers* |
+| skills | a line in `waveflow-rf` (the NCO beside the RFDC's hard mixer) and `waveflow-fixed-point` (the core functions), sources in `waveflow/skills/` and their two copies |
+
+The layout mirrors `waveflow/dsp/ssr_fft/` (`model.py`, `hw.py`, `hls.py`, `calib.py`, `src/`).
+
+## Stages
+
+| stage | what | done when |
+|---|---|---|
+| 0 | this plan | accepted, open questions 1-4 answered |
+| 1 | the core models: `phase_acc` (wrap, lanes, `continue_phase`), `cordic_rotate`, `sincos` (cordic and lut); tests against floating point: max error and SFDR against `n_iter`, `Wa` and the output width, as the theory predicts; quadrant edges (0, ±¼, ½ turn) exact | model tests pass; a table of error against parameters for the guide |
+| 2 | the HLS twins `wf_cordic.h`, `wf_sincos_lut.h`, bit-exact against the models on random and edge vectors (csim, `-m vitis`) | csim matches the model on every vector, at Vitis 2025.1 |
+| 3 | `SinCos`: pysim kernel, codegen, harness test that asserts counts | pysim and codegen tests pass |
+| 4 | `Nco`, source and mixer, both datapaths, `gain_comp`: pysim, codegen; tests: a phase carried across commands, a tone's frequency exact to the bin, a rotated tone lands at DC, the fatal error on a bad `n` | pysim and codegen tests pass |
+| 5 | guide pages, library rows, skill lines | the pages build into the `kb` index; `waveflow kb search "NCO mixer frequency offset"` finds them first |
+| 6a | RTL gates: `-m xsi` for `SinCos` and `Nco` (both datapaths, `S` = 1 and 4), exact cycle counts | gates pass at Vitis / Vivado 2025.1 |
+| 6b | timing calibration: `add_calib_steps` per kernel, records filed | pysim within the fit's bound of the RTL on the held-out `n` |
+| 6c | resource sweep and model: csynth on the grid, the `VitisResourceModel` fitted, checked on the held-out points; a 250 MHz routed probe as `streams/rfsoc_probe.py` does | DSP / BRAM exact, LUT / FF ≤ 5 % mean, ≤ 10 % worst held out; timing met or the slowest path named |
+| 7 | the shared tone: `CxMult`, and the pattern `Nco(source=True)` → `StreamBroadcast` → N × `CxMult`, priced against N mixers | pysim and RTL; the crossover N where sharing wins, by DSP and LUT |
+| 8 | `cordic_vector` and `CordicVector` | as Stages 1-3 and 6 for it |
+| 9 | a curated example (frequency-offset correction after the RFDC, or an RF-loop tone), written to `waveflow-example` | the user's call, as for `StreamDispatch` |
+
+## Open questions
+
+1. ~~Throughput~~ **DECIDED 2026-12-19: `S` = 1 and 4.**
+2. **Precision targets.** The plan assumes a 16-bit output, `Wp` = 32, `Wa` = 18, `n_iter` = 16
+   (CORDIC) and `gain_comp` on, unless the user says otherwise. Stage 1's error table shows what each
+   choice buys.
+3. ~~`dphase` per command or per sample~~ **DECIDED 2026-12-19: per command** (a loop's update arrives
+   as the next command with `continue_phase`).
+4. ~~Dithering~~ **DECIDED 2026-12-19: none.**
+5. **`SinCos`'s protocol**: a plain stream block (no command; the framing passes through, as with
+   `StreamBroadcast`), or command-response like everything else? The plan leans to a plain stream,
+   because it holds no state and has no error to report.
+6. **`CxMult`**: a library block, or a pattern in an example? *Library blocks* says to write a dedicated
+   kernel for simple work; the shared-tone pattern is the argument for a block.
+7. **The RFDC's hard NCO**: should the guide page say when to use the converter's mixer instead
+   (`docs/guide/rf/rfdc/index.md`), and should `Rfdc` model it? The plan says yes to the first and
+   leaves the second out of scope.
+
+## Progress log
+
+| date | stage | what happened |
+|---|---|---|
+| 2026-12-19 | 2-4 | `hw.py`: the schemas (`NcoCmd` with `continue_phase` in `flags`, `NcoResp`, `NcoStatus`, `NcoCode` OK / TLAST_EARLY / BAD_N), `SinCos` (a free-running element stage: no messages, input-paced) and `Nco` (command-response; `source` 1 makes the tone, 0 the mixer, whose commands and data are two streams because they come from different sources). Both fatal codes stop input; BAD_N (n zero or not a multiple of `S`) writes no Resp. `src/wf_nco.h` (the core, templated on a configuration struct), `src/nco_sincos_task.h`, `src/nco_task.h` (`nco_task`, `nco_src_task`); `hls.py` writes the configuration struct (types, the atan and sine ROMs, the constants as exact literals, the lane IO through the generated array utils); `rtl.py`: `make`, `generate_for`, `NcoCodegenStep`, `build_dag` (codegen then the system steps, as `waveflow/streams/rtl.py`). One configuration a top for now (the struct's name is the class's). **Checked, no Vitis:** `tests/dsp/nco/test_hw.py` (27): every block against its golden by count and value at S 1 and 4, both implementations, both datapaths, the fatal cases with nothing after them, the calib workload with its held-out lengths, the generated top's task and template arguments. `test_hls_core.py` (10, skipped without ap headers; `WAVEFLOW_AP_TYPES` or Vitis): `wf_nco.h` compiled by g++ 13 against the open-source `ap_fixed` headers, bit-exact with the model on 5 configurations (sincos over a phase ramp, rotate 20 000 samples). All six generated tops (`sincos` / mixer / source, CORDIC and LUT, S 1 and 4) compile under g++ `-fsyntax-only`. Not yet run: the task bodies on stimulus (Vitis csim), csynth, RTL. |
+| 2026-12-19 | 1 | `waveflow/dsp/nco/model.py`: `phase_acc`, `phase_to_angle`, `sincos` (`"cordic"`: rotation of `(1/K, 0)` by the residual in `[-1/8, 1/8)` turn after the nearest quadrant; `"lut"`: a quarter-wave sine table at cell centres, cos from the mirrored cell, then `s0 + 2πδ·c0`, `c0 − 2πδ·s0`), `cordic_rotate`, and the whole paths `tone` and `rotate` (both datapaths, `gain_comp`, `shift`, one quantization). All arithmetic through `fixputils` / `complexutils`; the CORDIC's `y·2^-i` is a point move then a truncation into the internal type (the twin of `fixed_utils::shift<-i>` assigned). `tests/dsp/nco/test_model.py`: 36 pass. **Measured on the model (no tool):** defaults (`wa` 18, Q1.15 out, rounded, saturated), every one of the 2^18 angles: CORDIC `n_iter` 16 within 1.52 steps (rms 0.50), the table (`lut_addr` 10, 2 guard bits) within 0.72 (rms 0.30). CORDIC max error against `n_iter` 8 / 10 / 12 / 14 / 16 / 18: 256 / 64 / 16.4 / 4.5 / 1.52 / 0.78 steps, i.e. `2^(16-n)` plus the roundings. Tone SFDR (no window: the error against the exact exponential), `wa` 12 / 14 / 18: CORDIC 72.5 / 84.1 / 108.2 dBc, the table 72.4 / 84.4 / 109.0 -- the phase truncation's `6.02·wa` in each case. Both mixer datapaths within 2 steps of float. One design change from the plan: the table needs `S` copies (both ports for sin and cos), not `S/2`. |
+| 2026-12-19 | 0 | The user's answers: `S` = 1 and 4, `dphase` per command, no dither. A section added on the timing and resource harnesses and a resource model judged on held-out points (Stages 6b, 6c). The lab machine is busy for about 10 hours: Stages 1, 3 and 4 (pysim, no Vitis) go first. |
+| 2026-12-19 | 0 | Revised with the user: independent port widths with derived lanes were tried and set aside; D7 stays `S` samples a cycle, each port's width derived, because the body stays a plain lane loop. Kept from that revision: an output format and shift on the rotating kernels (D9). |
+| 2026-12-19 | 0 | Plan written with the user: a sincos core separate from rotation, CORDIC and LUT implementations, the mixer's two datapaths, separate kernels by interface. |

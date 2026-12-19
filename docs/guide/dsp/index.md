@@ -4,7 +4,7 @@ parent: Reference
 nav_order: 10.8
 has_children: true
 audience: python
-api: [SsrFft, SystolicEngine, SystolicEngineMem, VecUnit]
+api: [SsrFft, SystolicEngine, SystolicEngineMem, VecUnit, SinCos, Nco]
 summary: "Waveflow's own DSP blocks, written as free-running Waveflow modules rather than wrapped vendor IP: the full-rate SSR FFT, bit-exact with AMD's Vitis L1 FFT and ten times its throughput as shipped, and the complex fixed-point linear-algebra components -- the systolic matrix multiply, the CG vector unit and the programmable vector unit -- with the conventions they share."
 ---
 
@@ -26,6 +26,8 @@ vendor library and rebuild what is not.
 - [Vector Unit](vecunit/index.md) -- `VecUnit`: a programmable complex fixed-point vector unit, RVV-style,
   with a format per register and decoupled load, execute and store tasks; CG and a matched filter
   run on it as programs.
+- [NCO and CORDIC](nco.md) -- `SinCos` and `Nco`: cos/sin of a stream of angles, a tone, or a mixer
+  rotating samples, `S` a cycle, by CORDIC or a table (in progress).
 - [Retired Components](legacy/index.md) -- `SystolicUnit` and `CgVectorUnit`, kept only for the
   MIMO-CG study; not for new designs.
 
