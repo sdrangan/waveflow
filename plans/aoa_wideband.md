@@ -268,17 +268,25 @@ Decided 2026-12-19, for the Python golden and its bench; the rest of the list ab
 bench works.
 
 - **The site and the array**: the Denver pool of the present study (`examples/aoa_detect/data/denver_pool.npz`:
-  6,422 positions, three sectors, up to four traced paths per position and sector, each with its amplitude,
-  delay and direction of arrival), 3.5 GHz, a **4 x 4 array (16 elements)** per sector. Start at 16 to see
-  how hard the problem is; a larger array is a later workload, not a change to the bench.
+  6,422 positions, three sectors, every path the solver found per position and sector, each with its
+  amplitude, delay and direction of arrival), 3.5 GHz, a **4 x 4 array (16 elements)** per sector. Start
+  at 16 to see how hard the problem is; a larger array is a later workload, not a change to the bench.
+  The pool keeps every path, but its solver (`max_depth` 3, specular reflection and transmission, no
+  diffraction or diffuse scattering) and the 40 m mast leave Denver **nearly line of sight**: from the home
+  sector 95% of positions have line of sight, 85% exactly one path, the strongest path carries at least
+  96% of the power in 90% of positions, and the delay spread is under 1 ns at the 90th percentile. So
+  each Denver emitter is close to one frequency-flat steering vector: the easy end of the workloads.
+- **More environments**: a rich-multipath scene (a denser urban or indoor scene, or a retrace with
+  diffraction, diffuse scattering and a higher depth) is the second S0 workload, added shortly; no
+  conclusion rests on Denver alone.
 - **The observation**: **blank frames carry interference only**; no desired user transmits in `X`. The
   interference is measured there, and `G` is committed from it before users are scheduled.
 - **The band**: one wideband FFT per sector over the 30.72 MHz in place of the present four channels;
   `n_fft` still open (256 or 512).
 - **Signatures**: frequency-selective, built from every traced path,
   `u_k(f) = sum_p alpha_p a(theta_p) exp(-j 2 pi f tau_p)`, not the line-of-sight steering vector alone
-  that the present workload uses; otherwise multipath never reaches the data. Four paths per sector is
-  thin multipath; richer scenes come later.
+  that the present workload uses; otherwise multipath never reaches the data (in Denver it
+  barely does: see above).
 - **Sources**: flat spectra on random intervals `[f1, f2]`, from a few bins to the whole band, overlaps
   allowed; powers from the paths' loss and a transmit-power range; arrivals and departures by the
   present on/off process (proposed default; mobility later).
@@ -286,6 +294,30 @@ bench works.
   and has no sampling noise.
 - **Storage**: path sets and seeds; samples are generated deterministically on demand.
 - **Splits**: by position (interferers held out from both arms); by scene once there is a second one.
+
+The script: `studies/aoa_wideband/feasibility.py` (`python studies/aoa_wideband/feasibility.py 256`, about 3 minutes).
+
+### First check (2026-12-19, floating point, Denver only)
+
+Sector 0, `n_fft` = 256, 40 scenes; emitters Poisson with mean 3 from positions with a path to the
+sector, band width log-uniform from 4 bins to the band at a uniform start, transmit power uniform over 5
+to 30 dBm spread over the band; the metric above on a 31 x 5 x 8 grid (azimuth, elevation, SNR).
+43% of the bins hold interference; its per-element INR has median -0.7 dB and 90th percentile 26 dB.
+
+| `G` | regret on interfered bins (b/s/Hz; oracle 4.51) |
+|---|---|
+| `I` (no suppression) | 1.23 |
+| sample covariance, 1 snapshot, pooled over +-32 bins, loaded | 0.34 |
+| the same, 4 snapshots | 0.18 |
+| the same, 16 snapshots (+-8 bins) | 0.09 |
+| the same, 64 snapshots | 0.05 |
+
+Suppression is worth about a quarter of the capacity on interfered bins, so the problem is real. But in
+near-LoS Denver a fixed-window pooled sample covariance already recovers 70 to 85% of it with 1 to 4
+snapshots: one snapshot of a rank-1 interferer gives its direction. The headroom for better algorithms
+is the remaining 0.2 to 0.3 b/s/Hz at few snapshots, mostly at band edges (the best fixed window is wide)
+and from weak interferers. Rich multipath, more emitters and the output-bandwidth constraint should widen
+it; check each before relying on it.
 
 ## The metric
 
