@@ -1,6 +1,6 @@
 ---
 name: waveflow-rf
-description: Put a Waveflow design beside the RF data converters -- the converter model (Rfdc) with its two sides, the RF side's RFSampIF block edges and the AXI-Stream side's packed words; the sample word (RfdcSampWord, Rfsoc4x2SampWord, samp_per_word, effective and container bits, justify), real or I/Q (iq_mode and complex_samp), channels (n_rx, n_tx, one AXIS port each), the sample rate on the edge's clock, the epochs t0_rx / t0_tx and a loop's declared block latency; how the logic reaches a converter (a sample buffer, RfShotTx / RfShotRx for load-then-play and capture-then-read with absolute indexing, RfTxStream / RfSampBufRx / RfSampBufTx when reader and writer overlap, or the stream itself through a never-stall ingress) and the dropped words that go wrong otherwise; the RF environment (RfDataSource / RfDataSink, RfSampDelay, RtChannel and RtSignalSource on a ray-traced PathSet, load_or_trace and a committed channel file, the sionna marker); and the tests that count losses, in pysim and at RTL (XSI, Vitis / Vivado 2025.1). Use whenever a Waveflow design touches an ADC or a DAC, an RFSoC, an Rfdc, RFSampIF, a sample buffer, a channel sounder, a waveform to play or a capture to take, or a ray-traced channel.
+description: Put a Waveflow design beside the RF data converters -- the converter model (Rfdc) with its two sides, the RF side's RFSampIF block edges and the AXI-Stream side's packed words; the sample word (RfdcSampWord, Rfsoc4x2SampWord, samp_per_word, effective and container bits, justify), real or I/Q (iq_mode and complex_samp), channels (n_rx, n_tx, one AXIS port each), the sample rate on the edge's clock, the epochs t0_rx / t0_tx and a loop's declared block latency; how the logic reaches a converter (a sample buffer, RfShotTx for load-then-play, RfShotRx for capture (continuous, two regions) with absolute indexing, RfTxStream to load the next waveform while one plays, or the stream itself through a never-stall ingress) and the dropped words that go wrong otherwise; the RF environment (RfDataSource / RfDataSink, RfSampDelay, RtChannel and RtSignalSource on a ray-traced PathSet, load_or_trace and a committed channel file, the sionna marker); and the tests that count losses, in pysim and at RTL (XSI, Vitis / Vivado 2025.1). Use whenever a Waveflow design touches an ADC or a DAC, an RFSoC, an Rfdc, RFSampIF, a sample buffer, a channel sounder, a waveform to play or a capture to take, or a ray-traced channel.
 ---
 
 # Waveflow beside the RF converters
@@ -22,7 +22,8 @@ prove nothing was lost. The kernel behind the buffer is `waveflow-kernel` (its H
 | `RfdcSampWord`, `Rfsoc4x2SampWord`, `pack`, `unpack` | the sample geometry as a type; samples to words and back | `waveflow.hw.rfdc_samp_word` |
 | `RFSampIF` | the RF edge: `samp_clk`, `n_ch`, `blksize`, `n_blk`, `depth`, `complex_samp`; its counters | `waveflow.hw.rf_sample_if` |
 | `RfShotTx` / `RfShotRx` | the **shot** buffers: play a stored waveform / capture into two regions | `waveflow.hw.rf_shot_tx`, `waveflow.hw.rf_shot_rx` |
-| `RfTxStream`; `RfSampBufRx`; `RfSampBufTx` | the **streaming** buffers (reader and writer overlap) | `waveflow.hw.rf_tx_stream`, `waveflow.hw.rf_samp_buf`, `waveflow.hw.rf_samp_buf_tx` |
+| `RfTxStream` | the **streaming** transmitter: load the next waveform while one plays | `waveflow.hw.rf_tx_stream` |
+| `RfSampBufRx`; `RfSampBufTx` | the older BRAM pair `rf_blk_delay` uses; not for new designs | `waveflow.hw.rf_samp_buf`, `waveflow.hw.rf_samp_buf_tx` |
 | `RfDataSource`, `RfDataSink`, `RfSampDelay` | file-backed RF source and sink; a bulk delay node in whole samples | `waveflow.simulation.rf_tb` |
 | `RtChannel`, `RtSignalSource` | ray-traced multipath between a DAC edge and an ADC edge; what a receiver hears | `waveflow.rfenv.nodes` |
 | `PathSet`, `taps`; `load_or_trace`, `TraceChannelStep`; `SceneSpec` | the channel file; its cache; the scene | `waveflow.rfenv`, `waveflow.rfenv.cache`, `waveflow.rfenv.sionna_backend` |
@@ -125,11 +126,13 @@ and one `StreamIF` per channel on the fabric side.
 
 ## The streaming buffers
 
-`RfTxStream` (`waveflow/hw/rf_tx_stream.py`) is the finished stream-based transmitter;
-`RfSampBufRx` (`waveflow/hw/rf_samp_buf.py`) is the older BRAM-and-progress-channel receiver, built
-and gated, whose replacement is **not built**. `rf_blk_delay` uses `RfSampBufRx` and `RfSampBufTx`:
+**Continuous capture is `RfShotRx`**: it fills one region while the reader drains the other, without
+stopping, and reports every loss. There is no streaming receiver to choose and none is planned.
+`RfTxStream` (`waveflow/hw/rf_tx_stream.py`) is the finished stream-based transmitter, for loading the
+next waveform while one plays. `RfSampBufRx` / `RfSampBufTx` are the older BRAM-and-progress-channel
+pair, built and gated. `rf_blk_delay` uses `RfSampBufRx` and `RfSampBufTx`:
 its kernel reads block *k* by sample index (`RxCmd`) and writes it at `(k + delay) * 256` (`TxCmd`).
-`rfstreambuf/index.md` is not written yet: read `rf/choosing.md`, the classes' docstrings and
+`rfstreambuf/index.md` is a short page: read `rf/choosing.md`, the classes' docstrings and
 `rf_blk_delay` before using them, and say so when a design depends on their internals.
 
 ## The RF environment
