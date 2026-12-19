@@ -14,6 +14,10 @@ exploration (L0) is followed by two equally resourced implementation arms (L1) a
 the tradeoff between matrix-output bandwidth and capacity. Source detection remains an optional algorithm
 and diagnostic, not the required output.
 
+**Revised 2026-12-19**: `VecUnit` is optional, not a common starting block. The common blocks are
+`SsrFft`, the systolic engine, the stream blocks and the processor model; programmable or custom for the
+low-rate glue is a choice each arm makes (*Programmable or custom*).
+
 ## Why
 
 The present detector assumes **one emitter per fixed frequency channel** and reports its strongest
@@ -96,8 +100,9 @@ the diagnostic GOSPA metric (below) on workloads built to
 stress it -- two sources at close angles with overlapping bands, a wideband source beside a narrowband one,
 rich multipath, low SNR -- reporting where each option fails.
 
-The **hardware-software partition** -- which steps are HLS kernels, which VecUnit programs, which software on
-the processor, and how often acquisition runs against tracking -- is proposed in L0 and can be revisited in L1.
+The **hardware-software partition** -- which steps are HLS kernels, which software on the processor,
+whether any runs on a programmable vector unit, and how often acquisition runs against tracking -- is
+proposed in L0 and can be revisited in L1.
 
 ## The algorithm as a design layer
 
@@ -218,13 +223,23 @@ contribution is a harmonized software-hardware description that eases integratio
 Investigate and measure this against the baseline; do not assume the required end-to-end capability already
 exists or credit integration effort outside the budget.
 
-### A gap in the blocks
+### Programmable or custom
 
-`VecUnit`'s instruction set (`docs/guide/dsp/vecunit/isa.md`) has arithmetic, dot products, strided loads and
-stores, a scalar divide and queue operations, but **no compare, maximum, select, branch or square root**. The
-GLRT's binary search, "repeat until nothing is detected" and any argmax cannot run on it today. Either extend
-`VecUnit` as needed, or map those steps elsewhere, such as the processor. Account for any extension,
-implementation and modeling in the arm that creates it; characterize the common starting blocks before L1.
+The heavy work has a fixed shape: the per-antenna FFT and the beam-frequency map (a matrix product) are
+dedicated blocks, and the GLRT is prefix sums of power and an interval search, a small streaming kernel.
+Custom engines beat a programmable unit on area and throughput for these, since nothing about them changes
+from frame to frame. What remains -- deflation, a signature's least-squares fit, track updates, the
+acquisition / tracking schedule, a varying number of sources -- is small, irregular and low-rate, so the
+first candidate for it is the processor model; L0's estimates say whether the processor keeps up.
+
+`VecUnit` is therefore **not a common starting block**. An arm may use it for the glue, and that choice is
+part of the design space the study measures. Its instruction set (`docs/guide/dsp/vecunit/isa.md`) has no
+compare, maximum, select, branch or square root, so the GLRT's search, "repeat until nothing is detected" and
+any argmax cannot run on it today: an arm that chooses it extends it, and accounts for the extension, its
+implementation and its model against its own budget, like any new block. Characterize the common starting
+blocks before L1. `VecUnit` was built for reconfigurable settings (modes or standards switched at run time,
+algorithms updated after deployment, many low-rate tasks sharing one unit), where its decode and general
+register file buy something.
 
 ## Workloads
 
@@ -285,7 +300,7 @@ errors separately from delay-induced capacity loss.
 |---|---|---|
 | the per-antenna FFT | `SsrFft` | `waveflow/dsp/ssr_fft/`, `docs/guide/dsp/ssr_fft/` |
 | the beam-frequency map (a matrix product) | the systolic engine | `waveflow/linalg/`, `docs/guide/dsp/systolic/` |
-| arithmetic for least squares, gradient steps, deflation, tracking | candidate VecUnit programs; control/search have the gap noted above | `waveflow/vecunit/`, `examples/vecunit_cg/` |
+| arithmetic for least squares, deflation, tracking | the processor model first; custom kernels or (optional, extended by the arm) `VecUnit` programs | `waveflow/cpu/`; `waveflow/vecunit/` |
 | track management, scheduling | the processor model | `waveflow/cpu/` |
 | the workloads | Sionna RT | `waveflow/rfenv/`, `examples/rt_sounder/` |
 | the design study, the replay, agents | the DSE harness | `examples/aoa_detect/dse/`, `studies/dse_cg/` |
@@ -323,7 +338,8 @@ before execution. Shared preparation is reported separately from the arm budgets
 ## Open questions
 
 - Which algorithm families enter the shared exploration, and who owns the learned ones.
-- `VecUnit`'s compare and select, or those steps on the processor (*A gap in the blocks*).
+- Whether the processor keeps up with the glue at the target rates (*Programmable or custom*), from L0's
+  estimates.
 - The matched arm budget, replication count, resource constraints and independent lab infrastructure.
 - The common block versions, characterization coverage, interface and toy XSI infrastructure.
 - The sector's bandwidth and `n_fft`; whether the present four channels become one wideband FFT per sector.
