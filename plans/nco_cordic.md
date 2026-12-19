@@ -45,25 +45,17 @@ Parameters are for variations that keep the ports the same (formats, lanes, whic
   DSP a component). `False` leaves the gain `K ≈ 1.6468` in and reports it on the block, so a design can
   fold it into a later scale. The default is open question 2. Sincos always folds `1/K` into its initial
   `x`, so this question is only for rotation.
-- **D7. Port widths are independent; the compute lanes `L` are derived.** Each port has its own word
-  width and element format (`W_in`, `W_out`, and `W_data` for the mixer's data input). Each port's
-  packing factor follows the word layout rule (`pf = W // elem_bits`, `lane_capacity<W>()`). The block
-  computes `L` elements a loop iteration:
-  - `L = min(pf over the ports)` by default, capped by an optional `lanes=` to spend less on unrolled
-    copies;
-  - `L` must divide every port's `pf`; otherwise the block refuses at build time and names the widths
-    that work. That way no word ever straddles an iteration, so no gearbox is needed.
-  - A port reads or writes a word every `pf_port / L` iterations, with a one-word buffer (a lane
-    array) per port. `loop_optimization.md`'s two forms are the ends of this range: form A is
-    `L = pf`, form B is `L = 1`.
-  - The rate is `L` samples a cycle at II = 1. A port with more room than that simply runs part-empty;
-    nothing stalls inside the block, and the slower port's neighbour sees ordinary backpressure.
-  - Lane `k` of an iteration uses phase `φ + k·Δ`; the accumulator advances by `L·Δ` an iteration;
-    the `k·Δ` offsets are computed once a command.
-  - Following the lane loop in `docs/guide/vectorization/hls/loop_optimization.md`, words are
-    unpacked through the generated `<elem>_array_utils`, never by hand.
-  - The pattern is not NCO-specific: if it works, it belongs in the loop-optimization page as the
-    general lane loop (Stage 5).
+- **D7. Lanes.** The packing factor is not a parameter of its own. It follows the word layout rule
+  (`pf = W // elem_bits`, `lane_capacity<W>()` in the generated array utils). Ports carry different
+  elements, though: an angle of `Wa` bits, a (cos, sin) pair of `2·Wo`, a complex sample of `2·Wd`. So
+  one shared word width `W` would give each port a different PF, and the ports would not keep up with one
+  another. The block therefore takes **`S`, the samples a cycle**, and derives each port's word width as
+  `S × its element's bits`, as `SsrFft` derives `2·W·R` from `R` (`waveflow/dsp/ssr_fft/types.py`).
+  A design that has to meet a given width, such as the RFDC's `samp_per_word`, gets a small helper that turns
+  that width into `S`; it is not a block parameter. With `S` samples a word, lane `k` uses `φ + k·Δ`, and the accumulator
+  advances by `S·Δ` a word. The `k·Δ` offsets are computed once a command, not once a word. The lane loop follows
+  `docs/guide/vectorization/hls/loop_optimization.md`: one word per iteration with the compute
+  unrolled, and words unpacked through the generated `<elem>_array_utils`, never by hand.
 - **D8. `Nco` follows `docs/guide/systems/command_response.md`.** A command carries `tx_id`, `n`,
   `phase0`, `dphase` and a `continue_phase` flag (ignore `phase0` and keep the accumulator). The results
   are headed by a `Resp` that echoes it, with a `Status` per command on its own stream. An `n` that is not
@@ -98,11 +90,11 @@ measure the error against (max error, SFDR of a tone). Internal CORDIC widths ar
 
 | block | ports | parameters | notes |
 |---|---|---|---|
-| `SinCos` | `s_in`: angles; `m_out`: (cos, sin) | `impl`, `W_in`, `W_out`, angle and output formats, `lanes` cap, `n_iter` | Interface 1. No state. Is it a plain stream block, like `StreamBroadcast`, or command-response (open question 5)? |
-| `Nco(source=True)` | `s_cmd`; `m_out`: e^{jθ} samples + `Resp`; `m_status` | `impl`, `W_out`, `out_fmt`, `lanes` cap, `Wp`, `Wa` | A tone generator: `phase_acc` → `sincos`. |
-| `Nco(source=False)` | the same, plus `s_data`: complex samples in, rotated out | as above, plus `W_data`, data format, `datapath`, `gain_comp`, `shift` | Interface 2, the mixer. Down-conversion is a negative `dphase`. |
-| `CxMult` (Stage 7) | `s_a`, `s_b` → `m_out`, element-wise complex product | widths, formats, `out_fmt`, `shift`, `lanes` cap | So one tone can be shared: `Nco(source=True)` → `StreamBroadcast` → N × `CxMult`. Whether it is a library block or an example's pattern is open question 6. |
-| `CordicVector` (Stage 8) | complex in → (magnitude, angle) out | `n_iter`, formats, `lanes` | `atan2` / magnitude, for phase detectors and AGC. |
+| `SinCos` | `s_in`: angles; `m_out`: (cos, sin) | `impl`, `S`, angle and output formats, `n_iter` | Interface 1. No state. Is it a plain stream block, like `StreamBroadcast`, or command-response (open question 5)? |
+| `Nco(source=True)` | `s_cmd`; `m_out`: e^{jθ} samples + `Resp`; `m_status` | `impl`, `S`, `out_fmt`, `Wp`, `Wa` | A tone generator: `phase_acc` → `sincos`. |
+| `Nco(source=False)` | the same, plus `s_data`: complex samples in, rotated out | as above, plus the data format, `datapath`, `gain_comp`, `shift` | Interface 2, the mixer. Down-conversion is a negative `dphase`. |
+| `CxMult` (Stage 7) | `s_a`, `s_b` → `m_out`, element-wise complex product | `S`, formats, `out_fmt`, `shift` | So one tone can be shared: `Nco(source=True)` → `StreamBroadcast` → N × `CxMult`. Whether it is a library block or an example's pattern is open question 6. |
+| `CordicVector` (Stage 8) | complex in → (magnitude, angle) out | `n_iter`, `S`, formats | `atan2` / magnitude, for phase detectors and AGC. |
 
 `source=True` only drops `s_data`: the command schema, the accumulator and its tests are the same. That is
 the same kind of change as `SsrFft`'s `direction="runtime"` adding a port. If the two forms turn out to
@@ -137,16 +129,15 @@ The layout mirrors `waveflow/dsp/ssr_fft/` (`model.py`, `hw.py`, `hls.py`, `cali
 | 3 | `SinCos`: pysim kernel, codegen, harness test that asserts counts | pysim and codegen tests pass |
 | 4 | `Nco`, source and mixer, both datapaths, `gain_comp`: pysim, codegen; tests: a phase carried across commands, a tone's frequency exact to the bin, a rotated tone lands at DC, the fatal error on a bad `n` | pysim and codegen tests pass |
 | 5 | guide pages, library rows, skill lines | the pages build into the `kb` index; `waveflow kb search "NCO mixer frequency offset"` finds them first |
-| 6 | RTL: `-m xsi` gates for `SinCos` and `Nco` (both datapaths; `L` = 1 and 4; one point with `pf_in ≠ pf_out`), exact cycle counts; csynth resources on a grid (impl, widths, `n_iter`, lanes) filed on `xczu48dr_250mhz_vitis2025_1`; a 250 MHz routed probe as `streams/rfsoc_probe.py` does | gates pass at Vitis / Vivado 2025.1; records `EXACT` on the grid; timing met or the slowest path named |
+| 6 | RTL: `-m xsi` gates for `SinCos` and `Nco` (both datapaths, `S` = 1 and 4), exact cycle counts; csynth resources on a grid (impl, formats, `n_iter`, `S`) filed on `xczu48dr_250mhz_vitis2025_1`; a 250 MHz routed probe as `streams/rfsoc_probe.py` does | gates pass at Vitis / Vivado 2025.1; records `EXACT` on the grid; timing met or the slowest path named |
 | 7 | the shared tone: `CxMult`, and the pattern `Nco(source=True)` → `StreamBroadcast` → N × `CxMult`, priced against N mixers | pysim and RTL; the crossover N where sharing wins, by DSP and LUT |
 | 8 | `cordic_vector` and `CordicVector` | as Stages 1-3 and 6 for it |
 | 9 | a curated example (frequency-offset correction after the RFDC, or an RF-loop tone), written to `waveflow-example` | the user's call, as for `StreamDispatch` |
 
 ## Open questions
 
-1. **Widths and lanes.** Which (`W_in`, `W_out`, formats, `L`) points matter first for the calibration
-   grid, for example the RFDC's 128-bit words, a 64-bit internal stream, and `L` = 1, 2, 4, 8? `L` sets
-   how many CORDIC pipelines run in parallel.
+1. **Throughput.** Which `S` (samples a cycle; each port's word width follows, D7) matter first: 1 and
+   4, or the RFDC's 8? This sets the calibration grid and how many CORDIC pipelines run in parallel.
 2. **Precision targets.** Which SFDR or phase error to aim at by default (e.g. 16-bit outputs, about
    90 dBc)? This fixes the defaults for `Wp` (32?), `Wa`, `n_iter`, and whether `gain_comp` defaults on.
 3. **Is `dphase` per command or per sample?** Per sample (FM, Doppler or carrier tracking in a loop)
@@ -167,5 +158,5 @@ The layout mirrors `waveflow/dsp/ssr_fft/` (`model.py`, `hw.py`, `hls.py`, `cali
 
 | date | stage | what happened |
 |---|---|---|
-| 2026-12-19 | 0 | Revised with the user: port widths independent, `L` derived (D7); an output format and shift on the rotating kernels (D9). |
+| 2026-12-19 | 0 | Revised with the user: independent port widths with derived lanes were tried and set aside; D7 stays `S` samples a cycle, each port's width derived, because the body stays a plain lane loop. Kept from that revision: an output format and shift on the rotating kernels (D9). |
 | 2026-12-19 | 0 | Plan written with the user: a sincos core separate from rotation, CORDIC and LUT implementations, the mixer's two datapaths, separate kernels by interface. |
