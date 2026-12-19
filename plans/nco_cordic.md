@@ -1,6 +1,6 @@
 # Plan: NCO and CORDIC -- a sincos core, a rotation core, and the kernels on them
 
-**Status: ACCEPTED 2026-12-19. Stage 1 in progress.**
+**Status: ACCEPTED 2026-12-19. Stage 1 DONE (the bit-exact core, 36 tests). Next: Stages 3-4 (pysim kernels); Stage 2 and 6 need the lab machine.**
 
 ## Why
 
@@ -127,9 +127,9 @@ to a parent.
 - **Counted, no free parameters:**
   - DSPs: `MultGroup`s for the LUT sincos's Taylor correction (2 a lane), the `"multiply"` datapath
     (4 a lane, or 3 with `cmult3`), and `gain_comp` (2 a lane, unless it becomes shift-add);
-  - BRAM: the LUT's quarter-wave table, `bram_estimate(copies, 2^(Wa-2) / ..., Wo, part)`, with one
-    copy for every two lanes (a dual-port block serves two), and a LUTRAM count when it falls below
-    the threshold;
+  - BRAM: the LUT's quarter-wave sine table (`2^lut_addr` entries). Cos is read from the same table
+    at the mirrored address, so each lane uses both ports of its own copy: `S` copies,
+    `bram_estimate(S, 2^lut_addr, W_tab, part)`, and a LUTRAM count when it falls below the threshold;
   - the `hls::stream`s through `fifo_blocks`.
 - **Fitted LUT / FF basis**, starting from the body's terms:
   - `S · n_iter · w_int`: the CORDIC's x, y, z adder bits, `w_int` the internal width;
@@ -208,6 +208,7 @@ The layout mirrors `waveflow/dsp/ssr_fft/` (`model.py`, `hw.py`, `hls.py`, `cali
 
 | date | stage | what happened |
 |---|---|---|
+| 2026-12-19 | 1 | `waveflow/dsp/nco/model.py`: `phase_acc`, `phase_to_angle`, `sincos` (`"cordic"`: rotation of `(1/K, 0)` by the residual in `[-1/8, 1/8)` turn after the nearest quadrant; `"lut"`: a quarter-wave sine table at cell centres, cos from the mirrored cell, then `s0 + 2πδ·c0`, `c0 − 2πδ·s0`), `cordic_rotate`, and the whole paths `tone` and `rotate` (both datapaths, `gain_comp`, `shift`, one quantization). All arithmetic through `fixputils` / `complexutils`; the CORDIC's `y·2^-i` is a point move then a truncation into the internal type (the twin of `fixed_utils::shift<-i>` assigned). `tests/dsp/nco/test_model.py`: 36 pass. **Measured on the model (no tool):** defaults (`wa` 18, Q1.15 out, rounded, saturated), every one of the 2^18 angles: CORDIC `n_iter` 16 within 1.52 steps (rms 0.50), the table (`lut_addr` 10, 2 guard bits) within 0.72 (rms 0.30). CORDIC max error against `n_iter` 8 / 10 / 12 / 14 / 16 / 18: 256 / 64 / 16.4 / 4.5 / 1.52 / 0.78 steps, i.e. `2^(16-n)` plus the roundings. Tone SFDR (no window: the error against the exact exponential), `wa` 12 / 14 / 18: CORDIC 72.5 / 84.1 / 108.2 dBc, the table 72.4 / 84.4 / 109.0 -- the phase truncation's `6.02·wa` in each case. Both mixer datapaths within 2 steps of float. One design change from the plan: the table needs `S` copies (both ports for sin and cos), not `S/2`. |
 | 2026-12-19 | 0 | The user's answers: `S` = 1 and 4, `dphase` per command, no dither. A section added on the timing and resource harnesses and a resource model judged on held-out points (Stages 6b, 6c). The lab machine is busy for about 10 hours: Stages 1, 3 and 4 (pysim, no Vitis) go first. |
 | 2026-12-19 | 0 | Revised with the user: independent port widths with derived lanes were tried and set aside; D7 stays `S` samples a cycle, each port's width derived, because the body stays a plain lane loop. Kept from that revision: an output format and shift on the rotating kernels (D9). |
 | 2026-12-19 | 0 | Plan written with the user: a sincos core separate from rotation, CORDIC and LUT implementations, the mixer's two datapaths, separate kernels by interface. |
