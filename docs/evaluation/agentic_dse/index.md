@@ -81,8 +81,8 @@ and needs no FPGA licence.
 
 ## 1. The simulator gives the RTL's answers
 
-**On the systolic core v2** (the lab 2026-12-03, re-run with the capture's registered energy tree; `examples/aoa_detect/dut_rtl_core_v2.json`, gated
-by `tests/examples/test_aoa_dut_core_v2.py`), the paper's three designs at RTL against pysim on 1,000 blocks
+**On the systolic core v2** (the lab 2026-12-03, re-run with the capture's registered energy tree; `examples/aoa_detect/dut_rtl_core_v2.json`,
+recorded by `python -m examples.aoa_detect.dut_rtl report --design core_v2 --record dut_rtl_core_v2.json`; `tests/examples/test_aoa_dut_core_v2.py` checks the record and re-runs the three designs on 100 blocks at RTL), the paper's three designs at RTL against pysim on 1,000 blocks
 at full load, seed 1:
 
 | design | notifications, RTL = pysim | decisions | block error, RTL and pysim | p99, RTL − pysim |

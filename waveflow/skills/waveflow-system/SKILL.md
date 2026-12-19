@@ -43,7 +43,13 @@ system around them and the tests that keep them honest.
 9. **At RTL, `compare` is the gate** (RTL against pysim, word for word, from the same scenario; a host's
    traces byte for byte), plus an **exact cycle count** with the tool version beside it, and hostile
    stand-ins (`add_robustness_steps`, `flows/units_hostile.md`). None proves timing (`systems/calibration.md`).
-10. **If Waveflow cannot express it, do not wire around it** (`build/xsi_system.md`, *What it does not
+10. **A test checks; a measurement is recorded.** A test proves nothing broke, so its scenario is the
+    smallest that reaches the behaviour (a queue filled, a credit run out, an error mid-stream) -- tens
+    of jobs, minutes at RTL, not hours. A study's numbers (a p99, a rate over a thousand blocks, a DSE,
+    a sweep) are a measurement: a script runs it by hand, records it with its part, clock and tool
+    version, and the default tests check the record, not the RTL again. Never make every check-in
+    re-run a study.
+11. **If Waveflow cannot express it, do not wire around it** (`build/xsi_system.md`, *What it does not
     do yet*): say so and propose the extension that would express it (`waveflow-start`, its rules).
 
 ## The workload, for an open question
@@ -113,4 +119,5 @@ def test_pair(kind):
 - [ ] The golden is from the intents; every test asserts counts before values.
 - [ ] An error sits mid-scenario with jobs after it; the scenario reaches the edges (rule 8).
 - [ ] Would your tests fail if a device stopped after its second job? If it wrote one word fewer?
+- [ ] Each RTL gate runs in minutes; anything longer is a measurement with a recorded result (rule 10).
 - [ ] The DAG has a prefix per system; you ran what needs no toolchain and named what you did not run.

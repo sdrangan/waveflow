@@ -294,7 +294,7 @@ quarter of an hour for 240 evaluations, where each RTL evaluation would be most 
 
 **At full load** (Vitis HLS / Vivado / xsim **2025.1**,
 `xczu48dr` at 4 ns; `plans/aoa_buffer_pool.md`, *The study on the systolic core v2*; record
-`examples/aoa_detect/dut_rtl_core_v2.json`, gated by `tests/examples/test_aoa_dut_core_v2.py`). The paper's
+`examples/aoa_detect/dut_rtl_core_v2.json`, recorded by `python -m examples.aoa_detect.dut_rtl report --design core_v2 --record dut_rtl_core_v2.json`; `tests/examples/test_aoa_dut_core_v2.py` checks the record and re-runs the three designs on 100 blocks at RTL). The paper's
 three designs, 1,000 blocks of full load, seed 1, against pysim at the same pacing. At the study's load
 0.75 they have not been run at RTL yet.
 

@@ -70,3 +70,7 @@ simulation and code generation need neither.
 ```bash
 pytest -m "not vitis and not xsi and not gem5 and not sionna"     # no vendor tools needed
 ```
+
+A test checks that nothing broke: the smallest scenario that reaches the behaviour, minutes at RTL. A
+measurement (a study's statistics, a sweep, a DSE) is run by hand, recorded with its part, clock and
+tool version, and the tests check the record -- never re-run on every check-in.
