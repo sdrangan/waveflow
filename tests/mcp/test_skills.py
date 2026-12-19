@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from waveflow.mcp import skills as sk
 
 REPO = Path(__file__).resolve().parents[2]
@@ -325,3 +327,36 @@ def test_the_system_tests_reference_passes_and_catches_both_broken_devices(tmp_p
     assert "variants caught: 2 of 2; given run passes" in r.stdout, r.stdout
     assert not (work / "_variants.py").exists()
 
+
+
+#: Capitalised words skills put in backticks that are not Waveflow names: HLS pragmas and their
+#: modes, protocol signals, Python's own classes, a symbol for a lane count, a conftest constant, and
+#: the two RF family names, which are names for a choice, never classes.
+NOT_WAVEFLOW_NAMES = {
+    "AP_RND", "AP_SAT", "AP_TRN", "AP_WRAP", "BIND_STORAGE", "UNROLL", "PF",   # HLS
+    "TLAST", "TREADY", "TVALID",                                                # AXI-Stream
+    "IntEnum", "LW", "WANT_SIONNA_GATES", "WANT_XSI_GATES",
+    "RfShotBuf", "RfStreamBuf",                                                 # family names
+}
+
+
+def test_every_class_a_skill_names_exists():
+    """A class a skill names in backticks is defined somewhere in the repository.
+
+    An archive or a rename that leaves a skill teaching a name that is gone fails here, in the
+    default run, rather than in an agent's first import.  Checked by definition (``class X`` or a
+    module-level ``X =``), so a name only mentioned in prose elsewhere does not pass."""
+    out = subprocess.run(
+        ["git", "grep", "-h", "-oE", r"^\s*class [A-Z][A-Za-z0-9_]*|^[A-Z][A-Za-z0-9_]* *=",
+         "--", "waveflow", "examples", "tests"],
+        cwd=REPO, capture_output=True, text=True, check=False).stdout
+    if not out:
+        pytest.skip("not a git checkout")
+    defined = {line.replace("class", "").split("=")[0].strip() for line in out.splitlines()}
+    missing = {}
+    for s in sk.list_skills()["skills"]:
+        text = (sk.SKILLS_DIR / s["name"] / "SKILL.md").read_text(encoding="utf-8")
+        for name in set(re.findall(r"`([A-Z][A-Za-z0-9_]+)`", text)) - NOT_WAVEFLOW_NAMES:
+            if name not in defined:
+                missing.setdefault(s["name"], []).append(name)
+    assert not missing, f"skills name classes that are not defined: {missing}"
