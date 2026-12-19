@@ -297,6 +297,35 @@ bench works.
 
 The script: `studies/aoa_wideband/feasibility.py` (`python studies/aoa_wideband/feasibility.py 256`, about 3 minutes).
 
+### Second check: detection instead of nulling (2026-12-19, floating point, Denver only)
+
+The first check suggests nulling is a forgiving target: with 16 elements and a few interferers an extra
+null costs little, so a fixed-window covariance estimate scores close to the oracle, and the winning
+design is regular (Gram matrices and an inverse per bin). The alternative under discussion: **detect the
+emitters and estimate their directions, bands and SNRs**, scored **per frequency bin** -- in each bin
+the truth is the set of emitters active there, the estimate the set of detections whose band covers it,
+compared by GOSPA (p = 1, alpha = 2, cutoff c = 10 degrees, angular distance). Splitting one emitter into
+two detections then costs nothing if each bin is right; a duplicate in a bin is a false alarm. Emitters
+with band-integrated array SNR under 5 dB are not in the truth, those between 5 and 15 dB (or seen
+beyond +-70 degrees, near endfire, where the 4 x 4 array is ambiguous) are "don't care".
+
+`studies/aoa_wideband/detection.py`: one snapshot per bin (no time), the same emitters as the first
+check, 60 scenes. Per-bin GOSPA (lower is better), miss rate, false alarms per bin:
+
+| mean emitters | report nothing | best simple detector (per-bin greedy deflation on the beam map) | genie (bands and order known) |
+|---|---|---|---|
+| 1 | 1.10 | 0.78 (miss 12%, FA 0.06) | 0.55 (miss 1%, FA 0.04) |
+| 3 | 2.03 | 1.98 (miss 31%, FA 0.10) | 2.14 (miss 9%, FA 0.23) |
+| 6 | 4.83 | 4.96 (miss 44%, FA 0.24) | 5.74 (miss 20%, FA 0.56) |
+
+Unlike nulling, simple detectors are far from good here: at 3 emitters they miss about a third of the
+active bins, and knowing the bands cuts misses to 9%. But the numbers also show the metric is not yet
+calibrated: "report nothing" ties or wins as the load grows, and even the genie loses on false alarms
+(its inaccurate estimates of don't-care and near-endfire emitters count against it). Before this becomes
+the bench: set the miss and false-alarm prices and the don't-care rule deliberately, add the SNR and
+band-edge errors, and replace the genie by a proper reference (a bound, or an estimator given the truth's
+structure).
+
 ### First check (2026-12-19, floating point, Denver only)
 
 Sector 0, `n_fft` = 256, 40 scenes; emitters Poisson with mean 3 from positions with a path to the
