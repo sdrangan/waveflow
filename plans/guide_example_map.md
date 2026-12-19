@@ -186,3 +186,15 @@ its own under `tests/fixtures/`. Order: simdcore, vitis_fft, vecmult, regmap, rf
   `os_filterbank` imports `cxquant`. It stays as the vendor-IP block (the catalog's `vendor-ip`
   pattern). Only the unused Vitis BLAS `gemv` model (`gemv.py`, `fixed.py`, `tests/vitis_l1/gemv/`) was
   archived.
+- **vecmult, regmap, rf_loopback: stopped, not archived.** Each is the worked example a guide
+  chapter is written on, not a leftover:
+  - `vecmult`: the resource-model chapter (9 pages quote its measured fits), `build/sweep.md`, and the
+    calibration golden tests' corpus (`tests/calib/golden/`, `device_rules.py`, `vitis_model.py`);
+  - `regmap`: about 20 pages (host-launched codegen, custom hooks, the sequential flow, board
+    packaging with its notebooks) and 8 test files that use `SimpFun` as a fixture;
+  - `rf_loopback`: the RF converter chapter (rules, fidelity, quickstart, converter, sampling) and the
+    numbers `test_documented_numbers.py` recomputes from it; `tests/build/test_system_xsi.py` uses it
+    as the system-flow fixture.
+  Each is archived when its chapter is reworked onto its replacement (resource model onto `firblock`
+  or a new template; the host-launched pages onto `stream_inband`; the RF converter chapter onto
+  `rf_blk_delay` and the shot buffers), with its test fixtures moved to `tests/fixtures/` then.
