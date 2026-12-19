@@ -326,6 +326,33 @@ the bench: set the miss and false-alarm prices and the don't-care rule deliberat
 band-edge errors, and replace the genie by a proper reference (a bound, or an estimator given the truth's
 structure).
 
+### Third check: detection scored by covariance reconstruction (2026-12-19, Denver only)
+
+Instead of GOSPA, rebuild `Qhat = sigma^2 I + sum_k p_k a_k a_k^H` from the reported directions and
+per-element INRs and compare it with the true `Q`, both **averaged over a resource block** (16 bins here):
+per bin one emitter is rank 1 even with multipath (every path carries the same symbol), and its paths
+decorrelate only when averaged over a bandwidth of about `1 / delta_tau`, so the truth is averaged over
+the block the detector pools over. Emitter or path then does not matter: whatever reproduces the energy
+scores. With `lambda_i` the eigenvalues of `Q^-1 Qhat`: `sum ln^2 lambda_i` (the squared affine-invariant
+Riemannian distance), `sum |ln lambda_i|`, and the Gaussian KL `tr(Qhat^-1 Q) - log det(Qhat^-1 Q) - N`;
+each normalized so that 0 is exact and 1 is "report nothing". `studies/aoa_wideband/covscore.py`, mean 3
+emitters, 60 scenes:
+
+| reported | ln^2 | abs ln | KL |
+|---|---|---|---|
+| true strongest-path angles and powers | 0.02 | 0.04 | 0.001 |
+| best simple detector (per-bin deflation on the 2 x 4 degree grid) | 0.26 | 0.66 | 0.001 |
+| genie (bands and order known, same grid) | 0.32 | 0.66 | 0.004 |
+
+- **KL is unusable**: a miss costs about the INR, so "nothing" is dominated by the strongest emitters and
+  everything else rounds to 0.
+- **ln^2 and abs ln separate designs**, are symmetric between misses and phantoms (both cost
+  `ln^2(1 + INR)` or `ln(1 + INR)`), and weight weak components down smoothly. abs ln reads as a total dB
+  error and is less dominated by strong emitters; report both.
+- **The headroom is large and is in precision**: an exact description scores 0.04, grid detectors 0.66
+  even when the bands are known. Off-grid angle refinement and power estimation -- the plan's refinement
+  step -- are what the metric rewards. "Report nothing" can no longer win.
+
 ### First check (2026-12-19, floating point, Denver only)
 
 Sector 0, `n_fft` = 256, 40 scenes; emitters Poisson with mean 3 from positions with a path to the
