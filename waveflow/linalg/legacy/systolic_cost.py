@@ -57,15 +57,16 @@ from __future__ import annotations
 import json
 import math
 from functools import cache
+from typing import NamedTuple
 
 import numpy as np
 
 from waveflow.calib.confidence import Confidence, ConfidenceLevel
+from waveflow.calib.device_rules import bram_estimate, lutram_luts
 from waveflow.calib.resource_model import ResourceModel
 from waveflow.calib.vitis_model import (
     DesignStructure,
     LutFfBasis,
-    MemArray,
     MultGroup,
 )
 from waveflow.linalg.cost import (  # noqa: F401 -- re-exported: studies/mimo_cg reads them here
@@ -86,6 +87,28 @@ from waveflow.linalg.cost import (  # noqa: F401 -- re-exported: studies/mimo_cg
 )
 from waveflow.linalg.lanes import n_groups
 from waveflow.linalg.message import header_words
+
+
+class Buffer(NamedTuple):
+    """One array as it is partitioned: ``banks`` of ``depth`` elements of ``elem_bits`` each."""
+
+    banks: int
+    depth: int
+    elem_bits: int
+    name: str = ""
+
+
+def counted_memory(arrays, part) -> dict:
+    """``{"bram", "lutram_luts"}`` of *arrays*, by plain calls to the device rules: blocks where
+    :func:`~waveflow.calib.device_rules.bram_estimate` binds an array to block RAM, LUTs where it binds
+    it to distributed RAM."""
+    bram = lutram = 0
+    for b in arrays:
+        est = bram_estimate(b.banks, b.depth, b.elem_bits, part)
+        bram += est.blocks
+        if est.binding == "lutram":
+            lutram += lutram_luts(b.banks, b.depth, b.elem_bits, part)
+    return {"bram": bram, "lutram_luts": lutram}
 
 #: The message model's terms.
 MESSAGE_TERMS = ("sweep", "out", "b_load", "tiles", "w_in", "w_out", "ah")
@@ -118,7 +141,7 @@ def core_structure(core) -> DesignStructure:
         MultGroup(per_element * p, max(Wa, wba) + (form == 3)),
     ]
     b_rows = K * N // C
-    mems = [MemArray(C, b_rows, Wb, name="b_re"), MemArray(C, b_rows, Wb, name="b_im")]
+    mems = [Buffer(C, b_rows, Wb, name="b_re"), Buffer(C, b_rows, Wb, name="b_im")]
     form3 = 1 if form == 3 else 0
     basis = LutFfBasis(
         bases=[
@@ -141,7 +164,7 @@ def core_structure(core) -> DesignStructure:
             "b_place", "lane_mux", "row_offset", "row_write",
         ),
     )  # fmt: skip
-    return DesignStructure(multipliers=mults, memories=mems, lut_ff_basis=basis)
+    return DesignStructure(multipliers=mults, **counted_memory(mems, PART), lut_ff_basis=basis)
 
 
 def load_structure(load) -> DesignStructure:
@@ -174,9 +197,9 @@ def channel_memories(unit) -> list:
     L, SD = int(unit.L), int(unit.sob_depth)
     M, K, N = int(unit.Mmax), int(unit.Kmax), int(unit.Nmax)
     return [
-        MemArray(SD, n_groups(M * K, L), 2 * int(unit.a.W) * L, name="a_blk"),
-        MemArray(SD, K * N // L, 2 * int(unit.b.W) * L, name="b_blk"),
-        MemArray(SD, M * N // L, 2 * int(unit.c.W) * L, name="c_blk"),
+        Buffer(SD, n_groups(M * K, L), 2 * int(unit.a.W) * L, name="a_blk"),
+        Buffer(SD, K * N // L, 2 * int(unit.b.W) * L, name="b_blk"),
+        Buffer(SD, M * N // L, 2 * int(unit.c.W) * L, name="c_blk"),
     ]
 
 

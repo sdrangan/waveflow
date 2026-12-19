@@ -50,9 +50,10 @@ import numpy as np
 
 from waveflow.calib.confidence import Confidence, ConfidenceLevel
 from waveflow.calib.resource_model import ResourceModel
-from waveflow.calib.vitis_model import DesignStructure, LutFfBasis, MemArray, MultGroup
+from waveflow.calib.vitis_model import DesignStructure, LutFfBasis, MultGroup
 from waveflow.linalg.lanes import n_groups
 from waveflow.linalg.legacy import systolic_cost as cost
+from waveflow.linalg.legacy.systolic_cost import Buffer, counted_memory
 from waveflow.linalg.message import header_words
 
 #: The task models, by task body.
@@ -113,7 +114,7 @@ def core_structure(core) -> DesignStructure:
     # device rule does not pack them a second time.
     mults = [MultGroup(1, cost.INDEX_BITS), MultGroup(L * per, SLICE_BITS)]
     depth = K * (N // L)
-    mems = [MemArray(6 * L, depth, W, name="state")]
+    mems = [Buffer(6 * L, depth, W, name="state")]
     basis = LutFfBasis(
         bases=[
             L,
@@ -125,7 +126,7 @@ def core_structure(core) -> DesignStructure:
         ],
         names=("lane", "lane_w", "lane_ws", "div", "fabric", "w"),
     )
-    return DesignStructure(multipliers=mults, memories=mems, lut_ff_basis=basis)
+    return DesignStructure(multipliers=mults, **counted_memory(mems, cost.PART), lut_ff_basis=basis)
 
 
 def rx_structure(rx) -> DesignStructure:
@@ -170,7 +171,7 @@ def channel_memories(unit) -> list:
     f, L, SD = unit.formats, int(unit.L), int(unit.sob_depth)
     groups = n_groups(int(unit.Kmax) * int(unit.Nmax), L)
     return [
-        MemArray(SD, groups, 2 * int(fmt.W) * L, name=name)
+        Buffer(SD, groups, 2 * int(fmt.W) * L, name=name)
         for name, fmt in (
             ("b_blk", f.B),
             ("s_blk", f.S),

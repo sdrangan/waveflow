@@ -5,9 +5,9 @@ per-design judgement call.  It follows from the fabric:
 
 * **Hard primitives are allocated, so they are countable.**  A multiply consumes DSPs by the
   device's port geometry; a partitioned array consumes blocks by the block's shape -- or, if it is too
-  shallow for a block, LUTs by the SLICEM's.  Declare how many you have and
-  :mod:`waveflow.calib.device_rules` prices them, with **zero** fitted parameters, in whichever
-  primitive they actually land in.
+  shallow for a block, LUTs by the SLICEM's.  Declare the multipliers (:class:`MultGroup`) and count
+  the memory yourself by calling :mod:`waveflow.calib.device_rules` (``bram_estimate``,
+  ``fifo_blocks``, ``lutram_luts``) -- **zero** fitted parameters, in whichever primitive it lands.
 * **Soft fabric is what everything else decomposes into, so it is not.**  How much logic a structure
   becomes depends on how the tool shares, retimes and packs.  There is no table to look it up in, so
   LUT and FF are regressed.
@@ -15,11 +15,11 @@ per-design judgement call.  It follows from the fabric:
 :class:`VitisResourceModel` encodes that split once, rather than every design re-deriving it.  A model
 author supplies two things and neither is device knowledge:
 
-1. :meth:`VitisResourceModel.structure` — what the design *contains*: multiplier groups and
-   partitioned arrays.
+1. :meth:`VitisResourceModel.structure` — what the design *contains*: multiplier groups, and the
+   block RAM, UltraRAM and LUTRAM its memory costs, counted by plain calls to the device rules.
 2. The basis for the remainder, either written directly as a :class:`LutFfBasis` or inferred from
    named structures (:class:`PerLane`, :class:`Crossbar`, ...).  See
-   ``docs/examples/vecmult/vitis_resmod.md``.
+   ``docs/guide/resource_model/vitis.md``.
 
 Both are **overridden methods**, not injected callables: each takes the elaborated component and
 describes it, which is what a method is.
@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from waveflow.calib.confidence import Confidence, ConfidenceLevel
-from waveflow.calib.device_rules import bram_estimate, dsp_count, lutram_luts
+from waveflow.calib.device_rules import dsp_count
 from waveflow.calib.module_key import identify_instance
 from waveflow.calib.calib import ConcatCalibModel, PriorCalibModel
 from waveflow.calib.resource_model import ResourceModel
@@ -80,30 +80,6 @@ class MultGroup:
 
     count: int
     operand_bits: int
-
-
-@dataclass(frozen=True)
-class MemArray:
-    """One array as the design partitions it.
-
-    ``banks`` is the ``ARRAY_PARTITION`` factor, ``depth`` the entries **per bank**, and
-    ``elem_bits`` the element width.  Those three decide the cost **whichever primitive the array
-    lands in** -- block RAM via :func:`~waveflow.calib.device_rules.bram_estimate`, or distributed RAM
-    via :func:`~waveflow.calib.device_rules.lutram_luts` when a bank is too shallow for a block.  You
-    declare the same three numbers either way, because which one it binds to is the tool's decision
-    and not yours.  The rounding, the legal block shapes and the threshold all live in the rules.
-
-    An unpartitioned array is ``banks=1`` with the full depth.
-    """
-
-    banks: int
-    depth: int
-    elem_bits: int
-    #: Optional label, so a report can say *which* array drove the block count.
-    name: str = ""
-    #: Bind to UltraRAM rather than block RAM.  Declared by the design because it is a design
-    #: decision (an ``HLS BIND_STORAGE`` pragma), not something the device chooses.
-    uram: bool = False
 
 
 @dataclass(frozen=True)
@@ -194,7 +170,13 @@ class DesignStructure:
 
     #: Structures with a device rule -- priced exactly, no fitted parameters.
     multipliers: tuple = ()
-    memories: tuple = ()
+    #: Memory, **counted by the author** with plain calls to the device rules
+    #: (:func:`~waveflow.calib.device_rules.bram_estimate`, ``fifo_blocks``, ``lutram_luts``): block
+    #: RAMs (18K), UltraRAMs, and the LUTs of arrays the rule puts in distributed RAM.  The LUTRAM
+    #: LUTs are held out of the LUT fit and added back to the prediction.
+    bram: int = 0
+    uram: int = 0
+    lutram_luts: int = 0
     #: Structures that become fabric -- they contribute *basis terms* for the LUT/FF regression,
     #: because how much logic a structure becomes is a tool decision with no closed form.
     per_lane: tuple = ()
@@ -206,12 +188,12 @@ class DesignStructure:
     #: would silently double-count the same growth.
     lut_ff_basis: "LutFfBasis | None" = None
 
-    _SEQ = ("multipliers", "memories", "per_lane", "crossbars", "counters", "reductions")
+    _SEQ = ("multipliers", "per_lane", "crossbars", "counters", "reductions")
 
     def __post_init__(self) -> None:
         for f in self._SEQ:
             object.__setattr__(self, f, tuple(getattr(self, f)))
-        if self.lut_ff_basis is not None and any(getattr(self, f) for f in self._SEQ[2:]):
+        if self.lut_ff_basis is not None and any(getattr(self, f) for f in self._SEQ[1:]):
             raise ValueError(
                 "DesignStructure: declare EITHER lut_ff_basis OR the per_lane/crossbars/counters/"
                 "reductions rows, not both -- two sources for one basis is two things to keep in "
@@ -232,11 +214,11 @@ class DesignStructure:
         for i, m in enumerate(self.multipliers):
             out[f"mult{i}_count"] = int(m.count)
             out[f"mult{i}_operand_bits"] = int(m.operand_bits)
-        for i, m in enumerate(self.memories):
-            out[f"mem{i}_banks"] = int(m.banks)
-            out[f"mem{i}_depth"] = int(m.depth)
-            out[f"mem{i}_elem_bits"] = int(m.elem_bits)
-            out[f"mem{i}_uram"] = int(bool(m.uram))
+        for k in ("bram", "uram"):
+            if getattr(self, k):
+                out[f"counted_{k}"] = int(getattr(self, k))
+        if self.lutram_luts:
+            out["lutram_luts"] = int(self.lutram_luts)
         for kind, rows in (("lane", self.per_lane), ("xbar", self.crossbars),
                            ("reduce", self.reductions)):
             for i, r in enumerate(rows):
@@ -304,7 +286,7 @@ class VitisDerived(PriorCalibModel):
     """The **zero-parameter half**: DSP, block RAM and URAM from the recorded structure.
 
     A :class:`~waveflow.calib.calib.PriorCalibModel` whose formulas are the device rules.  Its inputs
-    are the flattened structure columns a corpus row carries (``mult0_count``, ``mem0_banks``, …), so
+    are the flattened structure columns a corpus row carries (``mult0_count``, ``counted_bram``, …), so
     it derives its answer from *data*, not from a live component -- which is what lets the same rule
     be replayed against a stored measurement.
 
@@ -323,12 +305,6 @@ class VitisDerived(PriorCalibModel):
             i += 1
         return out
 
-    def _bindings(self, params: dict) -> list:
-        """``[(name, BramEstimate), ...]`` — what each array bound to, and how sure the rule is."""
-        return [(f"mem{i}", bram_estimate(int(b), int(d), int(e), self.part))
-                for i, (b, d, e, _u) in enumerate(
-                    self._rows(params, "mem", "banks", "depth", "elem_bits", "uram"))]
-
     @property
     def targets(self) -> tuple:
         return DERIVED_COUNTERS + SUBSUMED_COUNTERS
@@ -336,30 +312,16 @@ class VitisDerived(PriorCalibModel):
     def predict_feat(self, row) -> dict:
         dsp = sum(dsp_count(int(c), int(b), self.part)
                   for c, b in self._rows(row, "mult", "count", "operand_bits"))
-        blocks = {True: 0, False: 0}
-        for i, (b, d, e, uram) in enumerate(self._rows(row, "mem", "banks", "depth", "elem_bits",
-                                                      "uram")):
-            blocks[bool(uram)] += bram_estimate(int(b), int(d), int(e), self.part).blocks
-        return {"dsp": int(dsp), "bram": int(blocks[False]), "uram": int(blocks[True]), "srl": 0}
+        return {"dsp": int(dsp), "bram": int(row.get("counted_bram", 0) or 0),
+                "uram": int(row.get("counted_uram", 0) or 0), "srl": 0}
 
     def confidence_feat(self, row) -> Confidence:
-        """``EXACT`` unless an array sits where geometry does not decide its binding.
-
-        A prior is normally exact by construction, but the block-vs-LUTRAM threshold has a band the
-        device rule declines to resolve.  Inheriting that doubt rather than hiding it is the whole
-        reason this overrides :class:`~waveflow.calib.calib.PriorCalibModel`'s flat ``EXACT``.
-        """
-        bindings = self._bindings(row)
-        unsure = [n for n, e in bindings if not e.certain]
-        facts: dict = {"model": "vitis-derived", "targets": sorted(self.targets)}
-        if bindings:
-            facts["memory_binding"] = {n: e.binding for n, e in bindings}
-        if unsure:
-            facts["summary"] = (f"array(s) {unsure} sit in the band where block-vs-LUTRAM binding is "
-                                f"not determined by geometry")
-            return Confidence(level=ConfidenceLevel.EXTRAPOLATED, facts=facts)
-        facts["summary"] = (f"{', '.join(sorted(self.targets))} from declared structure with no "
-                            f"fitted parameters")
+        """``EXACT``: every counter here is a device rule's count, with no fitted parameter.  Where a
+        rule is unsure (an array in the band between LUTRAM and a block, ``bram_estimate``'s
+        ``uncertain``), the author who called it decides what to count, and says so."""
+        facts: dict = {"model": "vitis-derived", "targets": sorted(self.targets),
+                       "summary": (f"{', '.join(sorted(self.targets))} from declared structure with "
+                                   f"no fitted parameters")}
         return Confidence(level=ConfidenceLevel.EXACT, facts=facts)
 
 
@@ -454,25 +416,12 @@ class VitisResourceModel(ConcatCalibModel, ResourceModel):
 
     # -- the derived half ---------------------------------------------------
     def derived(self, comp: Any) -> dict:
-        """DSP and BRAM, summed over the declared structure.  No free parameters."""
+        """DSP from the declared multipliers, BRAM and URAM as the structure counted them.  No free
+        parameters."""
         s = self.structure(comp)
         part = self._part()
         dsp = sum(dsp_count(g.count, g.operand_bits, part) for g in s.multipliers)
-        blocks = {True: 0, False: 0}
-        for m in s.memories:
-            blocks[bool(m.uram)] += bram_estimate(m.banks, m.depth, m.elem_bits, part).blocks
-        return {"dsp": int(dsp), "bram": int(blocks[False]), "uram": int(blocks[True]),
-                "srl": 0}
-
-    def memory_bindings(self, comp: Any) -> list:
-        """``[(name, BramEstimate), ...]`` -- what each array bound to, and how sure the rule is.
-
-        Exposed because *which* array crossed a threshold is the useful thing to report when a
-        prediction looks wrong, and it is invisible in the summed count.
-        """
-        part = self._part()
-        return [(m.name or f"mem{i}", bram_estimate(m.banks, m.depth, m.elem_bits, part))
-                for i, m in enumerate(self.structure(comp).memories)]
+        return {"dsp": int(dsp), "bram": int(s.bram), "uram": int(s.uram), "srl": 0}
 
     # -- the fitted half ----------------------------------------------------
     #: The module class this model prices.  Needed only to **enrich a store-derived corpus**: a
@@ -492,7 +441,7 @@ class VitisResourceModel(ConcatCalibModel, ResourceModel):
         db = super().corpus()
         if db is None or not len(db) or self.comp_class is None:
             return db
-        if any(c.startswith("mult0_") or c.startswith("mem0_") for c in db.df.columns):
+        if any(c.startswith("mult0_") or c.startswith("counted_") for c in db.df.columns):
             return db                      # already carries structure (a corpus.csv, not a store)
 
         from waveflow.build.elaborate import elaborate
@@ -542,8 +491,8 @@ class VitisResourceModel(ConcatCalibModel, ResourceModel):
         """The part of *counter* a **device rule** already accounts for, to be held out of the fit.
 
         Storage that HLS declines to put in a block does not disappear -- it reappears in the LUT
-        counter as distributed RAM, and :func:`~waveflow.calib.device_rules.lutram_luts` prices it
-        exactly.  Subtracting it before fitting and adding it back when predicting is what lets a
+        counter as distributed RAM, which :func:`~waveflow.calib.device_rules.lutram_luts` prices and
+        the structure records as ``lutram_luts``.  Subtracting it before fitting and adding it back when predicting is what lets a
         LUTRAM-regime point **join** the corpus instead of being excluded from it: the fit sees only
         the fabric it is actually modelling, and the regime is carried by a rule with zero free
         parameters rather than by a coefficient inferred from one point.
@@ -553,15 +502,7 @@ class VitisResourceModel(ConcatCalibModel, ResourceModel):
         """
         if counter != "lut":
             return 0
-        total, i = 0, 0
-        while f"mem{i}_banks" in params:
-            b, d = int(params[f"mem{i}_banks"]), int(params[f"mem{i}_depth"])
-            e = int(params[f"mem{i}_elem_bits"])
-            binding = bram_estimate(b, d, e, self._part()).binding
-            if binding == "lutram" and not int(params.get(f"mem{i}_uram", 0)):
-                total += lutram_luts(b, d, e, self._part())
-            i += 1
-        return total
+        return int(params.get("lutram_luts", 0) or 0)
 
     def fit_rows(self, df, counter: str):
         """Which corpus rows *counter* is fitted on.  Every row it can honestly learn from.
@@ -580,8 +521,7 @@ class VitisResourceModel(ConcatCalibModel, ResourceModel):
         LUTRAM-bound row in the corpus there is nothing to drop.  That is why this is a default rather
         than something each design subclasses in.
         """
-        need = ("mem0_banks", "mem0_depth", "mem0_elem_bits")
-        if counter == "lut" or any(c not in df.columns for c in need):
+        if counter == "lut" or "lutram_luts" not in df.columns:
             return df
         keep = [self.derived_offset(r, "lut") == 0 for r in df.to_dict("records")]
         return df if all(keep) else df[keep].reset_index(drop=True)
@@ -766,9 +706,6 @@ class VitisResourceModel(ConcatCalibModel, ResourceModel):
         facts["derived"] = sorted(DERIVED_COUNTERS)
         level = conf.level
 
-        derived_facts = self._derived_model().confidence_feat(row).facts
-        if "memory_binding" in derived_facts:
-            facts["memory_binding"] = derived_facts["memory_binding"]
         if self._fits and not self.fits:
             level = ConfidenceLevel.UNCALIBRATED
             facts["summary"] = f"{self.name} has not been fitted"

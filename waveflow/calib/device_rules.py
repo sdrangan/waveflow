@@ -67,6 +67,11 @@ class BramGeometry:
     #: HLS declines to put in a block costs its bits back in fabric at this rate.  Verified exactly
     #: on xc7z020 -- see :func:`lutram_luts`.
     lutram_bits_per_lut: int = 64
+    #: How an array wider than one port is laid out.  ``False``: the narrowest port that holds an
+    #: element, columns of the widest port beyond it (measured on xc7z020).  ``True``: whichever
+    #: legal shape costs fewest blocks -- a 4,096 x 24 bank in three columns of 2K x 9 (6 blocks)
+    #: rather than two of 1K x 18 (8), as Vitis HLS 2025.1 binds on xczu48dr (see :func:`bram_estimate`).
+    cheapest_shape: bool = False
 
 
 @dataclass(frozen=True)
@@ -86,12 +91,14 @@ SERIES7 = Device(
                       lutram_max_bank_bits=1008, bram_min_bank_bits=1024),
 )
 
-#: UltraScale / UltraScale+: DSP48E2 widens the A port to 27 bits.  The BRAM18 shape is unchanged.
+#: UltraScale / UltraScale+: DSP48E2 widens the A port to 27 bits.  The BRAM18 shape is unchanged;
+#: Vitis HLS 2025.1 lays a wide array out in the cheapest shape (measured on xczu48dr with the
+#: systolic engine's buffers, ``waveflow/linalg/cost.py``).
 ULTRASCALE = Device(
     family="ultrascale",
     dsp=DspGeometry(name="DSP48E2", port_a_bits=27, port_b_bits=18, pack_bits=8),
     bram=BramGeometry(name="BRAM18", total_bits=18432, port_widths=(1, 2, 4, 9, 18),
-                      lutram_max_bank_bits=1008, bram_min_bank_bits=1024),
+                      lutram_max_bank_bits=1008, bram_min_bank_bits=1024, cheapest_shape=True),
 )
 
 #: Part-prefix -> device.  Longest prefix wins, so a more specific entry can be added later without
@@ -265,10 +272,18 @@ def bram_estimate(n_banks: int, depth: int, elem_bits: int,
     The **ceiling is the whole law**: each bank rounds up to whole blocks independently, so a bank
     shallower than one block still occupies a whole one.  Drop it and the bank count cancels, which
     is right only when banks are deeper than a block.
+
+    On UltraScale+ the layout is the cheapest legal one (:attr:`BramGeometry.cheapest_shape`): a
+    bank of 4,096 x 24 is three columns of 2K x 9, 6 blocks, not two columns of 1K x 18, 8 (Vitis HLS
+    2025.1, xczu48dr).  At a depth of 1,024 or less the two layouts agree.
     """
     g = device_for(part).bram
     banks, d = int(n_banks), int(depth)
     per_elem, entries = bram_shape(elem_bits, part)
+    if g.cheapest_shape:
+        per_elem, entries = min(
+            ((math.ceil(int(elem_bits) / pw), g.total_bits // pw) for pw in g.port_widths),
+            key=lambda pe: pe[0] * math.ceil(d / pe[1]))
     blocks = banks * per_elem * math.ceil(d / entries)
 
     bank_bits = d * int(elem_bits)
@@ -331,3 +346,17 @@ def bram_count(n_banks: int, depth: int, elem_bits: int, part: "str | None" = No
     under-determined band turns into a confident wrong answer.
     """
     return bram_estimate(n_banks, depth, elem_bits, part).blocks
+
+
+def fifo_blocks(depth: int, bits: int, part: str | None = None) -> int:
+    """Blocks (18K) of one ``hls::stream`` FIFO of *depth* words of *bits* each.
+
+    None for a FIFO of 1,024 bits or less, or one two deep: those go to shift registers and
+    flip-flops.  Beyond, the same layout as an array (:func:`bram_estimate`).  Measured with Vitis HLS
+    2025.1 on xczu48dr, the systolic engine's FIFOs (``waveflow/linalg/cost.py``); not measured on
+    7-series, where the array layout is assumed.
+    """
+    d, b = int(depth), int(bits)
+    if d * b <= 1024 or d <= 2:
+        return 0
+    return bram_estimate(1, d, b, part).blocks

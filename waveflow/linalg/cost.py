@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from waveflow.calib.confidence import Confidence, ConfidenceLevel
+from waveflow.calib.device_rules import bram_estimate, fifo_blocks
 from waveflow.calib.platform import Platform
 from waveflow.calib.resource_model import ResourceModel
 from waveflow.calib.vitis_model import (
@@ -406,15 +407,17 @@ BRAM18_SHAPES = ((1024, 18), (2048, 9), (4096, 4), (8192, 2), (16384, 1))
 
 def engine_bram18(kind: str, depth: int, bits: int) -> int:
     """Block RAMs (18K) of one engine buffer or FIFO, Vitis HLS 2025.1 on xczu48dr, exact on the 23
-    calibration points and the fed points: columns of the cheapest :data:`BRAM18_SHAPES` -- at a
-    depth up to 1,024, ``ceil(bits/18)`` columns of 1,024 x 18 -- over ``depth`` (a stream-of-blocks
-    buffer's halves stacked, ``depth`` = halves x words); none for a buffer under 1,024 bits in all,
-    a FIFO of 1,024 bits or less, or a FIFO two deep (flip-flops and shift registers: ``payb`` at
-    512-bit words, 2 x 513 bits, measured at the fed points)."""
-    size = int(depth) * int(bits)
-    if (kind == "mem" and size < 1024) or (kind == "fifo" and (size <= 1024 or int(depth) <= 2)):
+    calibration points and the fed points.  The framework's device rules, called plainly:
+    :func:`~waveflow.calib.device_rules.bram_estimate` for a buffer (``depth`` = halves x words for a
+    stream-of-blocks buffer), none under 1,024 bits in all (flip-flops);
+    :func:`~waveflow.calib.device_rules.fifo_blocks` for a FIFO.  These measurements are where the
+    rules' UltraScale+ layout (the cheapest shape: a ``B`` bank of 4,096 x 24 in 2K x 9 columns, 6
+    blocks, not 8 of 1K x 18) and FIFO thresholds come from."""
+    if kind == "fifo":
+        return fifo_blocks(depth, bits, PART)
+    if int(depth) * int(bits) < 1024:
         return 0
-    return min(math.ceil(int(bits) / w) * math.ceil(int(depth) / d) for d, w in BRAM18_SHAPES)
+    return bram_estimate(1, depth, bits, PART).blocks
 
 
 def engine_task_bram(comp) -> int:
