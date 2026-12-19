@@ -126,7 +126,7 @@ The 14 TOC examples, each `docs/examples/<doc>/index.md` now carrying an
 
 | Doc page | `example_dir:` |
 | --- | --- |
-| `basic_vec` | `examples/basic_vec` |
+| `basic_vec` | `examples/snippets/basic_vec` |
 | `bram_access` | `examples/bram_access` |
 | `firblock` | `examples/fir_block` **(differs)** |
 | `interleaver` | `examples/interleaver` |

@@ -37,7 +37,7 @@ y.val                                                    # array([ 3.25, -2.75, 
 y.element_type.get_bitwidth()                            # 32  (no growth — float32 in, float32 out)
 ```
 
-This is the float case of [`examples/basic_vec`](../../../examples/basic_vec/). A `float64` array
+This is the float case of [`examples/snippets/basic_vec`](../../../../examples/snippets/basic_vec/basic_vec_build.py). A `float64` array
 stays 64-bit the same way.
 
 ## When to use `.val` vs the operators
@@ -63,7 +63,7 @@ subtlety. `y = a*b + c` in IEEE float rounds **twice** — once for the product,
 for the add. A fused multiply-add (FMA) rounds **once** and gives a *different* last
 bit. NumPy's `a*b + c` is two roundings; to match it, the generated Vitis kernel is
 compiled with `-ffp-contract=off` so the C++ `a*b + c` is also two roundings, never
-a fused FMA (see `examples/basic_vec/run.tcl`).
+a fused FMA (see `examples/snippets/basic_vec/run.tcl`).
 
 To compare against the kernel you look at the **raw IEEE bits**, not the printed
 decimal — reinterpret the `float32` array as `uint32`:
@@ -73,7 +73,7 @@ decimal — reinterpret the `float32` array as `uint32`:
 # [1069547520, 1075838976, 3225419776]
 ```
 
-`examples/basic_vec` emits exactly these bit-vectors as the Python golden and
+`examples/snippets/basic_vec` emits exactly these bit-vectors as the Python golden and
 asserts the Vitis C-sim output bits match them exactly.
 
 ## See also

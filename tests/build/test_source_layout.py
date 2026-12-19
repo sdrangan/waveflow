@@ -53,15 +53,17 @@ def _offenders() -> dict[str, list[str]]:
     """``{example: [tracked generated paths]}``.
 
     A root-level ``.tcl`` counts when ``render_tcl`` wrote it (it announces itself with
-    ``WAVEFLOW_INFO``); hand-written drivers such as ``basic_vec/run.tcl`` do not.
+    ``WAVEFLOW_INFO``); hand-written drivers such as ``snippets/basic_vec/run.tcl`` do not.
     """
-    paths = _tracked(*(f"examples/*/{d}/*" for d in GENERATED_DIRS))
-    for tcl in _tracked("examples/*/*.tcl"):
+    # examples/<name>/ and the RTL gates moved beside their tests, tests/gates/<name>/.
+    paths = _tracked(*(f"{root}/*/{d}/*" for root in ("examples", "tests/gates") for d in GENERATED_DIRS))
+    for tcl in _tracked("examples/*/*.tcl", "tests/gates/*/*.tcl"):
         if "WAVEFLOW_INFO" in _tracked_text(tcl):
             paths.append(tcl)
     out: dict[str, list[str]] = {}
     for p in paths:
-        out.setdefault(p.split("/")[1], []).append(p)
+        name = p.split("/")[2] if p.startswith("tests/gates/") else p.split("/")[1]
+        out.setdefault(name, []).append(p)
     return out
 
 

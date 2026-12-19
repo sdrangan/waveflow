@@ -24,7 +24,6 @@ Two are the worked material of the **sequential (host-activated) flow**, now und
 
 The others came before the system flow:
 
-- [Basic vector arithmetic](basic_vec/index.md) -- schemas and vectorized goldens, no module.
 - [RF loopback](rf_loopback/index.md) -- the first design on the RF converter; the RF shot buffers
   replace it.
 - [MU-MIMO whitening with CG](mimo_cg/index.md) -- an unfinished study, measured with Vitis 2024.1.

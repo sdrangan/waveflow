@@ -26,7 +26,7 @@ are); the buffer's compile-time bound is the ``max_n`` HwParam.
 
 The Python body of ``compute`` is the bit-exact golden; the hand-written C++ hook
 ``block_scale_compute_impl.cpp`` must match it.  Kept deliberately tiny — the docs
-pull from it, in the spirit of ``examples/basic_vec/kernels.py``.
+pull from it, in the spirit of ``examples/snippets/basic_vec/kernels.py``.
 """
 from __future__ import annotations
 

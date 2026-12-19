@@ -32,7 +32,6 @@ TOC_EXAMPLES = {
     "rf_blk_delay",
     "ring_stub",
     "state_toy",
-    "basic_vec",
     "block_eq",
     "bram_access",
     "cpu_sched",
@@ -150,8 +149,8 @@ def test_files_linked_from_a_toc_page_come_along(index) -> None:
     still finds the one that exists today.
     """
     paths = {c.path for c in index.chunks}
-    assert any(p.startswith("examples/snippets/schemas/fixedpoint/") for p in paths), (
-        "basic_vec names examples/snippets/schemas/fixedpoint as its counterpart"
+    assert any(p.startswith("examples/data/denver/") for p in paths), (
+        "aoa_detect's pages name the Denver scene (examples/data/denver/) they trace"
     )
 
 

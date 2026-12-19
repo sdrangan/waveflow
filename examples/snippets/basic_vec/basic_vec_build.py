@@ -33,7 +33,7 @@ from waveflow.toolchain import toolchain
 from waveflow.utils.fixputils import to_bits
 
 try:
-    from examples.basic_vec.kernels import render_fixed_mac, render_float_mac, render_int_mac
+    from examples.snippets.basic_vec.kernels import render_fixed_mac, render_float_mac, render_int_mac
 except ModuleNotFoundError:  # direct execution from the example dir
     from kernels import render_fixed_mac, render_float_mac, render_int_mac  # type: ignore[no-redef]
 

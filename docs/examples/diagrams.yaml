@@ -11,7 +11,6 @@ elk: ../../assets/diagram/elk.bundled.js     # relative to a page
 elk_dir: ../assets/diagram                   # relative to this file
 pages:
   # The flow
-  basic_vec: {none: "schemas and vectorized goldens only: no module to draw"}
   stream_kernel: {target: "examples.stream_kernel.stream_kernel_build:system"}
   block_eq: {target: "examples.block_eq.block_eq:BlockEq"}
   stream_kernel_mm: {target: "examples.stream_kernel.stream_kernel_mm:mm_system"}

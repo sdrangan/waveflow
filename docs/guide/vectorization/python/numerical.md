@@ -93,7 +93,7 @@ just add the bit-growth bookkeeping on top.
 
 ## See also
 
-- [`examples/basic_vec`](../../../examples/basic_vec/) — the worked MAC `y = a*b + c`, computed with these
+- [`examples/snippets/basic_vec`](../../../../examples/snippets/basic_vec/basic_vec_build.py) — the worked MAC `y = a*b + c`, computed with these
   operators and checked **bit-exact against Vitis** for int / float / fixed.
 - The per-type pages — [integer](./integer.md) / [float](./float.md) / [fixed-point](./fixed.md) /
   [complex](./complex.md) — for each element type's storage and result-format rules.

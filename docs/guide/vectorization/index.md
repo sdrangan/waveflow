@@ -72,7 +72,7 @@ sweet spot.
   type-preserving operators) in depth.
 - [FixedField](../schema/python/fixpoint.md) — the fixed-point *type* (the `ap_fixed`
   model, `QMode`/`OMode`, defaults-match-Vitis).
-- [`examples/basic_vec`](../../examples/basic_vec/) — the worked front-door: one MAC,
+- [`examples/snippets/basic_vec`](../../../examples/snippets/basic_vec/basic_vec_build.py) — the worked front-door: one MAC,
   `y = a*b + c`, computed with these operators and checked **bit-exact against
   Vitis** for int / float / fixed.
 - [Timing Analysis](../timing/) — where cycle/throughput modeling lives (the

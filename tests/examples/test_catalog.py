@@ -13,6 +13,7 @@ to an agent.  Each test here checks one kind of claim against the tree:
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -46,7 +47,7 @@ NOT_CATALOGUED = {
     # the Denver scene: aoa_detect's workload (a showcase reads it, so it stays beside the examples)
     "data": "shared data: the Denver scene aoa_detect traces",
     # retired: to delete
-    "regmap": "retired", "shared_mem": "retired", "basic_vec": "retired", "simdcore": "retired",
+    "regmap": "retired", "shared_mem": "retired", "simdcore": "retired",
     "simdcore_cg": "retired", "simdcore_mf": "retired", "vmac": "retired",
     "rf_loopback": "retired once folded into rf_blk_delay",
 }
@@ -197,8 +198,13 @@ def test_checked_levels_have_tests(entry):
 
 
 def test_every_example_folder_accounted_for():
-    folders = {p.name for p in (REPO / "examples").iterdir()
-               if p.is_dir() and not p.name.startswith((".", "_"))}
+    # Folders that hold a tracked file: a folder left behind on disk by a move (a __pycache__, a build
+    # output) is not an example.
+    tracked = subprocess.run(["git", "ls-files", "examples"], cwd=REPO, capture_output=True,
+                             text=True).stdout.split()
+    folders = {p.split("/")[1] for p in tracked if p.count("/") >= 2} if tracked else \
+        {p.name for p in (REPO / "examples").iterdir() if p.is_dir()}
+    folders = {f for f in folders if not f.startswith((".", "_"))}
     catalogued = {Path(e["dir"]).name for e in ENTRIES}
     both = catalogued & set(NOT_CATALOGUED)
     assert not both, f"catalogued and also listed as not catalogued: {sorted(both)}"

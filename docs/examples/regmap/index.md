@@ -16,7 +16,7 @@ simplest of the AXI-* interfaces — an **AXI-Lite register map**.
 ## Learning Objectives
 
 The first of the [legacy examples](../legacy.md), the sequential (host-activated) flow; it assumes only
-[Basic vector arithmetic](../basic_vec/index.md). In the order the pages teach it:
+[vectorization](../../guide/vectorization/index.md). In the order the pages teach it:
 
 - Declare a `VitisRegMap` of typed registers and wire it into a `HostActivated` kernel.
 - Write the kernel's behavior as a Python method that reads the input registers, computes a result, and writes it back to the output register.
