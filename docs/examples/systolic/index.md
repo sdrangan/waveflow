@@ -115,7 +115,8 @@ How to build commands and formats: [the engine](../../guide/dsp/systolic/systoli
 python -m examples.systolic.engine_harness --root C:/wfsc/eh --workload steady --word-bits 128
 python -m examples.systolic.engine_mem_harness --root C:/wfsc/em --workload big --word-bits 128
 pytest tests/examples/test_systolic.py                  # pysim against the model, both word widths
-pytest tests/examples/test_systolic.py -m xsi           # the RTL gates (needs Vitis and Vivado)
+python -m tests.examples.systolic_xsi                   # the RTL gates' csynth, once (needs Vitis)
+pytest tests/examples/test_systolic.py -m xsi           # the RTL gates on it (needs Vivado)
 python -m examples.systolic.systolic_measure --root C:/wfsc/sm    # every run -> measured.json
 python -m examples.systolic.engine_harness --root C:/wfsc/cal --word-bits 128 --calibrate --through calib_phases
 python -m examples.systolic.systolic_sweep --root C:/wfsc/sw      # csynth 15 configurations -> resources.json

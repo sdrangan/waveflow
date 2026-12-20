@@ -52,6 +52,11 @@ stream-of-blocks block is acquired and released, when each FIFO beat moves ([Tim
 word; for the wrapper, the harness's `check_c` compares each job's `C` in the dumped memory with the
 model. A run that finished on time with a wrong word fails.
 
+The RTL gates never synthesize: each grades a csynth top built beforehand into
+`tests/examples/_xsi_work/systolic/<gate>/` by `python -m tests.examples.systolic_xsi` (which
+`python -m waveflow.scripts.xsi_prereqs` runs with every other gate's build), and skips, naming that
+command, when its top is missing or stale.
+
 ## The gates
 
 | Test | Checks | Marker |

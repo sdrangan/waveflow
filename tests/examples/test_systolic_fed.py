@@ -21,6 +21,7 @@ import pytest
 from examples.systolic import aoa_points as AP
 from examples.systolic import engine_csim as EC
 from examples.systolic import engine_harness as EH
+from tests.examples import systolic_xsi as SX
 from waveflow.linalg.matmul import MatmulOp, stored_shape
 from waveflow.linalg.message import Status
 from waveflow.linalg.systolic_engine import command, command_status, operand_order
@@ -153,29 +154,20 @@ def test_csim_bodies_match_the_model(tmp_path_factory, point):
     assert r["m_status"] == len(want["m_status"])
 
 
-def _run(dag, root, through):
-    res = dag.run(EH.build_config(root), through=through)
-    bad = {k: r.message[-2000:] for k, r in res.items() if not r.success}
-    assert not bad, bad
-
-
 @pytest.mark.xsi
 @pytest.mark.parametrize("point", list(EC.FED_POINTS))
-def test_xsi_fed_engine_is_exact(tmp_path_factory, point):
-    root = _tool(tmp_path_factory, f"fed_{point}")
-    _run(EH.build_dag(EC.FED_POINTS[point], workload="fed"), root, "compare")
+def test_xsi_fed_engine_is_exact(point):
+    SX.gate(f"fed_{point}")
 
 
 @pytest.mark.xsi
-def test_xsi_fed_search_cycles(tmp_path_factory):
+def test_xsi_fed_search_cycles():
     """The search on the fed engine at RTL: bit-exact (``compare``), each command's end exactly as
     measured (:data:`FED_SEARCH_ENDS`, xsim 2025.1), pysim within 3 %."""
-    root = _tool(tmp_path_factory, "fed_search")
-    cfg = {**AP.SEARCH, **AP.FED}
-    dag, mod = AP.build_dag(cfg, ("aoa_pair",))
-    _run(dag, root, "aoa_pair_compare")
+    root = SX.gate("fed_search")
     from examples.systolic.systolic_measure import _cycles, _job_ends
 
+    _dag, mod = AP.build_dag({**AP.SEARCH, **AP.FED}, ("aoa_pair",))
     work = root / EH.WORK_DIR / f"aoa_pair_{AP.top('aoa_pair')}"
     ends = _job_ends(mod.golden("aoa_pair")["s_out"], _cycles(work / "xsi_run" / "vectors", "s_out"), 2)
     assert ends == FED_SEARCH_ENDS

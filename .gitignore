@@ -459,3 +459,4 @@ examples/aoa_detect/impl_c12/
 # (build_backend/waveflow_build.py).
 waveflow/_kb/
 tests/vecunit/_xsi_work/
+tests/examples/_xsi_work/

@@ -20,6 +20,7 @@ import pytest
 from examples.systolic import engine_csim as EC
 from examples.systolic import engine_harness as EH
 from examples.systolic import engine_scale as ES
+from tests.examples import systolic_xsi as SX
 from waveflow.linalg.systolic_engine import (
     CORE_OPTIONS,
     EngineArrayHls,
@@ -312,12 +313,6 @@ def test_csim_the_array_model_matches_the_model(tmp_path_factory, point):
 
 
 @pytest.mark.xsi
-@pytest.mark.parametrize("point, model", [("r4c4", False), ("r8c8_256", True)], ids=["rtl_r4c4", "hls_r8c8"])
-def test_xsi_the_array_is_exact(tmp_path_factory, point, model):
-    root = _tool(tmp_path_factory, f"array_{point}")
-    cfg = R4 if point == "r4c4" else EC.FED_POINTS[point]
-    if model:
-        cfg = dict(cfg, cls=with_core_options(SystolicEngine, "hls_array"))
-    res = EH.build_dag(cfg, workload="fed", n_cycles=600_000).run(EH.build_config(root), through="compare")
-    bad = {k: r.message[-2000:] for k, r in res.items() if not r.success}
-    assert not bad, bad
+@pytest.mark.parametrize("name", ["array_r4c4", "array_hls_r8c8"], ids=["rtl_r4c4", "hls_r8c8"])
+def test_xsi_the_array_is_exact(name):
+    SX.gate(name)                                # the RTL array at 4 x 4, the C++ model synthesized at 8 x 8

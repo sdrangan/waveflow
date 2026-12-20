@@ -107,6 +107,7 @@ AFTER: tuple[Build, ...] = (
     # Build scripts of their own.
     Build("examples/vitis_fft", _module("examples.vitis_fft.vitis_fft_build")),
     Build("tests/vecunit xsi_units", _module("tests.vecunit.xsi_units")),
+    Build("tests/examples systolic_xsi", _module("tests.examples.systolic_xsi")),
 )
 
 
