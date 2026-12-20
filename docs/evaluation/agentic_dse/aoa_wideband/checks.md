@@ -136,3 +136,29 @@ steering vector nearly aliases one at -72 degrees in the same bins -- physics, n
 known weaknesses: tracks are dropped and reopened (41 to 274 tracks for 21 to 41 emitters), so the end
 test needs hysteresis; a strong emitter's angle error leaves a residual that opens weak phantom tracks;
 band edges come from one detection. The thresholds, windows and grids are first guesses, untuned.
+
+## 6. The same detectors on time-domain waveforms
+
+`streaming.py --data=flat,rect,hann`, 2026-12-20. Check 5's streaming detector (unchanged) and B1 over time,
+on three 20 ms scenes of the current generator (emitters within +-60 degrees), the data made three ways: the
+old flat synthesis (each emitter's energy straight into its bins, scaled by the nominal coverage), and the
+time-domain waveforms of `tfscene.render` through a rectangular or a Hann window. Scored against the
+nominal truth in every case; `d1` over three seeds (0 the truth, 1 reporting nothing):
+
+| data | streaming detector | B1, 8 frames | B1, 32 frames |
+|---|---|---|---|
+| flat | 0.88 | 1.23 | 1.32 |
+| time domain, Hann window | 2.04 | 1.42 | 1.51 |
+| time domain, rectangular window | 4.98 | 3.95 | 4.05 |
+
+Both detectors still find the emitters (82 to 100% above 10 dB of band SNR, strong ones in the frame they
+start), but on realistic data **both report the leakage as emitters** and score worse than reporting nothing:
+the energy a strong emitter spills into its neighbours' bins comes from its own direction, so it passes every
+test, and each such bin reported at its measured power costs about `ln(1 + 16 INR)` against a nominal truth
+of noise. With a rectangular window the spill reaches tens of bins; with Hann a few, plus the generating
+filters' own skirts around the strongest emitters. On the flat data the streaming detector beats B1; on
+realistic data it loses its lead, because its edge search grows bands into the spill.
+
+What follows for the reference algorithm: a Hann (or better) window; nulling a track's direction over a guard
+band wider than its own, so its spill cannot open new tracks; and edges estimated against the known spill --
+the nominal band convolved with the window's response -- rather than by where the power falls to the noise.

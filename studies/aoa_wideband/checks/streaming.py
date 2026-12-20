@@ -284,10 +284,14 @@ def b1_stream(hist, k, T, w, thr):
     return Qh
 
 
-def run_scene(seed, tmax=20e-3, score_every=8, prm=Params(), b1=((8, 2, 4.0), (32, 2, 4.0)), b1_every=32):
+def run_scene(seed, tmax=20e-3, score_every=8, prm=Params(), b1=((8, 2, 4.0), (32, 2, 4.0)), b1_every=32,
+              data="flat"):
+    """data: "flat" -- each emitter's energy put straight into its bins (scaled by the fraction of each bin
+    and frame its nominal band and interval cover), as in check 5; "rect" or "hann" -- the time-domain
+    waveforms of tfscene.render through the receiver's FFT with that window. The truth is nominal either way."""
     if "--no-b1" in sys.argv:
         b1 = ()
-    cfg = ts.SceneConfig(tmax=tmax)
+    cfg = ts.SceneConfig(tmax=tmax, window="rect" if data == "flat" else data)
     rng = np.random.default_rng(seed)
     sc = ts.gen_scene(cfg, rng)
     n_fft, K = cfg.n_fft, cfg.n_frames
@@ -301,6 +305,12 @@ def run_scene(seed, tmax=20e-3, score_every=8, prm=Params(), b1=((8, 2, 4.0), (3
     K0, K1 = sc.emitters.k0.to_numpy(int), sc.emitters.k1.to_numpy(int)
     F0, F1 = sc.emitters.f0.to_numpy(int), sc.emitters.f1.to_numpy(int)
     AZ, EL = sc.emitters.az.to_numpy(float), sc.emitters.el.to_numpy(float)
+    TC, FC = [], []                      # nominal coverage of each emitter's frames and bins
+    for j in range(len(sc.emitters)):
+        k, tc, f, fcv = ts.coverage(sc, j)
+        TC.append(dict(zip(k, tc)))
+        FC.append(fcv)
+    frames = ts.render(sc, np.random.default_rng(seed + 1000)) if data != "flat" else None
     det = Detector(n_fft, prm)
     hist = np.zeros((32, n_fft, N), complex)
     s_b1 = {c: 0.0 for c in b1}
@@ -309,12 +319,15 @@ def run_scene(seed, tmax=20e-3, score_every=8, prm=Params(), b1=((8, 2, 4.0), (3
     s_alg = s_nil = 0.0
     first_hit = {}
     for k in range(K):
-        X = (rng.standard_normal((n_fft, N)) + 1j * rng.standard_normal((n_fft, N))) / np.sqrt(2)
         act = np.flatnonzero((K0 <= k) & (K1 > k))
-        for j in act:
-            nb = F1[j] - F0[j]
-            s = (rng.standard_normal(nb) + 1j * rng.standard_normal(nb)) / np.sqrt(2)
-            X[F0[j]:F1[j]] += s[:, None] * U[j]
+        if frames is None:
+            X = (rng.standard_normal((n_fft, N)) + 1j * rng.standard_normal((n_fft, N))) / np.sqrt(2)
+            for j in act:
+                nb = F1[j] - F0[j]
+                s = (rng.standard_normal(nb) + 1j * rng.standard_normal(nb)) / np.sqrt(2)
+                X[F0[j]:F1[j]] += (s * np.sqrt(TC[j][k] * FC[j]))[:, None] * U[j]
+        else:
+            _, X = next(frames)
         tracks = det.step(X)
         hist[k % len(hist)] = X
         # delay: first track within 10 deg of the strongest path and overlapping the band
@@ -329,7 +342,7 @@ def run_scene(seed, tmax=20e-3, score_every=8, prm=Params(), b1=((8, 2, 4.0), (3
         if k % score_every == 0:
             Q = eye.copy()
             for j in act:
-                Q[F0[j]:F1[j]] += Ql[j]
+                Q[F0[j]:F1[j]] += (TC[j][k] * FC[j])[:, None, None] * Ql[j]
             Qh = eye.copy()
             for t in tracks:
                 Qh[t["f0"]:t["f1"]] += t["p"] * np.outer(t["a"], t["a"].conj())
@@ -352,25 +365,30 @@ def run_scene(seed, tmax=20e-3, score_every=8, prm=Params(), b1=((8, 2, 4.0), (3
 
 if __name__ == "__main__":
     import time
-    seeds = [int(s) for s in sys.argv[1:] if not s.startswith("--")] or [1, 2, 3]
-    allem = []
-    for sd in seeds:
-        t0 = time.time()
-        r = run_scene(sd)
-        em = r["emitters"]
-        allem.append(em)
-        b1s = ", ".join(f"B1 T={c[0]} w={c[1]}: {v:.3f}" for c, v in r["b1"].items())
-        print(f"seed {sd}: d1 = {r['d1']:.3f} (0 truth, 1 nothing); on B1's frames {r['d1_sub']:.3f} vs {b1s}; "
-              f"{len(em)} emitters, {r['n_tracks']} tracks opened; found {np.isfinite(em.delay_frames).mean() * 100:.0f}%; "
-              f"{time.time() - t0:.0f} s")
     import pandas as pd
-    em = pd.concat(allem)
-    # array SNR per frame over the emitter's band: per-element INR x N elements x bins
-    em["band_snr_db"] = em.inr_db + 10 * np.log10(N * (em.f1 - em.f0))
-    em["snr_bin"] = pd.cut(em.band_snr_db, [-40, 10, 20, 30, 70])
-    g = em.groupby("snr_bin", observed=True).agg(
-        n=("delay_frames", "size"), found=("delay_frames", lambda x: np.isfinite(x).mean()),
-        delay_p50=("delay_frames", "median"), delay_p90=("delay_frames", lambda x: np.nanpercentile(x, 90)),
-        delay_max=("delay_frames", "max"))
-    print("delay in frames (8.3 us) by band SNR per frame (dB):")
-    print(g.round(2))
+    args = sys.argv[1:]
+    seeds = [int(s) for s in args if not s.startswith("--")] or [1, 2, 3]
+    modes = next((a.split("=")[1] for a in args if a.startswith("--data=")), "flat").split(",")
+    for data in modes:
+        allem, rows = [], []
+        for sd in seeds:
+            t0 = time.time()
+            r = run_scene(sd, data=data)
+            em = r["emitters"]
+            allem.append(em)
+            rows.append(dict(data=data, seed=sd, d1=r["d1"], d1_on_B1_frames=r["d1_sub"],
+                             **{f"B1_T{c[0]}": v for c, v in r["b1"].items()}, emitters=len(em),
+                             tracks=r["n_tracks"], found=np.isfinite(em.delay_frames).mean(),
+                             secs=round(time.time() - t0)))
+        df = pd.DataFrame(rows)
+        print(df.round(3).to_string(index=False))
+        print(f"{data}: mean d1 {df.d1.mean():.3f}" + "".join(
+            f", mean {c} {df[c].mean():.3f}" for c in df.columns if c.startswith("B1_")))
+        em = pd.concat(allem)
+        em["band_snr_db"] = em.inr_db + 10 * np.log10(N * (em.f1 - em.f0))
+        em["snr_bin"] = pd.cut(em.band_snr_db, [-40, 10, 20, 30, 70])
+        g = em.groupby("snr_bin", observed=True).agg(
+            n=("delay_frames", "size"), found=("delay_frames", lambda x: np.isfinite(x).mean()),
+            delay_p50=("delay_frames", "median"),
+            delay_p90=("delay_frames", lambda x: np.nanpercentile(x, 90) if np.isfinite(x).any() else np.nan))
+        print(g.round(2).to_string())
