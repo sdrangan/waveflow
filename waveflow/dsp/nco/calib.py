@@ -20,11 +20,11 @@ clock, and its sample loop's II.  A run is a measurement: it is recorded, not re
 **The model** (:func:`predict`):
 
 * **DSP and BRAM are counted** (:func:`counted`), no fitted parameter: DSPs from the multipliers the
-  bodies hold (the table's correction, the complex multiply, the gain compensation), a lane each;
-  BRAM from the table, a copy a lane (both ports: sin at ``k``, cos at the mirrored ``~k``),
-  ``bram_estimate`` on the part.  The per-structure DSP counts are the plan's hypothesis: where the
-  fit set's csynth disagrees, the rule is corrected from the fit set -- never from the held-out set
-  -- before ``score``.
+  bodies hold (the table's correction, the complex multiply, the gain compensation), a lane each,
+  and the source's closed-form end phase, once a block; BRAM from the table, a copy a lane (both
+  ports: sin at ``k``, cos at the mirrored ``~k``), ``bram_estimate`` on the part.  The
+  per-structure DSP counts were the plan's hypothesis; the fit set's csynth corrected them (the
+  table's ``d * 2 pi``, the source's end phase), never the held-out set, before ``score``.
 * **LUT and FF are fitted**, each on its own subset of :data:`CANDIDATES` (terms the bodies are built
   from: lanes, the CORDIC's adder bits, the output and input widths, the table's correction width,
   the command logic), the subset with the lowest leave-one-out error on the fit set
@@ -165,14 +165,14 @@ def features(point) -> dict:
         g = math.ceil(math.log2(max(2, sc.n_iter))) + 2
         cordic_bits = sc.n_iter * (2 * (data_w + 2 + g) + zw)
     lut = uses_sincos and sc.impl == "lut"
-    tab_w = rad_w = 0
+    tab_w = rad_w = d_w = 0
     if lut:
-        tab, _d, rad = m.lut_formats(sc)
-        tab_w, rad_w = tab.W, rad.W
+        tab, d, rad = m.lut_formats(sc)
+        tab_w, rad_w, d_w = tab.W, rad.W, d.W
     out_w = (sc.out_fmt if kind == "sincos" else blk.cfg.out_fmt).W
     return {
         "s": int(blk.s), "command": int(kind != "sincos"), "cordic_bits": cordic_bits,
-        "lut": int(lut), "tab_w": tab_w, "rad_w": rad_w,
+        "lut": int(lut), "tab_w": tab_w, "rad_w": rad_w, "d_w": d_w, "source": int(kind == "nco_src"),
         "lut_depth": (1 << sc.lut_addr) if lut else 0,
         "multiply": int(datapath == "multiply"), "gain_comp": int(gain_comp),
         "out_w": out_w, "data_w": data_w, "tone_w": sc.out_fmt.W if datapath == "multiply" else 0,
@@ -180,10 +180,19 @@ def features(point) -> dict:
 
 
 # -- DSP and BRAM: counted --------------------------------------------------------------------------
-#: DSPs a lane, by structure (the plan's hypothesis, checked on the fit set's csynth): the table's
-#: correction ``s0 + 2 pi d c0``, ``c0 - 2 pi d s0`` (two products); the complex multiply
-#: (``cmult3``: three); the gain compensation's ``x / K``, ``y / K`` (two).
+#: DSPs a lane, by structure: the table's correction ``s0 + 2 pi d c0``, ``c0 - 2 pi d s0`` (two
+#: products); the complex multiply (``cmult3``: three); the gain compensation's ``x / K``, ``y / K``
+#: (two).  The plan's hypothesis, corrected from the fit set's csynth (Vitis HLS 2025.1, xczu48dr at
+#: 4 ns; plans/nco_cordic.md, 6c) by the two terms below.
 DSP_LUT, DSP_CMULT, DSP_GAIN = 2, 3, 2
+#: The table's third product, the residual times the constant 2 pi (``d * two_pi()``, ``wf_nco.h``):
+#: in LUTs for a ``d`` of :data:`DSP_LUT_D_W` bits or fewer, on a DSP for a wider one.  The fit set
+#: holds ``d`` of 4 bits (LUTs: five rows) and of 6 and 8 (a DSP: six rows); 5 bits is not measured.
+DSP_LUT_TWO_PI, DSP_LUT_D_W = 1, 4
+#: The tone source's end phase, once a block whatever S and impl: HLS turns the phase a command leaves
+#: into its closed form ``phi0 + n * dphase``, a 32 x 32 multiply (``nco_src_task``,
+#: ``phase = phi`` after the TONE loop).  The mixer's loop exits on its data, so it has none.
+DSP_SRC_PHASE = 3
 
 
 def counted(f: dict, part: str | None = None) -> dict:
@@ -192,7 +201,9 @@ def counted(f: dict, part: str | None = None) -> dict:
 
     from .rtl import NCO_PART
 
-    dsp = f["s"] * (DSP_LUT * f["lut"] + DSP_CMULT * f["multiply"] + DSP_GAIN * f["gain_comp"])
+    table = DSP_LUT + (DSP_LUT_TWO_PI if f["d_w"] > DSP_LUT_D_W else 0)
+    dsp = f["s"] * (table * f["lut"] + DSP_CMULT * f["multiply"] + DSP_GAIN * f["gain_comp"]) \
+        + DSP_SRC_PHASE * f["source"]
     bram = 0
     if f["lut"]:
         bram = bram_estimate(f["s"], f["lut_depth"], f["tab_w"], part or NCO_PART).blocks
@@ -413,8 +424,9 @@ def calibrate(directory) -> dict:
         if part and not str(part).startswith("xczu48dr"):
             raise ValueError(f"{r['label']}: built for {part}, not the xczu48dr")
     model = fit(rs)
-    record = {"counters": model, "counted": {"dsp_lut": DSP_LUT, "dsp_cmult": DSP_CMULT,
-                                             "dsp_gain": DSP_GAIN},
+    record = {"counters": model, "counted": {"dsp_lut": DSP_LUT, "dsp_lut_two_pi": DSP_LUT_TWO_PI,
+                                             "dsp_lut_d_w": DSP_LUT_D_W, "dsp_cmult": DSP_CMULT,
+                                             "dsp_gain": DSP_GAIN, "dsp_src_phase": DSP_SRC_PHASE},
               "fit": _report(model, rs), "plan": "plans/nco_cordic.md Stage 6c"}
     _file(record)
     return record

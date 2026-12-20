@@ -50,12 +50,16 @@ def test_the_mixer_cordic_datapath_ignores_the_table():
 
 def test_counted_dsp_and_bram():
     assert c.counted(c.features(c._sc(1, "cordic", 16, 18))) == {"dsp": 0, "bram": 0}
-    lut4 = c.counted(c.features(c._sc(4, "lut", 16, 18, lut_addr=10)))
-    assert lut4["dsp"] == 4 * c.DSP_LUT and lut4["bram"] == 4          # a 1024 x 18 table a lane
+    lut4 = c.counted(c.features(c._sc(4, "lut", 16, 18, lut_addr=10)))  # d of 6 bits: d * 2 pi on a DSP
+    assert lut4["dsp"] == 4 * (c.DSP_LUT + c.DSP_LUT_TWO_PI) and lut4["bram"] == 4   # 1024 x 18 a lane
+    narrow = c.counted(c.features(c._sc(4, "lut", 16, 18, lut_addr=12)))  # d of 4 bits: in LUTs
+    assert narrow["dsp"] == 4 * c.DSP_LUT
     mult = c.counted(c.features(c._mix(4, "multiply", 16, 16, impl="cordic")))
     assert mult == {"dsp": 4 * c.DSP_CMULT, "bram": 0}
     gc = c.counted(c.features(c._mix(1, "cordic", 16, 16, gain_comp=1)))
     assert gc == {"dsp": c.DSP_GAIN, "bram": 0}
+    src = c.counted(c.features(c._src(4, "cordic", 16)))                  # the end phase, once a block
+    assert src == {"dsp": c.DSP_SRC_PHASE, "bram": 0}
 
 
 def _synthetic(points, rng):
