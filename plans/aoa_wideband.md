@@ -326,6 +326,37 @@ the bench: set the miss and false-alarm prices and the don't-care rule deliberat
 band-edge errors, and replace the genie by a proper reference (a bound, or an estimator given the truth's
 structure).
 
+### Fourth check: the large-scale covariance as the truth, parametric outputs (2026-12-20, Denver only)
+
+Decided: the truth per bin is the **large-scale spatial covariance**
+`Q(f) = I + sum over the paths p of the emitters active at f of P_p a(theta_p) a(theta_p)^H` -- the
+small-scale phases averaged out, so `Q` depends only on transmit powers, path losses and angles, is
+piecewise constant in frequency and changes only at band edges; its rank is the number of distinct
+directions (emitters in LoS, paths under multipath). The data stay physical (per bin an emitter's paths
+carry one symbol), so estimating a rank-k `Q` needs pooling over bins where the active set is constant
+and the path phases have rotated (about `1 / delta_tau`); with a small delay spread no estimator can
+separate the paths, which costs every design alike. **Outputs are parametric** -- intervals, each with
+`(az, el, p)` entries -- and the scorer builds `Qhat`; an arbitrary `Qhat` would turn the problem back
+into covariance estimation. Scores as in the third check, now per bin against this `Q` (normalized: 0 is
+the truth's own parameters, 1 is "report nothing").
+
+Baselines (`studies/aoa_wideband/largescale.py`): **B1** pooled deflation -- the sample covariance pooled
+over +-w bins, greedy grid directions (2 x 2 degrees) projected out while above a threshold, powers by
+non-negative least squares; **B2** the same pooled over each true interval (what knowing where `Q` is
+constant is worth). 40 scenes, one snapshot per bin, best threshold per row:
+
+| mean emitters | B1 (best w = 2) abs ln / ln^2 | B2 (true intervals) abs ln / ln^2 |
+|---|---|---|
+| 1 | 0.56 / 0.26 | 0.47 / 0.18 |
+| 3 | 0.55 / 0.25 | 0.40 / 0.16 |
+| 6 | 0.65 / 0.33 | 0.55 / 0.25 |
+
+Where B2's remaining error comes from (mean 3, 20 scenes, abs ln): true directions with powers fitted
+from the pooled covariance, 0.07; true powers with the directions snapped to the 2 degree grid, 0.25.
+**Angle precision dominates**: a 1 degree error on a strong emitter leaks well above the noise. The
+headroom over B1 is in finding the intervals (0.55 to 0.40) and above all in off-grid refinement (0.40
+toward 0.07) -- data-dependent work per detected direction.
+
 ### Third check: detection scored by covariance reconstruction (2026-12-19, Denver only)
 
 Instead of GOSPA, rebuild `Qhat = sigma^2 I + sum_k p_k a_k a_k^H` from the reported directions and
