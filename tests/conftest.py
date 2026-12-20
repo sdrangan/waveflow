@@ -391,7 +391,8 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: gate retired, its body gated at C = 12 by test_aoa_readers_c12.py).
 #: 423 -> 421 on 2026-12-20: the vector unit's 128-bit CG and matched-filter gates dropped (the same units at
 #: 64 bits stay; the 128-bit builds are recorded in each example's measured.json).
-WANT_XSI_GATES = 421
+#: 421 -> 426 on 2026-12-20: the NCO blocks' five RTL gates (tests/dsp/nco/test_xsi.py, plans/nco_cordic.md).
+WANT_XSI_GATES = 426
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
@@ -566,7 +567,7 @@ XDIST_GROUPS: dict[str, str] = {
     "tests/build/test_mm_": "xsi_work_ip",
 }
 #: Files whose tests each take a group of their own (see above).
-XDIST_PER_TEST: tuple[str, ...] = ("tests/vecunit/test_unit_xsi.py",)
+XDIST_PER_TEST: tuple[str, ...] = ("tests/vecunit/test_unit_xsi.py", "tests/dsp/nco/test_xsi.py")
 _REPO = Path(__file__).resolve().parents[1]
 _DESIGN_DIRS = sorted({d.name for top in ("examples", "tests/gates", "studies")
                        if (_REPO / top).is_dir() for d in (_REPO / top).iterdir()
