@@ -23,24 +23,16 @@ pytest tests/examples/
 # Run a single test file
 pytest tests/hw/test_dataschema.py
 
-# Skip the slow toolchain tests (the usual dev loop — they need Vitis / Vivado installed)
-pytest -m "not vitis and not xsi"
+# Skip the toolchain tests (the usual dev loop -- they need Vitis / Vivado, gem5 or Sionna installed)
+pytest -m "not vitis and not xsi and not gem5 and not sionna"
 
 # Run only Vitis HLS integration tests (csynth / csim / cosim)
 pytest -m vitis
 
-# Run only the XSI RTL gates: the free-running kernels driven through real RTL by the BFM
-# library, asserting exact cycle counts (mem_r_stream 151 / mem_w_stream 169 / mem_copy 3000; the
-# interleaver_canon gate was retired in 2026-07).  Needs Vivado xsim + a C++
-# compiler (the mingw g++ bundled with Vivado on Windows, the system g++ on Linux) AND a prior
-# csynth of each top (they skip loudly if the RTL is absent).  The flow is driven by run.bat on
-# Windows and run.sh on Linux -- see waveflow.build.trace_steps.xsi_runner_cmd and
-# the xsi_tb_codegen plan (commit 3052952).
-python -m waveflow.scripts.xsi_prereqs    # first: every build the gates read -- csynth, codegen, pysim results (hours; --dry-run lists)
-pytest -m xsi
-# In parallel (pytest-xdist, in the dev extra): tests sharing a build folder stay on one worker
-# (tests/conftest.py::XDIST_GROUPS), and the main process still fails a run that skipped or missed a gate.
-pytest -m xsi -n 8 --dist loadgroup
+# Run only the XSI RTL gates (free-running kernels through real RTL, exact cycle counts): build their
+# csynth first, then run in parallel with --dist loadgroup -- AGENTS.md, Tests, says how and why.
+python -m waveflow.scripts.xsi_prereqs
+pytest -m xsi -n 4 --dist loadgroup
 
 # Run only the processor-model ground-truth gates (plans/cpu_model.md): gem5 v25.1 HPI in Docker
 # (ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1), McPAT, the Vitis 2025.1 aarch64 gcc; the tools at
