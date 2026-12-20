@@ -48,6 +48,19 @@ def test_the_mixer_cordic_datapath_ignores_the_table():
     assert a == b
 
 
+def test_the_registers_hls_adds():
+    """The fitted terms for registers HLS adds (Vitis HLS 2025.1, xczu48dr at 4 ns): SinCos's
+    quarter-turn select carried through the CORDIC's stages, and the gain multipliers it registers."""
+    sc = c.features(c._sc(1, "cordic", 18, 18, n_iter=18))          # x/y of 26 bits, 9 stages
+    assert sc["quarter_carry"] == 2 * 26 * 9                          # fit_2's report: 468 FF
+    assert c.features(c._sc(4, "lut", 18, 18))["quarter_carry"] == 0
+    assert c.features(c._src(1, "cordic", 18, n_iter=18))["quarter_carry"] == 0
+    assert c.features(c._mix(1, "multiply", 16, 16, n_iter=18))["quarter_carry"] == 0
+    assert c.features(c._mix(4, "cordic", 16, 16, n_iter=14))["gain_reg"] == 2        # x/y 24 bits
+    assert c.features(c._mix(4, "cordic", 12, 16, n_iter=18))["gain_reg"] == 0        # x/y 21 bits
+    assert c.features(c._mix(4, "cordic", 16, 16, n_iter=14, gain_comp=0))["gain_reg"] == 0
+
+
 def test_counted_dsp_and_bram():
     assert c.counted(c.features(c._sc(1, "cordic", 16, 18))) == {"dsp": 0, "bram": 0}
     lut4 = c.counted(c.features(c._sc(4, "lut", 16, 18, lut_addr=10)))  # d of 6 bits: d * 2 pi on a DSP
@@ -58,8 +71,8 @@ def test_counted_dsp_and_bram():
     assert mult == {"dsp": 4 * c.DSP_CMULT, "bram": 0}
     gc = c.counted(c.features(c._mix(1, "cordic", 16, 16, gain_comp=1)))
     assert gc == {"dsp": c.DSP_GAIN, "bram": 0}
-    src = c.counted(c.features(c._src(4, "cordic", 16)))                  # the end phase, once a block
-    assert src == {"dsp": c.DSP_SRC_PHASE, "bram": 0}
+    src = c.counted(c.features(c._src(4, "cordic", 16)))                  # the end phase is a register
+    assert src == {"dsp": 0, "bram": 0}
 
 
 def _synthetic(points, rng):

@@ -20,14 +20,15 @@ clock, and its sample loop's II.  A run is a measurement: it is recorded, not re
 **The model** (:func:`predict`):
 
 * **DSP and BRAM are counted** (:func:`counted`), no fitted parameter: DSPs from the multipliers the
-  bodies hold (the table's correction, the complex multiply, the gain compensation), a lane each,
-  and the source's closed-form end phase, once a block; BRAM from the table, a copy a lane (both
-  ports: sin at ``k``, cos at the mirrored ``~k``), ``bram_estimate`` on the part.  The
-  per-structure DSP counts were the plan's hypothesis; the fit set's csynth corrected them (the
-  table's ``d * 2 pi``, the source's end phase), never the held-out set, before ``score``.
+  bodies hold (the table's correction, the complex multiply, the gain compensation), a lane each;
+  BRAM from the table, a copy a lane (both ports: sin at ``k``, cos at the mirrored ``~k``),
+  ``bram_estimate`` on the part.  The per-structure DSP counts were the plan's hypothesis; the fit
+  set's csynth corrected them (the table's ``d * 2 pi``), never the held-out set, before ``score``.
 * **LUT and FF are fitted**, each on its own subset of :data:`CANDIDATES` (terms the bodies are built
   from: lanes, the CORDIC's adder bits, the output and input widths, the table's correction width,
-  the command logic), the subset with the lowest leave-one-out error on the fit set
+  the command logic, and three registers HLS adds: SinCos's quarter-turn select carried through the
+  CORDIC's stages, the gain multipliers it registers, a lane's phase register and offset), the subset
+  of at most :data:`MAX_TERMS` with the lowest leave-one-out error on the fit set
   (:func:`select_basis`), least squares on the relative error.
 
 The bar (the plan's): DSP and BRAM exact on every held-out point; LUT and FF within 5 % mean and
@@ -143,6 +144,19 @@ def label(point) -> str:
     return kind + "_" + "_".join(f"{k}{v}" for k, v in sorted(params.items()))
 
 
+#: Vitis HLS 2025.1 at 4 ns on the xczu48dr (2.92 ns once the 1.08 ns uncertainty is taken) cuts the
+#: CORDIC's x/y chain two iterations a stage: an iteration is an adder (0.81-0.96 ns at 12 to 26 bits)
+#: and the select on its direction (0.32-0.38 ns), so two fit and three do not, at every width the
+#: blocks take (one a stage would need an x/y near 40 bits).  z, an add of a constant, runs three a
+#: stage.  Every CORDIC row of the fit set is cut so (its depth: n_iter / 2 and a few).
+CORDIC_ITERS_A_STAGE = 2
+#: The gain compensation's ``x / K``, ``y / K`` (``rx * kinv()``, ``wf_nco.h``): HLS keeps the product
+#: combinational for an x/y operand of :data:`GAIN_MUL_REG_W` bits or fewer and registers it in its DSP
+#: for a wider one (latency 1: 120-125 FF a multiplier, and a stage more).  The fit set holds 20 and 21
+#: bits (combinational) and 24 and 25 (registered); 22 and 23 are not measured.
+GAIN_MUL_REG_W = 21
+
+
 def features(point) -> dict:
     """What a configuration's resources can depend on, from the block's own configuration
     (:mod:`waveflow.dsp.nco.model`): the structures its body holds, per lane, and the lane count."""
@@ -158,12 +172,13 @@ def features(point) -> dict:
         data_w = 0 if source else cfg.data_fmt.W
     uses_sincos = datapath != "cordic"                       # the CORDIC datapath rotates directly
     zw = m.z_format(sc.wa, sc.n_iter).W
-    cordic_bits = 0                                          # x, y and z adders, every stage
+    xy_w = 0                                                 # the CORDIC's x and y
     if uses_sincos and sc.impl == "cordic":
-        cordic_bits = sc.n_iter * (2 * (sc.out_fmt.frac_bits + sc.xy_guard + 2) + zw)
+        xy_w = sc.out_fmt.frac_bits + sc.xy_guard + 2
     if datapath == "cordic":
-        g = math.ceil(math.log2(max(2, sc.n_iter))) + 2
-        cordic_bits = sc.n_iter * (2 * (data_w + 2 + g) + zw)
+        xy_w = data_w + 2 + math.ceil(math.log2(max(2, sc.n_iter))) + 2
+    cordic_bits = sc.n_iter * (2 * xy_w + zw) if xy_w else 0  # x, y and z adders, every stage
+    stages = math.ceil(sc.n_iter / CORDIC_ITERS_A_STAGE) if xy_w else 0
     lut = uses_sincos and sc.impl == "lut"
     tab_w = rad_w = d_w = 0
     if lut:
@@ -176,6 +191,8 @@ def features(point) -> dict:
         "lut_depth": (1 << sc.lut_addr) if lut else 0,
         "multiply": int(datapath == "multiply"), "gain_comp": int(gain_comp),
         "out_w": out_w, "data_w": data_w, "tone_w": sc.out_fmt.W if datapath == "multiply" else 0,
+        "quarter_carry": 2 * xy_w * stages if kind == "sincos" else 0,
+        "gain_reg": 2 * int(gain_comp and xy_w > GAIN_MUL_REG_W),
     }
 
 
@@ -183,16 +200,14 @@ def features(point) -> dict:
 #: DSPs a lane, by structure: the table's correction ``s0 + 2 pi d c0``, ``c0 - 2 pi d s0`` (two
 #: products); the complex multiply (``cmult3``: three); the gain compensation's ``x / K``, ``y / K``
 #: (two).  The plan's hypothesis, corrected from the fit set's csynth (Vitis HLS 2025.1, xczu48dr at
-#: 4 ns; plans/nco_cordic.md, 6c) by the two terms below.
+#: 4 ns; plans/nco_cordic.md, 6c) by the term below.  (The tone source's 3 DSPs a block, HLS's closed
+#: form of its end phase, ``phi0 + n * dphase``, went with the body's fix: ``nco_src_task`` keeps the end
+#: phase in a register.)
 DSP_LUT, DSP_CMULT, DSP_GAIN = 2, 3, 2
 #: The table's third product, the residual times the constant 2 pi (``d * two_pi()``, ``wf_nco.h``):
 #: in LUTs for a ``d`` of :data:`DSP_LUT_D_W` bits or fewer, on a DSP for a wider one.  The fit set
 #: holds ``d`` of 4 bits (LUTs: five rows) and of 6 and 8 (a DSP: six rows); 5 bits is not measured.
 DSP_LUT_TWO_PI, DSP_LUT_D_W = 1, 4
-#: The tone source's end phase, once a block whatever S and impl: HLS turns the phase a command leaves
-#: into its closed form ``phi0 + n * dphase``, a 32 x 32 multiply (``nco_src_task``,
-#: ``phase = phi`` after the TONE loop).  The mixer's loop exits on its data, so it has none.
-DSP_SRC_PHASE = 3
 
 
 def counted(f: dict, part: str | None = None) -> dict:
@@ -202,8 +217,7 @@ def counted(f: dict, part: str | None = None) -> dict:
     from .rtl import NCO_PART
 
     table = DSP_LUT + (DSP_LUT_TWO_PI if f["d_w"] > DSP_LUT_D_W else 0)
-    dsp = f["s"] * (table * f["lut"] + DSP_CMULT * f["multiply"] + DSP_GAIN * f["gain_comp"]) \
-        + DSP_SRC_PHASE * f["source"]
+    dsp = f["s"] * (table * f["lut"] + DSP_CMULT * f["multiply"] + DSP_GAIN * f["gain_comp"])
     bram = 0
     if f["lut"]:
         bram = bram_estimate(f["s"], f["lut_depth"], f["tab_w"], part or NCO_PART).blocks
@@ -214,7 +228,15 @@ def counted(f: dict, part: str | None = None) -> dict:
 #: Candidate terms, each a product of :func:`features`: per lane, the logic a body replicates.
 CANDIDATES: tuple[str, ...] = (
     "s", "s*cordic_bits", "s*out_w", "s*data_w", "s*lut*tab_w", "s*multiply*tone_w", "command",
+    # Registers HLS adds (Vitis HLS 2025.1, xczu48dr at 4 ns; plans/nco_cordic.md, 6c), each kept
+    # because it lowered the fit set's leave-one-out error:
+    "quarter_carry",    # SinCos's quarter-turn select (quarter_turns' x/y), a phi HLS carries through
+                        # every CORDIC stage, once a block: its ``if (!s_in.empty())`` body
+    "s*gain_reg",       # the gain multipliers HLS registers in their DSP (GAIN_MUL_REG_W), two a lane
+    "s*command",        # a lane's phase register and its offset k * dphase (32 bits each)
 )
+#: The most terms a basis takes: 7 for FF (each of the three registers above lowered its error).
+MAX_TERMS = 7
 
 
 def term(f: dict, t: str) -> float:
@@ -241,7 +263,7 @@ def _loo(X: np.ndarray, y: np.ndarray) -> float:
     return float(np.mean(errs))
 
 
-def select_basis(feats: list[dict], y, max_terms: int = 5) -> tuple[tuple[str, ...], float]:
+def select_basis(feats: list[dict], y, max_terms: int = MAX_TERMS) -> tuple[tuple[str, ...], float]:
     """The subset of :data:`CANDIDATES` (at most *max_terms*) with the lowest leave-one-out error."""
     y = np.asarray(y, dtype=float)
     best: tuple[tuple[str, ...], float] = ((), math.inf)
@@ -426,7 +448,9 @@ def calibrate(directory) -> dict:
     model = fit(rs)
     record = {"counters": model, "counted": {"dsp_lut": DSP_LUT, "dsp_lut_two_pi": DSP_LUT_TWO_PI,
                                              "dsp_lut_d_w": DSP_LUT_D_W, "dsp_cmult": DSP_CMULT,
-                                             "dsp_gain": DSP_GAIN, "dsp_src_phase": DSP_SRC_PHASE},
+                                             "dsp_gain": DSP_GAIN},
+              "features": {"cordic_iters_a_stage": CORDIC_ITERS_A_STAGE, "gain_mul_reg_w": GAIN_MUL_REG_W,
+                           "max_terms": MAX_TERMS},
               "fit": _report(model, rs), "plan": "plans/nco_cordic.md Stage 6c"}
     _file(record)
     return record

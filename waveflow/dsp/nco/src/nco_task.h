@@ -7,7 +7,7 @@
 //   1. read the NcoCmd off s_cmd; a bad n (zero, or not a multiple of S) is BAD_N: the status, then halt;
 //   2. head the results on m_out with an NcoResp;
 //   3. one pipelined loop, a word of S samples an iteration: lane k's phase is phi + k*dphase (the
-//      offsets made once a command; the mixer keeps a phase register a lane), advancing by S*dphase a
+//      offsets made once a command; each lane keeps a phase register), advancing by S*dphase a
 //      word -- ap_uint<WP> arithmetic, which wraps.  The mixer reads a data word and rotates each lane
 //      (wf_nco::rotate); the source writes exp(j 2 pi phase) (wf_nco::sincos).  The word that completes
 //      n carries TLAST, and so does the one answering a data word whose TLAST came early, which ends
@@ -141,23 +141,42 @@ static void nco_src_task(hls::stream<TC>& s_cmd, hls::stream<TO>& m_out, hls::st
     ap_uint<C::WP> off[C::S], step;
 #pragma HLS ARRAY_PARTITION variable=off complete dim=1
     nco_body::offsets<C>(ap_uint<C::WP>(cmd.dphase), off, step);
-    ap_uint<C::WP> phi = (cmd.flags & 1) ? phase : ap_uint<C::WP>(cmd.phase0);
+    const ap_uint<C::WP> phi0 = (cmd.flags & 1) ? phase : ap_uint<C::WP>(cmd.phase0);
+    // A phase register a lane, as the mixer's (see nco_task), and one exit at the bottom on the final
+    // word, `last` made once a command.  The phase the command leaves is `end`, taken from lane 0's
+    // register on the final word: a register the loop carries through a select, which has no closed
+    // form.  Read from ph[0] after the loop instead, HLS sums the recurrence where it can count the
+    // trips (S = 1: n of them) and computes phi0 + n * dphase, a 32 x 32 multiply -- 3 DSPs a block
+    // (Vitis HLS 2025.1, xczu48dr; plans/nco_cordic.md, 6c).
+    ap_uint<C::WP> ph[C::S];
+#pragma HLS ARRAY_PARTITION variable=ph complete dim=1
+    for (int k = 0; k < C::S; ++k) {
+#pragma HLS UNROLL
+        ph[k] = phi0 + off[k];
+    }
+    const ap_uint<32> last = ap_uint<32>(cmd.n) - C::S;
+    ap_uint<C::WP> end = phi0;
 TONE:
-    for (ap_uint<32> i = 0; i < cmd.n; i += C::S) {
+    for (ap_uint<32> i = 0;; i += C::S) {
 #pragma HLS PIPELINE II=1
         typename C::out_cx_t y[C::S];
 #pragma HLS ARRAY_PARTITION variable=y complete dim=1
         for (int k = 0; k < C::S; ++k) {
 #pragma HLS UNROLL
             typename C::tone_req_t c, s;
-            wf_nco::sincos<C>(wf_nco::phase_to_angle<C>(ap_uint<C::WP>(phi + off[k])), c, s);
+            wf_nco::sincos<C>(wf_nco::phase_to_angle<C>(ph[k]), c, s);
             const typename C::out_t oc = c, os = s;
             y[k] = typename C::out_cx_t(oc, os);
+            ph[k] += step;
         }
-        C::template write_out<WO>(y, m_out, i + C::S >= cmd.n, C::S);
-        phi += step;
+        const bool final_word = (i == last);
+        end = final_word ? ph[0] : end;
+        C::template write_out<WO>(y, m_out, final_word, C::S);
+        if (final_word) {
+            break;
+        }
     }
-    phase = phi;
+    phase = end;
     st.code = NcoCode::OK;
     streamutils::write_msg<32>(st, m_status);
 }
