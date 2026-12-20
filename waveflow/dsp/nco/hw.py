@@ -137,6 +137,15 @@ def _out_format(w: int, i: int) -> Format:
     return Format(w, i, True, QMode.AP_RND, OMode.AP_SAT)
 
 
+def _calib_dir():
+    """Where the blocks' timed phases load their fits: the packaged platform's record store
+    (Vitis / Vivado 2025.1, xczu48dr at 4 ns), a record per configuration measured there
+    (``rtl.build_dag(..., calibrate=True)``, :mod:`waveflow.dsp.nco.timing`); the seeds elsewhere."""
+    from waveflow.linalg.cost import platform_dir
+
+    return platform_dir()
+
+
 # --------------------------------------------------------------------------- SinCos
 @dataclass
 class SinCos(FreeRunMod):
@@ -184,7 +193,8 @@ class SinCos(FreeRunMod):
         self.samp_phase = TimedPhase(
             "samples", spans={"latency": (self.s_in.first, self.m_out.first),
                               "fill_time": (self.m_out.first, self.m_out.last)},
-            seed={"latency": {"intercept": float(depth)}, "fill_time": {"intercept": 0.0}})
+            seed={"latency": {"intercept": float(depth)}, "fill_time": {"intercept": 0.0}},
+            calib_dir=_calib_dir())
         self.add_timing_phase(self.samp_phase)
 
     def word_widths(self) -> dict[str, int]:
@@ -361,10 +371,10 @@ class Nco(FreeRunMod):
         self.samp_phase = TimedPhase(
             "samples", spans=spans, features=("nwords",),
             seed={lat: {"intercept": float(depth), "nwords": 0.0},
-                  "fill_time": {"intercept": -1.0, "nwords": 1.0}})
+                  "fill_time": {"intercept": -1.0, "nwords": 1.0}}, calib_dir=_calib_dir())
         self.status_phase = TimedPhase(
             "status", spans={"status_time": (self.m_out.last, self.m_status.first)},
-            seed={"status_time": {"intercept": 1.0}})
+            seed={"status_time": {"intercept": 1.0}}, calib_dir=_calib_dir())
         for ph in (self.samp_phase, self.status_phase):
             self.add_timing_phase(ph)
 

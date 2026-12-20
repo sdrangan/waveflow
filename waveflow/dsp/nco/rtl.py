@@ -119,13 +119,27 @@ class NcoCodegenStep(BuildStep):
 
 
 def build_dag(work_dir, kind: str = "nco", workload: str | dict = "test", n_cycles: int = 20000,
-              trace: bool = False, **block_kw) -> tuple[BuildDag, str]:
-    """``codegen``, then the system steps of the block's harness; the DAG and the top's name."""
+              trace: bool = False, calibrate: bool = False, store_dir=None,
+              **block_kw) -> tuple[BuildDag, str]:
+    """``codegen``, then the system steps of the block's harness; the DAG and the top's name.
+
+    *calibrate* adds the timed phases' calibration (``calib_*``, ``--through calib_phases``: the
+    block's ``workload("calib")`` traced at RTL, sharing ``codegen`` and ``csynth``), its record filed
+    in the :class:`~waveflow.calib.record_store.ModuleStore` at *store_dir* -- by default the packaged
+    platform's (:func:`waveflow.linalg.cost.platform_dir`), where the blocks' phases load it from."""
     blk, top = make(kind, **block_kw)
     dag = BuildDag()
     dag.add(NcoCodegenStep(name="codegen", kind=kind, block_kw=block_kw))
     add_system_steps(dag, harness(blk, workload=workload, n_cycles=n_cycles), work_dir=work_dir, top=top,
                      trace=trace)
+    if calibrate:
+        from waveflow.build.phase_calib import add_calib_steps
+        from waveflow.calib.record_store import ModuleStore
+        from waveflow.linalg.cost import platform_dir
+
+        cal, _top = make(kind, **block_kw)
+        add_calib_steps(dag, harness(cal, workload=workload, n_cycles=n_cycles), work_dir=work_dir,
+                        top=top, store=ModuleStore(store_dir if store_dir is not None else platform_dir()))
     return dag, top
 
 
