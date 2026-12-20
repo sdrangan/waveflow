@@ -63,18 +63,45 @@ draws it with the time-frequency model of the TRACER spectrum-sensing project (`
 log-uniform over a range and a uniform position in the band; its number of degrees of freedom `M` is
 exponential and its duration is `T = M / B`, so narrow emitters last longer. In place of that project's
 random SNR and angle, each emitter sits at a pool position with a transmit power, so its path loss, paths
-and INR come from the trace. Times and bands snap to the receiver's frames and bins.
+and INR come from the trace. Emitters are kept whose strongest path arrives within +-60 degrees, the
+sector's own coverage (beyond it, near endfire, the 4 x 4 array aliases).
+
+**The waveforms are made in the time domain** (`render`), as TRACER's `TimeFreqSource` makes them: complex
+Gaussian noise at `fs / 2^n` with `n = floor(log2(fs / B))`, gated to the emitter's interval; a Remez
+low-pass to its digital bandwidth; `n` stages of up-sampling by two through one Remez half-band filter (40
+taps, transition 0.04, TRACER's defaults); a shift to its center. However narrow an emitter, this costs
+about one sample of work per output sample. Gating at the low rate gives bursts natural ramps, and the
+filters give bands a roll-off. Each frame of 256 samples then goes through the receiver's FFT, rectangular
+or Hann window, so a strong emitter leaks into its neighbours' bins, and the array and the paths are applied
+per bin (`X[k, f] = sum_e S_e[k, f] u_e(f) + noise`, exact while the paths' delays are far below a frame).
+
+**The truth is nominal**: each emitter's designed band `[fc - B/2, fc + B/2]` and interval `[t0, t1]`, flat,
+with the fraction of each bin and frame it covers. The data keep the roll-off and the leakage; a monitor has
+to see past them, and reporting leakage around a strong emitter as occupied spectrum is scored as a phantom.
+The window is the receiver's choice -- part of the design, not of the workload.
 
 Defaults (`SceneConfig`; to be fixed with the bench): 50 ms scenes of 256-bin frames (8.3 us each), 1,500
-arrivals a second, bandwidth from one bin (120 kHz) to half the band, mean `M` of 5,000, transmit power
-uniform over 5 to 30 dBm. Over three seeds: 61 to 75 emitters a scene, 9 to 11 active at once on average,
-20 to 21% of the time-frequency tiles occupied, median duration 2 to 3 ms, median bandwidth 1.4 to
-1.8 MHz, per-element INR from about -10 dB (10th percentile) to 30 to 35 dB (90th).
+arrivals a second, nominal bandwidth from 120 kHz to half the band, mean `M` of 5,000, transmit power
+uniform over 5 to 30 dBm. One scene (seed 1): 75 emitters, about 10 active at once, 23% of the time-frequency
+tiles occupied, median duration 2.1 ms, median bandwidth 1.6 MHz, per-element INR from -7 dB (10th
+percentile) to 36 dB (90th).
 
-![A 50 ms scene: per-element INR in each time-frequency tile, and each emitter coloured by its azimuth](images/tfscene.png)
+![A 50 ms scene with a rectangular window: the received power, and each emitter's nominal band and interval](images/tfscene_rect.png)
 
-*One scene (seed 1): left, the interference power per tile; right, each emitter as a rectangle coloured by
-the azimuth of its strongest path as the array sees it, fainter when weaker.*
+![The same scene with a Hann window](images/tfscene_hann.png)
+
+*One scene (seed 1), rendered with a rectangular window (top) and a Hann window (bottom): left, the power
+per element and bin, noise at 0 dB; right, each emitter's nominal band and interval coloured by the azimuth
+of its strongest path as the array sees it, fainter when weaker. The rectangular window's leakage spreads
+strong narrow emitters across the band; the Hann window confines it to a few bins.*
+
+`studies/aoa_wideband/checks/tfscene_check.py` checks the waveforms against their nominal parameters: noise
+renders at 1.00 per bin and element with either window; inside the band, the power matches the nominal INR
+within 0.1 dB (1.7 dB low for a 150 kHz emitter, which covers only fractions of two bins); a burst's power
+per frame follows the fraction of the frame it covers; and the leakage of a 30 dB emitter, 5 bins outside
+its band, is 4 to 10 dB above the noise with a rectangular window against -14 to -26 dB with Hann.
+
+![One 30 dB emitter, three bandwidths: rendered power per bin with each window, against the nominal band](images/tfscene_check.png)
 
 ## Splits
 

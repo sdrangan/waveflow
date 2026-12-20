@@ -106,7 +106,8 @@ frames of 256 bins):
 4. per track, an end test over as many frames as it took to find it (at least 8): the power at its
    direction with the other tracks projected out, against a quarter of its own.
 
-The report at each frame is the tracks alive. Over five scenes (21 to 41 emitters each):
+The report at each frame is the tracks alive. This check predates the time-domain waveforms: its data
+put each emitter's energy straight into its bins, flat, with no roll-off or leakage. Over five scenes (21 to 41 emitters each):
 
 | seed | streaming detector `d1` | B1 over time, 8 / 32 frames (same frames) |
 |---|---|---|
