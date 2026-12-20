@@ -89,8 +89,8 @@ The RTL gates (`-m xsi`):
   (`tests/conftest.py`): a missing build is a failure there, not a pass.
 - **In parallel, always `--dist loadgroup`.** Tests that build into one folder share a group
   (`XDIST_GROUPS` in `tests/conftest.py`) and run on one worker; plain `-n` ignores the groups and lets two
-  workers write one folder. On 2026-12-20 the lab machine ran the 421 gates in 11 min 17 s on 4 workers
-  (`xsi_prereqs` 4 min 48 s with every build fresh; Vitis / Vivado 2025.1).
+  workers write one folder. On 2026-12-20 the lab machine ran the 421 gates in 8 min 29 s on 4 workers
+  (Vitis / Vivado 2025.1; `xsi_prereqs` about 5 min when every build is fresh).
 
 ### Adding a gate
 

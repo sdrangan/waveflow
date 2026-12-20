@@ -209,8 +209,6 @@ def test_the_pool_refuses_a_bad_size():
 
 
 # --- at RTL ------------------------------------------------------------------------------------------
-#: The gates' build (csynth fails silently past the Windows path limit: keep it short).
-RTL_ROOT = Path(__file__).resolve().parents[2] / "work" / "cg_pool"
 
 
 def _trace_bursts(trace_dir: Path) -> list[np.ndarray]:
@@ -222,21 +220,23 @@ def _trace_bursts(trace_dir: Path) -> list[np.ndarray]:
 
 
 def _rtl_run(prefix: str):
-    """Build (csynth if stale) and run one system of the DAG through RTL and pysim; its work directory."""
+    """Run one system of the DAG through RTL and pysim on the csynth ``xsi_prereqs`` built (``synth="check"``:
+    a gate never synthesizes); its work directory."""
     from examples.cg_pool import cg_pool_build as cb
     from waveflow.build.build import BuildConfig
     from waveflow.toolchain.toolchain import find_vitis_path, find_vivado_path
 
     if not (find_vivado_path() and find_vitis_path()):
         pytest.skip("XSI gate prerequisite missing: Vitis HLS + Vivado")
-    import os
-    os.environ.setdefault("WAVEFLOW_CG_ROOT", str(RTL_ROOT))
     root = cb.build_root()
     dag = cb.build_dag(work_dir=root / "xw")
-    cfg = BuildConfig(root_dir=root, params={"synth": "build"})
+    cfg = BuildConfig(root_dir=root, params={"synth": "check"})
     res = dag.run(cfg, through=f"{prefix}system_xsi")
     res.update(dag.run(cfg, through=f"{prefix}pysim"))
     bad = {k: r.message for k, r in res.items() if not r.success}
+    if any("does not run csynth" in m for m in bad.values()):
+        pytest.skip("XSI gate prerequisite missing: cg_pool's csynth -- build it with "
+                    "python -m waveflow.scripts.xsi_prereqs (examples/cg_pool/cg_pool_build.py's csynth steps)")
     assert not bad, bad
     top = {"worker_": cb.WORKER_TOP, "split_": cb.SPLIT_TOP}.get(prefix) or cb.pool_top(int(prefix[4:-1]))
     return root / "xw" / f"{prefix}{top}"
