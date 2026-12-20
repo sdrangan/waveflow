@@ -29,7 +29,8 @@ Every build meets 4 ns; the other widths and lane counts are on [Timing at RTL](
 
 The build DAG's `compare` step runs the unit's harness in XSI and compares every output burst with
 pysim's, word for word: `test_xsi_cg_unit` (`tests/vecunit/test_unit_xsi.py`, `-m xsi`) on the `test`
-workload, `test_xsi_cg_unit_128` at 128-bit words. Every run in `measured.json` -- fifteen runs over
+workload (the 128-bit build was gated by `test_xsi_cg_unit_128` until 2026-12-20; it is recorded below).
+Every run in `measured.json` -- fifteen runs over
 four builds -- is recorded exact. pysim's job intervals are within 0.0 to 0.4% of the RTL's on every
 steady workload and build ([Calibration](calibration.md)).
 

@@ -197,6 +197,7 @@ class TestParallelRuns:
         ("tests/build/test_mm_queue_xsi.py::t", "xsi_work_ip"),
         ("tests/build/test_axi_xbar_xsi.py::t", "xsi_work_ip"),
         ("tests/streams/test_stream_timing.py::t[x]", "tests/streams/test_stream_timing.py"),
+        ("tests/vecunit/test_unit_xsi.py::test_xsi_cg_unit", "tests/vecunit/test_unit_xsi.py::test_xsi_cg_unit"),
     ])
     def test_tests_that_share_a_build_folder_share_a_group(self, gate, nodeid, group):
         assert gate._xdist_group(nodeid) == group

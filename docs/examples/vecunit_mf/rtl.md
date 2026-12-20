@@ -30,8 +30,9 @@ The other builds of the sweep are on [Timing at RTL](timing.md#resources).
 
 ## RTL against pysim
 
-`test_xsi_matched_filter_unit` and `test_xsi_matched_filter_unit_128` run the unit in its harness at RTL
-and compare every output word and status with pysim's: bit-exact at 64- and 128-bit words. Every run of
+`test_xsi_matched_filter_unit` runs the unit in its harness at RTL and compares every output word and
+status with pysim's: bit-exact at 64-bit words (and at 128, recorded when `test_xsi_matched_filter_unit_128`
+gated it, until 2026-12-20). Every run of
 the sweep is exact too (`"exact": true` in `measured.json`).
 
 | `steady`, `VLMAX 64`, `L 4`, 8 antennas | RTL | pysim |

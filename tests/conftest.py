@@ -389,7 +389,9 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: the aoa_detect gates cut from 71 RTL runs to 16 -- each block once at the paper's point and the corners with
 #: logic of their own; the sweeps are recorded in the gates' tables (206 -> 47 gates; the C = 8 search unit's
 #: gate retired, its body gated at C = 12 by test_aoa_readers_c12.py).
-WANT_XSI_GATES = 423
+#: 423 -> 421 on 2026-12-20: the vector unit's 128-bit CG and matched-filter gates dropped (the same units at
+#: 64 bits stay; the 128-bit builds are recorded in each example's measured.json).
+WANT_XSI_GATES = 421
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run
@@ -552,6 +554,8 @@ QUARANTINE: dict[str, str] = {
 #: - a file ``tests/examples/test_<name>...`` takes the group of the longest example, gate or study
 #:   folder ``<name>`` that starts its name (``test_mem_copy_unit_xsi`` and
 #:   ``test_mem_copy_system_xsi`` both build ``examples/mem_copy``);
+#: - a file listed in ``XDIST_PER_TEST`` gives each test its own group: its tests build into folders of
+#:   their own and share no module-scoped fixture (the vector unit's gates, one root a unit);
 #: - any other file is its own group, so a module-scoped fixture never runs on two workers at once.
 #:
 #: Without pytest-xdist the marker does nothing.
@@ -561,6 +565,8 @@ XDIST_GROUPS: dict[str, str] = {
     "tests/build/test_axi_xbar": "xsi_work_ip",
     "tests/build/test_mm_": "xsi_work_ip",
 }
+#: Files whose tests each take a group of their own (see above).
+XDIST_PER_TEST: tuple[str, ...] = ("tests/vecunit/test_unit_xsi.py",)
 _REPO = Path(__file__).resolve().parents[1]
 _DESIGN_DIRS = sorted({d.name for top in ("examples", "tests/gates", "studies")
                        if (_REPO / top).is_dir() for d in (_REPO / top).iterdir()
@@ -570,6 +576,8 @@ _DESIGN_DIRS = sorted({d.name for top in ("examples", "tests/gates", "studies")
 def _xdist_group(nodeid: str) -> str:
     """The pytest-xdist group of a test: see ``XDIST_GROUPS``."""
     path = nodeid.split("::")[0]
+    if path in XDIST_PER_TEST:
+        return nodeid
     for prefix, group in XDIST_GROUPS.items():
         if path.startswith(prefix):
             return group

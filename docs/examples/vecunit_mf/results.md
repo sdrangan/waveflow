@@ -17,7 +17,7 @@ Every number the example quotes, with where it comes from. Measured numbers are 
 | the interpreter against the golden | bit-exact: 3, 4, 7, 8 antennas; 5, 32, 37 samples; both pass orders | `test_matched_filter_is_bit_exact` |
 | saturation | full-scale inputs saturate `Y`, still exact | `test_saturation_is_exercised` |
 | pysim against the interpreter | bit-exact, `test` and `steady`, 64- and 128-bit words | `test_pysim_unit_equals_the_interpreter` |
-| RTL against pysim | bit-exact, 64- and 128-bit words; every run of the sweep | `test_xsi_matched_filter_unit`, `test_xsi_matched_filter_unit_128` |
+| RTL against pysim | bit-exact, 64- and 128-bit words; every run of the sweep | `test_xsi_matched_filter_unit` (128-bit: recorded, gated until 2026-12-20) |
 
 ## Cycles
 

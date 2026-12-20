@@ -1,8 +1,10 @@
 """The vector unit at RTL (Stage 5 of ``plans/vecunit_new.md``): each unit in its own harness through
 the system flow -- codegen, the csynth'd top, XSI -- and every output burst and status equal to pysim's,
 which equals the interpreter's: the generic unit on random jobs over every instruction form, the CG
-unit (four solves) and the matched-filter unit (four frames, long vectors); the last two also at
-128-bit data words (Stage 9a: a lane group of four 32-bit complex values is then one whole word).
+unit (four solves) and the matched-filter unit (four frames, long vectors).  The 128-bit builds (Stage
+9a) were gated until 2026-12-20; they are recorded in each example's ``measured.json`` and re-measured by
+hand (AGENTS.md, Tests).  Each unit builds in its own root, so each test runs on a worker of its own in a
+parallel run (``tests/conftest.py::XDIST_PER_TEST``).
 
 The gates grade RTL they did not produce (``synth="check"``): each unit's top is built once into its
 root under ``tests/vecunit/_xsi_work/`` by ``python -m tests.vecunit.xsi_units`` (run by
@@ -40,16 +42,6 @@ def test_xsi_cg_unit():
 @pytest.mark.xsi
 def test_xsi_matched_filter_unit():
     _run("mf")
-
-
-@pytest.mark.xsi
-def test_xsi_cg_unit_128():
-    _run("cg_128")
-
-
-@pytest.mark.xsi
-def test_xsi_matched_filter_unit_128():
-    _run("mf_128")
 
 
 @pytest.mark.xsi

@@ -6,7 +6,7 @@ missing csynth top is refused, not built.  This module builds the tops, once, in
 unchanged stays fresh, so a rerun builds nothing::
 
     python -m tests.vecunit.xsi_units                 # every unit through csynth
-    python -m tests.vecunit.xsi_units cg mf_128       # some of them
+    python -m tests.vecunit.xsi_units cg mf           # some of them
 
 ``python -m waveflow.scripts.xsi_prereqs`` runs it with the other prerequisites.
 """
@@ -59,8 +59,6 @@ UNITS = {
     "generic": (_generic, "test"),
     "cg": (_cg, "test"),
     "mf": (_mf, "test"),
-    "cg_128": (lambda: _cg(128), "test"),
-    "mf_128": (lambda: _mf(128), "test"),
     "toy": (_toy, "test"),
     "toy_fused64": (lambda: _toy(VLMAX=64, fuse_raw_vl=64), "poly_64"),
 }

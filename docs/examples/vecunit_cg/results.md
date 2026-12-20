@@ -18,7 +18,7 @@ Every number the example quotes, with where it comes from. Measured numbers are 
 | the program against `cg_solve` | every `P` and `X`, four format sets, one to eight iterations, five shapes, both orders | interpreter; `test_cg_program_equals_cg_solve`, `test_element_major_passes_and_the_full_last_iteration` |
 | the guards | a zero column stays `X = 0`; a converged column freezes | `test_zero_guards` |
 | pysim against the interpreter | every output burst, 64- and 128-bit words | `test_pysim_unit_equals_the_interpreter` |
-| RTL against pysim | word for word, fifteen runs over four builds | xsim; `test_xsi_cg_unit`, `test_xsi_cg_unit_128` |
+| RTL against pysim | word for word, fifteen runs over four builds | xsim; `test_xsi_cg_unit` (128-bit: recorded, gated until 2026-12-20) |
 
 ## Cycles
 
