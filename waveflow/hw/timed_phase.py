@@ -138,7 +138,7 @@ class TimedPhase:
     __wf_structure_context__: ClassVar[bool] = True
 
     def __init__(self, name: str, spans: dict, features=(), tm=None, seed: dict | None = None,
-                 calib_dir: str | Path | None = None):
+                 calib_dir: str | Path | None = None, fixed=()):
         if not spans:
             raise ValueError(f"phase {name!r}: a phase has at least one span")
         for span, ends in spans.items():
@@ -146,8 +146,16 @@ class TimedPhase:
                     or not all(isinstance(e, TimingEvent) for e in ends)):
                 raise TypeError(f"phase {name!r}, span {span!r}: a span is (start event, end event), "
                                 f"each an endpoint's .first or .last -- got {ends!r}")
+        bad = [f for f in fixed if f not in spans or not (seed and f in seed)]
+        if bad:
+            raise ValueError(f"phase {name!r}: a fixed span needs a span and a seed of that name: {bad}")
         self.name = name
         self.spans: dict[str, tuple[TimingEvent, TimingEvent]] = dict(spans)
+        #: Spans whose value is a fact of the body's structure, not a measurement to fit: a calibration
+        #: measures and reports them, and files the seed (``fit_phase``).  A free-running element loop's
+        #: fill is one: its input paces its output (the tail, the last input plus the latency, ends the
+        #: burst), so the fill bound beside it is 0, while the measured fill is the burst's length.
+        self.fixed: frozenset[str] = frozenset(fixed)
         self.features: tuple[str, ...] = tuple(features)
         #: Seed numbers per span, ``{span: {"intercept": c, feature: coef}}``: what the model predicts
         #: before any fit.  A starting point, replaced by fitted parameters when the store has them.

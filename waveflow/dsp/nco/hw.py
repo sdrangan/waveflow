@@ -186,15 +186,16 @@ class SinCos(FreeRunMod):
             self.add_endpoint(ep)
         # Its timing: the HLS body is a free-running element loop (a word in, a word out, TLAST passed
         # through), so a burst's results end its latency after its last angle, and the burst's length is
-        # never known up front -- no feature. The fill is 0: the input paces the output (the pipeline's
-        # tail rule, L.last + latency). Seeds from the body's structure, placeholders until Stage 6b: the
+        # never known up front -- no feature. The fill is 0, and fixed, not fitted (TimedPhase.fixed): the
+        # input paces the output (the pipeline's tail rule, L.last + latency), so a fit of the measured
+        # fill -- the burst's length, 49 cycles on the calib bursts -- would only delay short ones. Seeds from the body's structure, placeholders until Stage 6b: the
         # CORDIC's n_iter stages plus a few for the quadrant and the requantize; the table's read and adds.
         depth = int(self.n_iter) + 4 if self.impl == "cordic" else 6
         self.samp_phase = TimedPhase(
             "samples", spans={"latency": (self.s_in.first, self.m_out.first),
                               "fill_time": (self.m_out.first, self.m_out.last)},
             seed={"latency": {"intercept": float(depth)}, "fill_time": {"intercept": 0.0}},
-            calib_dir=_calib_dir())
+            calib_dir=_calib_dir(), fixed=("fill_time",))
         self.add_timing_phase(self.samp_phase)
 
     def word_widths(self) -> dict[str, int]:

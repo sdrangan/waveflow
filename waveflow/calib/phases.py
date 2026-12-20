@@ -211,7 +211,8 @@ def phase_corpus(phase, rtl: dict[str, list[tuple]]) -> list[dict]:
 def fit_phase(phase, rows: list[dict], holdout=None, save: bool = True) -> dict:
     """Fit each span of *phase* on the clean *rows* (not stalled, not short) whose features are not
     held out,
-    then report every row's residual.  *holdout*: a predicate on a row's features -- those rows test
+    then report every row's residual (a span the phase declares ``fixed`` keeps its seed: reported, not
+    fitted).  *holdout*: a predicate on a row's features -- those rows test
     the fit and are not used by it.  With *save*, the parameters go to the phase's ``calib_dir``
     (``<span>.json``), where the phase loads them from.  Returns ``{span: {"params", "train",
     "holdout"}}``, each row as ``(features, rtl, predicted)``."""
@@ -227,7 +228,10 @@ def fit_phase(phase, rows: list[dict], holdout=None, save: bool = True) -> dict:
         if not train:
             raise RuntimeError(f"phase {phase.name!r}, span {span!r}: no clean training row")
         bound = span in getattr(phase, "lower_bounds", ())
-        if bound:
+        if span in getattr(phase, "fixed", ()):
+            # A fact of the body's structure (TimedPhase.fixed): reported against its rows, not fitted.
+            model.load_params(phase.seed[span])
+        elif bound:
             # A lower bound (one of several leads to one event): only the rows where it was the one
             # that held the event back sit on it; the rest are above.  Fit the lower envelope -- refit
             # on the rows at or below the fit until they stop changing.

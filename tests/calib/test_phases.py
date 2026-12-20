@@ -94,6 +94,23 @@ def test_a_featureless_phase_fits_its_mean():
     assert fit_phase(ph, rows, save=False)["resp_time"]["params"]["intercept"] == pytest.approx(4.0)
 
 
+
+def test_a_fixed_span_keeps_its_seed():
+    """A span the body's structure sets (TimedPhase.fixed: a free-running element loop's fill, its
+    input pacing its output) is reported against its rows, not fitted to them."""
+    from waveflow.dsp.nco.hw import SinCos
+
+    ph = SinCos(name="sc", sim=Simulation()).samp_phase
+    ph.calib_dir = None
+    rows = ([{"span": "fill_time", "rtl": float(n - 1), "stalled": False} for n in (8, 16, 128)]
+            + [{"span": "latency", "rtl": 10.0, "stalled": False} for _ in range(3)])
+    rep = fit_phase(ph, rows, save=False)
+    assert rep["fill_time"]["params"]["intercept"] == 0.0
+    assert [r[1] for r in rep["fill_time"]["train"]] == [7.0, 15.0, 127.0]
+    assert rep["latency"]["params"]["intercept"] == pytest.approx(10.0)
+    with pytest.raises(ValueError, match="fixed span"):
+        type(ph)("p", spans=ph.spans, seed={"latency": {"intercept": 1.0}}, fixed=("fill_time",))
+
 @pytest.mark.parametrize("bw", [32, 64])
 def test_the_filed_parameters_are_what_the_committed_trace_fits(bw, tmp_path):
     """The fitted parameters in ``calib/w<W>/`` are reproduced from the committed traced run
