@@ -55,6 +55,27 @@ Per scene and sector (the checks' defaults; to be fixed with the bench):
 With these, about 43% of bins hold an emitter, and the per-element INR per bin has a median of -0.7 dB and a
 90th percentile of 26 dB ([check 1](checks.md#1-nulling-capacity)).
 
+## Emitters in time and frequency (for continuous monitoring)
+
+For a receiver that monitors continuously, the scene has a time axis too. `studies/aoa_wideband/tfscene.py`
+draws it with the time-frequency model of the TRACER spectrum-sensing project (`RandTFSource` in
+`sdrangan/tracerspecsense`): emitters arrive at a fixed rate at uniform times; each has a bandwidth
+log-uniform over a range and a uniform position in the band; its number of degrees of freedom `M` is
+exponential and its duration is `T = M / B`, so narrow emitters last longer. In place of that project's
+random SNR and angle, each emitter sits at a pool position with a transmit power, so its path loss, paths
+and INR come from the trace. Times and bands snap to the receiver's frames and bins.
+
+Defaults (`SceneConfig`; to be fixed with the bench): 50 ms scenes of 256-bin frames (8.3 us each), 1,500
+arrivals a second, bandwidth from one bin (120 kHz) to half the band, mean `M` of 5,000, transmit power
+uniform over 5 to 30 dBm. Over three seeds: 61 to 75 emitters a scene, 9 to 11 active at once on average,
+20 to 21% of the time-frequency tiles occupied, median duration 2 to 3 ms, median bandwidth 1.4 to
+1.8 MHz, per-element INR from about -10 dB (10th percentile) to 30 to 35 dB (90th).
+
+![A 50 ms scene: per-element INR in each time-frequency tile, and each emitter coloured by its azimuth](images/tfscene.png)
+
+*One scene (seed 1): left, the interference power per tile; right, each emitter as a rectangle coloured by
+the azimuth of its strongest path as the array sees it, fainter when weaker.*
+
 ## Splits
 
 Training and validation scenes are drawn from one set of positions; the held-out test scenes from positions
