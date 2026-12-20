@@ -1,4 +1,6 @@
-"""studies/ltbf_cg_mem_dse at RTL (plans/ltbf_dse/ltbf_dse.md Phase 5), ``-m xsi``.
+"""studies/ltbf_cg_mem_dse at RTL (plans/ltbf_dse/ltbf_dse.md Phase 5).  A study's measurement
+(about 3.5 hours on 2026-12-19, its system run past an hour): opt-in, ``-m study`` or this file selected,
+never part of ``-m xsi``.
 
 * AC8 (step 5.1): each device's gate system (``hw/devsys.py``) through the framework's system flow --
   the systolic wrapper on a job of each kind at AC9's shapes (``T``, ``U``, ``W``, ``Z``, ``K``), the
@@ -24,6 +26,17 @@ import pytest
 
 from waveflow.toolchain import toolchain
 
+pytestmark = pytest.mark.study
+FILE = "test_ltbf_cg_mem_dse_xsi.py"
+
+@pytest.fixture(autouse=True)
+def _opt_in(request):
+    """A study's measurement, not a check: it runs only when asked for (``-m study`` or this file
+    selected), never in ``-m xsi`` (AGENTS.md, Tests: a test checks; a measurement is recorded)."""
+    if FILE not in " ".join(map(str, request.config.args)) and \
+            "study" not in (request.config.option.markexpr or ""):
+        pytest.skip("a study's measurement, opt-in: select this file or -m study")
+
 PERIOD_NS = 4.0
 
 
@@ -41,10 +54,9 @@ def _sionna() -> None:
     import importlib.util
 
     if not (importlib.util.find_spec("sionna") and importlib.util.find_spec("mitsuba")):
-        pytest.skip("XSI gate prerequisite missing: Sionna RT -- pip install -e \".[sionna]\"")
+        pytest.skip("prerequisite missing: Sionna RT -- pip install -e \".[sionna]\"")
 
 
-@pytest.mark.xsi
 @pytest.mark.parametrize(
     "name", ["sys", "vec", "ingest"], ids=["systolic", "vec", "ingest"]
 )
@@ -69,7 +81,6 @@ def _bursts(d) -> list[tuple]:
     return [tuple(int(w) for w in b) for b in read_burst_bundle(d)]
 
 
-@pytest.mark.xsi
 def test_system_at_rtl():
     import json
     import re
@@ -128,7 +139,6 @@ def _bursts_or_none(d) -> list[tuple]:
     return _bursts(d) if (d / "words.bin").exists() else []
 
 
-@pytest.mark.xsi
 @pytest.mark.parametrize("tag", list(MODELLED))
 def test_modelled_memory_at_rtl(tag):
     """The gate of ``test_system_at_rtl``, in the DSE's configuration: every Job FIFO, Ctrl and symbol

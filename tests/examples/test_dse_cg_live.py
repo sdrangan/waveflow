@@ -1,5 +1,6 @@
 """studies/dse_cg on the live backend: ``dselib`` through plan step 2c's six design points
-(``plans/dse_cg.md`` step 3, ``-m xsi``; Vitis HLS and Vivado 2025.1).
+(``plans/dse_cg.md`` step 3; Vitis HLS and Vivado 2025.1).  A study's measurement (three hours at
+4 workers on 2026-12-19): opt-in, ``-m study`` or this file selected, never part of ``-m xsi``.
 
 The scripted client of the hand-off: a fresh service on this machine's tools, bound in process, each
 point through ``golden``, ``pysim``, ``hls_estimate``, ``synth`` and ``rtlsim`` as an agent would call
@@ -18,8 +19,18 @@ import pytest
 
 from waveflow.toolchain import toolchain
 
+pytestmark = pytest.mark.study
+FILE = "test_dse_cg_live.py"
 
-@pytest.mark.xsi
+@pytest.fixture(autouse=True)
+def _opt_in(request):
+    """A study's measurement, not a check: it runs only when asked for (``-m study`` or this file
+    selected), never in ``-m xsi`` (AGENTS.md, Tests: a test checks; a measurement is recorded)."""
+    if FILE not in " ".join(map(str, request.config.args)) and \
+            "study" not in (request.config.option.markexpr or ""):
+        pytest.skip("a study's measurement, opt-in: select this file or -m study")
+
+
 def test_dselib_through_the_six_points(tmp_path):
     if not (toolchain.find_vitis_path() and toolchain.find_vivado_path()):
         pytest.skip("Vitis HLS and Vivado (xsim) are needed")
@@ -27,7 +38,7 @@ def test_dselib_through_the_six_points(tmp_path):
 
     if not (importlib.util.find_spec("sionna") and importlib.util.find_spec("mitsuba")):
         # The study's antenna geometry is Sionna's (ltbf_link.element_positions); no scene is traced.
-        pytest.skip("XSI gate prerequisite missing: Sionna RT -- pip install -e \".[sionna]\"")
+        pytest.skip("prerequisite missing: Sionna RT -- pip install -e \".[sionna]\"")
     pd = pytest.importorskip("pandas")
     from studies.dse_cg import service as sv
     from studies.dse_cg.ltbf_cg_mem import LtbfCgMemAdaptor

@@ -37,11 +37,13 @@ pytest -m vitis
 # Windows and run.sh on Linux -- see waveflow.build.trace_steps.xsi_runner_cmd and
 # the xsi_tb_codegen plan (commit 3052952).
 python -m waveflow.scripts.xsi_prereqs    # first: every build the gates read -- csynth, codegen, pysim results (hours; --dry-run lists)
-# The ltbf_cg_mem_dse study's gates also need the Sionna package (pip install -e ".[sionna]"): its antenna geometry.
 pytest -m xsi
 # In parallel (pytest-xdist, in the dev extra): tests sharing a build folder stay on one worker
 # (tests/conftest.py::XDIST_GROUPS), and the main process still fails a run that skipped or missed a gate.
 pytest -m xsi -n 8 --dist loadgroup
+# A study's own RTL runs (ltbf_cg_mem_dse, dse_cg live: hours, and they need pip install -e ".[sionna]") are
+# measurements, not checks: opt-in with -m study, never part of -m xsi.
+pytest -m study
 
 # Run only the processor-model ground-truth gates (plans/cpu_model.md): gem5 v25.1 HPI in Docker
 # (ghcr.io/gem5/ubuntu-24.04_all-dependencies:v25-1), McPAT, the Vitis 2025.1 aarch64 gcc; the tools at
