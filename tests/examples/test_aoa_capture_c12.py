@@ -218,9 +218,11 @@ def runs():
     if not find_vivado_path():
         pytest.skip("XSI gate prerequisite missing: Vivado (xsim) and Vitis HLS")
     out = {}
-    for nb in (2, 4):
+    for nb in sorted({r[0][0] for r in _runs_c12()}):
         dag, prefixes = build_dag(nb, C=12)
         for run, p in prefixes.items():
+            if run not in _runs_c12():
+                continue
             res = dag.run(BuildConfig(root_dir=cb.root_of(nb, 12), params={}), through=f"{p}compare")
             bad = {k: r.message for k, r in res.items() if not r.success}
             if bad:
@@ -261,10 +263,17 @@ def _xid(run):
     return top(*run)
 
 
+#: The gate's runs: the paper's capture (two banks, catch-up) on the site, with one credit (a notification
+#: dropped and counted) and on ``gate12`` (catch-up keeps the gated bit).  A test checks that nothing broke;
+#: the rest of ``RUNS_C12`` (four banks, no catch-up) were measured and are recorded in :data:`WANT_LAST`,
+#: re-run by hand with ``python -m examples.aoa_detect.capture_system_build`` (AGENTS.md, Tests).
+GATE_IDS = ("cap_c12_2bcu_siteg", "cap_c12_2bcuc1_siteg_nocredit", "cap_c12_2bcu_gate12")
+
+
 def _runs_c12():
     from examples.aoa_detect.capture_system_build import RUNS_C12
 
-    return list(RUNS_C12)
+    return [r for r in RUNS_C12 if _xid(r) in GATE_IDS]
 
 
 @pytest.mark.xsi

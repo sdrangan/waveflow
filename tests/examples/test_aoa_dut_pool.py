@@ -15,7 +15,10 @@ import pytest
 from examples.aoa_detect import dut_rtl as D
 from tests.examples import _dut_bar as B
 
-RUNS = list(D.POOL_RUNS)
+#: The gate runs the pool without catch-up (``POOL_RUNS[0]``): the paper's design, with catch-up, is gated by
+#: ``test_aoa_dut_core_v2.py``.  The catch-up run's numbers here (``WANT_P99``, ``WANT_RESIDUALS``, ``WANT_LAST``)
+#: are its record, re-run by hand with ``python -m examples.aoa_detect.dut_rtl run --design pool`` (AGENTS.md, Tests).
+RUNS = [D.POOL_RUNS[0]]
 
 
 def _id(run):

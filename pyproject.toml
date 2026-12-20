@@ -148,7 +148,6 @@ testpaths = ["tests"]
 norecursedirs = [".git", ".hg", ".mypy_cache", ".nox", ".tox", ".venv", "venv", "dist", "node_modules", "{arch}"]
 markers = [
     "vivado: tests requiring Vivado (block design / implementation)",
-    "study: re-runs a study's measurement at RTL (hours; manual opt-in: -m study or the file selected)",
     "board: tests requiring a physical RFSoC4x2 (manual opt-in)",
     "vitis: marks tests as requiring Vitis HLS installation (slow integration tests)",
     "xsi: marks tests as requiring Vivado xsim + mingw g++ AND a prior csynth (RTL-level BFM gates)",

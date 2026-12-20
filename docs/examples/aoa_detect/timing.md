@@ -76,6 +76,12 @@ On the later systolic core the study's own designs are exact at RTL ([results](s
   `test_aoa_readers_c12.py`, `test_aoa_units_pool.py`), every constant of its model measured there.
 - **The whole design at RTL** against pysim (`tests/examples/test_aoa_dut_pool.py`,
   `tests/examples/test_aoa_dut_core_v2.py`): above, and on the [results](site_study.md) page.
+- **What the gates re-run on every check**: since 2026-12-20, each block once at the paper's point (two
+  banks of 512 bits, the 16 x 16 array) and the corners with logic of their own (a dropped notification, the
+  pool exhausted, the blocks back to back, catch-up holding), and the whole design on 100 blocks: 16 RTL runs.
+  The sweeps that measured the constants above (four banks, 8 x 8, every R and scenario) are recorded in
+  the gates' tables and re-run by hand with the example's build scripts; a test checks that nothing broke,
+  a measurement is recorded.
 - **The earlier study's gates (C = 8)**, each block and the whole design, were archived on 2026-12-19
   (`archive/tests/examples/`): they guarded that study's records, which are history now, and the C = 12
   gates above cover the same bodies. The C = 8 numbers on this site were measured by them and are no longer

@@ -32,7 +32,11 @@ from tests.examples import _dut_bar as B
 
 #: Blocks a design in the check: the queues fill within a few blocks at full load.
 CHECK_BLOCKS = 100
-RUNS = [replace(r, n_blocks=CHECK_BLOCKS) for r in D.CORE_V2_RUNS]
+#: The gate runs the paper's design alone (the pool with catch-up at R = 2, ``CORE_V2_RUNS[0]``); the ring at R = 4
+#: and the pool with two search units were measured on 1,000 blocks and are checked on the record below
+#: (``WANT_P99``), re-run by hand with the commands above.  The ring's capture and units are gated on their
+#: own (``test_aoa_capture_c12.py``, ``test_aoa_readers_c12.py``).
+RUNS = [replace(D.CORE_V2_RUNS[0], n_blocks=CHECK_BLOCKS)]
 
 
 def _id(run):

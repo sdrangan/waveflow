@@ -278,10 +278,18 @@ def test_the_pools_csynth_closes_and_every_loop_takes_a_cycle(nb, R):
 
 # -- at RTL (-m xsi): the pool's systems, xsim 2025.1, traced ------------------------------------------
 
+#: The gate's runs, at two banks: the pool exhausted (R = 1: the drops), the blocks back to back (``tight12``:
+#: each waits for its BufAlloc), and the paper's catch-up at R = 2 on ``pulse12`` (a channel caught up and
+#: holding in the same block).  A test checks that nothing broke; the rest of the sweep (four banks, the other
+#: R and scenarios) was measured and is recorded in :data:`WANT_LAST`, re-run by hand with
+#: ``python -m examples.aoa_detect.capture_system_build --pool ...`` (AGENTS.md, Tests).
+GATE_IDS = ("cap_c12_2b_pool_r1_full12", "cap_c12_2b_pool_r4_tight12", "cap_c12_2bcu_pool_r2_pulse12")
+
+
 def _runs():
     from examples.aoa_detect.capture_system_build import RUNS_POOL_C12, RUNS_POOL_CU_C12
 
-    return list(RUNS_POOL_C12) + list(RUNS_POOL_CU_C12)
+    return [r for r in list(RUNS_POOL_C12) + list(RUNS_POOL_CU_C12) if _xid(r) in GATE_IDS]
 
 
 def _xid(run):
@@ -300,7 +308,7 @@ def runs():
     if not find_vivado_path():
         pytest.skip("XSI gate prerequisite missing: Vivado (xsim) and Vitis HLS")
     out = {}
-    for nb in (2, 4):
+    for nb in sorted({r[0][0] for r in _runs()}):
         dag, prefixes = build_dag(nb, [r for r in _runs() if r[0][0] == nb], readers=[], C=C)
         for run, p in prefixes.items():
             res = dag.run(BuildConfig(root_dir=cb.root_of(nb, C), params={}), through=f"{p}compare")

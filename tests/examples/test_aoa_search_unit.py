@@ -7,8 +7,7 @@ register (``SystolicEngine.c_gram``) and ``C`` in 32-bit lanes, a sequencer, the
   every scenario as ``AoaGolden.search`` does;
 * ``-m vitis``: the sequencer's body under C simulation against the golden and the model (Part B's 20
   blocks x 8 channels, LATE, saturating blocks), and the unit's engine's bodies (``engine_csim``);
-* ``-m xsi``: the device at RTL (xsim 2025.1) on every scenario: ``compare`` clean, every result the
-  golden's, each job's cycles against pysim's.
+* at RTL: retired from ``-m xsi`` (the end of this file); the C = 12 gate covers the same body.
 
 Each at both of the array's sides: 16 x 16 (512-bit words, the ring's) and 8 x 8 (``A = 8``: 256-bit
 words, the ring's re-worded by the sequencer).
@@ -156,59 +155,8 @@ def test_csim_the_unit_engine_matches_the_model(tmp_path_factory, A):
 
 
 # -- the device at RTL ----------------------------------------------------------------------------------
-@pytest.fixture(scope="module", params=[16, 8], ids=["a16", "a8"])
-def device_runs(request, tmp_path_factory):
-    from examples.aoa_detect import search_system_build as SB
-    from waveflow.build.build import BuildConfig
-
-    A = request.param
-    root = _tool(tmp_path_factory, f"srch_rtl_a{A}", need_vivado=True)
-    dag, prefixes = SB.build_dag(SB.RUNS, A=A)
-    for sc, p in prefixes.items():
-        res = dag.run(BuildConfig(root_dir=root, params={}), through=f"{p}compare")
-        bad = {k: r.message[-1500:] for k, r in res.items() if not r.success}
-        if bad:
-            pytest.fail(f"{p}compare: {bad}")
-    return A, {sc: SB.work_of(sc, root, A=A) for sc in SB.RUNS}
-
-
-#: A search alone, from its job's acceptance to its result (xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr`` at
-#: 4 ns), by the array's side; recorded 2026-12-03, the engine's array as RTL (``plans/systolic_core_v2.md``;
-#: on the HLS core 2,033 and 4,554, 2026-11-29).  Exact: a cycle that moves is a behaviour change.
-WANT_ALONE = {16: 2063, 8: 4574}
-#: ``late``'s results against pysim's, by the side: a second writer on the bus (16 x 16: within 4); at
-#: 8 x 8 pysim's two ``LATE`` jobs (the Gram matrix, no scan) also run 23 and 22 cycles long (19 and 18 on the
-#: HLS core: 37), not traced (``search_unit.SEQ_FIXED_CYCLES``), carried by the job after them.
-LATE_WITHIN = {16: 4, 8: 45}
-
-
-@pytest.mark.xsi
-@pytest.mark.parametrize("scenario", ["late", "values0", "values1", "values2", "edges"])
-def test_xsi_the_device_answers_as_the_golden_in_pysims_time(device_runs, scenario):
-    """``compare`` clean; every result the golden's; a job alone exact, and each result's cycle pysim's
-    (back to back: exactly; ``late``: within :data:`LATE_WITHIN`)."""
-    import json
-
-    import numpy as np
-
-    from examples.aoa_detect.search_system import check, pysim_job_cycles, rtl_job_cycles, search_system
-    from waveflow.utils.burst_io import read_burst_bundle
-
-    A, works = device_runs
-    work = works[scenario]
-    cmp = json.loads((work / "compare.json").read_text(encoding="utf-8"))
-    assert cmp["trace_mismatches"] == [], cmp["trace_mismatches"][:3]
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        s = search_system(scenario, A=A)
-    res = np.concatenate([np.asarray(b, np.uint64).reshape(-1, 2)
-                          for b in read_burst_bundle(work / "xsi_run" / "vectors" / "res")])
-    check(res, s.sc, where="XSI: ")
-    rtl = rtl_job_cycles(work, s)
-    s.run()
-    pys = pysim_job_cycles(s)
-    d = [r[1] - p[1] for r, p in zip(rtl, pys)]
-    print(f"A = {A}, {scenario}: RTL - pysim in [{min(d)}, {max(d)}] cycles (xsim 2025.1)")
-    assert len(rtl) == len(pys) == len(s.sc.jobs)
-    assert rtl[0][1] - rtl[0][0] == WANT_ALONE[A]
-    assert max(abs(x) for x in d) <= (LATE_WITHIN[A] if scenario == "late" else 0), d
+# Retired from -m xsi on 2026-12-20 (AGENTS.md, Tests: a test checks; a measurement is recorded): this is the
+# C = 8 device, and the same search body is gated at C = 12, the paper's design, by
+# ``test_aoa_readers_c12.py::test_the_search_unit_at_rtl``.  Its recorded cycles -- a search alone 2,063 cycles
+# at 16 x 16 and 4,574 at 8 x 8, ``late`` within 4 and 45 of pysim (xsim 2025.1, Vitis HLS 2025.1, ``xczu48dr``
+# at 4 ns, 2026-12-03) -- are re-measured by hand with ``python -m examples.aoa_detect.search_system_build``.

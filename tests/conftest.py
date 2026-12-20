@@ -385,7 +385,11 @@ os.environ.setdefault("WAVEFLOW_EVENTS", "off")
 #: (tests/examples/test_markov_{routes,tieoffs}.py; 3 + 2 gates).
 #: 592 -> 582 on 2026-12-20 (the same rule): the studies' own RTL runs leave -m xsi for the opt-in -m study
 #: (tests/examples/test_ltbf_cg_mem_dse_xsi.py, 9 gates; tests/examples/test_dse_cg_live.py, 1).
-WANT_XSI_GATES = 582
+#: 582 -> 423 on 2026-12-20 (the same rule): the studies' runs archived (their -m study marker with them), and
+#: the aoa_detect gates cut from 71 RTL runs to 16 -- each block once at the paper's point and the corners with
+#: logic of their own; the sweeps are recorded in the gates' tables (206 -> 47 gates; the C = 8 search unit's
+#: gate retired, its body gated at C = 12 by test_aoa_readers_c12.py).
+WANT_XSI_GATES = 423
 
 #: How many ``gem5``-marked tests a full ``-m gem5`` run collects -- the processor model's ground-truth
 #: gates (``plans/cpu_model.md``).  The same two rules as the XSI gates: none may skip, and a full run

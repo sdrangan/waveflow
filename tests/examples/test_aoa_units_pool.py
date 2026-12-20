@@ -105,18 +105,23 @@ def runs():
     if not find_vivado_path():
         pytest.skip("XSI gate prerequisite missing: Vivado (xsim) and Vitis HLS")
     out = {}
-    for nb in (2, 4):
+    want = set(RUN_IDS)
+    for nb in sorted({r[1] for r in RUN_IDS}):
         dag, prefixes = kdag(nb, [r for r in KRUNS if r[0] == nb], C=C)
         for (_nb, sc), p in prefixes.items():
+            if ("check", nb, None, sc) not in want:
+                continue
             res = dag.run(BuildConfig(root_dir=kb.root_of(nb, C), params={}), through=f"{p}compare")
             bad = {k: r.message for k, r in res.items() if not r.success}
             if bad:
                 pytest.fail(f"{p}compare: {bad}")
             out[("check", nb, None, sc)] = kwork(nb, sc, C=C)
-        for A in (16, 8):
+        for A in sorted({r[2] for r in RUN_IDS if r[0] == "search" and r[1] == nb}):
             root = sb.root_of(A, nb, C)
             dag, prefixes = sdag(SRUNS, A=A, opts=(), n_banks=nb, C=C)
             for sc, p in prefixes.items():
+                if ("search", nb, A, sc) not in want:
+                    continue
                 res = dag.run(BuildConfig(root_dir=root, params={}), through=f"{p}compare")
                 bad = {k: r.message for k, r in res.items() if not r.success}
                 if bad:
@@ -135,7 +140,12 @@ def _system(unit, nb, A, sc):
     return m, m.search_system(sc, A=A, opts=(), n_banks=nb, C=C)
 
 
-RUN_IDS = [(*p, sc) for p in POINTS for sc in ("alone12p", "values12p")]
+#: The gate's runs: each pool unit at the paper's point (two banks, 16 x 16) on ``alone12p`` (each job alone:
+#: the header read it saves, exactly).  A test checks that nothing broke; four banks, 8 x 8 and ``values12p``
+#: were measured, re-run by hand with ``python -m examples.aoa_detect.check_system_build`` and
+#: ``search_system_build`` (AGENTS.md, Tests); the values are gated on the ring's units at C = 12
+#: (``test_aoa_readers_c12.py``).
+RUN_IDS = [("check", 2, None, "alone12p"), ("search", 2, 16, "alone12p")]
 
 
 def _rid(r):

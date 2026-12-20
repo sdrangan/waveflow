@@ -82,9 +82,11 @@ def check_runs():
     if not find_vivado_path():
         pytest.skip("XSI gate prerequisite missing: Vivado (xsim) and Vitis HLS")
     out = {}
-    for nb in (2, 4):
+    for nb in GATE_BANKS:
         dag, prefixes = build_dag(nb, C=C)
         for run, p in prefixes.items():
+            if run not in _check_runs():
+                continue
             res = dag.run(BuildConfig(root_dir=kb.root_of(nb, C), params={}), through=f"{p}compare")
             bad = {k: r.message for k, r in res.items() if not r.success}
             if bad:
@@ -100,10 +102,19 @@ def _res(work) -> np.ndarray:
     return np.concatenate([np.asarray(x, dtype=np.uint64).reshape(-1, 2) for x in b]) if b else np.zeros((0, 2))
 
 
+#: The gate's point: the paper's two banks of 512 bits and the 16 x 16 array, each unit on both scenarios
+#: (``late12``: a job overwritten while it runs; ``values12``: every channel's values).  A test checks that
+#: nothing broke; four banks and 8 x 8 were measured and are recorded in :data:`CHECK_ALONE`,
+#: :data:`SEARCH_ALONE` and :data:`SEARCH_LATE_WITHIN`, re-run by hand with
+#: ``python -m examples.aoa_detect.check_system_build`` and ``search_system_build`` (AGENTS.md, Tests).
+GATE_BANKS = (2,)
+GATE_SEARCH = ((2, 16),)
+
+
 def _check_runs():
     from examples.aoa_detect.check_system_build import RUNS_C12
 
-    return list(RUNS_C12)
+    return [r for r in RUNS_C12 if r[0] in GATE_BANKS]
 
 
 #: The check unit's job alone, from its word's acceptance to its result's (xsim 2025.1, Vitis HLS 2025.1,
@@ -193,7 +204,7 @@ def test_the_studys_model_takes_the_units_time_alone():
             assert abs(got - want) <= 1, (nb, unit, got, want)
 
 
-@pytest.fixture(scope="module", params=[(2, 16), (2, 8), (4, 16), (4, 8)], ids=lambda p: f"{p[0]}b_a{p[1]}")
+@pytest.fixture(scope="module", params=GATE_SEARCH, ids=lambda p: f"{p[0]}b_a{p[1]}")
 def search_runs(request):
     from examples.aoa_detect import search_build as sb
     from examples.aoa_detect.search_system_build import RUNS_C12, build_dag, work_of

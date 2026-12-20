@@ -8,7 +8,8 @@
   system (the long-term update, then one slot) to the equalized symbols, bit for bit against the
   fixed-point golden, and their SINR the accuracy pipeline's.
 
-The RTL halves are ``-m xsi`` (``test_ltbf_cg_mem_dse_xsi.py::test_modelled_memory_at_rtl``), and the
+The RTL halves are the study's own run (``python -m studies.ltbf_cg_mem_dse.hw.build``; their former gate is
+``archive/tests/examples/test_ltbf_cg_mem_dse_xsi.py``), and the
 Sionna re-trace is ``-m sionna`` (``test_ltbf_cg_mem_dse_link.py::test_drops_retrace_bit_for_bit``).
 """
 
