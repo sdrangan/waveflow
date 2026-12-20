@@ -21,10 +21,10 @@ from typing import Any, ClassVar
 
 from waveflow.build.build import BuildConfig, BuildDag, BuildStep
 from waveflow.build.composite_gen import (
-    DEFAULT_PART,
-    DEFAULT_PERIOD_NS,
     GEN_DIR,
     INCLUDE_DIR,
+    RFSOC4X2_PART,
+    RFSOC4X2_PERIOD_NS,
     composite_top_spec,
     render_tcl,
     render_top,
@@ -40,7 +40,12 @@ from waveflow.simulation.simulation import Simulation
 from .hls import NcoBodyStep, NcoCfgStep
 from .hw import CMD_W, SCHEMA_CLASSES, Nco, SinCos, angle_field, sample_field
 
-__all__ = ["NcoCodegenStep", "build_dag", "generate_for", "make"]
+__all__ = ["NCO_PART", "NCO_PERIOD_NS", "NcoCodegenStep", "build_dag", "generate_for", "make"]
+
+#: The csynth target: the RFSoC the NCO sits beside (xczu48dr) at 4 ns, the clock of the calibration
+#: platform ``xczu48dr_250mhz_vitis2025_1`` -- not the code generator's default (a Zynq-7020 at 10 ns).
+NCO_PART = RFSOC4X2_PART
+NCO_PERIOD_NS = RFSOC4X2_PERIOD_NS
 
 
 def make(kind: str = "nco", **kw) -> tuple[SinCos | Nco, str]:
@@ -56,7 +61,7 @@ def make(kind: str = "nco", **kw) -> tuple[SinCos | Nco, str]:
     raise ValueError(f"unknown NCO block {kind!r}")
 
 
-def generate_for(root: Path, blk, *, part: str = DEFAULT_PART, period_ns: float = DEFAULT_PERIOD_NS) -> str:
+def generate_for(root: Path, blk, *, part: str = NCO_PART, period_ns: float = NCO_PERIOD_NS) -> str:
     """Everything before csynth at *root* for *blk*: headers, bodies, configuration, top and ``.tcl``."""
     root = Path(root).resolve()
     widths = blk.word_widths()
@@ -109,7 +114,7 @@ class NcoCodegenStep(BuildStep):
     def run(self, config: BuildConfig, **_: Any) -> dict[str, Any]:
         root = Path(config.root_dir)
         blk, _top = make(self.kind, **(self.block_kw or {}))
-        generate_for(root, blk, part=self.part or DEFAULT_PART, period_ns=self.period_ns or DEFAULT_PERIOD_NS)
+        generate_for(root, blk, part=self.part or NCO_PART, period_ns=self.period_ns or NCO_PERIOD_NS)
         return {"include": root / INCLUDE_DIR, "gen": root / GEN_DIR}
 
 

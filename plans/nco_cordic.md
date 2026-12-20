@@ -90,6 +90,7 @@ measure the error against (max error, SFDR of a tone). Internal CORDIC widths ar
 
 | block | ports | parameters | notes |
 |---|---|---|---|
+| 2026-12-20 | 6a | Fix: the gates were built for the code generator's default target (xc7z020 at 10 ns), copied from the stream blocks' gates; the NCO targets the xczu48dr at 4 ns, as the calibration platform does. `rtl.py` now defaults to `NCO_PART` / `NCO_PERIOD_NS` (xczu48dr-ffvg1517-2-e, 4 ns), and both kernels' pysim clock to 250 MHz. Any csynth already run at 10 ns is to be rebuilt. |
 | 2026-12-20 | 6a | Gates written to the new test rules (pulled from main the same day: gates never build, `xsi_prereqs` builds, `--dist loadgroup`): `tests/gates/nco/gates.py` (five configurations), a `<name>_build.py` each (found by `xsi_prereqs`, `--dry-run` lists all five), `tests/dsp/nco/test_xsi.py` (one gate each, `XDIST_PER_TEST`), `WANT_XSI_GATES` 421 -> 426. Checked here without Vitis: each build runs through `golden` (codegen, pysim, the golden check); the gates collect and skip for want of Vivado. Stage 2 recast: the core's twin is `test_hls_core.py` on Vitis's own headers; the bodies are checked at RTL. Not yet run: csynth, the RTL. |
 | 2026-12-19 | - | Paused and merged to main; the lab machine is busy. Resume at Stage 2's csim. |
 | `SinCos` | `s_in`: angles; `m_out`: (cos, sin) | `impl`, `S`, angle and output formats, `n_iter` | Interface 1. No state. Is it a plain stream block, like `StreamBroadcast`, or command-response (open question 5)? |
@@ -164,7 +165,8 @@ run by hand and recorded with its part, clock and tool version, and the tests ch
 1. **Stage 2.** `pytest tests/dsp/nco/test_hls_core.py`: with Vitis installed it compiles the core
    against Vitis's own `ap_fixed` headers (`find_vitis_include_dir`) and must not skip. It needs `g++` on
    PATH: on Windows, the mingw g++ bundled with Vivado (the one the XSI flow's `run.bat` uses).
-2. **Stage 6a, build.** `python -m waveflow.scripts.xsi_prereqs --only nco`: the five
+2. **Stage 6a, build.** `python -m waveflow.scripts.xsi_prereqs --only nco`: the five gates, each on the
+   xczu48dr at 4 ns (`NCO_PART`, `NCO_PERIOD_NS` in `rtl.py`; the generated `gen/nco*.tcl` must say so), the
    `tests/gates/nco/<name>_build.py`, each codegen then csynth in `tests/gates/nco/<name>/`. A body that
    fails csynth is fixed in `waveflow/dsp/nco/src/` (never in a generated file), and the g++ core test
    rerun. Note each top's achieved II from its csynth report: the sample loops must reach II = 1.

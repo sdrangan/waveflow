@@ -159,7 +159,7 @@ class SinCos(FreeRunMod):
     n_iter: HwParam[int] = 16
     lut_addr: HwParam[int] = 10
     impl: str = "cordic"
-    clk: Clock = field(default_factory=lambda: Clock(freq=100e6))
+    clk: Clock = field(default_factory=lambda: Clock(freq=250e6))   # the RFSoC fabric clock (4 ns)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -307,7 +307,7 @@ class Nco(FreeRunMod):
     gain_comp: HwParam[int] = 1
     impl: str = "cordic"
     datapath: str = "cordic"
-    clk: Clock = field(default_factory=lambda: Clock(freq=100e6))
+    clk: Clock = field(default_factory=lambda: Clock(freq=250e6))   # the RFSoC fabric clock (4 ns)
 
     def __post_init__(self) -> None:
         super().__post_init__()
