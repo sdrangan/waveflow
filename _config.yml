@@ -82,6 +82,16 @@ defaults:
       nav_exclude: true
       search_exclude: true
 
+  # The studies' own markdown (README.md, generated DSE.md, skills) is working material beside their code;
+  # the site's write-ups are under docs/evaluation/. Served, so pages can link the files, but never in the
+  # nav or search: without front matter GitHub Pages titles them from their first heading and lists them
+  # at the top level of the sidebar.
+  - scope:
+      path: "studies"
+    values:
+      nav_exclude: true
+      search_exclude: true
+
   # The root AGENTS.md is instructions for coding agents, not a site page: served, never in the
   # nav or search.
   - scope:
