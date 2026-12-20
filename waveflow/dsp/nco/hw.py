@@ -219,6 +219,15 @@ class SinCos(FreeRunMod):
         """The configuration as an :class:`~.model.NcoConfig` (what ``hls.render_cfg`` writes)."""
         return m.NcoConfig(sincos=self.cfg, out_fmt=self.cfg.out_fmt)
 
+    @classmethod
+    def get_rm(cls, platform):
+        """The block's resources (its top's csynth estimate, Vitis HLS 2025.1, xczu48dr at 4 ns):
+        measured where ``nco_resources``' ledger has the configuration, fitted where not
+        (:mod:`waveflow.dsp.nco.calib`)."""
+        from .calib import resource_model
+
+        return resource_model(platform)
+
     def kernel_task(self):
         from waveflow.hw.mem_stream import KernelTask
         w = self.word_widths()
@@ -379,6 +388,15 @@ class Nco(FreeRunMod):
 
     def nco_config(self) -> m.NcoConfig:
         return self.cfg
+
+    @classmethod
+    def get_rm(cls, platform):
+        """The block's resources (its top's csynth estimate, Vitis HLS 2025.1, xczu48dr at 4 ns):
+        measured where ``nco_resources``' ledger has the configuration, fitted where not
+        (:mod:`waveflow.dsp.nco.calib`)."""
+        from .calib import resource_model
+
+        return resource_model(platform)
 
     def kernel_task(self):
         """``nco_task`` (the mixer) or ``nco_src_task`` (the source), in ``nco_task.h``."""

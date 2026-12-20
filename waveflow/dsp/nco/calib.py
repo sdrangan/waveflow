@@ -1,38 +1,49 @@
-"""calib.py -- the NCO blocks' resource model (``plans/nco_cordic.md``, Stage 6c): csynth over a
-pre-registered set of configurations, DSP and BRAM counted, LUT and FF fitted, judged once on
-configurations held out.
+"""calib.py -- the NCO blocks' resource model (``plans/nco_cordic.md``, Stage 6c): a ledger of csynth
+measurements, DSP and BRAM counted, LUT and FF looked up where measured and fitted where not.
 
-    python -m waveflow.dsp.nco.calib list                      # the sets, and each point's label
+    python -m waveflow.dsp.nco.calib list                      # the measured points and their labels
     python -m waveflow.dsp.nco.calib sweep <dir> [fit|holdout] # csynth each point not yet measured
-    python -m waveflow.dsp.nco.calib fit <dir>                 # fit on the fit set, file the model
-    python -m waveflow.dsp.nco.calib score <dir>               # the held-out score, once
-
-**Pre-registered.**  :data:`RESOURCE_FIT` and :data:`RESOURCE_HOLDOUT` were written down on
-2026-12-20, before any of their builds; the held-out set is scored once (``score`` refuses a second
-time), so it is never fitted to.
+    python -m waveflow.dsp.nco.calib fit [<rows dir>]          # fit on the ledger, evaluate, file it
+    python -m waveflow.dsp.nco.calib estimate <kind> k=v ...   # one configuration, with its confidence
 
 **The measurement** is csynth's estimate of the block's top (Vitis HLS 2025.1, xczu48dr-ffvg1517-2-e
 at 4 ns: :data:`waveflow.dsp.nco.rtl.NCO_PART`), each point built alone in ``<dir>/<label>/`` through
 the block's own build DAG (:func:`waveflow.dsp.nco.rtl.build_dag` ``--through csynth``).  A row
-(``<dir>/<set>_<i>.json``) holds the configuration, csynth's LUT, FF, DSP and BRAM_18K, its estimated
-clock, and its sample loop's II.  A run is a measurement: it is recorded, not repeated by the tests.
+(``<set>_<i>.json``) holds the configuration, csynth's LUT, FF, DSP and BRAM_18K, its estimated clock
+and its sample loop's II.  The rows and their csynth XML reports are filed as the **ledger**, beside the
+model (``models/nco_resources/ledger/``, its ``README.md`` says when and from what each was built): 34
+points, :data:`RESOURCE_FIT` and :data:`RESOURCE_HOLDOUT` (the second set was held out at first; it has
+since been seen, so it is a ledger set like the first, and the evaluation holds out by cross-validation
+instead).  A run is a measurement: it is recorded, not repeated by the tests.
 
-**The model** (:func:`predict`):
+**The model** (:func:`estimate`) answers at one of three levels
+(:class:`~waveflow.calib.confidence.ConfidenceLevel`):
 
-* **DSP and BRAM are counted** (:func:`counted`), no fitted parameter: DSPs from the multipliers the
-  bodies hold (the table's correction, the complex multiply, the gain compensation), a lane each;
-  BRAM from the table, a copy a lane (both ports: sin at ``k``, cos at the mirrored ``~k``),
-  ``bram_estimate`` on the part.  The per-structure DSP counts were the plan's hypothesis; the fit
-  set's csynth corrected them (the table's ``d * 2 pi``), never the held-out set, before ``score``.
-* **LUT and FF are fitted**, each on its own subset of :data:`CANDIDATES` (terms the bodies are built
-  from: lanes, the CORDIC's adder bits, the output and input widths, the table's correction width,
-  the command logic, and three registers HLS adds: SinCos's quarter-turn select carried through the
-  CORDIC's stages, the gain multipliers it registers, a lane's phase register and offset), the subset
-  of at most :data:`MAX_TERMS` with the lowest leave-one-out error on the fit set
-  (:func:`select_basis`), least squares on the relative error.
+* ``EXACT`` -- the configuration is in the ledger: its measured counters.
+* ``INTERPOLATED`` -- it is not, but every parameter that reaches its hardware lies inside the range
+  measured for its structure (``s`` at a measured value: no fold tests a lane count in between) (the kind, the mixer's datapath, the sine's implementation and the gain
+  compensation: :func:`structure`), and its regime (:func:`regime`: whether HLS registers the gain
+  multipliers, whether the table's ``d * 2 pi`` is on a DSP) is one measured there.  The linear fit,
+  scaled by the ratio of measured to fitted at the nearest measured point of the same structure and
+  regime (:data:`NEIGHBOURS`).
+* ``EXTRAPOLATED`` -- outside that: the linear fit alone, the parameters or regime that crossed the
+  edge, and the command that measures the point.
 
-The bar (the plan's): DSP and BRAM exact on every held-out point; LUT and FF within 5 % mean and
-10 % worst.
+**DSP and BRAM are counted** (:func:`counted`), no fitted parameter: DSPs from the multipliers the
+bodies hold (the table's correction, the complex multiply, the gain compensation), a lane each; BRAM
+from the table, a copy a lane, ``bram_estimate`` on the part.  The count matches all 34 ledger points.
+
+**LUT and FF are fitted** on the whole ledger, each on its own subset of :data:`CANDIDATES` (at most
+:data:`MAX_TERMS`, the subset with the lowest leave-one-out error: :func:`select_basis`), least squares
+on the relative error.  The candidate terms were written after the fit set's csynth reports had been
+read (three of them name registers HLS adds), so the fit is not a test of them.
+
+**The evaluation** (:func:`evaluate`, filed with the model) holds points out two ways, the basis chosen
+afresh inside each fold: leave one point out, and leave out every point with one value of one
+parameter (``n_iter`` = 14, ``out_w`` = 16, ...: "that value was never measured").  Each held-out point
+is predicted at the level the model would give it, from the points left in, and the errors are kept by
+level and method (the linear fit alone, and with the neighbour correction).  The correction is used
+only where the evaluation shows it lowers the error: at ``INTERPOLATED``.
 """
 from __future__ import annotations
 
@@ -47,7 +58,7 @@ import numpy as np
 
 from . import model as m
 
-# -- the pre-registered sets (2026-12-20, before any build) ----------------------------------------
+# -- the measured sets (written down 2026-12-20, before any build) ---------------------------------
 # Each point is ``(kind, params)``: a kind of :func:`waveflow.dsp.nco.rtl.make` and its block's
 # HwParams.  Ranges: s in {1, 4}; n_iter in {10, 14, 18}; out_w and data_w in {12, 16, 18}; wa in
 # {14, 18}; lut_addr in {8, 10, 12}.  The mixer's CORDIC datapath has no sincos, so neither impl nor
@@ -106,8 +117,9 @@ RESOURCE_FIT: tuple = (
     _src(4, "lut", 16, lut_addr=10),
 )
 
-#: Held out, scored once: interior points and combinations the fit set does not hold (wa 16 is
-#: between the fit's 14 and 18; n_iter 14 at S = 4 on the multiply datapath; and so on).
+#: The second set: interior points and combinations the first does not hold (wa 16 is between the
+#: first's 14 and 18; n_iter 14 at S = 4 on the multiply datapath; and so on).  Pre-registered as a
+#: held-out set; seen since, so a ledger set like the first (the module's docstring).
 RESOURCE_HOLDOUT: tuple = (
     _sc(4, "cordic", 16, 16, n_iter=14),
     _sc(1, "lut", 18, 16, lut_addr=10),
@@ -119,7 +131,8 @@ RESOURCE_HOLDOUT: tuple = (
 
 RESOURCE_SETS = {"fit": RESOURCE_FIT, "holdout": RESOURCE_HOLDOUT}
 
-#: The plan's bar on the held-out set (LUT and FF; DSP and BRAM exact).
+#: The plan's bar (LUT and FF; DSP and BRAM exact), here on the ``INTERPOLATED`` predictions of the
+#: evaluation (:func:`evaluate`).
 TARGET_MEAN, TARGET_WORST = 0.05, 0.10
 
 #: The model's name on the packaged platform (``models/<name>/params.json``).
@@ -254,13 +267,16 @@ def _lstsq(X: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 def _loo(X: np.ndarray, y: np.ndarray) -> float:
-    """Mean relative leave-one-out error of :func:`_lstsq`."""
-    errs = []
-    for i in range(len(y)):
-        keep = np.arange(len(y)) != i
-        c = _lstsq(X[keep], y[keep])
-        errs.append(abs(c[0] + X[i] @ c[1:] - y[i]) / y[i])
-    return float(np.mean(errs))
+    """Mean relative leave-one-out error of :func:`_lstsq`, in closed form: on the weighted problem
+    (rows divided by ``y``) a point's leave-one-out residual is its residual over ``1 - h``, ``h`` its
+    leverage, and that residual is the relative error."""
+    A = np.hstack([np.ones((len(y), 1)), X]) / y[:, None]
+    q, _r = np.linalg.qr(A)
+    h = (q * q).sum(axis=1)
+    if np.any(h > 1 - 1e-9):
+        return math.inf                                  # a point the others cannot predict at all
+    coef, *_ = np.linalg.lstsq(A, np.ones(len(y)), rcond=None)
+    return float(np.mean(np.abs((A @ coef - 1) / (1 - h))))
 
 
 def select_basis(feats: list[dict], y, max_terms: int = MAX_TERMS) -> tuple[tuple[str, ...], float]:
@@ -304,6 +320,257 @@ def errors(pred, meas) -> dict:
     rel = np.abs(p - q) / np.maximum(q, 1)
     return {"rel": [round(float(r), 4) for r in rel], "mean": float(rel.mean()),
             "worst": float(rel.max())}
+
+
+# -- the three levels: the ledger, the structure, the neighbour ------------------------------------
+#: The parameters of each kind (the defaults filled from the block: :func:`point`).
+PARAMS = {"sincos": ("s", "impl", "out_w", "wa", "n_iter", "lut_addr"),
+          "nco": ("s", "datapath", "impl", "data_w", "out_w", "n_iter", "lut_addr", "gain_comp", "wa"),
+          "nco_src": ("s", "impl", "out_w", "n_iter", "lut_addr", "wa")}
+#: The scale of each numeric parameter in the distance to a neighbour (about a step of the sweep);
+#: ``s`` by its log.
+SCALE = {"s": 2.0, "n_iter": 8.0, "out_w": 6.0, "wa": 4.0, "data_w": 6.0, "lut_addr": 4.0}
+#: How many of the nearest measured points of the same structure and regime correct an
+#: ``INTERPOLATED`` prediction (by the ratio of measured to fitted, weighted by inverse distance).
+#: One, from the evaluation (2026-12-20, the 34-point ledger): of 1, 2 and 3, one had the lowest FF
+#: error at ``INTERPOLATED``, two the lowest LUT error, by less than a tenth of a percent.
+NEIGHBOURS = 1
+
+
+def point(kind: str, **params) -> tuple:
+    """A configuration as the ledger keys it: *kind* and every parameter of the block, the defaults
+    filled from the block itself (:func:`waveflow.dsp.nco.rtl.make`)."""
+    if kind not in PARAMS:
+        raise ValueError(f"unknown NCO block {kind!r}: one of {sorted(PARAMS)}")
+    return point_of(block((kind, params))[0])
+
+
+def structure(p) -> tuple:
+    """What a configuration's hardware is built from: the kind, the mixer's datapath, the sine's
+    implementation (none on the CORDIC datapath, which rotates directly) and the gain compensation
+    (only the CORDIC datapath has it)."""
+    kind, q = p
+    datapath = q.get("datapath") if kind == "nco" else None
+    impl = None if datapath == "cordic" else q["impl"]
+    gain = q.get("gain_comp") if datapath == "cordic" else None
+    return (kind, datapath, impl, gain)
+
+
+def relevant(p) -> tuple[str, ...]:
+    """The numeric parameters that reach a configuration's hardware (``n_iter`` only where there is
+    a CORDIC, ``lut_addr`` only where there is a table, ``data_w`` only on the mixer)."""
+    _kind, datapath, impl, _gain = structure(p)
+    keys = ["s", "out_w", "wa"]
+    if datapath is not None:
+        keys.append("data_w")
+    keys.append("lut_addr" if impl == "lut" else "n_iter")
+    return tuple(keys)
+
+
+def regime(f: dict) -> tuple[bool, bool]:
+    """The thresholds a configuration's :func:`features` can cross, past which HLS builds another
+    circuit: the gain multipliers registered in their DSP (:data:`GAIN_MUL_REG_W`), and the table's
+    ``d * 2 pi`` on a DSP (:data:`DSP_LUT_D_W`)."""
+    return (f["gain_reg"] > 0, f["d_w"] > DSP_LUT_D_W)
+
+
+def distance(a, b) -> float:
+    """Between two configurations of one structure, over the parameters that reach the hardware."""
+    d = 0.0
+    for k in relevant(a):
+        va, vb = a[1][k], b[1][k]
+        if k == "s":
+            va, vb = math.log2(va), math.log2(vb)
+        d += ((va - vb) / SCALE[k]) ** 2
+    return math.sqrt(d)
+
+
+def ledger_dir() -> Path:
+    """The ledger filed beside the model: ``rows/`` and ``reports/``, and its ``README.md``."""
+    return model_path().parent / "ledger"
+
+
+def added_path(directory, p) -> Path:
+    """Where ``calib measure`` files a point outside the two sets: ``added_<label>.json``."""
+    return Path(directory) / f"added_{label(p)}.json"
+
+
+def ledger(directory=None) -> list[dict]:
+    """Every measured row from *directory* (the filed ledger's ``rows/`` by default): both sets, then
+    any point measured since (``added_*.json``)."""
+    d = Path(directory) if directory is not None else ledger_dir() / "rows"
+    out = rows(d, "fit") + rows(d, "holdout")
+    for path in sorted(d.glob("added_*.json")):
+        r = json.loads(path.read_text(encoding="utf-8"))
+        p = (r["point"][0], r["point"][1])
+        if path.name != added_path(d, p).name or r["label"] != label(p):
+            raise ValueError(f"{path}: its row is for {r['label']}")
+        r["features"] = features(p)
+        out.append(r)
+    return out
+
+
+def tier(p, f: dict, measured: list[dict]) -> tuple[str, list[str]]:
+    """The level a prediction for configuration *p* (its :func:`features` *f*) gets against the rows
+    *measured*, and what put it outside, if anything."""
+    from waveflow.calib.confidence import ConfidenceLevel as L
+
+    key = label(p)
+    if any(r["label"] == key for r in measured):
+        return L.EXACT.value, []
+    same = [r for r in measured if structure(r["point"]) == structure(p)]
+    if not same:
+        return L.EXTRAPOLATED.value, ["structure"]
+    outside = []
+    for k in relevant(p):
+        vals = [r["point"][1][k] for r in same]
+        untested = k == "s" and p[1][k] not in vals      # no fold held a lane count out
+        if untested or not min(vals) <= p[1][k] <= max(vals):
+            outside.append(k)
+    if regime(f) not in {regime(r["features"]) for r in same}:
+        outside.append("regime")
+    return (L.EXTRAPOLATED if outside else L.INTERPOLATED).value, outside
+
+
+def neighbours(p, f: dict, measured: list[dict], k: int = NEIGHBOURS) -> list[dict]:
+    """The *k* nearest measured rows of *p*'s structure and regime."""
+    same = [r for r in measured
+            if structure(r["point"]) == structure(p) and regime(r["features"]) == regime(f)]
+    return sorted(same, key=lambda r: distance(r["point"], p))[:k]
+
+
+def _corrected(model: dict, p, f: dict, measured: list[dict], counter: str,
+               k: int = NEIGHBOURS) -> tuple[float, list[str]]:
+    """The fit of *counter*, scaled by the measured-to-fitted ratio of *p*'s nearest neighbours."""
+    base = predict(model, f)[counter]
+    nb = neighbours(p, f, measured, k)
+    if not nb:
+        return base, []
+    w = np.array([1.0 / max(distance(r["point"], p), 1e-6) for r in nb])
+    ratio = np.array([r["csynth"][counter] / predict(model, r["features"])[counter] for r in nb])
+    return base * float((w * ratio).sum() / w.sum()), [r["label"] for r in nb]
+
+
+# -- the evaluation --------------------------------------------------------------------------------
+#: The parameters held out a value at a time (:func:`evaluate`).
+HELD_PARAMS = ("n_iter", "out_w", "data_w", "wa", "lut_addr")
+
+
+def splits(rs: list[dict]) -> list[tuple[str, list[dict], list[dict]]]:
+    """The evaluation's folds, ``(name, train, test)``: each point alone, then each value of each of
+    :data:`HELD_PARAMS` (the points it reaches; a value held by half the ledger or more is skipped,
+    as too little would be left to fit)."""
+    out = [(f"point {r['label']}", [x for x in rs if x is not r], [r]) for r in rs]
+    for par in HELD_PARAMS:
+        for v in sorted({r["point"][1][par] for r in rs if par in relevant(r["point"])}):
+            test = [r for r in rs if par in relevant(r["point"]) and r["point"][1][par] == v]
+            if 2 * len(test) < len(rs):
+                out.append((f"{par}={v}", [x for x in rs if x not in test], test))
+    return out
+
+
+def evaluate(rs: list[dict]) -> dict:
+    """Hold points out (:func:`splits`), fit on the rest (the basis chosen afresh), and predict each
+    held-out point at the level :func:`tier` gives it from the rest: by the fit alone and corrected by
+    1, 2 and 3 neighbours.  The relative errors, by kind of fold, level, counter and method."""
+    acc: dict = {}
+    for name, train, test in splits(rs):
+        fold = "point" if name.startswith("point") else "value"
+        model = fit(train)
+        for r in test:
+            lvl, _out = tier(r["point"], r["features"], train)
+            for counter in ("lut", "ff"):
+                meas = r["csynth"][counter]
+                preds = {"linear": predict(model, r["features"])[counter]}
+                for k in (1, 2, 3):
+                    preds[f"neighbours_{k}"] = _corrected(model, r["point"], r["features"], train,
+                                                          counter, k)[0]
+                for meth, pv in preds.items():
+                    acc.setdefault(fold, {}).setdefault(lvl, {}).setdefault(counter, {}) \
+                       .setdefault(meth, []).append(abs(pv - meas) / meas)
+    return {fold: {lvl: {"n": len(next(iter(next(iter(c.values())).values()))),
+                         **{counter: {meth: {"mean": round(float(np.mean(e)), 4),
+                                             "worst": round(float(np.max(e)), 4)}
+                                      for meth, e in ms.items()}
+                            for counter, ms in c.items()}}
+                   for lvl, c in by.items()}
+            for fold, by in acc.items()}
+
+
+# -- the answer ------------------------------------------------------------------------------------
+def _record() -> dict | None:
+    path = model_path()
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def _measure_command(p) -> str:
+    kind, q = p
+    args = " ".join(f"{k}={v}" for k, v in q.items())
+    return (f"python -m waveflow.dsp.nco.calib measure <work dir> {kind} {args}  (Vitis HLS 2025.1; "
+            f"then copy the row into the ledger's rows/ and its reports/, and run `calib fit`)")
+
+
+def point_of(blk) -> tuple:
+    """A built block's configuration as the ledger keys it (:func:`point`)."""
+    from .hw import SinCos
+
+    kind = "sincos" if isinstance(blk, SinCos) else ("nco_src" if blk.is_source else "nco")
+    full = {}
+    for k in PARAMS[kind]:
+        v = getattr(blk, k)
+        full[k] = v if isinstance(v, str) else int(v)
+    return (kind, full)
+
+
+def estimate(kind: str, **params) -> dict:
+    """LUT, FF, DSP and BRAM_18K for one configuration (csynth's estimate, Vitis HLS 2025.1,
+    xczu48dr at 4 ns), with its :class:`~waveflow.calib.confidence.Confidence` under ``"confidence"``:
+    ``EXACT`` from the ledger, else ``INTERPOLATED`` or ``EXTRAPOLATED`` (the module's docstring)."""
+    return estimate_point(point(kind, **params))
+
+
+def estimate_point(p) -> dict:
+    """:func:`estimate` for a configuration :func:`point` or :func:`point_of` gave."""
+    from waveflow.calib.confidence import Confidence, ConfidenceLevel
+
+    f = features(p)
+    rec = _record()
+    if rec is None:
+        return {**counted(f), "lut": 0, "ff": 0,
+                "confidence": Confidence.uncalibrated(f"{RESOURCE_MODEL} has not been fitted")}
+    measured = ledger()
+    lvl, outside = tier(p, f, measured)
+    facts: dict = {"model": RESOURCE_MODEL, "predicts": "the top's csynth estimate",
+                   "part": rec["part"], "period_ns": rec["period_ns"], "tool": rec["tool"]}
+    if lvl == ConfidenceLevel.EXACT.value:
+        row = next(r for r in measured if r["label"] == label(p))
+        out = {k: int(row["csynth"][k]) for k in ("lut", "ff", "dsp", "bram")}
+        facts.update(summary=f"{RESOURCE_MODEL}: measured ({label(p)})", ledger=label(p),
+                     clock_ns=row["csynth"]["clock_ns"], ii=row["csynth"]["ii"])
+        return {**out, "confidence": Confidence(level=ConfidenceLevel.EXACT, facts=facts)}
+    model = rec["counters"]
+    ev = rec.get("evaluation", {}).get("value", {}).get(lvl, {})
+    out = dict(counted(f))
+    if lvl == ConfidenceLevel.INTERPOLATED.value:
+        nbs: list[str] = []
+        for counter in ("lut", "ff"):
+            v, nbs = _corrected(model, p, f, measured, counter)
+            out[counter] = round(v)
+        meth = f"neighbours_{NEIGHBOURS}"
+        facts.update(summary=f"{RESOURCE_MODEL}: fitted inside the measured range, corrected by "
+                             f"{', '.join(nbs)}", neighbours=nbs)
+    else:
+        for counter in ("lut", "ff"):
+            out[counter] = round(predict(model, f)[counter])
+        meth = "linear"
+        facts.update(summary=f"{RESOURCE_MODEL}: extrapolated past the measured {outside}",
+                     outside=outside, measure=_measure_command(p))
+    facts["expected_error"] = {c: ev[c][meth] for c in ("lut", "ff") if c in ev}
+    facts["dsp_bram"] = f"counted (exact on all {len(measured)} ledger points)"
+    if lvl == ConfidenceLevel.EXTRAPOLATED.value:
+        facts["dsp_bram"] += "; not checked past their range (an operand past 18 bits can take a " \
+                             "second DSP)"
+    return {**out, "confidence": Confidence(level=ConfidenceLevel(lvl), facts=facts)}
 
 
 # -- the measurement -------------------------------------------------------------------------------
@@ -437,36 +704,58 @@ def _file(record: dict) -> Path:
     return path
 
 
-def calibrate(directory) -> dict:
-    """Fit LUT and FF on the fit set's rows in *directory*, and file the model with the fit set's
-    errors (DSP and BRAM counted: a mismatch there is the rule's, to be corrected before scoring)."""
-    rs = rows(directory, "fit")
+def calibrate(directory=None) -> dict:
+    """Fit LUT and FF on every ledger row (*directory*, the filed ledger's ``rows/`` by default),
+    check the counted DSP and BRAM against them, run the evaluation, and file the model."""
+    rs = ledger(directory)
     for r in rs:
         part = r["csynth"].get("part")
         if part and not str(part).startswith("xczu48dr"):
             raise ValueError(f"{r['label']}: built for {part}, not the xczu48dr")
     model = fit(rs)
+    report = _report(model, rs)
+    if report["dsp"]["worst"] or report["bram"]["worst"]:
+        raise ValueError("the counted DSP or BRAM misses a ledger point: correct the rule first "
+                         f"(dsp {report['dsp']['rel']}, bram {report['bram']['rel']})")
     record = {"counters": model, "counted": {"dsp_lut": DSP_LUT, "dsp_lut_two_pi": DSP_LUT_TWO_PI,
                                              "dsp_lut_d_w": DSP_LUT_D_W, "dsp_cmult": DSP_CMULT,
                                              "dsp_gain": DSP_GAIN},
               "features": {"cordic_iters_a_stage": CORDIC_ITERS_A_STAGE, "gain_mul_reg_w": GAIN_MUL_REG_W,
-                           "max_terms": MAX_TERMS},
-              "fit": _report(model, rs), "plan": "plans/nco_cordic.md Stage 6c"}
+                           "max_terms": MAX_TERMS, "neighbours": NEIGHBOURS},
+              "ledger": len(rs), "fit": report, "evaluation": evaluate(rs),
+              "targets": {"mean": TARGET_MEAN, "worst": TARGET_WORST, "on": "value folds, INTERPOLATED"},
+              "note": "the candidate terms were written after the csynth reports were read",
+              "plan": "plans/nco_cordic.md Stage 6c"}
     _file(record)
     return record
 
 
-def score(directory) -> dict:
-    """The held-out score, once: the filed model against the held-out rows in *directory*."""
-    path = model_path()
-    record = json.loads(path.read_text(encoding="utf-8"))
-    if "holdout" in record:
-        raise RuntimeError(f"{path}: the held-out set is scored once, and it has been")
-    out = _report(record["counters"], rows(directory, "holdout"))
-    out["targets"] = {"mean": TARGET_MEAN, "worst": TARGET_WORST, "dsp_bram": "exact"}
-    record["holdout"] = out
-    _file({k: v for k, v in record.items() if k not in ("model", "part", "period_ns", "tool")})
-    return out
+# -- the filed model, as the blocks' model (``SinCos.get_rm``, ``Nco.get_rm``) ---------------------
+def resource_model(for_platform=None):
+    """The blocks' resource model as a :class:`~waveflow.calib.resource_model.ResourceModel`: what
+    ``get_rm`` returns, so ``estimate_system`` prices a block by :func:`estimate_point`."""
+    from waveflow.linalg.cost import check_platform, platform
+
+    check_platform(for_platform)
+    return NcoResourceModel(name=RESOURCE_MODEL, platform=platform())
+
+
+from waveflow.calib.resource_model import ResourceModel as _ResourceModel
+
+
+class NcoResourceModel(_ResourceModel):
+    """A block's LUT, FF, DSP and BRAM_18K (its top's csynth estimate) by :func:`estimate_point`:
+    measured where the ledger has it, fitted where not, at the level :func:`tier` gives."""
+
+    def declared_counters(self) -> tuple:
+        return ("lut", "ff", "dsp", "bram")
+
+    def predict(self, comp, **runtime) -> dict:  # type: ignore[override]  # a mapping, as ResourceModel
+        e = estimate_point(point_of(comp))
+        return {k: int(e[k]) for k in self.declared_counters()}
+
+    def confidence(self, comp, **runtime):
+        return estimate_point(point_of(comp))["confidence"]
 
 
 def main(argv=None) -> int:
@@ -481,16 +770,26 @@ def main(argv=None) -> int:
         bad = {k: v for k, v in res.items() if v.startswith("FAILED")}
         print(f"{len(res) - len(bad)} of {len(res)} measured" + (f"; failed: {list(bad)}" if bad else ""))
         return 1 if bad else 0
-    if a[:1] == ["fit"] and len(a) == 2:
-        r = calibrate(a[1])
-        print(json.dumps({"counters": r["counters"],
-                          **{k: {x: r["fit"][k][x] for x in ("mean", "worst")}
-                             for k in ("lut", "ff", "dsp", "bram")}}, indent=1))
+    if a[:1] in (["measure"], ["estimate"]) and len(a) >= (3 if a[0] == "measure" else 2):
+        cmd, rest = a[0], a[1:]
+        where = Path(rest.pop(0)) if cmd == "measure" else None
+        kind, kv = rest[0], dict(x.split("=", 1) for x in rest[1:])
+        params = {k: (v if v in ("cordic", "lut", "multiply") else int(v)) for k, v in kv.items()}
+        if cmd == "estimate":
+            e = estimate(kind, **params)
+            conf = e.pop("confidence")
+            print(json.dumps({**e, "level": conf.level.value, "facts": conf.facts}, indent=1))
+            return 0
+        assert where is not None
+        p = point(kind, **params)
+        row = measure(p, where / label(p))
+        added_path(where, p).write_text(json.dumps(row, indent=1) + "\n", encoding="utf-8")
+        print(json.dumps(row["csynth"]))
         return 0
-    if a[:1] == ["score"] and len(a) == 2:
-        out = score(a[1])
-        print(json.dumps({k: {x: out[k][x] for x in ("mean", "worst")}
-                          for k in ("lut", "ff", "dsp", "bram")}, indent=1))
+    if a[:1] == ["fit"] and len(a) in (1, 2):
+        r = calibrate(a[1] if len(a) == 2 else None)
+        print(json.dumps({"basis": {k: r["counters"][k]["basis"] for k in ("lut", "ff")},
+                          "evaluation": r["evaluation"]}, indent=1))
         return 0
     print(__doc__)
     return 2

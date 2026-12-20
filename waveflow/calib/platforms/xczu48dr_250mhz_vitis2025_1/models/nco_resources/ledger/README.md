@@ -3,8 +3,9 @@
 csynth's estimates for the NCO blocks -- `SinCos`, the mixer `Nco` and the tone source `Nco(source=1)`
 -- at 34 configurations, measured on the lab machine by `python -m waveflow.dsp.nco.calib sweep <dir>
 fit|holdout` (`plans/nco_cordic.md`, Stage 6c).  A record of measurements, kept so the resource model
-can be rebuilt elsewhere; the model filed beside it (`../params.json`) is the lab's fit of 2026-12-20 on
-`fit_0`-`fit_27`.
+can be rebuilt elsewhere; the model filed beside it (`../params.json`) is fitted on all 34 rows
+(`python -m waveflow.dsp.nco.calib fit`), with its evaluation, and answers EXACT for any of them.
+A point measured later is added as `rows/added_<label>.json` (`calib measure`) with its `reports/<label>/`.
 
 **Tool, part, clock**: Vitis HLS 2025.1, xczu48dr-ffvg1517-2-e, a 4 ns target (csynth's default
 uncertainty of 1.08 ns leaves its scheduler 2.92 ns).  Each point was built alone through its block's own
