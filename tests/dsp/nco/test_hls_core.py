@@ -53,6 +53,18 @@ CFGS = {
 }
 
 
+def _sweep_cfg(i: int) -> m.NcoConfig:
+    from waveflow.dsp.nco.calib import RESOURCE_FIT, block
+
+    return block(RESOURCE_FIT[i])[0].nco_config()
+
+
+#: The resource sweep's corners (``waveflow.dsp.nco.calib.RESOURCE_FIT``): the widest and narrowest
+#: widths, the deepest and shallowest tables, the most iterations, gain compensation off.
+for _i in (0, 2, 8, 11, 14, 20, 23):
+    CFGS[f"sweep{_i}"] = _sweep_cfg(_i)
+
+
 def _build(tmp: Path, name: str, cfg: m.NcoConfig) -> Path:
     dag = BuildDag()
     dag.add(StreamUtilsStep(output_dir="include"))

@@ -1,6 +1,6 @@
 # Plan: NCO and CORDIC -- a sincos core, a rotation core, and the kernels on them
 
-**Status: ACCEPTED 2026-12-19. Stages 1, 2, 3, 4, 6a DONE (core, its C++ twin bit-exact on Vitis 2025.1's own `ap_fixed`; `SinCos` and `Nco` in pysim with codegen; the five RTL gates pass on the xczu48dr at 4 ns, Vitis / Vivado 2025.1, end cycles pinned). One timing note open: `mix_multiply_lut_s4`'s estimate is 3.39 ns, inside 4 ns but over HLS's 2.92 ns budget (`cmult3`'s DSP pre-adder; see the log). NEXT: 6b (timing calibration), 6c (resource sweep) -- the steps are in *Resuming on the lab machine*.**
+**Status: ACCEPTED 2026-12-19. Stages 1, 2, 3, 4, 6a DONE (core, its C++ twin bit-exact on Vitis 2025.1's own `ap_fixed`; `SinCos` and `Nco` in pysim with codegen; the five RTL gates pass on the xczu48dr at 4 ns, Vitis / Vivado 2025.1, end cycles pinned). One timing note open: `mix_multiply_lut_s4`'s estimate is 3.39 ns, inside 4 ns but over HLS's 2.92 ns budget (`cmult3`'s DSP pre-adder; see the log). Stage 6c's sweep WRITTEN, not yet run (`waveflow/dsp/nco/calib.py`: 28 fit and 6 held-out configurations, pre-registered 2026-12-20). NEXT, on the lab machine: 6c (the sweep, the fit, the held-out score), then 6b (timing calibration) -- the steps are in *Resuming on the lab machine*.**
 
 ## Why
 
@@ -176,9 +176,29 @@ run by hand and recorded with its part, clock and tool version, and the tests ch
 5. **Stage 6b**, timing: `add_calib_steps` per kernel on the `calib` workloads (lengths 8 .. 200,
    48 and 200 held out), records filed through `ModuleStore` on `xczu48dr_250mhz_vitis2025_1`; the
    seeds in `hw.py` replaced by the fit.
-6. **Stage 6c**, resources: the sweep is a measurement, run by hand (`waveflow/dsp/nco/calib.py`, to
-   write), recorded; the model is fitted on it and judged on the held-out points, and a test checks
-   the record, never reruns the sweep.
+6. **Stage 6c**, resources (`waveflow/dsp/nco/calib.py`; its docstring says how). The sets are
+   pre-registered (`RESOURCE_FIT`, 28 points; `RESOURCE_HOLDOUT`, 6), the smaller range the user
+   chose: `s` 1 and 4, `n_iter` 10 / 14 / 18, `out_w` and `data_w` 12 / 16 / 18, `wa` 14 / 18 (16 held
+   out), `lut_addr` 8 / 10 / 12, each kernel, implementation, datapath and gain compensation. Every
+   point compiles under g++ (all 34 tops, `-fsyntax-only`), and the core is bit-exact at the sweep's
+   corners (`test_hls_core.py`, `sweep*`).
+   1. `python -m waveflow.dsp.nco.calib sweep <dir> fit`, then `... sweep <dir> holdout`: one csynth a
+      point (about 30 s each, so about 20 min), each in `<dir>/<label>/`, a row `<dir>/<set>_<i>.json`
+      each (LUT, FF, DSP, BRAM_18K, the estimated clock, the sample loop's II). Resumable; a failed
+      point is reported and the rest carry on. `<dir>` is build output, outside the repository or
+      git-ignored.
+   2. Before fitting, read the fit rows' DSP and BRAM against `counted()`: the per-structure DSP counts
+      (`DSP_LUT` 2, `DSP_CMULT` 3, `DSP_GAIN` 2 a lane) are a hypothesis -- small products (the table's
+      correction is 6-12 bits by 14-20) may go to LUTs. Correct the rule from the **fit** rows only, and
+      say so in the log. Note any point whose estimated clock is over 4 ns or whose II is not 1.
+   3. `python -m waveflow.dsp.nco.calib fit <dir>`: LUT and FF each on the candidate subset with the
+      lowest leave-one-out error, filed at `waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/nco_resources/params.json`.
+   4. `python -m waveflow.dsp.nco.calib score <dir>`: once. The bar: DSP and BRAM exact on every
+      held-out point, LUT and FF within 5 % mean and 10 % worst. Record the result in the log
+      whatever it is; `tests/dsp/nco/test_calib.py::test_the_filed_record_meets_the_bar` checks it.
+      A miss is reported, not fitted away: the held-out set is spent.
+   5. Later, not now: wire the model into `get_rm` (a `ResourceModel` as `waveflow.vecunit.calib`
+      does), the 250 MHz routed probe, and the larger range (widths past the 18-bit DSP edge).
 
 ## Where it lives
 
@@ -234,6 +254,7 @@ The layout mirrors `waveflow/dsp/ssr_fft/` (`model.py`, `hw.py`, `hls.py`, `cali
 
 | date | stage | what happened |
 |---|---|---|
+| 2026-12-20 | 6c | The sweep written (`waveflow/dsp/nco/calib.py`, `tests/dsp/nco/test_calib.py`), not yet run: 28 fit and 6 held-out configurations pre-registered over the smaller range (the user's choice: widths 12-18, below the DSP's 18-bit edge); DSP and BRAM counted (the DSP rule a hypothesis to check on the fit rows), LUT and FF fitted with leave-one-out basis selection, scored once. Generating all 34 tops found a bug the gates' default widths hid: `SinCos` and the source included the 16-bit data samples' lane routines, which their builds do not generate, so any `out_w` other than 16 failed to compile. Fixed: `render_cfg(..., data=)` emits them only for the mixer. This changes the `SinCos` and source gates' configuration header, so `xsi_prereqs` rebuilds those three. `test_hls_core.py` now also runs seven of the sweep's corners: bit-exact (g++ 13, open-source `ap_fixed`). |
 | 2026-12-20 | 6a | **DONE.** Built by `xsi_prereqs --only nco` on the xczu48dr-ffvg1517-2-e at 4 ns (each `gen/nco*.tcl` checked), Vitis HLS 2025.1; csynth 23-33 s a top. **Main's bodies missed the clock in the mixer** (the sincos and source tops met it): `mix_cordic_s1` estimated 3.767 ns against HLS's 2.92 ns budget (4 ns less 1.08 ns uncertainty) -- the loop's exit (`i + S >= n` chained with the data word's TLAST into a `break`, 200-887) could not be split, so HLS sized every stage to it and packed three CORDIC stages a cycle; `mix_multiply_lut_s4` estimated 4.491 ns, over the target itself -- HLS turned the lanes' `phi + k*dphase` into a chain of adds on the loop-carried `phi`. **Fixed in `src/nco_task.h`** (the mixer only): a phase register a lane, `phi0 + k*dphase`, each advancing by `S*dphase` (one add a lane on the recurrence), and one exit at the bottom, `i == last || TLAST`, with `last = n - S` made once a command (loop_optimization.md's rule). Bit-exact behaviour unchanged (`pytest tests/dsp/nco -m 'not xsi'`: 73 pass, the core test's 10 among them). **After, csynth (estimated clock, sample loop II and depth):** `sincos_cordic_s1` 2.856 ns, II 1, depth 10; `sincos_lut_s4` 2.740 ns, II 1, 8; `src_cordic_s4` 2.897 ns, II 1, 11; `mix_cordic_s1` 2.742 ns, II 1, 13; `mix_multiply_lut_s4` 3.392 ns, II 1, 12. **Open:** that last one is inside 4 ns but over the 2.92 ns budget (slack -0.47): `cmult3`'s 17-bit pre-add (2.40 ns) into its multiply (1.00 ns) in one DSP, a path of the shared `complex_utils.hpp`, not the NCO's -- for 6c's routed probe to settle, or `cmult` (a DSP more a lane, bit-identical) if it fails. **RTL (xsim 2025.1):** `pytest -m xsi tests/dsp/nco/test_xsi.py -n 4 --dist loadgroup` -- 5 pass, 17.5 s cold, RTL equal to pysim word for word on the first run. Each gate now asserts its word and burst counts against the golden and pins the cycle its last word leaves (`END_CYCLE`): `sincos_cordic_s1` 35 (24 words), `sincos_lut_s4` 27 (18), `mix_cordic_s1` 133 (5 statuses; 36 words on `m_out`), `mix_multiply_lut_s4` 123 (5; 31), `src_cordic_s4` 102 (5; 27). pysim's run (`pysim.json`, the placeholder seeds) says 72, 28, 145, 90 and 120 cycles in the same order: uncalibrated until 6b. |
 | 2026-12-20 | 6a | Fix: the gates were built for the code generator's default target (xc7z020 at 10 ns), copied from the stream blocks' gates; the NCO targets the xczu48dr at 4 ns, as the calibration platform does. `rtl.py` now defaults to `NCO_PART` / `NCO_PERIOD_NS` (xczu48dr-ffvg1517-2-e, 4 ns), and both kernels' pysim clock to 250 MHz. Any csynth already run at 10 ns is to be rebuilt. |
 | 2026-12-20 | 2 | **DONE.** On the lab machine (Ubuntu 24.04, system g++ 13.3.0): `pytest tests/dsp/nco/test_hls_core.py` -- 10 pass, none skipped, `wf_nco.h` compiled against Vitis 2025.1's own `ap_fixed` headers (`/tools/Xilinx/2025.1/Vitis/include`, found by `find_vitis_include_dir`), bit-exact with the model on the five configurations (sincos over the angle ramp, rotate 20 000 samples). No change to the core. |

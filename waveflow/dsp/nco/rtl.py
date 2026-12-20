@@ -71,7 +71,7 @@ def generate_for(root: Path, blk, *, part: str = NCO_PART, period_ns: float = NC
     dag.add(MemMgrStep(output_dir=INCLUDE_DIR))
     dag.add(ArithUtilsStep(output_dir=INCLUDE_DIR))
     dag.add(NcoBodyStep(output_dir=INCLUDE_DIR))
-    dag.add(NcoCfgStep(cfg, blk.cfg_struct, int(blk.s), output_dir=INCLUDE_DIR))
+    dag.add(NcoCfgStep(cfg, blk.cfg_struct, int(blk.s), output_dir=INCLUDE_DIR, data="s_data" in widths))
     if isinstance(blk, Nco):
         for cls in SCHEMA_CLASSES:
             dag.add(DataSchemaStep(cls, word_bw_supported=sorted({CMD_W, widths["m_out"]}),
