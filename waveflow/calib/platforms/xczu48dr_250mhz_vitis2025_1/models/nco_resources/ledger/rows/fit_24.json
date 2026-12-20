@@ -1,0 +1,40 @@
+{
+ "point": [
+  "nco_src",
+  {
+   "s": 1,
+   "impl": "cordic",
+   "out_w": 16,
+   "n_iter": 10,
+   "lut_addr": 10,
+   "wa": 18
+  }
+ ],
+ "label": "nco_src_implcordic_lut_addr10_n_iter10_out_w16_s1_wa18",
+ "features": {
+  "s": 1,
+  "command": 1,
+  "cordic_bits": 680,
+  "lut": 0,
+  "tab_w": 0,
+  "rad_w": 0,
+  "d_w": 0,
+  "source": 1,
+  "lut_depth": 0,
+  "multiply": 0,
+  "gain_comp": 0,
+  "out_w": 16,
+  "data_w": 0,
+  "tone_w": 0
+ },
+ "csynth": {
+  "lut": 2777,
+  "ff": 1127,
+  "dsp": 0,
+  "bram": 0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "target_ns": 4.0,
+  "clock_ns": 2.742,
+  "ii": 1
+ }
+}

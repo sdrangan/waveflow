@@ -1,0 +1,38 @@
+{
+ "point": [
+  "sincos",
+  {
+   "s": 1,
+   "impl": "lut",
+   "out_w": 12,
+   "wa": 14,
+   "n_iter": 16,
+   "lut_addr": 8
+  }
+ ],
+ "label": "sincos_impllut_lut_addr8_n_iter16_out_w12_s1_wa14",
+ "features": {
+  "s": 1,
+  "command": 0,
+  "cordic_bits": 0,
+  "lut": 1,
+  "tab_w": 14,
+  "rad_w": 6,
+  "lut_depth": 256,
+  "multiply": 0,
+  "gain_comp": 0,
+  "out_w": 12,
+  "data_w": 0,
+  "tone_w": 0
+ },
+ "csynth": {
+  "lut": 483,
+  "ff": 307,
+  "dsp": 2,
+  "bram": 1,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "target_ns": 4.0,
+  "clock_ns": 2.74,
+  "ii": 1
+ }
+}

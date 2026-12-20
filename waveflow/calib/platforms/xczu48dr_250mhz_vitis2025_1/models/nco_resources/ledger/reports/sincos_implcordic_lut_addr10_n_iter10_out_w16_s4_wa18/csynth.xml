@@ -1,0 +1,1031 @@
+<profile>
+    <ReportVersion>
+        <Version>2025.1</Version>
+    </ReportVersion>
+    <UserAssignments>
+        <unit>ns</unit>
+        <ProductFamily>zynquplusRFSOC</ProductFamily>
+        <Part>xczu48dr-ffvg1517-2-e</Part>
+        <TopModelName>nco_sincos</TopModelName>
+        <TargetClockPeriod>4.00</TargetClockPeriod>
+        <ClockUncertainty>1.08</ClockUncertainty>
+        <FlowTarget>vivado</FlowTarget>
+    </UserAssignments>
+    <PerformanceEstimates>
+        <PipelineType>dataflow</PipelineType>
+        <SummaryOfTimingAnalysis>
+            <unit>ns</unit>
+            <EstimatedClockPeriod>2.843</EstimatedClockPeriod>
+        </SummaryOfTimingAnalysis>
+        <SummaryOfOverallLatency>
+            <unit>clock cycles</unit>
+            <Best-caseLatency>undef</Best-caseLatency>
+            <Average-caseLatency>undef</Average-caseLatency>
+            <Worst-caseLatency>undef</Worst-caseLatency>
+            <Best-caseRealTimeLatency>undef</Best-caseRealTimeLatency>
+            <Average-caseRealTimeLatency>undef</Average-caseRealTimeLatency>
+            <Worst-caseRealTimeLatency>undef</Worst-caseRealTimeLatency>
+            <DataflowPipelineThroughput>undef</DataflowPipelineThroughput>
+            <Interval-min>undef</Interval-min>
+            <Interval-max>undef</Interval-max>
+            <PerformancePragma>-</PerformancePragma>
+        </SummaryOfOverallLatency>
+        <SummaryOfViolations>
+            <IssueType>-</IssueType>
+            <ViolationType>-</ViolationType>
+            <SourceLocation>gen/nco_sincos.cpp:14</SourceLocation>
+        </SummaryOfViolations>
+    </PerformanceEstimates>
+    <AreaEstimates>
+        <Resources>
+            <FF>2319</FF>
+            <LUT>8756</LUT>
+            <BRAM_18K>0</BRAM_18K>
+            <DSP>0</DSP>
+            <URAM>0</URAM>
+        </Resources>
+        <AvailableResources>
+            <BRAM_18K>2160</BRAM_18K>
+            <DSP>4272</DSP>
+            <FF>850560</FF>
+            <LUT>425280</LUT>
+            <URAM>80</URAM>
+        </AvailableResources>
+    </AreaEstimates>
+    <InterfaceSummary>
+        <RtlPorts>
+            <name>s_in_TDATA</name>
+            <Object>s_in_V_data_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>in</Dir>
+            <Bits>72</Bits>
+            <Attribute>data</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>s_in_TKEEP</name>
+            <Object>s_in_V_keep_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>in</Dir>
+            <Bits>9</Bits>
+            <Attribute>data</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>s_in_TSTRB</name>
+            <Object>s_in_V_strb_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>in</Dir>
+            <Bits>9</Bits>
+            <Attribute>data</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>s_in_TLAST</name>
+            <Object>s_in_V_last_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>in</Dir>
+            <Bits>1</Bits>
+            <Attribute>data</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>s_in_TVALID</name>
+            <Object>s_in_V_last_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>in</Dir>
+            <Bits>1</Bits>
+            <Attribute>control</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>s_in_TREADY</name>
+            <Object>s_in_V_last_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>out</Dir>
+            <Bits>1</Bits>
+            <Attribute>control</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>m_out_TDATA</name>
+            <Object>m_out_V_data_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>out</Dir>
+            <Bits>128</Bits>
+            <Attribute>data</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>m_out_TKEEP</name>
+            <Object>m_out_V_keep_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>out</Dir>
+            <Bits>16</Bits>
+            <Attribute>data</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>m_out_TSTRB</name>
+            <Object>m_out_V_strb_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>out</Dir>
+            <Bits>16</Bits>
+            <Attribute>data</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>m_out_TLAST</name>
+            <Object>m_out_V_last_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>out</Dir>
+            <Bits>1</Bits>
+            <Attribute>data</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>m_out_TVALID</name>
+            <Object>m_out_V_last_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>out</Dir>
+            <Bits>1</Bits>
+            <Attribute>control</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>m_out_TREADY</name>
+            <Object>m_out_V_last_V</Object>
+            <Type>pointer</Type>
+            <Scope/>
+            <IOProtocol>axis</IOProtocol>
+            <IOConfig>register, both mode</IOConfig>
+            <Dir>in</Dir>
+            <Bits>1</Bits>
+            <Attribute>control</Attribute>
+            <CType>int</CType>
+        </RtlPorts>
+        <RtlPorts>
+            <name>ap_clk</name>
+            <Object>nco_sincos</Object>
+            <Type>return value</Type>
+            <Scope/>
+            <IOProtocol>ap_ctrl_none</IOProtocol>
+            <IOConfig/>
+            <Dir>in</Dir>
+            <Bits>1</Bits>
+            <Attribute>control</Attribute>
+        </RtlPorts>
+        <RtlPorts>
+            <name>ap_rst_n</name>
+            <Object>nco_sincos</Object>
+            <Type>return value</Type>
+            <Scope/>
+            <IOProtocol>ap_ctrl_none</IOProtocol>
+            <IOConfig/>
+            <Dir>in</Dir>
+            <Bits>1</Bits>
+            <Attribute>control</Attribute>
+        </RtlPorts>
+    </InterfaceSummary>
+    <RTLDesignHierarchy>
+        <TopModule MAX_DEPTH="3">
+            <ModuleName>nco_sincos</ModuleName>
+            <InstancesList>
+                <Instance>
+                    <InstName>nco_sincos_task_nco_sincos_cfg_72_128_axis_axis_U0</InstName>
+                    <ModuleName>nco_sincos_task_nco_sincos_cfg_72_128_axis_axis_s</ModuleName>
+                    <IsCompInst>true</IsCompInst>
+                    <ID>50</ID>
+                    <BindInstances>sh_fu_308_p2 xn_fu_376_p3 xn_1_fu_384_p3 xn_108_fu_392_p3 select_ln62_fu_404_p3 select_ln62_1_fu_412_p3 yn_100_fu_420_p3 select_ln63_fu_432_p3 zn_1_fu_440_p2 xn_3_fu_482_p2 xn_4_fu_488_p2 xn_109_fu_1118_p3 yn_fu_494_p2 yn_2_fu_500_p2 yn_101_fu_1123_p3 select_ln63_1_fu_1128_p3 zn_2_fu_1135_p2 xn_6_fu_1176_p2 xn_7_fu_1182_p2 xn_110_fu_1188_p3 yn_4_fu_1196_p2 yn_5_fu_1202_p2 yn_102_fu_1208_p3 select_ln63_2_fu_1216_p3 zn_3_fu_1224_p2 xn_9_fu_1266_p2 xn_10_fu_1272_p2 xn_111_fu_1278_p3 yn_7_fu_1286_p2 yn_8_fu_1292_p2 yn_103_fu_1298_p3 select_ln63_3_fu_1950_p3 zn_4_fu_1957_p2 xn_12_fu_1976_p2 xn_13_fu_1981_p2 xn_112_fu_1986_p3 yn_10_fu_1994_p2 yn_11_fu_1999_p2 yn_104_fu_2004_p3 select_ln63_4_fu_2012_p3 zn_5_fu_2020_p2 xn_15_fu_2062_p2 xn_16_fu_2068_p2 xn_113_fu_2074_p3 yn_13_fu_2082_p2 yn_14_fu_2088_p2 yn_105_fu_2094_p3 select_ln63_5_fu_2638_p3 zn_6_fu_2645_p2 xn_18_fu_2664_p2 xn_19_fu_2669_p2 xn_114_fu_2674_p3 yn_16_fu_2682_p2 yn_17_fu_2687_p2 yn_106_fu_2692_p3 select_ln63_6_fu_2700_p3 zn_7_fu_2708_p2 xn_21_fu_2750_p2 xn_22_fu_2756_p2 xn_115_fu_2762_p3 yn_19_fu_2770_p2 yn_20_fu_2776_p2 yn_107_fu_2782_p3 select_ln63_7_fu_2790_p3 zn_8_fu_2798_p2 xn_24_fu_3420_p2 xn_25_fu_3425_p2 xn_116_fu_3430_p3 yn_22_fu_3437_p2 yn_23_fu_3442_p2 yn_108_fu_3447_p3 nx_3_fu_3454_p2 ny_fu_3460_p2 add_ln88_fu_3987_p2 xor_ln88_fu_4001_p2 or_ln88_8_fu_4007_p2 xor_ln88_1_fu_4013_p2 xor_ln88_2_fu_4019_p2 xor_ln88_3_fu_4025_p2 or_ln88_fu_4031_p2 and_ln88_fu_4037_p2 or_ln88_9_fu_4043_p2 xor_ln88_4_fu_4049_p2 and_ln88_1_fu_4055_p2 select_ln88_fu_4061_p3 or_ln88_1_fu_4069_p2 c_fu_4075_p3 add_ln89_fu_4121_p2 xor_ln89_fu_4135_p2 or_ln89_8_fu_4141_p2 xor_ln89_1_fu_4147_p2 xor_ln89_2_fu_4153_p2 xor_ln89_3_fu_4159_p2 or_ln89_fu_4165_p2 and_ln89_fu_4171_p2 or_ln89_9_fu_4177_p2 xor_ln89_4_fu_4183_p2 and_ln89_1_fu_4189_p2 select_ln89_fu_4195_p3 or_ln89_1_fu_4203_p2 s_fu_4209_p3 sh_1_fu_506_p2 xn_27_fu_580_p3 xn_28_fu_588_p3 xn_117_fu_596_p3 select_ln62_11_fu_608_p3 select_ln62_12_fu_616_p3 yn_109_fu_624_p3 select_ln63_8_fu_636_p3 zn_10_fu_644_p2 xn_30_fu_686_p2 xn_31_fu_692_p2 xn_118_fu_1326_p3 yn_26_fu_698_p2 yn_27_fu_704_p2 yn_110_fu_1331_p3 select_ln63_9_fu_1336_p3 zn_11_fu_1343_p2 xn_33_fu_1384_p2 xn_34_fu_1390_p2 xn_119_fu_1396_p3 yn_29_fu_1404_p2 yn_30_fu_1410_p2 yn_111_fu_1416_p3 select_ln63_10_fu_1424_p3 zn_12_fu_1432_p2 xn_36_fu_1474_p2 xn_37_fu_1480_p2 xn_120_fu_1486_p3 yn_32_fu_1494_p2 yn_33_fu_1500_p2 yn_112_fu_1506_p3 select_ln63_11_fu_2122_p3 zn_13_fu_2129_p2 xn_39_fu_2148_p2 xn_40_fu_2153_p2 xn_121_fu_2158_p3 yn_35_fu_2166_p2 yn_36_fu_2171_p2 yn_113_fu_2176_p3 select_ln63_12_fu_2184_p3 zn_14_fu_2192_p2 xn_42_fu_2234_p2 xn_43_fu_2240_p2 xn_122_fu_2246_p3 yn_38_fu_2254_p2 yn_39_fu_2260_p2 yn_114_fu_2266_p3 select_ln63_13_fu_2832_p3 zn_15_fu_2839_p2 xn_45_fu_2858_p2 xn_46_fu_2863_p2 xn_123_fu_2868_p3 yn_41_fu_2876_p2 yn_42_fu_2881_p2 yn_115_fu_2886_p3 select_ln63_14_fu_2894_p3 zn_16_fu_2902_p2 xn_48_fu_2944_p2 xn_49_fu_2950_p2 xn_124_fu_2956_p3 yn_44_fu_2964_p2 yn_45_fu_2970_p2 yn_116_fu_2976_p3 select_ln63_15_fu_2984_p3 zn_17_fu_2992_p2 xn_51_fu_3481_p2 xn_52_fu_3486_p2 xn_125_fu_3491_p3 yn_47_fu_3498_p2 yn_48_fu_3503_p2 yn_117_fu_3508_p3 oc_fu_3515_p2 ny_1_fu_3521_p2 sparsemux_7_2_23_1_1_U1 sparsemux_7_2_23_1_1_U2 add_ln88_1_fu_4220_p2 xor_ln88_5_fu_4233_p2 or_ln88_10_fu_4238_p2 xor_ln88_6_fu_4244_p2 xor_ln88_7_fu_4249_p2 xor_ln88_8_fu_4254_p2 or_ln88_2_fu_4260_p2 and_ln88_2_fu_4266_p2 or_ln88_11_fu_4272_p2 xor_ln88_9_fu_4277_p2 and_ln88_3_fu_4283_p2 select_ln88_2_fu_4288_p3 or_ln88_3_fu_4296_p2 c_1_fu_4302_p3 add_ln89_1_fu_4313_p2 xor_ln89_5_fu_4326_p2 or_ln89_10_fu_4331_p2 xor_ln89_6_fu_4337_p2 xor_ln89_7_fu_4342_p2 xor_ln89_8_fu_4347_p2 or_ln89_2_fu_4353_p2 and_ln89_2_fu_4359_p2 or_ln89_11_fu_4365_p2 xor_ln89_9_fu_4370_p2 and_ln89_3_fu_4376_p2 select_ln89_2_fu_4381_p3 or_ln89_3_fu_4389_p2 s_1_fu_4395_p3 sh_2_fu_710_p2 xn_54_fu_784_p3 xn_55_fu_792_p3 xn_126_fu_800_p3 select_ln62_22_fu_812_p3 select_ln62_23_fu_820_p3 yn_118_fu_828_p3 select_ln63_16_fu_840_p3 zn_19_fu_848_p2 xn_57_fu_890_p2 xn_58_fu_896_p2 xn_127_fu_1534_p3 yn_51_fu_902_p2 yn_52_fu_908_p2 yn_119_fu_1539_p3 select_ln63_17_fu_1544_p3 zn_20_fu_1551_p2 xn_60_fu_1592_p2 xn_61_fu_1598_p2 xn_128_fu_1604_p3 yn_54_fu_1612_p2 yn_55_fu_1618_p2 yn_120_fu_1624_p3 select_ln63_18_fu_1632_p3 zn_21_fu_1640_p2 xn_63_fu_1682_p2 xn_64_fu_1688_p2 xn_129_fu_1694_p3 yn_57_fu_1702_p2 yn_58_fu_1708_p2 yn_121_fu_1714_p3 select_ln63_19_fu_2294_p3 zn_22_fu_2301_p2 xn_66_fu_2320_p2 xn_67_fu_2325_p2 xn_130_fu_2330_p3 yn_60_fu_2338_p2 yn_61_fu_2343_p2 yn_122_fu_2348_p3 select_ln63_20_fu_2356_p3 zn_23_fu_2364_p2 xn_69_fu_2406_p2 xn_70_fu_2412_p2 xn_131_fu_2418_p3 yn_63_fu_2426_p2 yn_64_fu_2432_p2 yn_123_fu_2438_p3 select_ln63_21_fu_3026_p3 zn_24_fu_3033_p2 xn_72_fu_3052_p2 xn_73_fu_3057_p2 xn_132_fu_3062_p3 yn_66_fu_3070_p2 yn_67_fu_3075_p2 yn_124_fu_3080_p3 select_ln63_22_fu_3088_p3 zn_25_fu_3096_p2 xn_75_fu_3138_p2 xn_76_fu_3144_p2 xn_133_fu_3150_p3 yn_69_fu_3158_p2 yn_70_fu_3164_p2 yn_125_fu_3170_p3 select_ln63_23_fu_3178_p3 zn_26_fu_3186_p2 xn_78_fu_3639_p2 xn_79_fu_3644_p2 xn_134_fu_3649_p3 yn_72_fu_3656_p2 yn_73_fu_3661_p2 yn_126_fu_3666_p3 oc_7_fu_3673_p2 ny_2_fu_3679_p2 sparsemux_7_2_23_1_1_U3 sparsemux_7_2_23_1_1_U4 add_ln88_2_fu_4406_p2 xor_ln88_10_fu_4419_p2 or_ln88_12_fu_4424_p2 xor_ln88_11_fu_4430_p2 xor_ln88_12_fu_4435_p2 xor_ln88_13_fu_4440_p2 or_ln88_4_fu_4446_p2 and_ln88_4_fu_4452_p2 or_ln88_13_fu_4458_p2 xor_ln88_14_fu_4463_p2 and_ln88_5_fu_4469_p2 select_ln88_4_fu_4474_p3 or_ln88_5_fu_4482_p2 c_2_fu_4488_p3 add_ln89_2_fu_4499_p2 xor_ln89_10_fu_4512_p2 or_ln89_12_fu_4517_p2 xor_ln89_11_fu_4523_p2 xor_ln89_12_fu_4528_p2 xor_ln89_13_fu_4533_p2 or_ln89_4_fu_4539_p2 and_ln89_4_fu_4545_p2 or_ln89_13_fu_4551_p2 xor_ln89_14_fu_4556_p2 and_ln89_5_fu_4562_p2 select_ln89_4_fu_4567_p3 or_ln89_5_fu_4575_p2 s_2_fu_4581_p3 sh_3_fu_914_p2 xn_81_fu_988_p3 xn_82_fu_996_p3 xn_135_fu_1004_p3 select_ln62_33_fu_1016_p3 select_ln62_34_fu_1024_p3 yn_127_fu_1032_p3 select_ln63_24_fu_1044_p3 zn_28_fu_1052_p2 xn_84_fu_1094_p2 xn_85_fu_1100_p2 xn_136_fu_1742_p3 yn_76_fu_1106_p2 yn_77_fu_1112_p2 yn_128_fu_1747_p3 select_ln63_25_fu_1752_p3 zn_29_fu_1759_p2 xn_87_fu_1800_p2 xn_88_fu_1806_p2 xn_137_fu_1812_p3 yn_79_fu_1820_p2 yn_80_fu_1826_p2 yn_129_fu_1832_p3 select_ln63_26_fu_1840_p3 zn_30_fu_1848_p2 xn_90_fu_1890_p2 xn_91_fu_1896_p2 xn_138_fu_1902_p3 yn_82_fu_1910_p2 yn_83_fu_1916_p2 yn_130_fu_1922_p3 select_ln63_27_fu_2466_p3 zn_31_fu_2473_p2 xn_93_fu_2492_p2 xn_94_fu_2497_p2 xn_139_fu_2502_p3 yn_85_fu_2510_p2 yn_86_fu_2515_p2 yn_131_fu_2520_p3 select_ln63_28_fu_2528_p3 zn_32_fu_2536_p2 xn_96_fu_2578_p2 xn_97_fu_2584_p2 xn_140_fu_2590_p3 yn_88_fu_2598_p2 yn_89_fu_2604_p2 yn_132_fu_2610_p3 select_ln63_29_fu_3220_p3 zn_33_fu_3227_p2 xn_99_fu_3246_p2 xn_100_fu_3251_p2 xn_141_fu_3256_p3 yn_91_fu_3264_p2 yn_92_fu_3269_p2 yn_133_fu_3274_p3 select_ln63_30_fu_3282_p3 zn_34_fu_3290_p2 xn_102_fu_3332_p2 xn_103_fu_3338_p2 xn_142_fu_3344_p3 yn_94_fu_3352_p2 yn_95_fu_3358_p2 yn_134_fu_3364_p3 select_ln63_31_fu_3372_p3 zn_35_fu_3380_p2 xn_105_fu_3797_p2 xn_106_fu_3802_p2 xn_143_fu_3807_p3 yn_97_fu_3814_p2 yn_98_fu_3819_p2 yn_135_fu_3824_p3 oc_8_fu_3831_p2 ny_3_fu_3837_p2 sparsemux_7_2_23_1_1_U5 sparsemux_7_2_23_1_1_U6 add_ln88_3_fu_4592_p2 xor_ln88_15_fu_4605_p2 or_ln88_14_fu_4610_p2 xor_ln88_16_fu_4616_p2 xor_ln88_17_fu_4621_p2 xor_ln88_18_fu_4626_p2 or_ln88_6_fu_4632_p2 and_ln88_6_fu_4638_p2 or_ln88_15_fu_4644_p2 xor_ln88_19_fu_4649_p2 and_ln88_7_fu_4655_p2 select_ln88_6_fu_4660_p3 or_ln88_7_fu_4668_p2 c_3_fu_4674_p3 add_ln89_3_fu_4685_p2 xor_ln89_15_fu_4698_p2 or_ln89_14_fu_4703_p2 xor_ln89_16_fu_4709_p2 xor_ln89_17_fu_4714_p2 xor_ln89_18_fu_4719_p2 or_ln89_6_fu_4725_p2 and_ln89_6_fu_4731_p2 or_ln89_15_fu_4737_p2 xor_ln89_19_fu_4742_p2 and_ln89_7_fu_4748_p2 select_ln89_6_fu_4753_p3 or_ln89_7_fu_4761_p2 s_3_fu_4767_p3</BindInstances>
+                </Instance>
+            </InstancesList>
+        </TopModule>
+    </RTLDesignHierarchy>
+    <ModuleInformation>
+        <Module>
+            <Name>nco_sincos_task_nco_sincos_cfg_72_128_axis_axis_s</Name>
+            <Loops>
+                <VITIS_LOOP_20_1/>
+            </Loops>
+            <PerformanceEstimates>
+                <SummaryOfTimingAnalysis>
+                    <TargetClockPeriod>4.00</TargetClockPeriod>
+                    <ClockUncertainty>1.08</ClockUncertainty>
+                    <EstimatedClockPeriod>2.843</EstimatedClockPeriod>
+                </SummaryOfTimingAnalysis>
+                <SummaryOfOverallLatency>
+                    <Best-caseLatency>undef</Best-caseLatency>
+                    <Average-caseLatency>undef</Average-caseLatency>
+                    <Worst-caseLatency>undef</Worst-caseLatency>
+                    <Best-caseRealTimeLatency>undef</Best-caseRealTimeLatency>
+                    <Average-caseRealTimeLatency>undef</Average-caseRealTimeLatency>
+                    <Worst-caseRealTimeLatency>undef</Worst-caseRealTimeLatency>
+                    <PipelineInitiationInterval>undef</PipelineInitiationInterval>
+                    <PipelineType>no</PipelineType>
+                    <PerformancePragma>-</PerformancePragma>
+                </SummaryOfOverallLatency>
+                <SummaryOfLoopLatency>
+                    <VITIS_LOOP_20_1>
+                        <Name>VITIS_LOOP_20_1</Name>
+                        <Slack>2.92</Slack>
+                        <TripCount>inf</TripCount>
+                        <isPerfectNested>0</isPerfectNested>
+                        <Latency>undef</Latency>
+                        <AbsoluteTimeLatency>undef</AbsoluteTimeLatency>
+                        <PipelineII>1</PipelineII>
+                        <PipelineDepth>7</PipelineDepth>
+                        <PipelineType>yes</PipelineType>
+                        <PerformancePragma>-</PerformancePragma>
+                        <InstanceList/>
+                    </VITIS_LOOP_20_1>
+                </SummaryOfLoopLatency>
+                <SummaryOfViolations>
+                    <IssueType>-</IssueType>
+                    <ViolationType>-</ViolationType>
+                    <SourceLocation>include/nco_sincos_task.h:20</SourceLocation>
+                    <SummaryOfLoopViolations>
+                        <VITIS_LOOP_20_1>
+                            <Name>VITIS_LOOP_20_1</Name>
+                            <IssueType>-</IssueType>
+                            <ViolationType>-</ViolationType>
+                            <SourceLocation>include/nco_sincos_task.h:21</SourceLocation>
+                        </VITIS_LOOP_20_1>
+                    </SummaryOfLoopViolations>
+                </SummaryOfViolations>
+            </PerformanceEstimates>
+            <AreaEstimates>
+                <Resources>
+                    <FF>2319</FF>
+                    <AVAIL_FF>850560</AVAIL_FF>
+                    <UTIL_FF>~0</UTIL_FF>
+                    <LUT>8762</LUT>
+                    <AVAIL_LUT>425280</AVAIL_LUT>
+                    <UTIL_LUT>2</UTIL_LUT>
+                    <BRAM_18K>0</BRAM_18K>
+                    <AVAIL_BRAM>2160</AVAIL_BRAM>
+                    <UTIL_BRAM>0</UTIL_BRAM>
+                    <DSP>0</DSP>
+                    <AVAIL_DSP>4272</AVAIL_DSP>
+                    <UTIL_DSP>0</UTIL_DSP>
+                    <URAM>0</URAM>
+                    <AVAIL_URAM>80</AVAIL_URAM>
+                    <UTIL_URAM>0</UTIL_URAM>
+                </Resources>
+            </AreaEstimates>
+            <BindNodes>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="sh_fu_308_p2" SOURCE="include/wf_nco.h:33" STORAGESUBTYPE="" URAM="0" VARIABLE="sh" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_fu_376_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_1_fu_384_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_108_fu_392_p3" SOURCE="include/wf_nco.h:58" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_108" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln62_fu_404_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln62" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln62_1_fu_412_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln62_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_100_fu_420_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_100" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_fu_432_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_1_fu_440_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_1" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_3_fu_482_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_3" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_4_fu_488_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_4" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_109_fu_1118_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_109" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_fu_494_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_2_fu_500_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_2" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_101_fu_1123_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_101" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_1_fu_1128_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_2_fu_1135_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_2" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_6_fu_1176_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_6" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_7_fu_1182_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_7" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_110_fu_1188_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_110" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_4_fu_1196_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_4" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_5_fu_1202_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_5" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_102_fu_1208_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_102" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_2_fu_1216_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_3_fu_1224_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_3" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_9_fu_1266_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_9" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_10_fu_1272_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_10" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_111_fu_1278_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_111" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_7_fu_1286_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_7" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_8_fu_1292_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_8" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_103_fu_1298_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_103" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_3_fu_1950_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_3" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_4_fu_1957_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_4" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_12_fu_1976_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_12" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_13_fu_1981_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_13" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_112_fu_1986_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_112" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_10_fu_1994_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_10" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_11_fu_1999_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_11" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_104_fu_2004_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_104" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_4_fu_2012_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_5_fu_2020_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_5" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_15_fu_2062_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_15" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_16_fu_2068_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_16" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_113_fu_2074_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_113" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_13_fu_2082_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_13" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_14_fu_2088_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_14" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_105_fu_2094_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_105" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_5_fu_2638_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_5" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_6_fu_2645_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_6" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_18_fu_2664_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_18" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_19_fu_2669_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_19" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_114_fu_2674_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_114" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_16_fu_2682_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_16" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_17_fu_2687_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_17" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_106_fu_2692_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_106" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_6_fu_2700_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_7_fu_2708_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_7" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_21_fu_2750_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_21" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_22_fu_2756_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_22" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_115_fu_2762_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_115" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_19_fu_2770_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_19" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_20_fu_2776_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_20" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_107_fu_2782_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_107" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_7_fu_2790_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_7" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_8_fu_2798_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_8" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_24_fu_3420_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_24" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_25_fu_3425_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_25" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_116_fu_3430_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_116" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_22_fu_3437_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_22" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_23_fu_3442_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_23" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_108_fu_3447_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_108" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="nx_3_fu_3454_p2" SOURCE="include/wf_nco.h:45" STORAGESUBTYPE="" URAM="0" VARIABLE="nx_3" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="ny_fu_3460_p2" SOURCE="include/wf_nco.h:45" STORAGESUBTYPE="" URAM="0" VARIABLE="ny" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="add_ln88_fu_3987_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="add_ln88" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_fu_4001_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_8_fu_4007_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_8" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_1_fu_4013_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_2_fu_4019_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_3_fu_4025_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_3" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_fu_4031_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln88_fu_4037_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln88" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_9_fu_4043_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_9" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_4_fu_4049_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln88_1_fu_4055_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln88_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln88_fu_4061_p3" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln88" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_1_fu_4069_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="c_fu_4075_p3" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="c" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="add_ln89_fu_4121_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="add_ln89" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_fu_4135_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_8_fu_4141_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_8" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_1_fu_4147_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_2_fu_4153_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_3_fu_4159_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_3" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_fu_4165_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln89_fu_4171_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln89" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_9_fu_4177_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_9" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_4_fu_4183_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln89_1_fu_4189_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln89_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln89_fu_4195_p3" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln89" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_1_fu_4203_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="s_fu_4209_p3" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="s" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="sh_1_fu_506_p2" SOURCE="include/wf_nco.h:33" STORAGESUBTYPE="" URAM="0" VARIABLE="sh_1" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_27_fu_580_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_27" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_28_fu_588_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_28" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_117_fu_596_p3" SOURCE="include/wf_nco.h:58" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_117" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln62_11_fu_608_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln62_11" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln62_12_fu_616_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln62_12" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_109_fu_624_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_109" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_8_fu_636_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_8" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_10_fu_644_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_10" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_30_fu_686_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_30" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_31_fu_692_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_31" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_118_fu_1326_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_118" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_26_fu_698_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_26" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_27_fu_704_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_27" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_110_fu_1331_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_110" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_9_fu_1336_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_9" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_11_fu_1343_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_11" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_33_fu_1384_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_33" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_34_fu_1390_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_34" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_119_fu_1396_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_119" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_29_fu_1404_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_29" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_30_fu_1410_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_30" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_111_fu_1416_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_111" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_10_fu_1424_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_10" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_12_fu_1432_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_12" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_36_fu_1474_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_36" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_37_fu_1480_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_37" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_120_fu_1486_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_120" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_32_fu_1494_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_32" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_33_fu_1500_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_33" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_112_fu_1506_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_112" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_11_fu_2122_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_11" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_13_fu_2129_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_13" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_39_fu_2148_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_39" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_40_fu_2153_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_40" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_121_fu_2158_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_121" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_35_fu_2166_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_35" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_36_fu_2171_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_36" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_113_fu_2176_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_113" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_12_fu_2184_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_12" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_14_fu_2192_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_14" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_42_fu_2234_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_42" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_43_fu_2240_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_43" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_122_fu_2246_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_122" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_38_fu_2254_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_38" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_39_fu_2260_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_39" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_114_fu_2266_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_114" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_13_fu_2832_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_13" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_15_fu_2839_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_15" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_45_fu_2858_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_45" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_46_fu_2863_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_46" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_123_fu_2868_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_123" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_41_fu_2876_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_41" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_42_fu_2881_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_42" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_115_fu_2886_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_115" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_14_fu_2894_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_14" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_16_fu_2902_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_16" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_48_fu_2944_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_48" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_49_fu_2950_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_49" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_124_fu_2956_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_124" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_44_fu_2964_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_44" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_45_fu_2970_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_45" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_116_fu_2976_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_116" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_15_fu_2984_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_15" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_17_fu_2992_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_17" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_51_fu_3481_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_51" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_52_fu_3486_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_52" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_125_fu_3491_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_125" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_47_fu_3498_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_47" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_48_fu_3503_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_48" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_117_fu_3508_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_117" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="oc_fu_3515_p2" SOURCE="include/wf_nco.h:45" STORAGESUBTYPE="" URAM="0" VARIABLE="oc" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="ny_1_fu_3521_p2" SOURCE="include/wf_nco.h:45" STORAGESUBTYPE="" URAM="0" VARIABLE="ny_1" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sparsemux" DSP="0" ID="" IMPL="compactencoding_realdef" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sparsemux" PRAGMA="" RTLNAME="sparsemux_7_2_23_1_1_U1" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="os_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sparsemux" DSP="0" ID="" IMPL="compactencoding_realdef" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sparsemux" PRAGMA="" RTLNAME="sparsemux_7_2_23_1_1_U2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="cond_sublvalue10_i_i_i" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="add_ln88_1_fu_4220_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="add_ln88_1" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_5_fu_4233_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_5" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_10_fu_4238_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_10" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_6_fu_4244_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_7_fu_4249_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_7" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_8_fu_4254_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_8" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_2_fu_4260_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln88_2_fu_4266_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln88_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_11_fu_4272_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_11" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_9_fu_4277_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_9" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln88_3_fu_4283_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln88_3" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln88_2_fu_4288_p3" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln88_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_3_fu_4296_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_3" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="c_1_fu_4302_p3" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="c_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="add_ln89_1_fu_4313_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="add_ln89_1" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_5_fu_4326_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_5" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_10_fu_4331_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_10" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_6_fu_4337_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_7_fu_4342_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_7" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_8_fu_4347_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_8" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_2_fu_4353_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln89_2_fu_4359_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln89_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_11_fu_4365_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_11" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_9_fu_4370_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_9" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln89_3_fu_4376_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln89_3" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln89_2_fu_4381_p3" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln89_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_3_fu_4389_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_3" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="s_1_fu_4395_p3" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="s_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="sh_2_fu_710_p2" SOURCE="include/wf_nco.h:33" STORAGESUBTYPE="" URAM="0" VARIABLE="sh_2" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_54_fu_784_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_54" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_55_fu_792_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_55" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_126_fu_800_p3" SOURCE="include/wf_nco.h:58" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_126" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln62_22_fu_812_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln62_22" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln62_23_fu_820_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln62_23" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_118_fu_828_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_118" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_16_fu_840_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_16" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_19_fu_848_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_19" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_57_fu_890_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_57" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_58_fu_896_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_58" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_127_fu_1534_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_127" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_51_fu_902_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_51" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_52_fu_908_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_52" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_119_fu_1539_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_119" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_17_fu_1544_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_17" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_20_fu_1551_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_20" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_60_fu_1592_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_60" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_61_fu_1598_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_61" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_128_fu_1604_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_128" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_54_fu_1612_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_54" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_55_fu_1618_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_55" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_120_fu_1624_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_120" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_18_fu_1632_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_18" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_21_fu_1640_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_21" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_63_fu_1682_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_63" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_64_fu_1688_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_64" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_129_fu_1694_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_129" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_57_fu_1702_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_57" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_58_fu_1708_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_58" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_121_fu_1714_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_121" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_19_fu_2294_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_19" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_22_fu_2301_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_22" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_66_fu_2320_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_66" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_67_fu_2325_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_67" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_130_fu_2330_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_130" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_60_fu_2338_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_60" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_61_fu_2343_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_61" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_122_fu_2348_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_122" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_20_fu_2356_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_20" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_23_fu_2364_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_23" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_69_fu_2406_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_69" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_70_fu_2412_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_70" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_131_fu_2418_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_131" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_63_fu_2426_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_63" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_64_fu_2432_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_64" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_123_fu_2438_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_123" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_21_fu_3026_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_21" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_24_fu_3033_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_24" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_72_fu_3052_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_72" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_73_fu_3057_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_73" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_132_fu_3062_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_132" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_66_fu_3070_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_66" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_67_fu_3075_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_67" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_124_fu_3080_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_124" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_22_fu_3088_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_22" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_25_fu_3096_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_25" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_75_fu_3138_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_75" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_76_fu_3144_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_76" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_133_fu_3150_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_133" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_69_fu_3158_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_69" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_70_fu_3164_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_70" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_125_fu_3170_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_125" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_23_fu_3178_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_23" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_26_fu_3186_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_26" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_78_fu_3639_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_78" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_79_fu_3644_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_79" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_134_fu_3649_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_134" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_72_fu_3656_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_72" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_73_fu_3661_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_73" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_126_fu_3666_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_126" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="oc_7_fu_3673_p2" SOURCE="include/wf_nco.h:45" STORAGESUBTYPE="" URAM="0" VARIABLE="oc_7" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="ny_2_fu_3679_p2" SOURCE="include/wf_nco.h:45" STORAGESUBTYPE="" URAM="0" VARIABLE="ny_2" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sparsemux" DSP="0" ID="" IMPL="compactencoding_realdef" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sparsemux" PRAGMA="" RTLNAME="sparsemux_7_2_23_1_1_U3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="os_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sparsemux" DSP="0" ID="" IMPL="compactencoding_realdef" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sparsemux" PRAGMA="" RTLNAME="sparsemux_7_2_23_1_1_U4" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="cond_lvalue10_i_i_i_1" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="add_ln88_2_fu_4406_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="add_ln88_2" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_10_fu_4419_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_10" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_12_fu_4424_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_12" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_11_fu_4430_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_11" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_12_fu_4435_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_12" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_13_fu_4440_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_13" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_4_fu_4446_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln88_4_fu_4452_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln88_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_13_fu_4458_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_13" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_14_fu_4463_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_14" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln88_5_fu_4469_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln88_5" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln88_4_fu_4474_p3" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln88_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_5_fu_4482_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_5" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="c_2_fu_4488_p3" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="c_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="add_ln89_2_fu_4499_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="add_ln89_2" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_10_fu_4512_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_10" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_12_fu_4517_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_12" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_11_fu_4523_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_11" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_12_fu_4528_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_12" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_13_fu_4533_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_13" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_4_fu_4539_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln89_4_fu_4545_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln89_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_13_fu_4551_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_13" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_14_fu_4556_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_14" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln89_5_fu_4562_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln89_5" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln89_4_fu_4567_p3" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln89_4" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_5_fu_4575_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_5" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="s_2_fu_4581_p3" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="s_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="sh_3_fu_914_p2" SOURCE="include/wf_nco.h:33" STORAGESUBTYPE="" URAM="0" VARIABLE="sh_3" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_81_fu_988_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_81" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_82_fu_996_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_82" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_135_fu_1004_p3" SOURCE="include/wf_nco.h:58" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_135" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln62_33_fu_1016_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln62_33" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln62_34_fu_1024_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln62_34" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_127_fu_1032_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_127" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_24_fu_1044_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_24" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_28_fu_1052_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_28" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_84_fu_1094_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_84" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_85_fu_1100_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_85" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_136_fu_1742_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_136" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_76_fu_1106_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_76" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_77_fu_1112_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_77" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_128_fu_1747_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_128" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_25_fu_1752_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_25" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_29_fu_1759_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_29" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_87_fu_1800_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_87" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_88_fu_1806_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_88" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_137_fu_1812_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_137" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_79_fu_1820_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_79" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_80_fu_1826_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_80" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_129_fu_1832_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_129" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_26_fu_1840_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_26" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_30_fu_1848_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_30" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_90_fu_1890_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_90" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_91_fu_1896_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_91" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_138_fu_1902_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_138" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_82_fu_1910_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_82" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_83_fu_1916_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_83" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_130_fu_1922_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_130" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_27_fu_2466_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_27" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_31_fu_2473_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_31" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_93_fu_2492_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_93" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_94_fu_2497_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_94" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_139_fu_2502_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_139" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_85_fu_2510_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_85" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_86_fu_2515_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_86" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_131_fu_2520_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_131" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_28_fu_2528_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_28" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_32_fu_2536_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_32" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_96_fu_2578_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_96" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_97_fu_2584_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_97" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_140_fu_2590_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_140" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_88_fu_2598_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_88" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_89_fu_2604_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_89" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_132_fu_2610_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_132" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_29_fu_3220_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_29" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_33_fu_3227_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_33" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_99_fu_3246_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_99" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_100_fu_3251_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_100" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_141_fu_3256_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_141" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_91_fu_3264_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_91" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_92_fu_3269_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_92" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_133_fu_3274_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_133" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_30_fu_3282_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_30" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_34_fu_3290_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_34" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_102_fu_3332_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_102" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_103_fu_3338_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_103" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_142_fu_3344_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_142" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_94_fu_3352_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_94" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_95_fu_3358_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_95" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_134_fu_3364_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_134" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln63_31_fu_3372_p3" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln63_31" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="zn_35_fu_3380_p2" SOURCE="include/wf_nco.h:63" STORAGESUBTYPE="" URAM="0" VARIABLE="zn_35" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="xn_105_fu_3797_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_105" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="xn_106_fu_3802_p2" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_106" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="xn_143_fu_3807_p3" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="xn_143" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="yn_97_fu_3814_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_97" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="yn_98_fu_3819_p2" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_98" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="yn_135_fu_3824_p3" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="yn_135" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="oc_8_fu_3831_p2" SOURCE="include/wf_nco.h:45" STORAGESUBTYPE="" URAM="0" VARIABLE="oc_8" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sub" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sub" PRAGMA="" RTLNAME="ny_3_fu_3837_p2" SOURCE="include/wf_nco.h:45" STORAGESUBTYPE="" URAM="0" VARIABLE="ny_3" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sparsemux" DSP="0" ID="" IMPL="compactencoding_realdef" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sparsemux" PRAGMA="" RTLNAME="sparsemux_7_2_23_1_1_U5" SOURCE="include/wf_nco.h:62" STORAGESUBTYPE="" URAM="0" VARIABLE="os_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op sparsemux" DSP="0" ID="" IMPL="compactencoding_realdef" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="sparsemux" PRAGMA="" RTLNAME="sparsemux_7_2_23_1_1_U6" SOURCE="include/wf_nco.h:61" STORAGESUBTYPE="" URAM="0" VARIABLE="cond_lvalue10_i_i_i_2" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="add_ln88_3_fu_4592_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="add_ln88_3" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_15_fu_4605_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_15" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_14_fu_4610_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_14" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_16_fu_4616_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_16" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_17_fu_4621_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_17" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_18_fu_4626_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_18" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_6_fu_4632_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln88_6_fu_4638_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln88_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_15_fu_4644_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_15" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln88_19_fu_4649_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln88_19" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln88_7_fu_4655_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln88_7" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln88_6_fu_4660_p3" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln88_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln88_7_fu_4668_p2" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln88_7" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="c_3_fu_4674_p3" SOURCE="include/wf_nco.h:88" STORAGESUBTYPE="" URAM="0" VARIABLE="c_3" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op add" DSP="0" ID="" IMPL="fabric" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="add" PRAGMA="" RTLNAME="add_ln89_3_fu_4685_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="add_ln89_3" VISIBLE="true"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_15_fu_4698_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_15" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_14_fu_4703_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_14" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_16_fu_4709_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_16" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_17_fu_4714_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_17" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_18_fu_4719_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_18" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_6_fu_4725_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln89_6_fu_4731_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln89_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_15_fu_4737_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_15" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op xor" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="xor" PRAGMA="" RTLNAME="xor_ln89_19_fu_4742_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="xor_ln89_19" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op and" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="and" PRAGMA="" RTLNAME="and_ln89_7_fu_4748_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="and_ln89_7" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="select_ln89_6_fu_4753_p3" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="select_ln89_6" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op or" DSP="0" ID="" IMPL="auto" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="or" PRAGMA="" RTLNAME="or_ln89_7_fu_4761_p2" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="or_ln89_7" VISIBLE="false"/>
+                <BindNode BINDTYPE="op" BRAM="0" BUNDLEDNAME="" DISPNAME="bind_op select" DSP="0" ID="" IMPL="auto_sel" LATENCY="0" LOOP="VITIS_LOOP_20_1" OPTYPE="select" PRAGMA="" RTLNAME="s_3_fu_4767_p3" SOURCE="include/wf_nco.h:89" STORAGESUBTYPE="" URAM="0" VARIABLE="s_3" VISIBLE="false"/>
+            </BindNodes>
+        </Module>
+        <Module>
+            <Name>nco_sincos</Name>
+            <PerformanceEstimates>
+                <SummaryOfTimingAnalysis>
+                    <TargetClockPeriod>4.00</TargetClockPeriod>
+                    <ClockUncertainty>1.08</ClockUncertainty>
+                    <EstimatedClockPeriod>2.843</EstimatedClockPeriod>
+                </SummaryOfTimingAnalysis>
+                <SummaryOfOverallLatency>
+                    <Best-caseLatency>undef</Best-caseLatency>
+                    <Average-caseLatency>undef</Average-caseLatency>
+                    <Worst-caseLatency>undef</Worst-caseLatency>
+                    <Best-caseRealTimeLatency>undef</Best-caseRealTimeLatency>
+                    <Average-caseRealTimeLatency>undef</Average-caseRealTimeLatency>
+                    <Worst-caseRealTimeLatency>undef</Worst-caseRealTimeLatency>
+                    <DataflowPipelineThroughput>undef</DataflowPipelineThroughput>
+                    <PipelineInitiationInterval>undef</PipelineInitiationInterval>
+                    <PipelineType>dataflow</PipelineType>
+                    <PerformancePragma>-</PerformancePragma>
+                </SummaryOfOverallLatency>
+                <SummaryOfViolations>
+                    <IssueType>-</IssueType>
+                    <ViolationType>-</ViolationType>
+                    <SourceLocation>gen/nco_sincos.cpp:14</SourceLocation>
+                </SummaryOfViolations>
+            </PerformanceEstimates>
+            <AreaEstimates>
+                <Resources>
+                    <FF>2319</FF>
+                    <AVAIL_FF>850560</AVAIL_FF>
+                    <UTIL_FF>~0</UTIL_FF>
+                    <LUT>8762</LUT>
+                    <AVAIL_LUT>425280</AVAIL_LUT>
+                    <UTIL_LUT>2</UTIL_LUT>
+                    <BRAM_18K>0</BRAM_18K>
+                    <AVAIL_BRAM>2160</AVAIL_BRAM>
+                    <UTIL_BRAM>0</UTIL_BRAM>
+                    <DSP>0</DSP>
+                    <AVAIL_DSP>4272</AVAIL_DSP>
+                    <UTIL_DSP>0</UTIL_DSP>
+                    <URAM>0</URAM>
+                    <AVAIL_URAM>80</AVAIL_URAM>
+                    <UTIL_URAM>0</UTIL_URAM>
+                </Resources>
+            </AreaEstimates>
+        </Module>
+    </ModuleInformation>
+    <FIFOInformation/>
+    <UserConfigCommands/>
+    <Args>
+        <Arg ArgName="s_in" index="0" direction="in" srcType="stream&lt;hls::axis&lt;ap_int&lt;72&gt;, 0, 0, 0, '8', false&gt;, 0&gt;&amp;" srcSize="256">
+            <hwRefs>
+                <hwRef type="interface" interface="s_in" name="" usage="data" direction="in"/>
+            </hwRefs>
+        </Arg>
+        <Arg ArgName="m_out" index="1" direction="out" srcType="stream&lt;hls::axis&lt;ap_int&lt;128&gt;, 0, 0, 0, '8', false&gt;, 0&gt;&amp;" srcSize="256">
+            <hwRefs>
+                <hwRef type="interface" interface="m_out" name="" usage="data" direction="out"/>
+            </hwRefs>
+        </Arg>
+    </Args>
+    <Interfaces>
+        <Interface InterfaceName="s_in" type="axi4stream" busTypeName="axis" mode="slave" direction="in" dataWidth="72" portPrefix="s_in_">
+            <ports>
+                <port>s_in_TDATA</port>
+                <port>s_in_TKEEP</port>
+                <port>s_in_TLAST</port>
+                <port>s_in_TREADY</port>
+                <port>s_in_TSTRB</port>
+                <port>s_in_TVALID</port>
+            </ports>
+            <constraints>
+                <constraint constraint_type="pragma interface" mode="axis" register_option="1" register_mode="both" argName="s_in"/>
+            </constraints>
+        </Interface>
+        <Interface InterfaceName="m_out" type="axi4stream" busTypeName="axis" mode="master" direction="out" dataWidth="128" portPrefix="m_out_">
+            <ports>
+                <port>m_out_TDATA</port>
+                <port>m_out_TKEEP</port>
+                <port>m_out_TLAST</port>
+                <port>m_out_TREADY</port>
+                <port>m_out_TSTRB</port>
+                <port>m_out_TVALID</port>
+            </ports>
+            <constraints>
+                <constraint constraint_type="pragma interface" mode="axis" register_option="1" register_mode="both" argName="m_out"/>
+            </constraints>
+        </Interface>
+        <Interface InterfaceName="ap_clk" type="clock" busTypeName="clock" mode="slave">
+            <busParams>
+                <busParam busParamName="ASSOCIATED_BUSIF">s_in:m_out</busParam>
+                <busParam busParamName="ASSOCIATED_RESET">ap_rst_n</busParam>
+            </busParams>
+            <portMaps>
+                <portMap portMapName="ap_clk">CLK</portMap>
+            </portMaps>
+            <ports>
+                <port>ap_clk</port>
+            </ports>
+        </Interface>
+        <Interface InterfaceName="ap_rst_n" type="reset" busTypeName="reset" mode="slave">
+            <busParams>
+                <busParam busParamName="POLARITY">ACTIVE_LOW</busParam>
+            </busParams>
+            <portMaps>
+                <portMap portMapName="ap_rst_n">RST</portMap>
+            </portMaps>
+            <ports>
+                <port>ap_rst_n</port>
+            </ports>
+        </Interface>
+    </Interfaces>
+    <ReportHWInterface>
+        <section name="HW Interfaces" level="0">
+            <item name="AXIS">
+                <table>
+                    <keys size="9">Interface, Direction, Register Mode, TDATA, TKEEP, TLAST, TREADY, TSTRB, TVALID</keys>
+                    <column name="m_out">out, both, 128, 16, 1, 1, 16, 1</column>
+                    <column name="s_in">in, both, 72, 9, 1, 1, 9, 1</column>
+                </table>
+            </item>
+            <item name="TOP LEVEL CONTROL">
+                <table>
+                    <keys size="3">Interface, Type, Ports</keys>
+                    <column name="ap_clk">clock, ap_clk</column>
+                    <column name="ap_rst_n">reset, ap_rst_n</column>
+                    <column name="ap_ctrl">ap_ctrl_none, </column>
+                </table>
+            </item>
+        </section>
+    </ReportHWInterface>
+    <ReportSWInterface>
+        <section name="SW I/O Information" level="0">
+            <item name="Top Function Arguments">
+                <table>
+                    <keys size="3">Argument, Direction, Datatype</keys>
+                    <column name="s_in">in, stream&lt;hls::axis&lt;ap_int&lt;72&gt; 0 0 0 '8' false&gt; 0&gt;&amp;</column>
+                    <column name="m_out">out, stream&lt;hls::axis&lt;ap_int&lt;128&gt; 0 0 0 '8' false&gt; 0&gt;&amp;</column>
+                </table>
+            </item>
+            <item name="SW-to-HW Mapping">
+                <table>
+                    <keys size="3">Argument, HW Interface, HW Type</keys>
+                    <column name="s_in">s_in, interface</column>
+                    <column name="m_out">m_out, interface</column>
+                </table>
+            </item>
+        </section>
+    </ReportSWInterface>
+    <ResolutionUrl key="ZZZ">docs.xilinx.com/access/sources/dita/topic?Doc_Version=2025.1%20English&amp;url=ug1448-hls-guidance&amp;resourceid=ZZZ.html</ResolutionUrl>
+    <PragmaReport>
+        <Pragma type="interface" location="gen/nco_sincos.cpp:18" status="valid" parentFunction="nco_sincos" variable="s_in" isDirective="0" options="axis port=s_in"/>
+        <Pragma type="interface" location="gen/nco_sincos.cpp:19" status="valid" parentFunction="nco_sincos" variable="m_out" isDirective="0" options="axis port=m_out"/>
+        <Pragma type="interface" location="gen/nco_sincos.cpp:20" status="valid" parentFunction="nco_sincos" variable="return" isDirective="0" options="ap_ctrl_none port=return"/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:52" status="valid" parentFunction="run_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:62" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:95" status="valid" parentFunction="write_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:104" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:138" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:169" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:204" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:236" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:268" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:304" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:329" status="valid" parentFunction="read_array_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:335" status="valid" parentFunction="write_array_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:341" status="valid" parentFunction="read_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:347" status="valid" parentFunction="write_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:353" status="valid" parentFunction="read_axi4_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:359" status="valid" parentFunction="read_axi4_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:366" status="valid" parentFunction="write_axi4_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:375" status="valid" parentFunction="read_framed_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:381" status="valid" parentFunction="read_framed_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:388" status="valid" parentFunction="write_framed_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:398" status="valid" parentFunction="read_boundary_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:404" status="valid" parentFunction="read_boundary_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:410" status="valid" parentFunction="write_boundary_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:416" status="valid" parentFunction="write_boundary_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:427" status="valid" parentFunction="elem_read" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:434" status="valid" parentFunction="elem_write" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:473" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="unroll" location="include/complex__fixed16_1_array_utils.h:484" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/complex__fixed16_1_array_utils.h:495" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="unroll" location="include/complex__fixed16_1_array_utils.h:499" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="unroll" location="include/complex__fixed16_1_array_utils.h:509" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:518" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/complex__fixed16_1_array_utils.h:523" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:530" status="valid" parentFunction="read_array_slice" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:547" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/complex__fixed16_1_array_utils.h:554" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="unroll" location="include/complex__fixed16_1_array_utils.h:557" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:570" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/complex__fixed16_1_array_utils.h:575" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:582" status="valid" parentFunction="write_array_slice" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:598" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="unroll" location="include/complex__fixed16_1_array_utils.h:610" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/complex__fixed16_1_array_utils.h:622" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="unroll" location="include/complex__fixed16_1_array_utils.h:625" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="unroll" location="include/complex__fixed16_1_array_utils.h:638" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:649" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/complex__fixed16_1_array_utils.h:654" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:661" status="valid" parentFunction="write_array_slice_rmw" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:671" status="valid" parentFunction="read_array_slice" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:677" status="valid" parentFunction="write_array_slice" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:683" status="valid" parentFunction="read_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:694" status="valid" parentFunction="read_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:721" status="valid" parentFunction="read_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:728" status="valid" parentFunction="read_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:735" status="valid" parentFunction="read_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:743" status="valid" parentFunction="write_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:754" status="valid" parentFunction="write_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:768" status="valid" parentFunction="read_framed_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:784" status="valid" parentFunction="read_framed_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex__fixed16_1_array_utils.h:791" status="valid" parentFunction="write_framed_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:78" status="valid" parentFunction="cmult" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:99" status="valid" parentFunction="cmult3_parts" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:109" status="valid" parentFunction="cmult3" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:126" status="valid" parentFunction="cmult_sign" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:148" status="valid" parentFunction="cadd" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:157" status="valid" parentFunction="csub" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:166" status="valid" parentFunction="conj" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:183" status="valid" parentFunction="cshift" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:191" status="valid" parentFunction="cshift" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:208" status="valid" parentFunction="cx_from_codes" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:219" status="valid" parentFunction="cwiden" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/complex_utils.hpp:229" status="valid" parentFunction="cx_requantize" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/fixed_utils.hpp:25" status="valid" parentFunction="shift" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/fixed_utils.hpp:32" status="valid" parentFunction="shift" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/memmgr.hpp:19" status="valid" parentFunction="is_word_aligned" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/memmgr.hpp:36" status="valid" parentFunction="byte_addr_to_word_index" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/nco_sincos_cfg.h:43" status="valid" parentFunction="atan_tab" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/nco_sincos_cfg.h:50" status="valid" parentFunction="read_angles" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/nco_sincos_cfg.h:55" status="valid" parentFunction="write_angles" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/nco_sincos_cfg.h:60" status="valid" parentFunction="read_out" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/nco_sincos_cfg.h:65" status="valid" parentFunction="write_out" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/nco_sincos_task.h:21" status="valid" parentFunction="nco_sincos_task" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="array_partition" location="include/nco_sincos_task.h:25" status="valid" parentFunction="nco_sincos_task" variable="a" isDirective="0" options="variable=a complete dim=1"/>
+        <Pragma type="array_partition" location="include/nco_sincos_task.h:26" status="valid" parentFunction="nco_sincos_task" variable="y" isDirective="0" options="variable=y complete dim=1"/>
+        <Pragma type="unroll" location="include/nco_sincos_task.h:30" status="valid" parentFunction="nco_sincos_task" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/streamutils_hls.h:191" status="valid" parentFunction="flush_axi4_stream_to_tlast" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:51" status="valid" parentFunction="run_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:61" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:94" status="valid" parentFunction="write_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:103" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:137" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:168" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:203" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:235" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:267" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:303" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:328" status="valid" parentFunction="read_array_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:334" status="valid" parentFunction="write_array_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:340" status="valid" parentFunction="read_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:346" status="valid" parentFunction="write_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:352" status="valid" parentFunction="read_axi4_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:358" status="valid" parentFunction="read_axi4_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:365" status="valid" parentFunction="write_axi4_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:374" status="valid" parentFunction="read_framed_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:380" status="valid" parentFunction="read_framed_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:387" status="valid" parentFunction="write_framed_stream_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:397" status="valid" parentFunction="read_boundary_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:403" status="valid" parentFunction="read_boundary_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:409" status="valid" parentFunction="write_boundary_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:415" status="valid" parentFunction="write_boundary_lane" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:426" status="valid" parentFunction="elem_read" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:433" status="valid" parentFunction="elem_write" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:472" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="unroll" location="include/u_fixed18_0_array_utils.h:483" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/u_fixed18_0_array_utils.h:494" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="unroll" location="include/u_fixed18_0_array_utils.h:498" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="unroll" location="include/u_fixed18_0_array_utils.h:508" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:517" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/u_fixed18_0_array_utils.h:522" status="valid" parentFunction="read_array_slice_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:529" status="valid" parentFunction="read_array_slice" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:546" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/u_fixed18_0_array_utils.h:553" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="unroll" location="include/u_fixed18_0_array_utils.h:556" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:569" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/u_fixed18_0_array_utils.h:574" status="valid" parentFunction="write_array_slice_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:581" status="valid" parentFunction="write_array_slice" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:597" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="unroll" location="include/u_fixed18_0_array_utils.h:609" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/u_fixed18_0_array_utils.h:621" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="unroll" location="include/u_fixed18_0_array_utils.h:624" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="unroll" location="include/u_fixed18_0_array_utils.h:637" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:648" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options=""/>
+        <Pragma type="pipeline" location="include/u_fixed18_0_array_utils.h:653" status="valid" parentFunction="write_array_slice_rmw_dispatch" variable="" isDirective="0" options="ii=1"/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:660" status="valid" parentFunction="write_array_slice_rmw" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:670" status="valid" parentFunction="read_array_slice" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:676" status="valid" parentFunction="write_array_slice" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:682" status="valid" parentFunction="read_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:693" status="valid" parentFunction="read_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:720" status="valid" parentFunction="read_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:727" status="valid" parentFunction="read_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:734" status="valid" parentFunction="read_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:742" status="valid" parentFunction="write_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:753" status="valid" parentFunction="write_axi4_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:767" status="valid" parentFunction="read_framed_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:783" status="valid" parentFunction="read_framed_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/u_fixed18_0_array_utils.h:790" status="valid" parentFunction="write_framed_stream" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/wf_nco.h:31" status="valid" parentFunction="residual" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/wf_nco.h:43" status="valid" parentFunction="quarter_turns" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/wf_nco.h:56" status="valid" parentFunction="run" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/wf_nco.h:78" status="valid" parentFunction="sincos_cordic" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/wf_nco.h:94" status="valid" parentFunction="sincos_lut" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/wf_nco.h:118" status="valid" parentFunction="sincos" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/wf_nco.h:130" status="valid" parentFunction="phase_to_angle" variable="" isDirective="0" options=""/>
+        <Pragma type="inline" location="include/wf_nco.h:140" status="valid" parentFunction="rotate" variable="" isDirective="0" options=""/>
+    </PragmaReport>
+</profile>
+

@@ -1,0 +1,51 @@
+<design_size title="Design Size Report">
+    <item name="Total Instructions per Compilation Phase">
+        <table>
+            <keys size="4">Phase, Step, Instructions, Description</keys>
+            <column name="Compile/Link">,     19, After all functions are compiled and linked into a single design</column>
+            <column name="">, , </column>
+            <column name="Unroll/Inline">, , After user unroll and inline pragmas are applied</column>
+            <column name="">(1) unroll, 18856, user unroll pragmas are applied</column>
+            <column name="">(2) simplification,  6584, simplification of applied user unroll pragmas</column>
+            <column name="">(3) inline,  6213, user inline pragmas are applied</column>
+            <column name="">(4) simplification,  4040, simplification of applied user inline pragmas</column>
+            <column name="">, , </column>
+            <column name="Array/Struct">, , After user array partition and struct aggregate/disaggregate pragmas are applied</column>
+            <column name="">(1) array partition,  3933, user array partition pragmas are applied</column>
+            <column name="">(2) simplification,  3897, simplification of applied user array partition &amp; struct aggregate/disaggregate pragmas</column>
+            <column name="">(3) aggregate/disaggregate ,  3897, user struct aggregate/disaggregate pragmas are applied</column>
+            <column name="">(4) array reshape,  3897, apply array reshape pragmas</column>
+            <column name="">(5) access patterns,  4120, array access pattern optmizations</column>
+            <column name="">, , </column>
+            <column name="Performance">, , After transformations are applied to meet performance pragma targets</column>
+            <column name="">(1) loop simplification,  4133, loop and instruction simplification</column>
+            <column name="">(2) parallelization,  3646, loops are unrolled or pipelined to meet performance targets</column>
+            <column name="">(3) array partition,  3026, arrays are partitioned to meet performance targets</column>
+            <column name="">(4) simplification,  3026, simplification of design after performance transformations</column>
+            <column name="">, , </column>
+            <column name="HW Transforms">, , After hardware transfomations</column>
+            <column name="">(1) lowering,  2966, initial conversion to HW specific instructions</column>
+            <column name="">(2) optimizations,  2857, high level synthesis optimizations</column>
+        </table>
+    </item>
+    <item name="Instructions per Function for each Compilation Phase">
+        <hiertable>
+            <header size="7" col0="Function" col1="Location" col2="Compile/Link" col3="Unroll/Inline" col4="Array/Struct" col5="Performance" col6="HW Transforms"/>
+            <rows>
+                <row id="0" col0="nco" col1="nco.cpp:17" col2="19" col3="4040" col4="4120" col5="3026" col6="2857">
+                    <row id="12" col0="nco_src_task&lt;nco_cfg, 96, hls::axis&lt;ap_int&lt;32&gt;, 0, 0, 0, '8', false&gt;, hls::axis&lt;ap_int&lt;96&gt;, 0, 0, 0, '8', false&gt;, hls::axis&lt;ap_int&lt;32&gt;, 0, 0, 0, '8', false&gt; &gt;" col1="nco_task.h:118" col2="" col3="4033" col4="4101" col5="3007" col6="2834">
+                        <row id="51" col0="fixed_to_bits&lt;ap_fixed&lt;20, 2, AP_TRN, AP_WRAP, 0&gt; &gt;" col1="streamutils_hls.h:153" col2="" col3="420" col3_disp=" 420 (140 calls)" col4="420" col4_disp=" 420 (140 calls)" col5="" col6=""/>
+                    </row>
+                </row>
+            </rows>
+            <notes/>
+        </hiertable>
+    </item>
+    <item name="Design Size Message Settings">
+        <table>
+            <keys size="3">Message Setting, Value, Description</keys>
+            <column name="config_compile -design_size_maximum_warning">100000, Show a warning when total design instructions exceeds this value</column>
+        </table>
+    </item>
+</design_size>
+
