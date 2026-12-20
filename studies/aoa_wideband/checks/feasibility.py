@@ -11,7 +11,7 @@ uniform in dB over -15..20; capacity log2(1 + min(gamma, gamma_max)), gamma_max 
 import sys
 import numpy as np
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[3]))
 from examples.aoa_detect import rt_pool as rp
 from examples.aoa_detect.array import steering
 

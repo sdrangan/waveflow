@@ -18,6 +18,8 @@ and diagnostic, not the required output.
 `SsrFft`, the systolic engine, the stream blocks and the processor model; programmable or custom for the
 low-rate glue is a choice each arm makes (*Programmable or custom*).
 
+**Docs (2026-12-20)**: the reader-facing pages are `docs/evaluation/agentic_dse/aoa_wideband/` (problem, workload, bench, candidates, checks); this plan stays the working document.
+
 **Revised 2026-12-19 (later)**: the metric and the S0 data are settled. `G` is computed from
 **interference-only blank frames**, before any user is scheduled or its channel estimated, so it is scored
 by its capacity **averaged over the desired users it may later serve**: line-of-sight users over the
@@ -295,7 +297,7 @@ bench works.
 - **Storage**: path sets and seeds; samples are generated deterministically on demand.
 - **Splits**: by position (interferers held out from both arms); by scene once there is a second one.
 
-The script: `studies/aoa_wideband/feasibility.py` (`python studies/aoa_wideband/feasibility.py 256`, about 3 minutes).
+The script: `studies/aoa_wideband/checks/feasibility.py` (`python studies/aoa_wideband/checks/feasibility.py 256`, about 3 minutes).
 
 ### Second check: detection instead of nulling (2026-12-19, floating point, Denver only)
 
@@ -309,7 +311,7 @@ two detections then costs nothing if each bin is right; a duplicate in a bin is 
 with band-integrated array SNR under 5 dB are not in the truth, those between 5 and 15 dB (or seen
 beyond +-70 degrees, near endfire, where the 4 x 4 array is ambiguous) are "don't care".
 
-`studies/aoa_wideband/detection.py`: one snapshot per bin (no time), the same emitters as the first
+`studies/aoa_wideband/checks/detection.py`: one snapshot per bin (no time), the same emitters as the first
 check, 60 scenes. Per-bin GOSPA (lower is better), miss rate, false alarms per bin:
 
 | mean emitters | report nothing | best simple detector (per-bin greedy deflation on the beam map) | genie (bands and order known) |
@@ -340,7 +342,7 @@ separate the paths, which costs every design alike. **Outputs are parametric** -
 into covariance estimation. Scores as in the third check, now per bin against this `Q` (normalized: 0 is
 the truth's own parameters, 1 is "report nothing").
 
-Baselines (`studies/aoa_wideband/largescale.py`): **B1** pooled deflation -- the sample covariance pooled
+Baselines (`studies/aoa_wideband/checks/largescale.py`): **B1** pooled deflation -- the sample covariance pooled
 over +-w bins, greedy grid directions (2 x 2 degrees) projected out while above a threshold, powers by
 non-negative least squares; **B2** the same pooled over each true interval (what knowing where `Q` is
 constant is worth). 40 scenes, one snapshot per bin, best threshold per row:
@@ -366,7 +368,7 @@ decorrelate only when averaged over a bandwidth of about `1 / delta_tau`, so the
 the block the detector pools over. Emitter or path then does not matter: whatever reproduces the energy
 scores. With `lambda_i` the eigenvalues of `Q^-1 Qhat`: `sum ln^2 lambda_i` (the squared affine-invariant
 Riemannian distance), `sum |ln lambda_i|`, and the Gaussian KL `tr(Qhat^-1 Q) - log det(Qhat^-1 Q) - N`;
-each normalized so that 0 is exact and 1 is "report nothing". `studies/aoa_wideband/covscore.py`, mean 3
+each normalized so that 0 is exact and 1 is "report nothing". `studies/aoa_wideband/checks/covscore.py`, mean 3
 emitters, 60 scenes:
 
 | reported | ln^2 | abs ln | KL |
