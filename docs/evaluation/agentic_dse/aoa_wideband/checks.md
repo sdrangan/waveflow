@@ -87,3 +87,51 @@ in finding the intervals (0.55 to 0.40 at three emitters) and above all in refin
 
 On Denver pooling wider than +-2 bins hurts B1: the bands blur and there is almost no multipath to separate.
 A multipath scene should change that.
+
+## 5. The streaming detector on time-frequency scenes
+
+`streaming.py`, 2026-12-20. The candidate reference algorithm, causal and in floating point, on 20 ms
+[time-frequency scenes](workload.md#emitters-in-time-and-frequency-for-continuous-monitoring) (2,400
+frames of 256 bins):
+
+1. per frame and bin, the snapshot projected off the directions already tracked there, its power on 80
+   coarse beams (a grid in direction cosines), normalized so the noise has mean 1;
+2. a dyadic pyramid in time -- level `j` the mean over the last `2^j` frames (`j` = 0 to 6), evaluated
+   every `2^j` frames -- over aligned blocks of 4 and 16 bins, each cell tested by the one-sided GLRT of
+   Kim, Rasteh, Rangan and Choi against a Gamma tail union-bounded over the cells (`P_FA` 10^-3 a frame);
+3. on a detection, the cell's complex samples from a ring buffer of 64 frames: a fine grid then five
+   Newton steps on the direction, the power from the projected covariance, the band's edges by the
+   interval GLRT at that direction; a new track, or an extension of one at the same direction; its
+   direction projected out of those bins and the pyramid's history over them recomputed;
+4. per track, an end test over as many frames as it took to find it (at least 8): the power at its
+   direction with the other tracks projected out, against a quarter of its own.
+
+The report at each frame is the tracks alive. Over five scenes (21 to 41 emitters each):
+
+| seed | streaming detector `d1` | B1 over time, 8 / 32 frames (same frames) |
+|---|---|---|
+| 1 | 0.49 | 1.13 / 1.23 |
+| 2 | 0.66 | 1.36 / 1.47 |
+| 3 | 0.20 | 0.78 / 0.84 |
+| 4 | 0.79 | 1.14 / 1.30 |
+| 5 | 0.88 | 1.16 / 1.25 |
+
+Detection delay (to the first track within 10 degrees of the strongest path and on its band), by the
+emitter's array SNR per frame over its band (per-element INR + 10 log10(16 x bins)), 153 emitters:
+
+| band SNR | emitters | found | delay p50 / p90 / max (frames) |
+|---|---|---|---|
+| under 10 dB | 5 | 80% | 12 / 206 / 288 |
+| 10 to 20 dB | 16 | 100% | 0 / 40 / 259 |
+| 20 to 30 dB | 45 | 93% | 0 / 1 / 100 |
+| over 30 dB | 87 | 100% | 0 / 0 / 0 |
+
+It works: it finds 93 to 100% of the emitters above 10 dB, strong ones within the frame they start and weak
+ones after the pyramid has integrated them, as designed; and it beats B1 run over time, which sits above
+1 here (its fixed windows keep emitters after they end and spread them over their neighbours). But it is
+far from the truth's 0, and the scenes vary a lot. What costs (seed 2, by bins): phantoms in empty bins
+0.21, errors where emitters are 0.46, the largest single one an emitter near endfire (78 degrees) whose
+steering vector nearly aliases one at -72 degrees in the same bins -- physics, not the algorithm. The
+known weaknesses: tracks are dropped and reopened (41 to 274 tracks for 21 to 41 emitters), so the end
+test needs hysteresis; a strong emitter's angle error leaves a residual that opens weak phantom tracks;
+band edges come from one detection. The thresholds, windows and grids are first guesses, untuned.
