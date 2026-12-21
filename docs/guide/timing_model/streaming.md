@@ -179,7 +179,9 @@ if len(r.y.val) < cmd_hdr.nsamp:    # TLAST came early: halt, read nothing more
 ```
 
 Such an occurrence is marked **short** on its records -- the features describe the request, not what
-moved -- and a [calibration](./fit.md) leaves it out:
+moved -- and a [calibration](./fit.md) leaves it out. Its fill is not the fitted one either: that was
+priced on the words asked for, so a short occurrence's store takes its own words, a word a cycle, as an
+HLS loop that exits at the TLAST does:
 
 ```python
 dut, out = run([list(range(5))])

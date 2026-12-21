@@ -97,12 +97,13 @@ workload, pysim with the record against the RTL:
 |---|---|---|---|
 | `SinCos`, CORDIC, `S` 1 | latency 10 | 34 | 35 |
 | `SinCos`, table, `S` 4 | latency 8 | 26 | 27 |
-| mixer, CORDIC, `S` 1 | the later of data + 13 and command + 18; fill `n − 1`; status 1 | 137 | 133 |
-| **mixer, table + multiply, `S` 4** | the later of data + 13 and command + 16; fill `n − 1`; status 1 | 127 | 123 |
+| mixer, CORDIC, `S` 1 | the later of data + 13 and command + 18; fill `n − 1`; status 1 | 132 | 133 |
+| **mixer, table + multiply, `S` 4** | the later of data + 13 and command + 16; fill `n − 1`; status 1 | 122 | 123 |
 | source, CORDIC, `S` 4 | command + 14; fill `n − 1`; status 1 | 96 | 98 |
 
-The mixers' 4 cycles are the `test` workload's last command, whose data ends early: pysim prices its
-fill on the commanded length.
+pysim is a cycle early on each mixer command, and 2 cycles early over the source's five. The `test` workload's
+last mixer command ends its data early (`TLAST_EARLY`, 3 of 8 samples): its fill is the samples sent, as
+the RTL's loop exits at the TLAST.
 
 <!-- records:begin -->
 **Records:** [`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules) (`nco-*`); [`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/nco_resources/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/nco_resources); [`waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/nco_timing/`](https://github.com/sdrangan/waveflow/tree/main/waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/nco_timing).

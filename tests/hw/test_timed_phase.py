@@ -362,6 +362,9 @@ class TestPipelineResult:
         (r,) = dut.results
         assert r.load.nwords == 5 and list(r.y) == [0, 2, 4, 6, 8]
         assert all(rec.short for rec in dut.phase.records)
+        # Its fill is its own 5 words, a word a cycle after the first at 6 -- not the fill fitted for
+        # the 8 asked for (14, as a full burst ends): the RTL's loop exits at the TLAST.
+        assert r.store.first == 6.0 and r.store.last == 10.0
 
     def test_a_full_burst_is_not_short(self):
         dut, _ = _pipe_harness([list(range(8))])

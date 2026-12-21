@@ -409,6 +409,12 @@ class TimedPhase:
         # The load ends when its last word is read -- delivered, and a word a cycle after the first --
         # which frees its words' room then, not when the store is done.
         yield from load.ep.end_read(lx, charge_beats=True)
+        # A load that came short (TLAST before the words asked for): the fill was fitted on the words
+        # the features ask for, so it is not this occurrence's. The store's own beats, a word a cycle
+        # on its wire, and the tail rule price it instead (the RTL's loop exits at the TLAST).
+        asked = load.nwords()
+        if asked is not None and lx.nwords < asked:
+            t_fill = 0.0
         yield _until(env, max(sx.first + t_fill, lx.last + t_lat))
         yield from store.ep.end(sx)
 
@@ -494,7 +500,11 @@ class TimedPhase:
             yield _until(env, due - per)
             sx = yield from store.ep.begin(y)
             yield read
-            yield _until(env, max(sx.first + pred[fill] * per,
+            # A load that came short: the fill is the store's own beats (as in pipeline()).
+            came_short = any(ld.nwords() is not None and lx.nwords < ld.nwords()
+                             for ld, lx in zip(loads, lxs))
+            t_fill = 0.0 if came_short else pred[fill] * per
+            yield _until(env, max(sx.first + t_fill,
                                   max(lx.last + pred[s] * per for lx, s in zip(lxs, lats))))
             yield from store.ep.end(sx)
         finally:
