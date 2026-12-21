@@ -76,19 +76,20 @@ one quantization, within 2 LSBs as the guide's accuracy table says for the table
 ## Measured
 
 Vitis HLS / Vivado xsim 2025.1, `xczu48dr-ffvg1517-2-e` at 4 ns (250 MHz). The five configurations of
-the block's RTL gates, each csynth's estimate, and the resource model's estimate of the same
-configuration -- which was fitted without these five:
+the block's RTL gates and each csynth's estimate, filed in the resource model's ledger, so the model
+answers `EXACT` for each:
 
-| configuration | LUT (model) | FF (model) | DSP | BRAM_18K | clock (ns) |
+| configuration | LUT | FF | DSP | BRAM_18K | clock (ns) |
 |---|---|---|---|---|---|
-| `SinCos`, CORDIC, `S` 1 | 3,575 (3,568) | 1,208 (1,211) | 0 | 0 | 2.856 |
-| `SinCos`, table, `S` 4 | 1,525 (1,518) | 928 (907) | 12 | 4 | 2.740 |
-| mixer, CORDIC, `S` 1 | 4,554 (4,446) | 2,004 (1,973) | 2 | 0 | 2.742 |
-| **mixer, table + multiply, `S` 4** (this example) | 3,341 (3,241) | 2,615 (2,551) | 24 | 4 | 3.392 |
-| source, CORDIC, `S` 4 | 14,329 (14,290) | 3,897 (3,860) | 0 | 0 | 2.742 |
+| `SinCos`, CORDIC, `S` 1 | 3,575 | 1,208 | 0 | 0 | 2.856 |
+| `SinCos`, table, `S` 4 | 1,525 | 928 | 12 | 4 | 2.740 |
+| mixer, CORDIC, `S` 1 | 4,554 | 2,004 | 2 | 0 | 2.742 |
+| **mixer, table + multiply, `S` 4** (this example) | 3,341 | 2,615 | 24 | 4 | 3.392 |
+| source, CORDIC, `S` 4 | 14,329 | 3,897 | 0 | 0 | 2.742 |
 
-The model is within 3 % on LUT and FF at each, and exact on DSP and BRAM. Every configuration runs at
-II 1.
+Before they were filed, the model fitted on the other 34 points predicted each within 3 % on LUT and
+FF, and exactly on DSP and BRAM (the furthest: this example's, 3,241 LUT and 2,551 FF). Every
+configuration runs at II 1.
 
 Each one's timing is a record fitted at RTL, exact on every span. The last word on the RTL gates' `test`
 workload, pysim with the record against the RTL:
@@ -112,7 +113,7 @@ the RTL's loop exits at the TLAST.
 ## Estimating a configuration not measured
 
 - **Resources**: `Nco.get_rm(platform)` (or `estimate_system`) answers `EXACT` from the ledger,
-  `INTERPOLATED` inside it (about 1 % LUT and 3.5 % FF mean on held-out points), `EXTRAPOLATED`
+  `INTERPOLATED` inside it (about 1 % LUT and 2 % FF mean on held-out values, 10 % at worst), `EXTRAPOLATED`
   outside, with the command that measures the point: `python -m waveflow.dsp.nco.calib estimate nco
   s=4 impl=lut datapath=multiply`.
 - **Timing**: the latency is the sample loop's depth in csynth's report (the mixer's is depth + 1, its

@@ -1,0 +1,42 @@
+{
+ "point": [
+  "sincos",
+  {
+   "s": 1,
+   "impl": "cordic",
+   "out_w": 16,
+   "wa": 18,
+   "n_iter": 16,
+   "lut_addr": 10
+  }
+ ],
+ "label": "sincos_implcordic_lut_addr10_n_iter16_out_w16_s1_wa18",
+ "features": {
+  "s": 1,
+  "command": 0,
+  "cordic_bits": 1088,
+  "lut": 0,
+  "tab_w": 0,
+  "rad_w": 0,
+  "d_w": 0,
+  "source": 0,
+  "lut_depth": 0,
+  "multiply": 0,
+  "gain_comp": 0,
+  "out_w": 16,
+  "data_w": 0,
+  "tone_w": 0,
+  "quarter_carry": 368,
+  "gain_reg": 0
+ },
+ "csynth": {
+  "lut": 3575,
+  "ff": 1208,
+  "dsp": 0,
+  "bram": 0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "target_ns": 4.0,
+  "clock_ns": 2.856,
+  "ii": 1
+ }
+}

@@ -5,7 +5,7 @@ configuration's timed phases fitted at RTL, its record filed on the packaged pla
     python -m waveflow.dsp.nco.timing run <sweep dir> [label ...] # calibrate each point not yet filed
 
 **The points**: the five RTL gates (``tests/gates/nco/``, built in their own folders) and the 34
-configurations of the resource ledger (:mod:`waveflow.dsp.nco.calib`, built in ``<sweep dir>/<label>/``
+configurations of the resource sweep (:mod:`waveflow.dsp.nco.calib`, built in ``<sweep dir>/<label>/``
 by its sweep).  Each runs its block's build DAG (:func:`waveflow.dsp.nco.rtl.build_dag`,
 ``calibrate=True``) ``--through calib_phases``: the block's ``workload("calib")`` (``SinCos``: angle
 bursts of 8 to 128 words; ``Nco``: nine commands of 8 to 200 words, 48 and 200 held out) traced at RTL

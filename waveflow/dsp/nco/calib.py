@@ -3,6 +3,7 @@ measurements, DSP and BRAM counted, LUT and FF looked up where measured and fitt
 
     python -m waveflow.dsp.nco.calib list                      # the measured points and their labels
     python -m waveflow.dsp.nco.calib sweep <dir> [fit|holdout] # csynth each point not yet measured
+    python -m waveflow.dsp.nco.calib file-gates                # file the RTL gates' csynth (built)
     python -m waveflow.dsp.nco.calib fit [<rows dir>]          # fit on the ledger, evaluate, file it
     python -m waveflow.dsp.nco.calib estimate <kind> k=v ...   # one configuration, with its confidence
 
@@ -11,10 +12,10 @@ at 4 ns: :data:`waveflow.dsp.nco.rtl.NCO_PART`), each point built alone in ``<di
 the block's own build DAG (:func:`waveflow.dsp.nco.rtl.build_dag` ``--through csynth``).  A row
 (``<set>_<i>.json``) holds the configuration, csynth's LUT, FF, DSP and BRAM_18K, its estimated clock
 and its sample loop's II.  The rows and their csynth XML reports are filed as the **ledger**, beside the
-model (``models/nco_resources/ledger/``, its ``README.md`` says when and from what each was built): 34
+model (``models/nco_resources/ledger/``, its ``README.md`` says when and from what each was built): 39
 points, :data:`RESOURCE_FIT` and :data:`RESOURCE_HOLDOUT` (the second set was held out at first; it has
 since been seen, so it is a ledger set like the first, and the evaluation holds out by cross-validation
-instead).  A run is a measurement: it is recorded, not repeated by the tests.
+instead), and the five RTL gates' own csynth (``added_*``, :func:`file_gates`).  A run is a measurement: it is recorded, not repeated by the tests.
 
 **The model** (:func:`estimate`) answers at one of three levels
 (:class:`~waveflow.calib.confidence.ConfidenceLevel`):
@@ -31,7 +32,7 @@ instead).  A run is a measurement: it is recorded, not repeated by the tests.
 
 **DSP and BRAM are counted** (:func:`counted`), no fitted parameter: DSPs from the multipliers the
 bodies hold (the table's correction, the complex multiply, the gain compensation), a lane each; BRAM
-from the table, a copy a lane, ``bram_estimate`` on the part.  The count matches all 34 ledger points.
+from the table, a copy a lane, ``bram_estimate`` on the part.  The count matches all 39 ledger points.
 
 **LUT and FF are fitted** on the whole ledger, each on its own subset of :data:`CANDIDATES` (at most
 :data:`MAX_TERMS`, the subset with the lowest leave-one-out error: :func:`select_basis`), least squares
@@ -333,7 +334,8 @@ SCALE = {"s": 2.0, "n_iter": 8.0, "out_w": 6.0, "wa": 4.0, "data_w": 6.0, "lut_a
 #: How many of the nearest measured points of the same structure and regime correct an
 #: ``INTERPOLATED`` prediction (by the ratio of measured to fitted, weighted by inverse distance).
 #: One, from the evaluation (2026-12-20, the 34-point ledger): of 1, 2 and 3, one had the lowest FF
-#: error at ``INTERPOLATED``, two the lowest LUT error, by less than a tenth of a percent.
+#: error at ``INTERPOLATED``, two the lowest LUT error, by less than a tenth of a percent.  Still so on
+#: the 39-point ledger (2026-12-21): one the lowest FF, the fit alone the lowest LUT by 0.03 %.
 NEIGHBOURS = 1
 
 
@@ -632,6 +634,34 @@ def measure(point, root) -> dict:
             "csynth": read_csynth(root)}
 
 
+def file_build(root, p, directory=None) -> dict:
+    """File a point already built through ``csynth`` at *root* (an RTL gate's folder, say) in the
+    ledger, nothing rebuilt: its row ``rows/added_<label>.json`` and its csynth XML reports
+    ``reports/<label>/`` (*directory*, the filed ledger by default).  Returns the row."""
+    import shutil
+
+    d = Path(directory) if directory is not None else ledger_dir()
+    row = {"point": [p[0], p[1]], "label": label(p), "features": features(p),
+           "csynth": read_csynth(Path(root))}
+    reports = d / "reports" / label(p)
+    reports.mkdir(parents=True, exist_ok=True)
+    for x in sorted(_csynth_xml(Path(root)).parent.glob("*.xml")):
+        shutil.copy2(x, reports / x.name)
+    (d / "rows").mkdir(parents=True, exist_ok=True)
+    added_path(d / "rows", p).write_text(json.dumps(row, indent=1) + "\n", encoding="utf-8")
+    return row
+
+
+def file_gates(directory=None) -> dict:
+    """:func:`file_build` for each of the block's RTL gates (``tests/gates/nco/``), from its own
+    csynth (``python -m waveflow.scripts.xsi_prereqs --only nco`` builds them).  ``{gate: row}``."""
+    from .timing import _gates
+
+    g = _gates()
+    return {name: file_build(g.root_of(name), point(kind, **kw), directory)
+            for name, (kind, kw) in g.GATES.items()}
+
+
 def row_path(directory, which: str, i: int) -> Path:
     return Path(directory) / f"{which}_{i}.json"
 
@@ -785,6 +815,10 @@ def main(argv=None) -> int:
         row = measure(p, where / label(p))
         added_path(where, p).write_text(json.dumps(row, indent=1) + "\n", encoding="utf-8")
         print(json.dumps(row["csynth"]))
+        return 0
+    if a[:1] == ["file-gates"] and len(a) == 1:
+        for name, row in file_gates().items():
+            print(f"{name}: {row['label']} {json.dumps(row['csynth'])}")
         return 0
     if a[:1] == ["fit"] and len(a) in (1, 2):
         r = calibrate(a[1] if len(a) == 2 else None)

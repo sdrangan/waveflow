@@ -1,9 +1,9 @@
 # The NCO resource sweep: a ledger
 
 csynth's estimates for the NCO blocks -- `SinCos`, the mixer `Nco` and the tone source `Nco(source=1)`
--- at 34 configurations, measured on the lab machine by `python -m waveflow.dsp.nco.calib sweep <dir>
-fit|holdout` (`plans/nco_cordic.md`, Stage 6c).  A record of measurements, kept so the resource model
-can be rebuilt elsewhere; the model filed beside it (`../params.json`) is fitted on all 34 rows
+-- at 39 configurations: 34 measured on the lab machine by `python -m waveflow.dsp.nco.calib sweep <dir>
+fit|holdout` (`plans/nco_cordic.md`, Stage 6c), and the five RTL gates' own csynth (`calib file-gates`).  A record of measurements, kept so the resource model
+can be rebuilt elsewhere; the model filed beside it (`../params.json`) is fitted on all 39 rows
 (`python -m waveflow.dsp.nco.calib fit`), with its evaluation, and answers EXACT for any of them.
 A point measured later is added as `rows/added_<label>.json` (`calib measure`) with its `reports/<label>/`.
 
@@ -29,6 +29,8 @@ build DAG (`waveflow.dsp.nco.rtl.build_dag`, `--through csynth`), one csynth at 
 |---|---|---|---|
 | `fit_0`-`fit_23`, `holdout_0`-`holdout_4` (29) | `SinCos` and the mixer: the first sweep | 2026-12-20, 06:29-06:44 | `67421a7f` |
 | `fit_24`-`fit_27`, `holdout_5` (5) | the tone source, re-measured after its body took a phase register a lane | 2026-12-20, 07:55-07:57 | `71b32102` (the tree committed so at 08:26) |
+
+| `added_*` (5) | the five RTL gates (`tests/gates/nco/`), each from its own build by `python -m waveflow.scripts.xsi_prereqs --only nco` (no csynth for the ledger): the csynth each gate's timing record was calibrated on (`../../nco_timing/ledger/<label>.json`, `csynth_rebuilt` false), filed by `calib file-gates` | 2026-12-21 | `fad9531e` |
 
 The first sweep measured the five source points too; those rows were deleted and the points re-measured
 after `nco_src_task` changed.  Their clocks and DSPs before and after are in the plan's log
@@ -97,3 +99,8 @@ Vitis HLS 2025.1, xczu48dr-ffvg1517-2-e, 4 ns target; every sample loop at II 1.
 | `holdout_3` | `nco_data_w12_datapathcordic_gain_comp0_implcordic_lut_addr10_n_iter14_out_w12_s4_wa18` | 12508 | 3414 | 0 | 0 | 2.877 | 1 | 67421a7f |
 | `holdout_4` | `nco_data_w16_datapathmultiply_gain_comp1_implcordic_lut_addr10_n_iter14_out_w16_s4_wa18` | 13839 | 4502 | 12 | 0 | 3.392 | 1 | 67421a7f |
 | `holdout_5` | `nco_src_implcordic_lut_addr10_n_iter14_out_w18_s1_wa18` | 3788 | 1323 | 0 | 0 | 2.742 | 1 | 71b32102 |
+| `added_sincos_implcordic_lut_addr10_n_iter16_out_w16_s1_wa18` (gate `sincos_cordic_s1`) | `sincos_implcordic_lut_addr10_n_iter16_out_w16_s1_wa18` | 3575 | 1208 | 0 | 0 | 2.856 | 1 | gate |
+| `added_sincos_impllut_lut_addr10_n_iter16_out_w16_s4_wa18` (gate `sincos_lut_s4`) | `sincos_impllut_lut_addr10_n_iter16_out_w16_s4_wa18` | 1525 | 928 | 12 | 4 | 2.74 | 1 | gate |
+| `added_nco_data_w16_datapathcordic_gain_comp1_implcordic_lut_addr10_n_iter16_out_w16_s1_wa18` (gate `mix_cordic_s1`) | `nco_data_w16_datapathcordic_gain_comp1_implcordic_lut_addr10_n_iter16_out_w16_s1_wa18` | 4554 | 2004 | 2 | 0 | 2.742 | 1 | gate |
+| `added_nco_data_w16_datapathmultiply_gain_comp1_impllut_lut_addr10_n_iter16_out_w16_s4_wa18` (gate `mix_multiply_lut_s4`) | `nco_data_w16_datapathmultiply_gain_comp1_impllut_lut_addr10_n_iter16_out_w16_s4_wa18` | 3341 | 2615 | 24 | 4 | 3.392 | 1 | gate |
+| `added_nco_src_implcordic_lut_addr10_n_iter16_out_w16_s4_wa18` (gate `src_cordic_s4`) | `nco_src_implcordic_lut_addr10_n_iter16_out_w16_s4_wa18` | 14329 | 3897 | 0 | 0 | 2.742 | 1 | gate |

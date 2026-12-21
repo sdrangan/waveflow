@@ -80,8 +80,8 @@ def _gate_entries():
 
 
 def test_the_measured_tables_are_the_records():
-    """The page's two tables are the gates' csynth reports, the resource model's estimates and their
-    timing records, so a re-measured or refitted point cannot leave the page stale."""
+    """The page's two tables are the gates' csynth reports (filed in the resource ledger, so the model
+    answers them EXACT) and their timing records, so a re-measured point cannot leave the page stale."""
     from pathlib import Path
 
     from waveflow.dsp.nco.calib import estimate_point, point
@@ -90,10 +90,10 @@ def test_the_measured_tables_are_the_records():
     for _gate, kind, params, e in _gate_entries():
         c = e["csynth"]
         est = estimate_point(point(kind, **params))
-        cells = (f"{c['lut']:,} ({est['lut']:,})", f"{c['ff']:,} ({est['ff']:,})",
-                 f"| {c['dsp']} | {c['bram']} | {c['clock_ns']:.3f} |")
-        for cell in cells:
-            assert cell in page, (kind, params, cell)
+        assert est["confidence"].level.value == "EXACT", (kind, params)
+        assert {k: est[k] for k in ("lut", "ff", "dsp", "bram")} == {k: c[k] for k in ("lut", "ff", "dsp", "bram")}
+        cell = f"| {c['lut']:,} | {c['ff']:,} | {c['dsp']} | {c['bram']} | {c['clock_ns']:.3f} |"
+        assert cell in page, (kind, params, cell)
         (rep,) = e["phase_calib"].values()
         spans = {s: r["params"]["intercept"] for s, r in rep["samples"].items()}
         if "latency" in spans and "start" in spans:
