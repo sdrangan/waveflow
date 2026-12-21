@@ -1,0 +1,20 @@
+{
+  "key": "nco-94755557",
+  "cls_name": "Nco",
+  "cls_module": "waveflow.dsp.nco.hw",
+  "params": {
+    "data_i": 1,
+    "data_w": 18,
+    "gain_comp": 0,
+    "lut_addr": 10,
+    "n_iter": 14,
+    "out_i": 1,
+    "out_w": 16,
+    "s": 1,
+    "shift": 0,
+    "source": 0,
+    "wa": 18,
+    "wp": 32
+  },
+  "signature": "947555575a9ac8ef735d82f87c7a0e4c29b5a68e8f1739ee84f518ac0f7218f8"
+}
