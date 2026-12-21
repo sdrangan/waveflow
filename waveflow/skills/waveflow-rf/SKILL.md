@@ -98,6 +98,10 @@ and one `StreamIF` per channel on the fabric side.
   pipeline declares it (`blk_latency`, at least 1 for a block-processing module) and the DAC edge's
   startup underruns are checked against it with `assert_clean(startup_blocks=...)`. A loop declaring
   zero is refused.
+- **Mixing in the fabric.** The converter's own NCO / mixer is not modelled (below). To translate a
+  channel's frequency in the fabric -- an offset set per command, phase carried across bursts, a tone
+  for a DAC -- use the library's `Nco` (`dsp/nco.md`, the `waveflow-blocks` skill) on the I/Q samples
+  after the converter; with `samp_per_word` lanes a word, build it with `s` equal to that.
 - **What the model cannot see** (`rfdc/fidelity.md`): pysim's `dropped == 0` means the consumer keeps
   up block for block, not within a block. A stall inside a block period is visible only at RTL.
 
@@ -205,8 +209,8 @@ converter hop plus `RtChannel.latency_samp`.
 - **Effective vs container bits**: quantize at `bits_per_samp` (14), not the slot (16); with left
   justify, the low two slot bits are not the converter's, so a test ramp steps by 4.
 - **What is not built** (say so, never work around it): pre-trigger capture, variable-length shots, a
-  two-region (gapless) TX, the stream-based receiver, the converter's NCO / mixer / decimation
-  configuration, a loopback closed at RTL, a quadrature-modulator block joining two real channels.
+  two-region (gapless) TX, the stream-based receiver, the converter's own NCO / mixer / decimation
+  configuration (a fabric mixer is `Nco`), a loopback closed at RTL, a quadrature-modulator block joining two real channels.
 
 ## Which page before which step
 

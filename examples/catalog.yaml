@@ -294,6 +294,20 @@ entries:
     records: ["waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/ssr_fft-*"]
     summary: "SsrFft, a full-rate streaming FFT, in its harness: tests, timing and resources at five lengths"
 
+  - name: nco
+    kind: block
+    source: library
+    dir: examples/nco
+    page: docs/examples/nco/index.md
+    patterns: [command-response, fixed-point, timing-model, resource-model]
+    uses: [Nco, NcoJob, nco_stimulus, nco_expected, harness]
+    tests: [tests/examples/test_nco.py, tests/dsp/nco/test_xsi.py]
+    checked: [pysim, csynth, xsi]
+    records: ["waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/modules/nco-*",
+              "waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/nco_resources",
+              "waveflow/calib/platforms/xczu48dr_250mhz_vitis2025_1/models/nco_timing"]
+    summary: "Nco as a mixer in its harness: a frequency offset removed, the phase carried across commands; resources, timing records and pysim against RTL at five configurations"
+
   - name: systolic
     kind: block
     source: library

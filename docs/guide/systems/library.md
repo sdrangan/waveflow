@@ -4,14 +4,14 @@ parent: Waveflow Architecture
 nav_order: 0.48
 audience: python
 api: [SsrFft, SystolicEngine, SystolicEngineMem, VecUnit, MemRStream, MemWStream, Rfdc, Processor, SwFunction, CpuPlatform]
-summary: "The catalog to search before designing a block: every reusable Waveflow block, named in the words of the signal processing it does (an FFT or IFFT for OFDM, a Gram matrix HᴴH, applying an MMSE or beamforming filter, a conjugate-gradient or least-squares solve, a dot product, a matched filter, a memory read, the ADC and DAC, software on the A53), with its class, its guide page, its interfaces, and the state of its timing and resource models -- calibrated, a formula, or measured points only. What no block covers (a direct matrix inverse, Cholesky or QR, LDPC, polar or Viterbi decoding, demapping, CORDIC) is listed too, so a design names what it must build. Then how to price a point without synthesis: the formulas, the calls, and the part's capacity. The page an architecture is planned from."
+summary: "The catalog to search before designing a block: every reusable Waveflow block, named in the words of the signal processing it does (an FFT or IFFT for OFDM, a Gram matrix HᴴH, applying an MMSE or beamforming filter, a conjugate-gradient or least-squares solve, a dot product, a matched filter, a memory read, the ADC and DAC, software on the A53), with its class, its guide page, its interfaces, and the state of its timing and resource models -- calibrated, a formula, or measured points only. What no block covers (a direct matrix inverse, Cholesky or QR, LDPC, polar or Viterbi decoding, demapping, atan2) is listed too, so a design names what it must build. Then how to price a point without synthesis: the formulas, the calls, and the part's capacity. The page an architecture is planned from."
 ---
 
 # Library blocks and their models
 
 This page lists every block a design can reuse, in the words of the algorithm it computes, with how
 well its cost is known. **Reuse what is hard to build well** -- an FFT, a large complex matrix product,
-the memory adaptors, the RF converters. **Write a dedicated kernel for simple work** (an element-wise
+the memory adaptors, the RF converters, an NCO. **Write a dedicated kernel for simple work** (an element-wise
 multiply, a magnitude, a peak search, a reduction), fusing neighbouring steps: it is smaller and faster
 than a general unit, and the programmable vector unit is for when programmability itself is the
 requirement. Every block below is a kernel or a device in the words of [Kernels](kernels.md) and
@@ -36,6 +36,7 @@ Conventions](../dsp/linalg_common.md#cost-data)).
 | the **ADC and DAC** of an RFSoC | `Rfdc` (`waveflow.hw.rfdc`) | sample streams to the fabric | a block-rate sample model | the converters are hard blocks | [The RF data converter](../rf/rfdc/index.md) | [a delay through sample buffers](../../examples/rf_blk_delay/index.md); [a sounder](../../examples/rt_sounder/index.md) |
 | **play a stored waveform** to a DAC, or **capture** an ADC into memory with every loss reported | `RfShotTx`, `RfShotRx` (`waveflow.hw.rf_shot_tx`, `waveflow.hw.rf_shot_rx`) | the converter's sample stream on one side, memory and a command stream on the other | exact cycle counts at RTL (xsim 2025.1) in the examples | not measured; no records | [RfShotBuf](../rf/rfshotbuf/index.md) | [play](../../examples/rf_shot_tx/index.md), [capture](../../examples/rf_shot_rx/index.md), [a loopback](../../examples/rf_shot_loopback/index.md) |
 | **software** beside the hardware: control, scheduling, a rare path | `Processor` running `SwFunction`s (`waveflow.cpu`) | the bus, through its master | **calibrated** on the A53 at 1.2 GHz for eight kernel families (below) | area and leakage from McPAT | [Processor Model](../cpu/index.md), [Using it in a DSE](../cpu/dse.md) | [a micro-scheduler](../../examples/cpu_sched/index.md) |
+| **cos / sin** of a stream of angles; a **tone** (an oscillator for a DAC, a reference); a **mixer**: frequency translation, down- or up-conversion, frequency-offset correction, by a frequency set per command | `SinCos`, `Nco` (`waveflow.dsp.nco`), CORDIC or a quarter-wave table | `SinCos`: an angle stream in, (cos, sin) out; `Nco`: a command stream (and the data, for a mixer) in, results and a status out; `S` samples a cycle | **calibrated at RTL** at 39 configurations, every span exact (xsim 2025.1): latency the loop's depth (7 to 15 cycles), a word a cycle | **a model on the platform**: measured where its ledger has the configuration (`EXACT`), LUT and FF fitted between (about 1 % / 3.5 % mean held out); DSP and BRAM counted | [NCO and CORDIC](../dsp/nco.md) | [a mixer in its harness](../../examples/nco/index.md) |
 | **merge several clients' frames** into one stream, and so into one shared kernel; whole frames, priority or round-robin | `StreamArbiter` (`waveflow.streams`) | framed streams; the winner's index on `m_sel` | measured at RTL: 3-8 idle cycles between frames by `n_in`; pysim models it when the block names `xczu48dr_250mhz_vitis2025_1` (a lookup at 2, 4, 8 and 16 inputs, the block alone), else frames 1 cycle apart | records on the RFSoC platform at 2 and 4 inputs (lookup `EXACT`); 16 inputs measured routed, no model | [StreamArbiter](../streams/arbiter.md) | [a pool of workers](../../examples/cg_pool/index.md); [one FFT shared](../../examples/os_filterbank/index.md) |
 | **return each frame to its client**, by a side index or a header field | `StreamDemux` (`waveflow.streams`) | framed streams | a word a cycle, II = 1 | records on the RFSoC platform at 2 and 4 outputs; 16 measured routed | [StreamDemux](../streams/demux.md) | [one FFT shared](../../examples/os_filterbank/index.md) |
 | **frame a count-framed stream** (TLAST every N words), so a demux can follow an FFT | `StreamFramer` (`waveflow.streams`) | a plain word stream in, a framed one out | by construction: a word a cycle | not measured | [StreamFramer](../streams/framer.md) | -- |
@@ -59,11 +60,11 @@ one configuration: no model covers it.
 - a **direct** matrix inverse, Cholesky, LU or QR factorization, a triangular solve (the vector unit
   runs conjugate gradient, an iterative solve, as a program; a direct one is not written);
 - channel decoding: LDPC, polar, turbo, Viterbi; and soft demapping (LLRs);
-- CORDIC, square roots, logarithms, phase (`atan2`); the vector unit's divide is the one non-linear
-  operation;
+- square roots, logarithms, phase (`atan2`, CORDIC vectoring); the vector unit's divide is the one
+  non-linear operation (cos / sin and CORDIC rotation are `SinCos` and `Nco`, above);
 - sorting, a top-`k`, a sphere decoder or any tree search;
-- resampling, digital up / down conversion, NCOs (the RFSoC's converters do some of this in hard
-  blocks: [The RF data converter](../rf/rfdc/index.md)).
+- resampling and filtering for up / down conversion (the mixing is `Nco`; the RFSoC's converters do
+  some of this in hard blocks: [The RF data converter](../rf/rfdc/index.md)).
 
 For a one-off datapath of this kind, estimate before csynth with a resource model of your own: DSP and
 block RAM counted with the device rules, LUT and FF fitted on a basis you choose

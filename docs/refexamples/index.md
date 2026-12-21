@@ -49,6 +49,7 @@ A library block in a harness: how to drive it and what it costs.
 | example | what it shows | drives | checked |
 |---|---|---|---|
 | [Waveflow's FFT, at full rate](../examples/ssr_fft/index.md) | SsrFft, a full-rate streaming FFT, in its harness: tests, timing and resources at five lengths | `SsrFftTB` | pysim, csynth, xsi |
+| [An NCO mixer, correcting a frequency offset](../examples/nco/index.md) | Nco as a mixer in its harness: a frequency offset removed, the phase carried across commands; resources, timing records and pysim against RTL at five configurations | `Nco`, `NcoJob`, `nco_stimulus`, `nco_expected`, `harness` | pysim, csynth, xsi |
 | [A systolic matrix multiply, measured](../examples/systolic/index.md) | SystolicEngine in its harness, measured at RTL against its three bounds, the binding stage found from a trace | `SystolicEngine`, `SystolicEngineMem` | pysim, csynth, xsi |
 | [Toy vector programs](../examples/vecunit/index.md) | three toy programs for the programmable vector unit, checked by the assembler and bit-exact with NumPy | `VecUnit`, `VecUnitConfig` | pysim, csynth, xsi |
 | [Wrapping vendor IP: the Vitis FFT](../examples/vitis_fft/index.md) | AMD's FFT wrapped as a module and calibrated as a black box (a reference: use SsrFft) | `VitisFftFixture` | pysim, csynth, xsi |

@@ -30,6 +30,7 @@ pages:
   chest_kr: {target: "examples.chest_kr.chest:ChestEst", sketch: examples/chest_kr/chest_sketch.yaml}
   os_filterbank: {target: "examples.os_filterbank.os_filterbank:OsFilterBank"}
   ssr_fft: {target: "waveflow.dsp.ssr_fft.testbench:SsrFftTB"}
+  nco: {target: "examples.nco.nco_mixer:system"}
   rf_loopback: {target: "examples.rf_loopback.rf_loopback:rf_loopback_system"}
   rf_shot_tx: {target: "examples.rf_shot_tx.rf_shot_tx:rf_shot_tx_system"}
   rf_shot_rx: {target: "examples.rf_shot_rx.rf_shot_rx:rf_shot_rx_system"}

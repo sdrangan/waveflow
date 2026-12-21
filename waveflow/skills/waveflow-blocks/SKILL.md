@@ -1,6 +1,6 @@
 ---
 name: waveflow-blocks
-description: Use Waveflow's library blocks instead of rebuilding them -- find the right one in the catalog (systems/library.md, and its list of what no block covers), choose between a library block, a kernel of your own and software on the processor, then configure, wire, test and price it -- the streaming FFT (SsrFft -- L, reorder, inverse or direction per frame, RadixWord ports, frames by count, its harness SsrFftTB, its records on the xczu48dr platform), the systolic matrix multiply (SystolicEngine, SystolicEngineMem -- MUL, MUL_AH, GRAM, panels, the command and its rules, the bit-exact matmul model, the harness and the resource model in waveflow.linalg.cost), the stream blocks (StreamArbiter, StreamBroadcast, StreamDemux, StreamDispatch, StreamFramer, StreamPass), the calibrated processor for software beside the hardware (Processor, SwFunction, CpuReport, CpuPlatform on the A53 platform), and where VecUnit fits; never the retired blocks in waveflow/linalg/legacy. Use whenever a Waveflow design needs an FFT, a matrix product, a Gram matrix, a beamformer or a correlation, a merge, split, copy or pool of streams, or control and scheduling software, or whenever someone asks which block to use, how to drive or test a library block, or what one costs in cycles, DSP, LUT or BRAM.
+description: Use Waveflow's library blocks instead of rebuilding them -- find the right one in the catalog (systems/library.md, and its list of what no block covers), choose between a library block, a kernel of your own and software on the processor, then configure, wire, test and price it -- the streaming FFT (SsrFft -- L, reorder, inverse or direction per frame, RadixWord ports, frames by count, its harness SsrFftTB, its records on the xczu48dr platform), the systolic matrix multiply (SystolicEngine, SystolicEngineMem -- MUL, MUL_AH, GRAM, panels, the command and its rules, the bit-exact matmul model, the harness and the resource model in waveflow.linalg.cost), the NCO and CORDIC sin / cos (Nco as a tone or a mixer, SinCos -- the frequency per command, dphase, CORDIC or table, accuracy and cost), the stream blocks (StreamArbiter, StreamBroadcast, StreamDemux, StreamDispatch, StreamFramer, StreamPass), the calibrated processor for software beside the hardware (Processor, SwFunction, CpuReport, CpuPlatform on the A53 platform), and where VecUnit fits; never the retired blocks in waveflow/linalg/legacy. Use whenever a Waveflow design needs an FFT, a matrix product, a Gram matrix, a beamformer or a correlation, an oscillator, a mixer or frequency-offset correction, a sin / cos, a merge, split, copy or pool of streams, or control and scheduling software, or whenever someone asks which block to use, how to drive or test a library block, or what one costs in cycles, DSP, LUT or BRAM.
 ---
 
 # Waveflow: using the library blocks
@@ -25,6 +25,7 @@ the algorithm, each block's interfaces and how well its cost is known, *What no 
 | `SsrFft` | a streaming FFT / IFFT of length `L = 4^S` (16 to 4096), 4 complex samples a cycle | `waveflow.dsp.ssr_fft.hw` | `dsp/ssr_fft/index.md` | `examples/ssr_fft/index.md`; `examples/fft_corr/index.md`, `examples/os_filterbank/index.md` |
 | `SystolicEngine` | `C = q(A·B)`, `q(Aᴴ·B)` or the Gram matrix `q(Aᴴ·A)`, complex fixed point, operands on streams | `waveflow.linalg.systolic_engine` | `dsp/systolic/systolic_engine.md` | `examples/systolic/index.md` |
 | `SystolicEngineMem` | the same for matrices in memory, tiled over the engine | `waveflow.linalg.systolic_engine_mem` | `dsp/systolic/systolic_engine_mem.md` | `examples/systolic/index.md` |
+| `Nco`, `SinCos` | a tone, a mixer (frequency translation, offset correction) by a frequency set per command; cos / sin of an angle stream; CORDIC or a table, `S` samples a cycle | `waveflow.dsp.nco.hw` | `dsp/nco.md` | `examples/nco/index.md` |
 | stream blocks | merge, copy, route, pool, frame, buffer framed streams | `waveflow.streams` | `streams/index.md` | `examples/os_filterbank/index.md`, `examples/cg_pool/index.md` |
 | `Processor` + `SwFunction` | software beside the hardware, priced on a calibrated A53 | `waveflow.cpu` | `cpu/index.md` | `examples/cpu_sched/index.md` |
 | `VecUnit` | a programmable vector unit (see the last section) | `waveflow.vecunit.unit` | `dsp/vecunit/index.md` | `examples/vecunit_cg/index.md` |
@@ -35,7 +36,7 @@ Import from the module, not the package: `from waveflow.dsp.ssr_fft.hw import Ss
 ## The rules
 
 1. **Search the catalog before designing a block.** Reuse what is hard to build well (an FFT, a large
-   complex matrix product, the memory adaptors, the RF converters). Write a dedicated kernel for simple
+   complex matrix product, the memory adaptors, the RF converters, an NCO). Write a dedicated kernel for simple
    work -- an element-wise product, a magnitude, prefix sums, a threshold, a peak or interval search --
    fusing neighbouring steps: it is smaller and faster than a general unit. Put small, irregular,
    low-rate glue (deflation, a least-squares fit per source, track updates, scheduling) on the
@@ -44,11 +45,10 @@ Import from the module, not the package: `from waveflow.dsp.ssr_fft.hw import Ss
    headers. A block that lacks an option you need is an extension to propose (what, where, its model,
    pysim, body, tests, page), following the block itself -- not a hand-made substitute.
 3. **What no block covers** (`systems/library.md`): a direct inverse, Cholesky, LU or QR, a triangular
-   solve; LDPC, polar, turbo, Viterbi, soft demapping; CORDIC, square root, log, `atan2`; sorting,
-   top-k, tree search; resampling, DUC / DDC, NCOs. Such a step is yours to build, and its cost is
-   **unknown until a csynth probe**: say so, and name the configuration to synthesize. An NCO and a
-   CORDIC sin / cos (`SinCos`, `Nco` in `waveflow.dsp.nco`) are being built (`dsp/nco.md`): the model,
-   pysim and HLS bodies exist, csynth and the cost models do not yet.
+   solve; LDPC, polar, turbo, Viterbi, soft demapping; square root, log, `atan2`; sorting,
+   top-k, tree search; resampling and the filters of a DUC / DDC (its mixing is `Nco`). Such a step is
+   yours to build, and its cost is **unknown until a csynth probe**: say so, and name the
+   configuration to synthesize.
 4. **Never the retired blocks**: `SystolicUnit` / `SystolicCore`, `CgVectorUnit` / `CgVectorCore`
    (`waveflow/linalg/legacy/`, bodies in `waveflow/build/legacy/`), nor the archived SIMD core. They
    remain only for `studies/mimo_cg` (`dsp/legacy/index.md`).
@@ -193,6 +193,33 @@ feats, cycles, energy_pj = cdot.price({"n": 1024}, plat.cpu_config(n_cores=1))
   `cpu_sched`'s scheduler **43.1 % high**. Rank configurations by load rather than trusting absolute
   latencies of small calls. Tests: `tests/cpu/`, `tests/examples/test_cpu_sched.py`; `-m gem5` re-measures.
 
+## `Nco` and `SinCos`: oscillators and mixers
+
+Read `dsp/nco.md` first; `examples/nco/` is the block in its harness, to copy.
+
+- **Which.** `Nco(source=1)` makes a tone; `Nco(source=0)` is a mixer, its data on `s_data` and its
+  commands on `s_cmd` (two streams: they come from different sources). `SinCos` is the bare core, an
+  angle stream in and `(cos, sin)` out, with no commands. Import from `waveflow.dsp.nco.hw`.
+- **The frequency is per command**, never a build parameter: `NcoCmd(tx_id, flags, n, phase0, dphase)`.
+  The sample rate is `S` times the clock; `dphase = round(f / fs * 2**32)` for `wp` = 32, a negative
+  frequency `-dphase % 2**32`. The mixer multiplies by `exp(+j·2π·phase)`: to bring `+f` to DC, command
+  `-f`. `flags = CONTINUE_PHASE` starts where the last command left off (a tone split over commands).
+- **Configure from accuracy and cost** (the tables in `dsp/nco.md`). The table (`impl="lut"`) with
+  `datapath="multiply"` is about 4 times cheaper in LUTs than CORDIC, and spends DSPs and a BRAM a
+  lane; CORDIC spends no BRAM, and its error is about `2**(16 - n_iter)` LSBs at a 16-bit output. A
+  tone's SFDR is about `6.02·wa` dBc whichever core. `n` must be a positive multiple of `S`.
+- **Errors are fatal**: a data burst shorter than `n` (`NcoCode.TLAST_EARLY`) or a bad `n`
+  (`NcoCode.BAD_N`) answers its status and stops the block until a reset. Test both, counting statuses.
+- **Test** in its harness against the model: `NcoJob`s for the commands (and the mixer's data), then
+  `harness(nco, workload=nco_stimulus(nco, jobs))`, compared with `nco_expected(nco, jobs)` word for
+  word (`tests/dsp/nco/`).
+- **Price** with `Nco.get_rm` / `SinCos.get_rm` (or `estimate_system`): EXACT for a configuration in
+  the ledger, INTERPOLATED between. Its timing is calibrated: latency is the loop's depth (7 to 15
+  cycles), a word a cycle after it. A configuration with no timing record runs on a placeholder seed;
+  `python -m waveflow.dsp.nco.timing run` times it on a machine with Vitis.
+- **Beside the converters**: the RFSoC's hard mixer suits a fixed tuning; `Nco` is for a frequency
+  that changes per command, phase carried across bursts, or mixing in the fabric (`waveflow-rf`).
+
 ## `VecUnit`, in one paragraph
 
 `VecUnit` (`waveflow/vecunit/`, `dsp/vecunit/index.md`) is a programmable complex fixed-point vector
@@ -210,6 +237,7 @@ guide before choosing it; this skill does not teach it.
 | which block, what no block covers, pricing before code | `systems/library.md` |
 | the FFT | `dsp/ssr_fft/parameters.md`, `dsp/ssr_fft/interfaces.md`, `dsp/ssr_fft/build.md`, `dsp/ssr_fft/timing.md`, `dsp/ssr_fft/calibration.md` |
 | a matrix product | `dsp/systolic/index.md`, `dsp/systolic/systolic_theory.md`, `dsp/systolic/systolic_engine.md`, `dsp/systolic/systolic_engine_mem.md`, `dsp/linalg_common.md` |
+| a tone, a mixer, cos / sin | `dsp/nco.md`, then `examples/nco/index.md` |
 | a stream block | `streams/index.md`, then its page |
 | software on the processor | `cpu/index.md`, `cpu/scheduling.md`, `cpu/calibration.md`, `cpu/dse.md` |
 | what may be extrapolated; composing a budget | `waveflow-performance`; `resource/systems.md` |
