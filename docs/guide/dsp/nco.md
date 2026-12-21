@@ -53,3 +53,22 @@ LUT/FF fit, corrected by the nearest measured point of the same structure. Other
 ```bash
 python -m waveflow.dsp.nco.calib estimate nco s=4 datapath=cordic data_w=16 out_w=16 n_iter=12
 ```
+
+## Timing
+
+Each block's pysim loads a timing record measured at RTL for its configuration (Vivado xsim 2025.1,
+xczu48dr-ffvg1517-2-e at 4 ns, the 39 configurations of `python -m waveflow.dsp.nco.timing list`).
+Every span is exact on every configuration, the held-out lengths included. With `depth` the sample
+loop's depth in csynth's report (all at II 1):
+
+| block | first output | the rest |
+|---|---|---|
+| `SinCos` | `latency` = depth (7 to 11) after the angle | fill 0, fixed: the input paces it |
+| `Nco`, mixer | the later of `latency` = depth + 1 after the data and `start` = depth + 4 to 7 after the command | fill `nwords − 1`, status 1 after |
+| `Nco`, source | `start` = depth + 4 to 6 after the command | fill `nwords − 1`, status 1 after |
+
+A configuration with no record runs on its seed, a placeholder from the structure. Build it and read
+csynth's depth for a better guess, or time it: `python -m waveflow.dsp.nco.timing run <sweep dir>
+<label>` on a machine with Vitis. Why `SinCos`'s fill is fixed and the mixer has two bounds is
+[Pipelined bodies](../timing_model/streaming.md), *An element stage* and *Two things the first
+output waits for*.

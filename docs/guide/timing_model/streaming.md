@@ -217,6 +217,68 @@ Without `overlap`, the same three frames pay the latency every frame. Latency 5,
 results at 13, 25 and 37 sequential, against 13, 21 and 29 overlapped (`tests/hw/test_timed_phase.py`,
 `TestSeveralLoads`).
 
+## An element stage: the fill is not fitted
+
+A body that **operates on individual elements, with the processing of successive elements
+overlapping, at II = 1** -- a word in, a word out, one `while (1)` loop with no message and no length
+(the NCO's `SinCos`: an angle in, a (cos, sin) word out) -- gets three things that a loop per message
+does not:
+
+- **The fill is fixed at 0, not fitted.** Its input paces its output: the tail rule above,
+  `L.last + latency`, already ends the store when the last word is through. The measured fill is just
+  the burst's length, so a fit of it is the mean length of the calibration bursts (49 cycles on the
+  NCO's), and every shorter burst is then held for that long. Declare it fixed,
+  `TimedPhase(..., seed={"fill_time": {"intercept": 0.0}}, fixed=("fill_time",))`. A fixed span is
+  reported against its rows and kept at its seed.
+- **The latency is fitted, one constant per configuration.** It does not depend on the data. It does
+  depend on the hardware parameters: it is the loop's depth, which csynth chooses (the CORDIC's
+  iterations, the table's read). Seed it from the structure, label the seed a placeholder, and let the
+  record of each configuration replace it. On the NCO's 16 `SinCos` configurations the fit equals
+  csynth's loop depth, 7 to 11 cycles, on every one (Vitis HLS / Vivado xsim 2025.1, xczu48dr at 4 ns).
+- **`overlap` at least the latency.** At RTL a one-word burst occupies the loop for its latency, so up
+  to that many bursts are in it at once. `overlap=2` held the gate's 1- and 2-word bursts back 7 cycles;
+  `max(2, depth)` matches the RTL within a cycle. Compute such a value in a method, not an attribute
+  set in `__post_init__`: an attribute is part of the module's identity, so it moves the key its
+  records are filed under.
+
+A body that knows its length (a loop per message, `n` from its command) is the pattern above: its fill
+is its own, `ii·(nwords − 1)` with `nwords` a feature.
+
+## Two things the first output waits for
+
+A body whose first output needs two inputs -- a command and its data, say -- waits for whichever comes
+later. Declare a span from each to the store's first beat. Spans that share an end event are
+**lower bounds**: the prediction is their maximum, and each is fitted to the lower envelope of its
+rows. `pipeline` takes the load's latency as one of them. Any other span ending at the store's first
+beat is a **lead** ([Timing a composite](./composites.md), *Every task timed*): it starts at the
+latest transfer on its endpoint since the phase last ran.
+
+<!-- snippet: skip -->
+```python
+# waveflow/dsp/nco/hw.py, the mixer: the data's latency and the command's start, both lower bounds
+self.samp_phase = TimedPhase(
+    "samples", features=("nwords",),
+    spans={"latency": (self.s_data.first, self.m_out.first),
+           "start": (self.s_cmd.last, self.m_out.first),
+           "fill_time": (self.m_out.first, self.m_out.last)}, ...)
+...
+r = yield from self.samp_phase.pipeline(compute, load=self.s_data.get_array(T, n),
+                                        store=self.m_out.write_array(T, n), nwords=nw)
+```
+
+Both are needed even when one of them looks enough. Each AXI-Stream input of an HLS top has a two-word
+register slice. With commands back to back, the slice takes the next command's first data words while
+the body is still on the previous command. Measured from the data's first word, the latency then
+stretches with that wait: 21 cycles on the first command, 34 on the rest. The command's span is 18
+throughout.
+
+**The calibration workload needs rows where each bound holds.** Back-to-back commands give the
+command's rows. Commands whose data comes late give the data's: delay the data burst with
+`gap_before` long enough that the body is idle when it arrives (the NCO's `calib` adds three, 512
+cycles after the data before). Each bound is then exact where it holds. The mixer's latency fits
+csynth's depth + 1 and its start depth + 4 to 7, at all 17 configurations. A record scores a bound only
+on the rows where it held, and a fixed span only where the RTL ran shorter than its floor.
+
 ## Streaming versus block is one event
 
 A [sequential body](./block.md) is the same idea with the span starting at the input's **last** beat:
@@ -229,3 +291,4 @@ is a fact about its HLS body -- a straight-line loop per message is pipelined
 - [What a timed phase is](./timed_phases.md) -- poly's `latency` and `fill_time` on a real trace.
 - [The form of a span's model](./loops.md) -- why `fill_time` is `II·(m − 1)`.
 - [Calibrating a timed phase](./fit.md) -- fitting both spans from an RTL trace.
+- [The NCO](../dsp/nco.md) -- the element stage and the two bounds above, calibrated at 39 configurations.

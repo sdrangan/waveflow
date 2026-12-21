@@ -77,6 +77,15 @@ before (`0`, `40`, `nwords`) were wrong on every span.
   is marked `short`: its features describe the request, not what moved.
 - **Over a real grid.**  At least three values of each feature, interior points held out, nothing
   predicted outside the range it was fitted on.
+- **Not for a span the structure fixes.**  A span declared `fixed` keeps its seed: an element stage's
+  fill is 0 because its input paces its output, and the rows only show the burst lengths. A featureless
+  span is otherwise fitted to its mean, which is right only when it does not vary
+  ([Pipelined bodies](./streaming.md), *An element stage*).
+- **For a lower bound, only where it held.**  Spans ending at one event are each fitted to the lower
+  envelope of their rows, so the workload must hold each of them somewhere: back to back for one, late
+  data for the other ([Pipelined bodies](./streaming.md), *Two things the first output waits for*). The
+  record's worst residual counts a bound's other rows, and a fixed span's, only where the RTL was
+  shorter than predicted.
 
 ## Where the data comes from
 

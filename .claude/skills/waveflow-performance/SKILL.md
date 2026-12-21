@@ -101,6 +101,23 @@ span measured from a write to a later write also counts the register slice behin
 mis-charges it. Read the inputs a span depends on before its `timeout()`, so that no transfer ends
 while the span is open.
 
+**An element stage** (a body that processes individual elements, successive ones overlapping, at
+II = 1: a word in, a word out, no length known) is timed differently from a loop per message:
+
+- its fill is **fixed at 0** (`fixed=("fill_time",)`), never fitted: the input paces the output, and a
+  fit would be the mean burst length, delaying every short burst;
+- its latency is fitted, a constant per configuration (csynth's loop depth): seed it from the
+  structure, and let each configuration's record replace it;
+- `pipeline(..., overlap=k)` with `k` at least the latency, so short bursts are in flight together as
+  at RTL. Compute such derived values in a method, never an attribute set in `__post_init__`: an
+  attribute is hashed into the module's identity and moves the key its records are filed under.
+
+**A first output that waits for two inputs** (a command and its data) gets a span from each to the
+store's first beat: lower bounds, the later one decides. One alone is not enough, because the register
+slice on a top's input takes the next data early and stretches a span measured from it. The `calib`
+workload must make each bound hold somewhere: back-to-back commands, and commands whose data comes late
+(`StreamBurst.gap_before`). Both are in `timing_model/streaming.md`; the NCO is the worked case.
+
 **The worked example is `fft_corr`.** Its three stages are each calibrated alone and composed, and its
 statuses come within 0.14% of the RTL (`docs/examples/fft_corr/calibration.md`). Copy its shapes.
 `os_filterbank` does the same around a shared FFT.
