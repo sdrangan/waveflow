@@ -249,8 +249,36 @@ def fit_phase(phase, rows: list[dict], holdout=None, save: bool = True) -> dict:
             return [({f: r[f] for f in phase.features}, r["rtl"],
                      float(model.predict_feat({f: r[f] for f in phase.features}))) for r in rs]
 
-        report[span] = {"params": model.to_params(), "train": rows_of(train), "holdout": rows_of(test)}
+        entry = {"params": model.to_params(), "train": rows_of(train), "holdout": rows_of(test)}
+        if span in getattr(phase, "fixed", ()):
+            # A floor (the body's structure): a row above it is another bound's doing, not a miss.
+            entry["floor"] = True
+        elif bound:
+            # The held-out rows where this bound held test it; those where another held (above the
+            # fit) are kept apart, as are the clean training rows the envelope set aside -- there the
+            # bound is wrong only if it predicts later than the RTL.
+            def held_row(r):
+                return r["rtl"] <= float(model.predict_feat({f: r[f] for f in phase.features})) + 0.5
+
+            kept = {id(r) for r in train}
+            tested = {id(r) for r in test if held_row(r)}
+            above = [r for r in mine if id(r) not in kept and id(r) not in tested]
+            entry["holdout"] = rows_of([r for r in test if held_row(r)])
+            entry["above"] = rows_of(above)
+        report[span] = entry
     return report
+
+
+def max_abs_residual(entry: dict) -> float:
+    """A span's worst residual, in cycles, from its :func:`fit_phase` report entry: over its training
+    and held-out rows; for a floor (a fixed span) or the rows where another bound held (``above``),
+    only by how much the RTL was **shorter** than predicted -- a bound is wrong only when it is late."""
+    one_sided = entry.get("above", [])
+    two_sided = entry["train"] + entry["holdout"]
+    if entry.get("floor"):
+        one_sided, two_sided = one_sided + two_sided, []
+    return max([abs(rtl - pred) for _f, rtl, pred in two_sided]
+               + [max(0.0, pred - rtl) for _f, rtl, pred in one_sided] or [0.0])
 
 
 # ---------------------------------------------------------------------------
@@ -379,8 +407,7 @@ def phase_record(module, fits: dict, *, workload: str, part: str = "", period_ns
     phases, resid = {}, {}
     for pname, rep in fits.items():
         phases[pname] = {span: r["params"] for span, r in rep.items()}
-        resid[pname] = {span: max([abs(rtl - pred) for _f, rtl, pred in r["train"] + r["holdout"]]
-                                  or [0.0]) for span, r in rep.items()}
+        resid[pname] = {span: max_abs_residual(r) for span, r in rep.items()}
     rec = Record(key=ident.key, target="timing", source=source, cost_seconds=float(cost_seconds),
                  payload={"kind": PHASE_RECORD_KIND, "workload": workload, "context": context,
                           "phases": phases,

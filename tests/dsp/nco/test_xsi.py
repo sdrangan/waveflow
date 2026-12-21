@@ -20,9 +20,10 @@ from waveflow.dsp.nco.rtl import make
 #: The cycle the last word leaves at RTL -- the last status for the ``Nco`` gates, the last (cos, sin)
 #: word for ``SinCos`` -- on the ``test`` workload (xsim; Vitis HLS / Vivado 2025.1, xczu48dr-ffvg1517-2-e
 #: at 4 ns, 2026-12-20).  A change to a body, a pipeline's depth or a FIFO moves it.  Every sample loop is
-#: at II = 1 (csynth), its depth 10, 8, 13, 12 and 10 in this order.  ``src_cordic_s4`` was 102 until the
-#: source took a phase register a lane (plans/nco_cordic.md, 6c): its tone loop went from depth 11 to 10,
-#: so each of the four answered commands ends a cycle sooner (first status 24 -> 23, last tone word
+#: at II = 1 (csynth), its depth 10, 8, 12, 12 and 9 in this order (the reports of 2026-12-21; 6a's row
+#: had said 13 for ``mix_cordic_s1``).  ``src_cordic_s4`` was 102 until the source took a phase register
+#: a lane (plans/nco_cordic.md, 6c): its tone loop went a cycle shorter, so each of the four answered
+#: commands ends a cycle sooner (first status 24 -> 23, last tone word
 #: 96 -> 92), and the BAD_N status after them 102 -> 98.
 END_CYCLE = {
     "sincos_cordic_s1": 35,

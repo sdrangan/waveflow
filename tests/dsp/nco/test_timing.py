@@ -23,3 +23,26 @@ def test_the_calibration_runs_in_pysim(tmp_path):
         res = dag.run(BuildConfig(root_dir=tmp_path / kind, params={"synth": "check"}),
                       through="calib_golden")
         assert all(r.success for r in res.values()), {k: r.message for k, r in res.items()}
+
+
+def test_every_timed_point_finds_its_record():
+    """Each point in the timing ledger: its module, in its harness, loads the record filed for it, with
+    the ledger's numbers -- a change to what the module identity hashes (an attribute added in
+    ``__post_init__``) moves every key and leaves the records unread, which nothing else would catch."""
+    import json
+
+    from waveflow.dsp.nco.rtl import make
+    from waveflow.hw.harness import harness
+
+    pts = t.points()
+    entries = sorted(t.ledger_dir().glob("*.json"))
+    assert entries
+    for f in entries:
+        e = json.loads(f.read_text(encoding="utf-8"))
+        kind, params = pts[e["label"]][0]
+        dut = harness(make(kind, **params)[0], workload="test").dut()
+        (fitted,) = e["phase_calib"].values()                  # {phase: {span: {"params": ...}}}
+        for ph in dut.timing_phases.values():
+            got = ph._stored_params()
+            assert got is not None, f"{e['label']}: no record found under its identity"
+            assert got == {s: r["params"] for s, r in fitted[ph.name].items()}, (e["label"], ph.name)

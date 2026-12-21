@@ -1271,7 +1271,10 @@ def _narrow_bits(port, sig: str, dw: int) -> int:
     data = -(-int(port.width) // 8) * 8
     if data >= dw:
         return 0
-    return {"TDATA": data, "TKEEP": data // 8, "TSTRB": data // 8}.get(sig, 0)
+    w = {"TDATA": data, "TKEEP": data // 8, "TSTRB": data // 8}.get(sig, 0)
+    # A net whose width is not whole bytes (36 bits) has as many TKEEP bits as a narrower port
+    # (36 // 8 == 32 // 8): then that signal is not narrower, and a pad would be zero bits wide.
+    return w if w < _sig_width(sig, dw) else 0
 
 
 def _axis_ports(net: str, dw: int, drives: bool) -> list[str]:

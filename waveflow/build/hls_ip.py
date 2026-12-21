@@ -53,6 +53,17 @@ def csynth_part(solution: Path) -> str | None:
     return m.group(1).strip() if m else None
 
 
+def csynth_version(solution: Path) -> str | None:
+    """The Vitis HLS version that synthesized a solution (``syn/report/csynth.xml``'s
+    ``<ReportVersion><Version>``), or None."""
+    rpt = Path(solution) / "syn" / "report" / "csynth.xml"
+    if not rpt.is_file():
+        return None
+    m = re.search(r"<ReportVersion>\s*<Version>([^<]+)</Version>",
+                  rpt.read_text(encoding="utf-8", errors="replace"))
+    return m.group(1).strip() if m else None
+
+
 def _module_name(tcl: str) -> str:
     m = re.search(r"-module_name\s+(\S+)", tcl)
     if not m:

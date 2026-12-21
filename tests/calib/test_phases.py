@@ -111,6 +111,40 @@ def test_a_fixed_span_keeps_its_seed():
     with pytest.raises(ValueError, match="fixed span"):
         type(ph)("p", spans=ph.spans, seed={"latency": {"intercept": 1.0}}, fixed=("fill_time",))
 
+def test_a_bound_is_scored_only_where_it_held():
+    """The mixer's first sample has two lower bounds (plans/nco_cordic.md, 6b): its data's latency and
+    its command's start.  A held-out row where the other bound held is not a miss of this one, nor is a
+    fixed span's row above its floor: the worst residual counts neither (the lab's records had said 21
+    and 127 for spans that fit RTL exactly)."""
+    from waveflow.calib.phases import max_abs_residual
+    from waveflow.dsp.nco.hw import Nco, SinCos
+
+    ph = Nco(name="nco", sim=Simulation()).samp_phase
+    ph.calib_dir = None
+    back = (8, 16, 32, 48, 64, 96, 128, 160, 200)
+    rows = ([{"span": "start", "nwords": n, "rtl": 18.0, "stalled": False} for n in back]
+            + [{"span": "latency", "nwords": n, "rtl": 34.0, "stalled": False} for n in back]
+            + [{"span": "start", "nwords": n, "rtl": 509.0, "stalled": False} for n in (16, 64, 128)]
+            + [{"span": "latency", "nwords": n, "rtl": 13.0, "stalled": False} for n in (16, 64, 128)]
+            + [{"span": "fill_time", "nwords": n, "rtl": float(n - 1), "stalled": False}
+               for n in back + (16, 64, 128)])
+    rep = fit_phase(ph, rows, holdout=lambda f: f["nwords"] in (48, 200), save=False)
+    assert rep["latency"]["params"]["intercept"] == pytest.approx(13.0)
+    assert rep["start"]["params"]["intercept"] == pytest.approx(18.0)
+    assert rep["latency"]["holdout"] == [] and len(rep["latency"]["above"]) == 9
+    assert {s: max_abs_residual(r) for s, r in rep.items()} == pytest.approx(
+        {"latency": 0.0, "start": 0.0, "fill_time": 0.0})
+    # A bound predicting later than the RTL is a miss, wherever the row sits.
+    late = {**rep["latency"], "above": rep["latency"]["above"] + [({"nwords": 8}, 11.0, 13.0)]}
+    assert max_abs_residual(late) == pytest.approx(2.0)
+
+    sc = SinCos(name="sc", sim=Simulation()).samp_phase
+    sc.calib_dir = None
+    rep = fit_phase(sc, [{"span": "fill_time", "rtl": 127.0, "stalled": False},
+                         {"span": "latency", "rtl": 10.0, "stalled": False}], save=False)
+    assert rep["fill_time"]["floor"] and max_abs_residual(rep["fill_time"]) == 0.0
+
+
 @pytest.mark.parametrize("bw", [32, 64])
 def test_the_filed_parameters_are_what_the_committed_trace_fits(bw, tmp_path):
     """The fitted parameters in ``calib/w<W>/`` are reproduced from the committed traced run

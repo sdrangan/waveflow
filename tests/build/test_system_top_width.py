@@ -182,3 +182,14 @@ def test_a_view_on_a_wide_link_is_refused():
     with pytest.raises(LoweringError, match=r"stream link 'l'.*its producer is a memory-mapped view"):
         _check_net_width(iface, 512, 128, None, _end("u_k", "s_in", 512), "")
     _check_net_width(iface, 512, 128, None, _end("u_k", "s_in", 512), "in")     # the testbench: fine
+
+
+def test_a_port_a_byte_narrower_than_a_non_byte_net_pads_only_tdata():
+    """A 32-bit port on a 36-bit net (an S = 1 NCO with an 18-bit (I, Q) word, plans/nco_cordic.md
+    6b): TDATA is narrower, but TKEEP / TSTRB have 4 bits either way -- no zero-width pad."""
+    from waveflow.build.system_top import _narrow_bits
+
+    port = SimpleNamespace(kind="axis_out", width=32)
+    assert _narrow_bits(port, "TDATA", 36) == 32
+    assert _narrow_bits(port, "TKEEP", 36) == 0 and _narrow_bits(port, "TSTRB", 36) == 0
+    assert _narrow_bits(port, "TKEEP", 64) == 4                  # a whole-byte net still pads

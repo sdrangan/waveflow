@@ -178,7 +178,7 @@ class PhaseCalibStep(_SystemStep):
 
     def _file(self, config: BuildConfig, sysm, rep: dict, seconds: float) -> None:
         """One timing record per calibrated module, under its identity, with its provenance."""
-        from waveflow.build.hls_ip import csynth_part
+        from waveflow.build.hls_ip import csynth_part, csynth_version
         from waveflow.build.system_dag import rtl_rel
         from waveflow.calib.phases import phase_context, phase_record
         from waveflow.hw.hw_module import kernel_name
@@ -188,10 +188,13 @@ class PhaseCalibStep(_SystemStep):
         for mod in timed_modules(sysm):
             # A task inside a kernel was synthesized as part of that kernel's top.
             host = mod if mod.name in kernels else (_kernel_holding(sysm.dut(), mod, kernels) or mod)
-            part = csynth_part((root / rtl_rel(kernel_name(host))).parents[1]) or ""
+            sol = (root / rtl_rel(kernel_name(host))).parents[1]
+            part = csynth_part(sol) or ""
+            # The version that made the RTL: the config's when given, else the csynth report's.
+            version = config.vitis_version or csynth_version(sol) or ""
             rec, ident = phase_record(mod, rep[mod.name], workload=self.workload_digest, part=part,
                                       period_ns=float(mod.clk.period) * 1e9,
-                                      tool=f"vitis {config.vitis_version or ''}".strip(),
+                                      tool=f"vitis {version}".strip(),
                                       cost_seconds=seconds, context=phase_context(mod))
             self.store.append(rec, identity=ident)
 

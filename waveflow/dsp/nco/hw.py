@@ -190,17 +190,25 @@ class SinCos(FreeRunMod):
         # input paces the output (the pipeline's tail rule, L.last + latency), so a fit of the measured
         # fill -- the burst's length, 49 cycles on the calib bursts -- would only delay short ones. Seeds from the body's structure, placeholders until Stage 6b: the
         # CORDIC's n_iter stages plus a few for the quadrant and the requantize; the table's read and adds.
-        depth = int(self.n_iter) + 4 if self.impl == "cordic" else 6
-        #: Bursts in flight in ``run_iter``: at RTL a one-word burst occupies the loop for its latency,
-        #: so up to that many are in it at once (the lab, 6b: overlap 2 held the gate's 1- and 2-word
-        #: bursts back 7 cycles; 4 matched RTL within a cycle).  The seed's depth bounds it.
-        self._overlap = max(2, depth)
+        depth = self._depth()
         self.samp_phase = TimedPhase(
             "samples", spans={"latency": (self.s_in.first, self.m_out.first),
                               "fill_time": (self.m_out.first, self.m_out.last)},
             seed={"latency": {"intercept": float(depth)}, "fill_time": {"intercept": 0.0}},
             calib_dir=_calib_dir(), fixed=("fill_time",))
         self.add_timing_phase(self.samp_phase)
+
+    def _depth(self) -> int:
+        """The seed's depth: the CORDIC's n_iter stages plus a few for the quadrant and the requantize;
+        the table's read and adds."""
+        return int(self.n_iter) + 4 if self.impl == "cordic" else 6
+
+    def _overlap(self) -> int:
+        """Bursts in flight in ``run_iter``: at RTL a one-word burst occupies the loop for its latency,
+        so up to that many are in it at once (the lab, 6b: overlap 2 held the gate's 1- and 2-word
+        bursts back 7 cycles; 4 matched RTL within a cycle).  The seed's depth bounds it.  Computed,
+        not stored: an attribute would be hashed into the module's identity and move its record."""
+        return max(2, self._depth())
 
     def word_widths(self) -> dict[str, int]:
         """Every port's word: ``s`` of its elements."""
@@ -221,7 +229,7 @@ class SinCos(FreeRunMod):
         results leave (``overlap``: as many bursts in flight as the pipeline holds, so a run of short
         bursts is not throttled), as the free-running body does."""
         yield from self.samp_phase.pipeline(self.compute_words, load=self.s_in.get(),
-                                            store=self.m_out.write(), overlap=self._overlap)
+                                            store=self.m_out.write(), overlap=self._overlap())
 
     #: The configuration struct its body is instantiated on (``hls.render_cfg``), and its header.
     cfg_struct: ClassVar[str] = "nco_sincos_cfg"

@@ -1,0 +1,14 @@
+{
+  "key": "sin_cos-d1c285af",
+  "cls_name": "SinCos",
+  "cls_module": "waveflow.dsp.nco.hw",
+  "params": {
+    "lut_addr": 10,
+    "n_iter": 14,
+    "out_i": 1,
+    "out_w": 16,
+    "s": 1,
+    "wa": 18
+  },
+  "signature": "d1c285af9733a00827d084376ffbacbcb419fe1e13672d99361825429d7c6d12"
+}
