@@ -191,6 +191,10 @@ class SinCos(FreeRunMod):
         # fill -- the burst's length, 49 cycles on the calib bursts -- would only delay short ones. Seeds from the body's structure, placeholders until Stage 6b: the
         # CORDIC's n_iter stages plus a few for the quadrant and the requantize; the table's read and adds.
         depth = int(self.n_iter) + 4 if self.impl == "cordic" else 6
+        #: Bursts in flight in ``run_iter``: at RTL a one-word burst occupies the loop for its latency,
+        #: so up to that many are in it at once (the lab, 6b: overlap 2 held the gate's 1- and 2-word
+        #: bursts back 7 cycles; 4 matched RTL within a cycle).  The seed's depth bounds it.
+        self._overlap = max(2, depth)
         self.samp_phase = TimedPhase(
             "samples", spans={"latency": (self.s_in.first, self.m_out.first),
                               "fill_time": (self.m_out.first, self.m_out.last)},
@@ -214,9 +218,10 @@ class SinCos(FreeRunMod):
 
     def run_iter(self):
         """One burst in, its results out: the element loop, the next burst read while this one's
-        results leave (``overlap=2``), as the free-running body does."""
+        results leave (``overlap``: as many bursts in flight as the pipeline holds, so a run of short
+        bursts is not throttled), as the free-running body does."""
         yield from self.samp_phase.pipeline(self.compute_words, load=self.s_in.get(),
-                                            store=self.m_out.write(), overlap=2)
+                                            store=self.m_out.write(), overlap=self._overlap)
 
     #: The configuration struct its body is instantiated on (``hls.render_cfg``), and its header.
     cfg_struct: ClassVar[str] = "nco_sincos_cfg"
@@ -278,6 +283,14 @@ def sincos_expected(blk: SinCos, angles: list[np.ndarray]) -> list[np.ndarray]:
 
 
 # --------------------------------------------------------------------------- Nco
+#: The idle cycles before a late data burst in the mixer's ``calib`` workload, counted from the driver's
+#: previous data burst -- which, back to back, the driver sends well ahead of the body: so long enough
+#: for the body to finish the commands queued before it (the 200-sample one included, at the slowest
+#: swept configuration) and wait for the data.  256 left the first late command's data early at
+#: n_iter = 18 in pysim.
+LATE_DATA_GAP = 512
+
+
 @dataclass(frozen=True)
 class NcoJob:
     """One command as intended: its fields and, for the mixer, its data (a structured complex array
@@ -289,6 +302,9 @@ class NcoJob:
     cont: bool = False
     data: np.ndarray | None = None
     sent: int | None = None
+    #: Idle cycles before this command's data burst (the mixer): data that comes after the body is
+    #: ready for it, so the first sample waits for the data, not the command.
+    data_gap: int = 0
 
     @property
     def n_sent(self) -> int:
@@ -363,16 +379,23 @@ class Nco(FreeRunMod):
         core = int(self.n_iter) + 4 if (self.impl == "cordic" or
                                         (not self.is_source and self.datapath == "cordic")) else 6
         depth = core + (4 if (not self.is_source and self.datapath == "multiply") else 0)
+        # The mixer's first sample waits for two things, each a lower bound (TimedPhase.lower_bounds):
+        # its data (``latency``, from the data's first word) and its command (``start``, from the
+        # command's last word: the body reads the command, writes the response, then the data).  Both
+        # are needed at RTL: each input port has HLS's two-word register slice, so when commands come
+        # back to back the next data's first words are taken while the body is still on the previous
+        # command, and ``latency`` alone would stretch with that wait (plans/nco_cordic.md, 6b).
         fill = {"fill_time": (self.m_out.first, self.m_out.last)}
+        start = {"start": (self.s_cmd.last, self.m_out.first)}
+        seed = {"start": {"intercept": float(depth if self.is_source else depth + 5), "nwords": 0.0},
+                "fill_time": {"intercept": -1.0, "nwords": 1.0}}
         if self.is_source:
-            spans = {"start": (self.s_cmd.last, self.m_out.first), **fill}
+            spans = {**start, **fill}
         else:
-            spans = {"latency": (self.s_data.first, self.m_out.first), **fill}
-        lat = next(iter(spans))
+            spans = {"latency": (self.s_data.first, self.m_out.first), **start, **fill}
+            seed["latency"] = {"intercept": float(depth), "nwords": 0.0}
         self.samp_phase = TimedPhase(
-            "samples", spans=spans, features=("nwords",),
-            seed={lat: {"intercept": float(depth), "nwords": 0.0},
-                  "fill_time": {"intercept": -1.0, "nwords": 1.0}}, calib_dir=_calib_dir())
+            "samples", spans=spans, features=("nwords",), seed=seed, calib_dir=_calib_dir())
         self.status_phase = TimedPhase(
             "status", spans={"status_time": (self.m_out.last, self.m_status.first)},
             seed={"status_time": {"intercept": 1.0}}, calib_dir=_calib_dir())
@@ -465,10 +488,17 @@ class Nco(FreeRunMod):
         def data(n):
             return cx.make_complex(rng.integers(-lim, lim, n), rng.integers(-lim, lim, n), dfmt)
 
+        gaps: dict[int, int] = {}
         if kind == "calib":
+            # Back to back (the command's lead holds the first sample: the data is already there), then,
+            # for the mixer, three whose data comes LATE_DATA_GAP cycles after the data before it, when
+            # the body is waiting for it (the data's latency holds it):
+            # each bound needs rows where it is the one that binds.
             lengths = (8, 16, 32, 48, 64, 96, 128, 160, 200)
+            late = () if self.is_source else (16, 64, 128)
             spec = [(100 + i, n * s, 0x01000000 * (i + 1), 0x00A3D70A * (i + 1), False, None)
-                    for i, n in enumerate(lengths)]
+                    for i, n in enumerate(lengths + late)]
+            gaps = {100 + len(lengths) + i: LATE_DATA_GAP for i in range(len(late))}
         else:
             spec = [(1, 4 * s, 0x10000000, 0x0147AE14, False, None),
                     (2, 1 * s, 0, 0x7FFFFFFF, False, None),
@@ -477,7 +507,7 @@ class Nco(FreeRunMod):
             spec += [(5, 8 * s, 0, 0x01000000, False, 3 * s if s > 1 else 3)] if not self.is_source \
                 else [(5, s + 1 if s > 1 else 0, 0, 1, False, None)]
             spec += [(6, 2 * s, 0, 0x02000000, False, None)]           # never answered
-        return [NcoJob(tx, n, p0, dp, c, None if self.is_source else data(n), sent)
+        return [NcoJob(tx, n, p0, dp, c, None if self.is_source else data(n), sent, gaps.get(tx, 0))
                 for tx, n, p0, dp, c, sent in spec]
 
     def workload(self, kind: str = "test") -> dict:
@@ -495,7 +525,8 @@ def nco_stimulus(blk: Nco, jobs: list[NcoJob]) -> dict:
         return {"s_cmd": cmds}
     w = blk.word_widths()["s_data"]
     data = [StreamBurst(np.asarray(write_array(j.data[: j.n_sent], elem_type=blk.data_t, word_bw=w),
-                                   dtype=np.uint64), True) for j in jobs if j.n_sent > 0]
+                                   dtype=np.uint64), True, gap_before=j.data_gap)
+            for j in jobs if j.n_sent > 0]
     return {"s_cmd": cmds, "s_data": data}
 
 

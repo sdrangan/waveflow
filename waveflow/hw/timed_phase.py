@@ -359,6 +359,9 @@ class TimedPhase:
 
         The phase must declare two spans: one from the load endpoint's ``first`` to the store
         endpoint's ``first`` (the latency), one from the store's ``first`` to its ``last`` (the fill);
+        and may declare **leads**, spans from another endpoint's event to the store's ``first`` -- a
+        command the body read before the load (the store then starts when the latency and every lead
+        allow; each is a lower bound, fitted to the rows where it held the store back);
         ``load`` and ``store`` must be on those endpoints -- the declaration and the call are checked
         against each other.  The waits (the plan's Pattern 2): every time is a real event plus a
         prediction, never backdated::
@@ -391,14 +394,17 @@ class TimedPhase:
                             f"store=ep.write_array(T, n) / write_schema(T)")
         if len(loads) > 1 or overlap:
             return (yield from self._pipeline_many(compute, loads, store, int(overlap), feats))
-        lat, fill = self._pipeline_spans(load.ep, store.ep)
+        lat, fill, leads = self._pipeline_spans(load.ep, store.ep)
         env, per = self.owner.env, self._period(store.ep)
         pred = self.predict(**feats)
         t_lat, t_fill = pred[lat] * per, pred[fill] * per
+        starts = self._lead_starts(leads)
+        due_leads = max((t + pred[ld] * per for ld, (_s, _i, t) in starts.items()), default=0.0)
 
         lx = yield from load.ep.begin_read(pending_ok=True)
         y = store.check(compute(load.decode(lx.data)))
-        yield _until(env, lx.first + t_lat - per)          # the store's first beat a cycle later
+        # The store's first beat a cycle after begin: when the load's latency and every lead allow.
+        yield _until(env, max(lx.first + t_lat, due_leads) - per)
         sx = yield from store.ep.begin(y)
         # The load ends when its last word is read -- delivered, and a word a cycle after the first --
         # which frees its words' room then, not when the store is done.
@@ -419,7 +425,30 @@ class TimedPhase:
             self.name, fill, occ, (store.ep.name, sx.index, "first", sx.first), dict(feats), pred[fill],
             end=(store.ep.name, sx.index, "last", sx.last), actual=(sx.last - sx.first) / per,
             stalled=stalled or (sx.last - sx.first) / per > pred[fill] + 1e-6, short=short))
+        for ld, (start, index, t0) in starts.items():
+            self.records.append(PhaseRecord(
+                self.name, ld, occ, (start.ep.name, index, start.edge, t0), dict(feats), pred[ld],
+                end=(store.ep.name, sx.index, "first", sx.first), actual=(sx.first - t0) / per,
+                stalled=stalled or (sx.first - t0) / per > pred[ld] + 1e-6, short=short))
         return PipelineResult(y, lx, sx)
+
+    def _lead_starts(self, leads) -> dict:
+        """``{lead: (start event, transfer index, time)}``: each lead span's start, the latest transfer
+        on its endpoint since this phase last ran (:meth:`produce`'s rule), marked used."""
+        starts = {}
+        for lead in leads:
+            start = self.spans[lead][0]
+            log = start.ep.xfer_log
+            used = self._used.get(start.ep.name, -1)
+            if not log or log[-1][0] <= used:
+                raise RuntimeError(
+                    f"phase {self.name!r}: span {lead!r} starts at {start!r}, but '{start.ep.name}' "
+                    f"has no transfer since this phase last ran")
+            index, first, last, _n, _st = log[-1]
+            starts[lead] = (start, index, first if start.edge == "first" else last)
+        for start, index, _t in starts.values():
+            self._used[start.ep.name] = index
+        return starts
 
     def _pipeline_many(self, compute, loads, store, overlap: int, feats: dict):
         """:meth:`pipeline` with several loads, or overlapped (*overlap* stores in flight)."""
@@ -544,19 +573,7 @@ class TimedPhase:
         leads, fill = self._produce_spans(phys)
         env, per = self.owner.env, self._period(phys)
         pred = self.predict(**feats)
-        starts = {}
-        for lead in leads:
-            start = self.spans[lead][0]
-            log = start.ep.xfer_log
-            used = self._used.get(start.ep.name, -1)
-            if not log or log[-1][0] <= used:
-                raise RuntimeError(
-                    f"phase {self.name!r}: span {lead!r} starts at {start!r}, but '{start.ep.name}' "
-                    f"has no transfer since this phase last ran")
-            index, first, last, _n, _st = log[-1]
-            starts[lead] = (start, index, first if start.edge == "first" else last)
-        for start, index, _t in starts.values():
-            self._used[start.ep.name] = index
+        starts = self._lead_starts(leads)
         due = max(t + pred[lead] * per for lead, (_s, _i, t) in starts.items())
 
         yield _until(env, due - per)                         # the first beat a cycle after begin
@@ -595,23 +612,25 @@ class TimedPhase:
                 f"{self.spans!r}")
         return lead, fill[0]
 
-    def _pipeline_spans(self, load_ep, store_ep) -> tuple[str, str]:
-        """The (latency, fill) span names, found by their events; refuses a call whose endpoints are
-        not the declaration's."""
+    def _pipeline_spans(self, load_ep, store_ep) -> tuple[str, str, list[str]]:
+        """The (latency, fill, leads) span names, found by their events; refuses a call whose endpoints
+        are not the declaration's.  The latency runs from the load's ``first`` to the store's ``first``,
+        the fill from the store's ``first`` to its ``last``; a **lead** is any other span ending at the
+        store's ``first``, from an event on another endpoint (a command read before the load: the
+        store waits for it too, each a lower bound, as :meth:`produce`'s leads)."""
         lat = [s for s, (a, b) in self.spans.items()
-               if a.edge == "first" and b.edge == "first" and b.ep is not a.ep]
+               if a.ep is load_ep and a.edge == "first" and b.ep is store_ep and b.edge == "first"]
         fill = [s for s, (a, b) in self.spans.items()
-                if a.edge == "first" and b.edge == "last" and a.ep is b.ep]
-        if len(self.spans) != 2 or len(lat) != 1 or len(fill) != 1:
-            raise RuntimeError(
-                f"phase {self.name!r}: pipeline() needs two spans -- (load.first, store.first) and "
-                f"(store.first, store.last); it declares {self.spans!r}")
-        (la, lb), (fa, _fb) = self.spans[lat[0]], self.spans[fill[0]]
-        if la.ep is not load_ep or lb.ep is not store_ep or fa.ep is not store_ep:
+                if a.ep is store_ep and a.edge == "first" and b.ep is store_ep and b.edge == "last"]
+        leads = [s for s, (a, b) in self.spans.items()
+                 if b.ep is store_ep and b.edge == "first" and a.ep is not load_ep and a.ep is not store_ep]
+        if len(lat) != 1 or len(fill) != 1 or len(self.spans) != 2 + len(leads):
             raise RuntimeError(
                 f"phase {self.name!r}: pipeline(load on '{load_ep.name}', store on '{store_ep.name}') "
-                f"does not match its declared spans {self.spans!r}")
-        return lat[0], fill[0]
+                f"does not match its declared spans {self.spans!r}: it needs two spans -- "
+                f"(load.first, store.first) and (store.first, store.last) -- and optional leads "
+                f"(another endpoint's event, store.first)")
+        return lat[0], fill[0], leads
 
 
 def _is_writer(ep) -> bool:

@@ -270,6 +270,83 @@ class TestPattern2:
             next(gen)
 
 
+@dataclass
+class _CmdDoubler(FreeRunMod):
+    """Pattern 2 with a lead: a one-word command read first, then the burst; the results start when the
+    data's latency (5) and the command's lead (10 after its last word) both allow."""
+
+    clk: Clock = field(default_factory=lambda: Clock(freq=1.0))
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.s_cmd = StreamIFSlave(name=f"{self.name}_s_cmd", sim=self.sim, bitwidth=64)
+        self.s_in = StreamIFSlave(name=f"{self.name}_s_in", sim=self.sim, bitwidth=64)
+        self.m_out = StreamIFMaster(name=f"{self.name}_m_out", sim=self.sim, bitwidth=64)
+        for ep in (self.s_cmd, self.s_in, self.m_out):
+            self.add_endpoint(ep)
+        self.phase = TimedPhase(
+            "loop", spans={"latency": (self.s_in.first, self.m_out.first),
+                           "start": (self.s_cmd.last, self.m_out.first),
+                           "fill_time": (self.m_out.first, self.m_out.last)},
+            seed={"latency": {"intercept": 5.0}, "start": {"intercept": 10.0},
+                  "fill_time": {"intercept": 7.0}})
+        self.add_timing_phase(self.phase)
+
+    def run_iter(self):
+        yield from self.s_cmd.get()
+        yield from self.phase.pipeline(lambda w: w * 2, load=self.s_in.get(nwords_max=8),
+                                       store=self.m_out.write())
+
+
+def _cmd_harness(data_at: float):
+    sim = Simulation()
+    env = sim.env
+    dut = _CmdDoubler(name="dut", sim=sim)
+    drv_c = StreamIFMaster(name="drv_c", sim=sim, bitwidth=64)
+    drv_d = StreamIFMaster(name="drv_d", sim=sim, bitwidth=64)
+    snk = StreamIFSlave(name="snk", sim=sim, bitwidth=64, queue_size=64)
+    for name, m, sl in (("c", drv_c, dut.s_cmd), ("d", drv_d, dut.s_in), ("o", dut.m_out, snk)):
+        f = StreamIF(name=name, sim=sim, bitwidth=64, clk=Clock(freq=1.0), depth=16)
+        f.bind("master", m)
+        f.bind("slave", sl)
+
+    def cmd():
+        yield from drv_c.write(np.asarray([1], dtype=np.uint64))
+
+    def data():
+        yield env.timeout(data_at)
+        yield from drv_d.write(np.asarray(range(8), dtype=np.uint64))
+
+    def sink():
+        yield from snk.get()
+
+    for g in (cmd(), data(), sink()):
+        env.process(g)
+    env.process(dut._run_iter_forever())
+    env.run(until=200)
+    return dut
+
+
+class TestPipelineLeads:
+    """A lead (another endpoint's event to the store's first) holds the store back as a lower bound;
+    each record is marked stalled where the other bound held the store, and the lead and the latency
+    are both lower bounds of the phase."""
+
+    def test_early_data_waits_for_the_command(self):
+        dut = _cmd_harness(data_at=0.0)
+        recs = {r.span: r for r in dut.phase.records}
+        cmd_last = dut.s_cmd.xfer_log[0][2]
+        assert recs["start"].end[3] == cmd_last + 10.0 and not recs["start"].stalled
+        assert recs["latency"].stalled                   # the command held it, not the data
+        assert dut.phase.lower_bounds == {"latency", "start"}
+
+    def test_late_data_waits_for_its_latency(self):
+        dut = _cmd_harness(data_at=40.0)
+        recs = {r.span: r for r in dut.phase.records}
+        assert recs["latency"].actual == 5.0 and not recs["latency"].stalled
+        assert recs["start"].stalled
+
+
 class TestPipelineResult:
     def test_the_result_carries_y_and_both_transfers(self):
         dut, _ = _pipe_harness([list(range(8))])

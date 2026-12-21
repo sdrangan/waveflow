@@ -414,6 +414,12 @@ class BurstStamp(NamedTuple):
     wait for room (back-pressure)."""
 
 
+def _held(stamp, clk) -> bool:
+    """Whether a burst was delivered after its nominal last word (back-pressure), to within a
+    millionth of a cycle: the two times are sums of periods, equal up to rounding when nothing held it."""
+    return stamp[2] > stamp[1] + 1e-6 / clk.freq
+
+
 @dataclass(eq=False)
 class Xfer:
     """One transfer on one endpoint -- one message -- with its two events (``plans/pipelined_ops.md``).
@@ -759,7 +765,7 @@ class QueuedTransferIFSlave(InterfaceEndpoint):
                 yield self.env.timeout(target - self.env.now)
         last = max(self.env.now, first)
         self._last_beat = last
-        self._log_xfer((self.nread - 1, first, last, nwords, s[2] > s[1]))
+        self._log_xfer((self.nread - 1, first, last, nwords, _held(s, self.interface.clk)))
 
     def begin_read(self, pending_ok: bool = False) -> ProcessGen[Xfer]:
         """The first half of a read (``plans/pipelined_ops.md``): the next burst, its words in hand, at
@@ -790,7 +796,7 @@ class QueuedTransferIFSlave(InterfaceEndpoint):
             if first > self.env.now:
                 yield self.env.timeout(first - self.env.now)
             x = Xfer(self, self.nread, words, int(words.shape[0]), first, stamp,
-                     stalled=stamp.delivered > stamp.nominal)
+                     stalled=_held(stamp, self.interface.clk))
         else:
             p = self.pending_burst
             first = max(p[1], asked)
@@ -816,7 +822,7 @@ class QueuedTransferIFSlave(InterfaceEndpoint):
                 raise RuntimeError(f"'{self.name}': the burst delivered is not the one taken begun -- "
                                    f"the stream's transfers are out of order")
             x.stamp = BurstStamp(*self.burst_stamps.popleft())
-            x.stalled = x.stamp.delivered > x.stamp.nominal
+            x.stalled = _held(x.stamp, self.interface.clk)
         # The last word's read: when the burst was delivered -- or, with *charge_beats*, no earlier than
         # a word a cycle after the first.  A time, possibly past: the body may end the read later than
         # it happened, and the event is when it happened.
@@ -1546,7 +1552,7 @@ class StreamIF(QueuedTransferIF):
             # A writer's first beat is one cycle after its transfer starts (as the reader's first word
             # is, with no wire latency): the handshake an RTL trace shows.
             m._log_xfer((slave.nwritten - 1, t0 + 1.0 / self.clk.freq, stamp[2], int(words.shape[0]),
-                         stamp[2] > stamp[1]))
+                         _held(stamp, self.clk)))
 
     # -- the non-blocking write ------------------------------------------------------------------
     #
@@ -2042,7 +2048,7 @@ class StreamIFMaster(TypedCodecMixin, QueuedTransferIFMaster):
             raise RuntimeError(f"'{self.name}': end() of a transfer this endpoint did not begin")
         ticket, x._ticket = x._ticket, None
         x.stamp = BurstStamp(*(yield from self.interface._end_write(ticket)))
-        x.stalled = x.stamp.delivered > x.stamp.nominal
+        x.stalled = _held(x.stamp, self.interface.clk)
         x._last = x.stamp.delivered
         if self.xfer_log is not None:
             self._log_xfer((x.index, x.first, x._last, x.nwords, x.stalled))

@@ -115,7 +115,13 @@ def test_mixer_calib_workload_runs(kw):
     sysm, got = _run(Nco, kind="calib", **kw)
     _same(got, sysm.dut().golden("calib"))
     assert all(c == NcoCode.OK for _, c in _codes(got["m_status"]))
-    assert len(got["m_status"]) == 9
+    assert len(got["m_status"]) == 12                     # nine back to back, three with late data
+    # Each of the first sample's two bounds binds somewhere: the command on the back-to-back
+    # commands (the data already in), the data's latency on the three late ones.
+    recs = sysm.dut().samp_phase.records
+    held = {sp: [not r.stalled for r in recs if r.span == sp] for sp in ("start", "latency")}
+    assert held["latency"][-3:] == [True] * 3 and not any(held["start"][-3:])
+    assert any(held["start"][:9])
 
 
 # ------------------------------------------------------------------------------------ codegen
