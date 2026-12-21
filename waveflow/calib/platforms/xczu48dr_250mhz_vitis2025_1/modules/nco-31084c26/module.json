@@ -1,0 +1,20 @@
+{
+  "key": "nco-31084c26",
+  "cls_name": "Nco",
+  "cls_module": "waveflow.dsp.nco.hw",
+  "params": {
+    "data_i": 1,
+    "data_w": 12,
+    "gain_comp": 1,
+    "lut_addr": 10,
+    "n_iter": 14,
+    "out_i": 1,
+    "out_w": 12,
+    "s": 1,
+    "shift": 0,
+    "source": 0,
+    "wa": 18,
+    "wp": 32
+  },
+  "signature": "31084c2682fd4d9d978e056d7fbf74b2275018ab3af9c8387dac975d0c12a7a9"
+}

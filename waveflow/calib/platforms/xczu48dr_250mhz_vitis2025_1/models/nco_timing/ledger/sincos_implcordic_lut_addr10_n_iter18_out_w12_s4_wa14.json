@@ -1,0 +1,132 @@
+{
+ "label": "sincos_implcordic_lut_addr10_n_iter18_out_w12_s4_wa14",
+ "point": [
+  "sincos",
+  {
+   "s": 4,
+   "impl": "cordic",
+   "out_w": 12,
+   "wa": 14,
+   "n_iter": 18,
+   "lut_addr": 10
+  }
+ ],
+ "where": "sweep",
+ "top": "sincos_cordic_s4",
+ "csynth": {
+  "lut": 13624,
+  "ff": 3469,
+  "dsp": 0,
+  "bram": 0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "target_ns": 4.0,
+  "clock_ns": 2.877,
+  "ii": 1
+ },
+ "csynth_rebuilt": true,
+ "seconds": 42.5,
+ "phase_calib": {
+  "nco_sincos": {
+   "samples": {
+    "latency": {
+     "params": {
+      "intercept": 11.0
+     },
+     "train": [
+      [
+       {},
+       11.0,
+       11.0
+      ],
+      [
+       {},
+       11.0,
+       11.0
+      ],
+      [
+       {},
+       11.0,
+       11.0
+      ],
+      [
+       {},
+       11.0,
+       11.0
+      ],
+      [
+       {},
+       11.0,
+       11.0
+      ],
+      [
+       {},
+       11.0,
+       11.0
+      ],
+      [
+       {},
+       11.0,
+       11.0
+      ],
+      [
+       {},
+       11.0,
+       11.0
+      ]
+     ],
+     "holdout": [],
+     "missing": []
+    },
+    "fill_time": {
+     "params": {
+      "intercept": 0.0
+     },
+     "train": [
+      [
+       {},
+       1.0,
+       0.0
+      ],
+      [
+       {},
+       7.0,
+       0.0
+      ],
+      [
+       {},
+       15.0,
+       0.0
+      ],
+      [
+       {},
+       31.0,
+       0.0
+      ],
+      [
+       {},
+       47.0,
+       0.0
+      ],
+      [
+       {},
+       63.0,
+       0.0
+      ],
+      [
+       {},
+       95.0,
+       0.0
+      ],
+      [
+       {},
+       127.0,
+       0.0
+      ]
+     ],
+     "holdout": [],
+     "missing": []
+    }
+   }
+  }
+ }
+}

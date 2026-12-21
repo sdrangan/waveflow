@@ -1,0 +1,20 @@
+{
+  "key": "nco-56a1162d",
+  "cls_name": "Nco",
+  "cls_module": "waveflow.dsp.nco.hw",
+  "params": {
+    "data_i": 1,
+    "data_w": 12,
+    "gain_comp": 1,
+    "lut_addr": 12,
+    "n_iter": 16,
+    "out_i": 1,
+    "out_w": 16,
+    "s": 4,
+    "shift": 0,
+    "source": 0,
+    "wa": 18,
+    "wp": 32
+  },
+  "signature": "56a1162dfd4bae90d2fe3e945ceade2339b444cfc8af9da8285a5616f930f81b"
+}

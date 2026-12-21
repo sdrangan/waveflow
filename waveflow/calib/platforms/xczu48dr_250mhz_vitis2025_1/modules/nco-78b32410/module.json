@@ -1,0 +1,20 @@
+{
+  "key": "nco-78b32410",
+  "cls_name": "Nco",
+  "cls_module": "waveflow.dsp.nco.hw",
+  "params": {
+    "data_i": 1,
+    "data_w": 16,
+    "gain_comp": 1,
+    "lut_addr": 10,
+    "n_iter": 10,
+    "out_i": 1,
+    "out_w": 16,
+    "s": 1,
+    "shift": 0,
+    "source": 1,
+    "wa": 18,
+    "wp": 32
+  },
+  "signature": "78b32410689e3c14209cedd5ea2d574c67eb1d51488d0dfec8b58a218a5e60d4"
+}

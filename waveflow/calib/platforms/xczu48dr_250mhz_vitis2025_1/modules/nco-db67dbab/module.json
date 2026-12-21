@@ -1,0 +1,20 @@
+{
+  "key": "nco-db67dbab",
+  "cls_name": "Nco",
+  "cls_module": "waveflow.dsp.nco.hw",
+  "params": {
+    "data_i": 1,
+    "data_w": 16,
+    "gain_comp": 1,
+    "lut_addr": 10,
+    "n_iter": 18,
+    "out_i": 1,
+    "out_w": 16,
+    "s": 1,
+    "shift": 0,
+    "source": 0,
+    "wa": 18,
+    "wp": 32
+  },
+  "signature": "db67dbab0ebc4c8c7c1e9763bf10e0c61873b81358721d49620771e2f234d7a9"
+}

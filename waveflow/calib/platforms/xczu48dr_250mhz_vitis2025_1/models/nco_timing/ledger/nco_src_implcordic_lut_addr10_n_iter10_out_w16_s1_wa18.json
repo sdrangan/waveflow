@@ -1,0 +1,238 @@
+{
+ "label": "nco_src_implcordic_lut_addr10_n_iter10_out_w16_s1_wa18",
+ "point": [
+  "nco_src",
+  {
+   "s": 1,
+   "impl": "cordic",
+   "out_w": 16,
+   "n_iter": 10,
+   "lut_addr": 10,
+   "wa": 18
+  }
+ ],
+ "where": "sweep",
+ "top": "nco_src_cordic_s1",
+ "csynth": {
+  "lut": 2777,
+  "ff": 1127,
+  "dsp": 0,
+  "bram": 0,
+  "part": "xczu48dr-ffvg1517-2-e",
+  "target_ns": 4.0,
+  "clock_ns": 2.742,
+  "ii": 1
+ },
+ "csynth_rebuilt": false,
+ "seconds": 8.5,
+ "phase_calib": {
+  "nco": {
+   "samples": {
+    "start": {
+     "params": {
+      "nwords": 0.0,
+      "intercept": 12.0
+     },
+     "train": [
+      [
+       {
+        "nwords": 8
+       },
+       12.0,
+       12.0
+      ],
+      [
+       {
+        "nwords": 16
+       },
+       12.0,
+       12.0
+      ],
+      [
+       {
+        "nwords": 32
+       },
+       12.0,
+       12.0
+      ],
+      [
+       {
+        "nwords": 64
+       },
+       12.0,
+       12.0
+      ],
+      [
+       {
+        "nwords": 96
+       },
+       12.0,
+       12.0
+      ],
+      [
+       {
+        "nwords": 128
+       },
+       12.0,
+       12.0
+      ],
+      [
+       {
+        "nwords": 160
+       },
+       12.0,
+       12.0
+      ]
+     ],
+     "holdout": [
+      [
+       {
+        "nwords": 48
+       },
+       12.0,
+       12.0
+      ],
+      [
+       {
+        "nwords": 200
+       },
+       12.0,
+       12.0
+      ]
+     ],
+     "missing": []
+    },
+    "fill_time": {
+     "params": {
+      "nwords": 1.0,
+      "intercept": -1.0
+     },
+     "train": [
+      [
+       {
+        "nwords": 8
+       },
+       7.0,
+       7.0
+      ],
+      [
+       {
+        "nwords": 16
+       },
+       15.0,
+       15.0
+      ],
+      [
+       {
+        "nwords": 32
+       },
+       31.0,
+       31.0
+      ],
+      [
+       {
+        "nwords": 64
+       },
+       63.0,
+       63.0
+      ],
+      [
+       {
+        "nwords": 96
+       },
+       95.0,
+       95.0
+      ],
+      [
+       {
+        "nwords": 128
+       },
+       127.0,
+       127.0
+      ],
+      [
+       {
+        "nwords": 160
+       },
+       159.0,
+       159.0
+      ]
+     ],
+     "holdout": [
+      [
+       {
+        "nwords": 48
+       },
+       47.0,
+       47.0
+      ],
+      [
+       {
+        "nwords": 200
+       },
+       199.0,
+       199.0
+      ]
+     ],
+     "missing": []
+    }
+   },
+   "status": {
+    "status_time": {
+     "params": {
+      "intercept": 1.0
+     },
+     "train": [
+      [
+       {},
+       1.0,
+       1.0
+      ],
+      [
+       {},
+       1.0,
+       1.0
+      ],
+      [
+       {},
+       1.0,
+       1.0
+      ],
+      [
+       {},
+       1.0,
+       1.0
+      ],
+      [
+       {},
+       1.0,
+       1.0
+      ],
+      [
+       {},
+       1.0,
+       1.0
+      ],
+      [
+       {},
+       1.0,
+       1.0
+      ],
+      [
+       {},
+       1.0,
+       1.0
+      ],
+      [
+       {},
+       1.0,
+       1.0
+      ]
+     ],
+     "holdout": [],
+     "missing": []
+    }
+   }
+  }
+ }
+}
