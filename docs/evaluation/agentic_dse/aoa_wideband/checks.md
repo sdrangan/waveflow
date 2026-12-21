@@ -162,3 +162,32 @@ realistic data it loses its lead, because its edge search grows bands into the s
 What follows for the reference algorithm: a Hann (or better) window; nulling a track's direction over a guard
 band wider than its own, so its spill cannot open new tracks; and edges estimated against the known spill --
 the nominal band convolved with the window's response -- rather than by where the power falls to the noise.
+
+## 7. Spatial separation with oracle directions, one frame at a time
+
+`oracle_sep.py`, 2026-12-21. A different architecture: estimate a small set of path directions `A`, separate
+each frame `Y` (16 x 256) into path coefficients `Z = G Y` with `G = (A^H A)^-1 A^H`, and read each
+direction's spectrum from its row. Under noise alone `z_i ~ CN(0, (G G^H)_ii)`, so `x_i = |z_i|^2 / (G G^H)_ii`
+is `Exp(1)`, and `Exp(1 + P_i / (G G^H)_ii)` with a path of per-element power `P_i`: exactly the model of
+Ali's paper, per direction. Here the directions are the oracle's (the true paths), the data the time-domain
+waveforms through a Hann window, one 20 ms scene, and the estimate the clipped subtraction
+`max(|z_i|^2 - (G G^H)_ii, 0)` with **no averaging**: one frame, one bin.
+
+| `A` | strong emitters (20 to 45 dB): mean estimate / true | weak emitters (1 to 13 dB) |
+|---|---|---|
+| every path active anywhere in the frame (12 to 14 directions) | 0.21 to 0.40 | 0.9 to 12 |
+| per bin, only the emitters whose band (+-2 bins) covers it (0 to 5 directions) | 1.03 to 1.05 | 1.03 to 1.14 |
+
+**`A` has to be per bin.** With one `A` for the whole band, 12 to 14 directions in a 16-element array make
+`A^H A` nearly singular: the regularization shrinks the estimates of the strong emitters by 4 to 7 dB and the
+noise swamps the weak ones. With only the directions present in each bin -- 0 to 5 here -- the estimates are
+unbiased (a 140 kHz emitter, covering parts of two bins, reads 0.72). So `G` depends on frequency: piecewise
+constant over the segments where the set of active directions is constant, which in practice has to be
+estimated too (a first pass with every direction, the supports from it, a refit per segment).
+
+One frame, one bin, the estimate scatters by +-10 dB around the truth -- a single exponential sample -- which
+the averaging and the per-direction interval search are for.
+
+![Oracle directions, A per bin: the clipped one-frame estimate of six emitters' power, against their nominal tiles](images/oracle_sep.png)
+
+![The same with one A for the whole band](images/oracle_sep_wholeband.png)
