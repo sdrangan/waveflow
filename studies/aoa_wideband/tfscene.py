@@ -113,7 +113,8 @@ def gen_scene(cfg: SceneConfig = SceneConfig(), rng: np.random.Generator | None 
         j = np.argmax(pw0, axis=1)
         az0 = np.array([_front_deg(PHI[i, s][jj]) for i, jj in zip(idx, j)])
         idx = idx[np.abs(az0) <= cfg.az_max]
-    noise_w = 10 ** (rp.NOISE_DBM / 10) * 1e-3          # over the whole band fs
+    # the pool's noise floor (7 dB noise figure) over the whole band fs
+    noise_w = 10 ** ((-174.0 + 10 * np.log10(cfg.fs) + 7.0) / 10) * 1e-3
     df, n_fft = cfg.df, cfg.n_fft
 
     n = rng.poisson(cfg.rate * cfg.tmax)
@@ -149,7 +150,9 @@ def gen_scene(cfg: SceneConfig = SceneConfig(), rng: np.random.Generator | None 
             inr_db=10 * np.log10(pw.sum()),             # per element per bin inside the band, all paths
             az=_front_deg(ph[i]), el=float(np.rad2deg(ep[i])),  # strongest path, as the array sees it
         ))
-    em = pd.DataFrame(rows)
+    cols = ["t0", "t1", "fc", "bw", "fl", "fh", "dof", "k0", "k1", "f0", "f1", "pos", "pt_dbm", "n_paths",
+            "inr_db", "az", "el"]
+    em = pd.DataFrame(rows, columns=cols)
     em["k1"] = np.maximum(em.k1, em.k0 + 1)
     return Scene(cfg, em, paths)
 
@@ -311,6 +314,27 @@ def render(scene: Scene, rng: np.random.Generator, k_range: tuple | None = None,
         for j in [j for j in wav if e.k1.iloc[j] + 2 <= k]:
             del wav[j]                                              # done with it
         yield k, X
+
+
+def expected_power(scene: Scene, j: int, n_real: int = 16, rng: np.random.Generator | None = None, margin: int = 2):
+    """E|S_j[k, f]|^2 for emitter j alone, by averaging n_real independent renderings of its waveform (no
+    noise): its expected power per frame and bin through the receiver's FFT, roll-off, filter skirts, window
+    spill and partial frames included. Returns (k_lo, P) with P (n_frames_j, n_fft) for frames
+    k_lo .. k_lo + n_frames_j - 1. The array response is u_j(f) (signatures), so emitter j's contribution
+    to the expected covariance at (k, f) is P[k, f] u_j(f) u_j(f)^H, exactly, multipath included."""
+    rng = np.random.default_rng() if rng is None else rng
+    cfg, e = scene.cfg, scene.emitters
+    one = Scene(cfg, e.iloc[[j]].reset_index(drop=True), [scene.paths[j]])
+    k_lo = max(0, int(e.k0.iloc[j]) - margin)
+    k_hi = min(cfg.n_frames, int(e.k1.iloc[j]) + margin)
+    P = np.zeros((k_hi - k_lo, cfg.n_fft))
+    # render the scalar waveform's FFT: a one-path emitter at broadside with unit amplitude, element 0
+    flat = dict(phi=np.zeros(1), eps=np.zeros(1), tau=np.zeros(1), alpha=np.ones(1, complex), pw=np.ones(1))
+    one_flat = Scene(cfg, one.emitters, [flat])
+    for _ in range(n_real):
+        for k, X in render(one_flat, rng, (k_lo, k_hi), noise=False):
+            P[k - k_lo] += np.abs(X[:, 0]) ** 2
+    return k_lo, P / n_real
 
 
 def power_map(scene: Scene, rng: np.random.Generator) -> np.ndarray:
