@@ -1,0 +1,36 @@
+{
+ "scene": "munich",
+ "tower_height": 25.0,
+ "dist_range": [
+  150.0,
+  700.0
+ ],
+ "gnb_height": 40.0,
+ "candidates": 300,
+ "per_sector": 100,
+ "kept": 299,
+ "max_paths": 12,
+ "max_keep": 24,
+ "solver": {
+  "max_depth": 5,
+  "max_num_paths_per_src": 400,
+  "samples_per_src": 100000,
+  "synthetic_array": true,
+  "los": true,
+  "specular_reflection": true,
+  "diffuse_reflection": false,
+  "refraction": true,
+  "diffraction": true,
+  "edge_diffraction": true,
+  "diffraction_lit_region": true,
+  "seed": 42
+ },
+ "versions": {
+  "sionna-rt": "2.2.1",
+  "mitsuba": "3.9.1",
+  "drjit": "1.5.0",
+  "numpy": "2.5.3"
+ },
+ "trace_seconds": 54.2,
+ "threads": 2
+}

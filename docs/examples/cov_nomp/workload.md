@@ -59,6 +59,25 @@ added: a pool file and an entry in `workload.POOLS`.
 The Munich pool is Sionna RT's Munich scene, traced by `python -m examples.cov_nomp.munich_pool` (1,200
 candidates, 433 kept, about 6 minutes on 2 CPU threads; Sionna RT 2.2).
 
+## Persistent interferers
+
+The neighbour UEs change with their schedulers, slot by slot. Real uplink interference usually has a steadier
+part too: another gNB's downlink landing in our uplink (dynamic TDD, a misaligned operator, atmospheric
+ducting), or another system on a mast. It is elevated, fixed, often line of sight between masts, and lasts
+hundreds of slots. Without it the interference has no part that past slots predict, and an estimate kept for
+later slots is worth little. `NrConfig(n_persist=...)` adds such interferers; there are none by default.
+
+| | value |
+|---|---|
+| positions | masts 25 m up, traced to our site: Denver 300 m to 2 km (all line of sight, 1 path); Munich 150 to 700 m (98% line of sight, 4 paths at the median) -- `python -m examples.cov_nomp.tower_pool --scene=...`, under a minute each |
+| band | a fixed contiguous range of RBs each, its length uniform over 48 to 273 |
+| on and off | a two-state Markov chain: on 400 slots, off 200 at the mean |
+| power | per-element INR per subcarrier uniform over -5 to 15 dB, plus a slow drift while on: 2 dB standard deviation, correlation time 200 slots |
+
+They draw from their own random stream, so adding them leaves the neighbour UEs, the schedules and the noise
+as they were. With three of them on Denver (1,000 slots, seed 1), 51% of jobs see one, and the rank of
+`Q - I` reaches 4 in 5.9% of jobs, more than `K_max` = 3 covers.
+
 ## What the jobs hold
 
 200 slots of each scene, seed 1 (`python -m examples.cov_nomp.figures`):
@@ -78,5 +97,5 @@ is how many directions each interferer brings.
 ## Regenerating it
 
 `examples/cov_nomp/workload.py`: `NrConfig` holds every parameter above (cells, UEs, the INR range, loads,
-allocation lengths, persistence, the subband size, the scene); `generate(cfg, n_slots, seed)` returns the UEs,
+allocation lengths, persistence, the subband size, the scene, the persistent interferers); `generate(cfg, n_slots, seed)` returns the UEs,
 the slots and the jobs, each job its slot, subband, `R`, `Q` and interferers. Everything is seeded.

@@ -51,3 +51,20 @@ def test_golden_quality(jobs):
     assert d / nil < 0.1                             # Denver, 1-RB jobs: about 0.065
     assert dg / nil > 3 * d / nil                    # Newton is worth most of it
     assert empty > 0 and spurious <= max(2, 0.03 * empty)   # P_FA = 0.01 a job
+
+
+def test_persistent_interferers_leave_the_rest_unchanged(jobs):
+    # the masts draw from their own stream: the neighbour UEs' schedules and the jobs' noise are as before,
+    # and a job's truth gains exactly the masts on over its RB
+    cfg, slots, js = jobs
+    cfg_p = wl.NrConfig(n_persist=3, persist_on_slots=1e9, persist_off_slots=1.0)    # always on
+    ues, slots_p, js_p = wl.generate(cfg_p, n_slots=8, seed=3)
+    masts = [i for i, u in enumerate(ues) if u.cell == -1]
+    assert len(masts) == 3
+    assert [s.alloc for s in slots_p] == [s.alloc for s in slots]
+    assert all(set(s.pers) == set(masts) for s in slots_p)
+    assert len(js_p) == len(js)
+    more = [np.trace(jp.Q - j.Q).real for j, jp in zip(js, js_p)]
+    assert min(more) >= -1e-9
+    on = [any(i in masts for i in jp.ues) for jp in js_p]
+    assert any(on) and all(m > 0 for m, o in zip(more, on) if o)

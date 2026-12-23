@@ -1,0 +1,36 @@
+{
+ "scene": "denver",
+ "tower_height": 25.0,
+ "dist_range": [
+  300.0,
+  2000.0
+ ],
+ "gnb_height": 40.0,
+ "candidates": 300,
+ "per_sector": 100,
+ "kept": 294,
+ "max_paths": 2,
+ "max_keep": 24,
+ "solver": {
+  "max_depth": 3,
+  "max_num_paths_per_src": 100,
+  "samples_per_src": 100000,
+  "synthetic_array": true,
+  "los": true,
+  "specular_reflection": true,
+  "diffuse_reflection": false,
+  "refraction": true,
+  "diffraction": false,
+  "edge_diffraction": false,
+  "diffraction_lit_region": true,
+  "seed": 42
+ },
+ "versions": {
+  "sionna-rt": "2.2.1",
+  "mitsuba": "3.9.1",
+  "drjit": "1.5.0",
+  "numpy": "2.5.3"
+ },
+ "trace_seconds": 25.9,
+ "threads": 2
+}

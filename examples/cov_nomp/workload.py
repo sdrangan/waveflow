@@ -20,12 +20,21 @@ The schedulers. Each slot, each neighbouring cell and our own cell draw a load a
 RB allocations (lengths log-uniform over alloc_rbs) to randomly chosen UEs; an allocation is kept into the
 next slot with probability persist, so interference lasts several slots.
 
+The persistent interferers (n_persist of them, none by default). Base-station-like sources -- another gNB's
+downlink in our uplink (dynamic TDD, a misaligned operator, atmospheric ducting), or another system on a
+mast -- at masts traced to our site (tower_pool.py: 25 m up, farther than the UEs). Each occupies a fixed
+contiguous band of RBs (length uniform over persist_band_rbs), switches on and off as a two-state Markov chain
+(mean dwell persist_on_slots on, persist_off_slots off), and while on its per-element INR per subcarrier is
+its nominal draw over persist_inr_db plus a slow drift (an AR(1) in dB, persist_drift_db standard deviation,
+persist_drift_slots correlation time). Drawn from their own random stream, so adding them leaves the
+neighbour UEs, the schedules and the noise as they were.
+
 The jobs. Each aligned subband of sb_rbs RBs that our cell left wholly unused in a slot is a job: its
 16 x 16 sample covariance R over sb_rbs x 12 subcarriers x 14 symbols, and the truth -- exact here, the
 interference being synchronized -- Q = I + (1/L) sum over the subband's subcarriers f and the interferers
 e active on them of u_e(f) u_e(f)^H (times the fraction of the slot's symbols e transmits on f: all of them).
 
-    python -m examples.cov_nomp.workload [--slots=200] [--seed=1] [--scene=denver|munich]
+    python -m examples.cov_nomp.workload [--slots=200] [--seed=1] [--scene=denver|munich] [--persist=3]
 """
 from __future__ import annotations
 
@@ -41,6 +50,8 @@ from examples.aoa_detect.array import steering
 HERE = Path(__file__).resolve().parent
 #: The scenes: their ray-traced pools (rt_pool's format).
 POOLS = {"denver": rp.POOL_FILE, "munich": HERE / "data" / "munich_pool.npz"}
+#: Their masts (tower_pool.py).
+TOWERS = {s: HERE / "data" / f"{s}_towers.npz" for s in POOLS}
 
 N = 16
 N_RB = 273
@@ -63,11 +74,18 @@ class NrConfig:
     az_max: float = 60.0
     sector: int = 0
     scene: str = "denver"            #: the ray-traced pool: "denver" or "munich" (POOLS)
+    n_persist: int = 0               #: persistent (mast) interferers
+    persist_inr_db: tuple = (-5.0, 15.0)   #: their nominal per-element INR per subcarrier, uniform
+    persist_band_rbs: tuple = (48, 273)    #: the band each occupies (RBs), its length uniform
+    persist_on_slots: float = 400.0  #: mean dwell on (slots)
+    persist_off_slots: float = 200.0 #: mean dwell off (slots)
+    persist_drift_db: float = 2.0    #: power drift while on, standard deviation (dB)
+    persist_drift_slots: float = 200.0     #: and its correlation time (slots)
 
 
 @dataclass
 class Ue:
-    cell: int
+    cell: int                        #: its neighbouring cell; -1 for a persistent (mast) interferer
     pos: int
     inr_db: float
     phi: np.ndarray
@@ -92,17 +110,19 @@ class Slot:
     k: int
     own_used: np.ndarray             #: (N_RB,) bool
     alloc: dict = field(default_factory=dict)   #: ue index -> (rb0, rb1)
+    pers: dict = field(default_factory=dict)    #: persistent interferer index -> (rb0, rb1, power factor)
 
 
 _POOLS = {}
 
 
-def load_pool(scene: str):
-    """(pool, phi, eps): the scene's pool and every path's direction in each sector's frame."""
-    if scene not in _POOLS:
-        p = rp.load(str(POOLS[scene]))
-        _POOLS[scene] = (p, *p.path_directions())
-    return _POOLS[scene]
+def load_pool(scene: str, towers: bool = False):
+    """(pool, phi, eps): the scene's pool (or its masts) and every path's direction in each sector's frame."""
+    path = (TOWERS if towers else POOLS)[scene]
+    if path not in _POOLS:
+        p = rp.load(str(path))
+        _POOLS[path] = (p, *p.path_directions())
+    return _POOLS[path]
 
 
 def front_deg(phi: float) -> float:
@@ -113,24 +133,60 @@ def front_deg(phi: float) -> float:
     return float(np.rad2deg(az))
 
 
-def make_ues(cfg: NrConfig, rng) -> list:
-    pool, PHI, EPS = load_pool(cfg.scene)
+def _in_view(cfg: NrConfig, pool, PHI) -> np.ndarray:
+    """The positions whose strongest path into our sector is within +-az_max."""
     s = cfg.sector
     idx = np.flatnonzero(pool.valid[:, s].any(axis=1))
     pw0 = np.where(pool.valid[idx, s], np.abs(pool.a[idx, s]) ** 2, -1)
     j = np.argmax(pw0, axis=1)
     az0 = np.array([front_deg(PHI[i, s][jj]) for i, jj in zip(idx, j)])
-    idx = idx[np.abs(az0) <= cfg.az_max]
+    return idx[np.abs(az0) <= cfg.az_max]
+
+
+def _source(cell, p, inr_db, pool, PHI, EPS, s) -> Ue:
+    v = pool.valid[p, s]
+    a = pool.a[p, s][v]
+    scale = 10 ** (inr_db / 10) / np.sum(np.abs(a) ** 2)
+    return Ue(cell, int(p), inr_db, PHI[p, s][v], EPS[p, s][v], pool.tau[p, s][v],
+              scale * np.abs(a) ** 2, a * np.sqrt(scale))
+
+
+def make_ues(cfg: NrConfig, rng) -> list:
+    pool, PHI, EPS = load_pool(cfg.scene)
+    idx = _in_view(cfg, pool, PHI)
     ues = []
     for c in range(cfg.n_cells):
         for p in rng.choice(idx, cfg.ues_per_cell, replace=False):
-            v = pool.valid[p, s]
-            a = pool.a[p, s][v]
-            inr_db = cfg.snr_target_db - rng.uniform(*cfg.delta_db)
-            scale = 10 ** (inr_db / 10) / np.sum(np.abs(a) ** 2)
-            ues.append(Ue(c, int(p), inr_db, PHI[p, s][v], EPS[p, s][v], pool.tau[p, s][v],
-                          scale * np.abs(a) ** 2, a * np.sqrt(scale)))
+            ues.append(_source(c, p, cfg.snr_target_db - rng.uniform(*cfg.delta_db), pool, PHI, EPS, cfg.sector))
     return ues
+
+
+def make_persistent(cfg: NrConfig, rng) -> list:
+    """The persistent interferers: masts in our sector's view, each with its nominal INR."""
+    if cfg.n_persist == 0:
+        return []
+    pool, PHI, EPS = load_pool(cfg.scene, towers=True)
+    idx = _in_view(cfg, pool, PHI)
+    return [_source(-1, p, rng.uniform(*cfg.persist_inr_db), pool, PHI, EPS, cfg.sector)
+            for p in rng.choice(idx, cfg.n_persist, replace=False)]
+
+
+def persistent_schedule(cfg: NrConfig, ues: list, slots: list, rng) -> None:
+    """Fill each slot's `pers`: the persistent interferers on, their band and power factor."""
+    srcs = [i for i, u in enumerate(ues) if u.cell == -1]
+    rho = np.exp(-1.0 / cfg.persist_drift_slots)
+    p_on = cfg.persist_on_slots / (cfg.persist_on_slots + cfg.persist_off_slots)
+    for i in srcs:
+        n = int(rng.integers(cfg.persist_band_rbs[0], cfg.persist_band_rbs[1] + 1))
+        r0 = int(rng.integers(0, N_RB - n + 1))
+        on = rng.random() < p_on
+        drift = rng.normal(0, cfg.persist_drift_db)
+        for sl in slots:
+            if on:
+                sl.pers[i] = (r0, r0 + n, 10 ** (drift / 10))
+            drift = rho * drift + np.sqrt(1 - rho ** 2) * rng.normal(0, cfg.persist_drift_db)
+            if rng.random() < 1.0 / (cfg.persist_on_slots if on else cfg.persist_off_slots):
+                on = not on
 
 
 def _fill(load, rng, alloc_rbs, keep=()):
@@ -154,7 +210,7 @@ def _fill(load, rng, alloc_rbs, keep=()):
 
 def schedule(cfg: NrConfig, ues: list, n_slots: int, rng) -> list:
     """Per slot: our cell's used RBs, and the neighbouring cells' allocations (UE -> RB range)."""
-    by_cell = {c: [i for i, u in enumerate(ues) if u.cell == c] for c in range(cfg.n_cells)}
+    by_cell = {c: [i for i, u in enumerate(ues) if u.cell == c] for c in range(cfg.n_cells)}   # masts: cell -1
     prev = {}
     slots = []
     for k in range(n_slots):
@@ -198,13 +254,15 @@ def make_jobs(cfg: NrConfig, ues: list, slots: list, rng) -> list:
             Y = (rng.standard_normal((SYM, len(sc), N)) + 1j * rng.standard_normal((SYM, len(sc), N))) / np.sqrt(2)
             Q = np.eye(N, dtype=complex)
             act, frac = [], []
-            for i, (a0, a1) in sl.alloc.items():
+            srcs = [(i, a0, a1, 1.0) for i, (a0, a1) in sl.alloc.items()] + \
+                   [(i, a0, a1, gn) for i, (a0, a1, gn) in sl.pers.items()]
+            for i, a0, a1, gn in srcs:
                 lo, hi = max(a0 * SC, sc[0]), min(a1 * SC, sc[-1] + 1)
                 if hi <= lo:
                     continue
                 on = np.arange(lo, hi) - sc[0]
                 x = (rng.standard_normal((SYM, len(on))) + 1j * rng.standard_normal((SYM, len(on)))) / np.sqrt(2)
-                Ui = U[i][lo:hi]                                            # (n_on, 16)
+                Ui = U[i][lo:hi] * np.sqrt(gn)                              # (n_on, 16)
                 Y[:, on] += x[:, :, None] * Ui[None]
                 Q += np.einsum("fi,fj->ij", Ui, Ui.conj()) * SYM / L
                 act.append(i)
@@ -218,6 +276,10 @@ def generate(cfg: NrConfig = NrConfig(), n_slots: int = 200, seed: int = 1):
     rng = np.random.default_rng(seed)
     ues = make_ues(cfg, rng)
     slots = schedule(cfg, ues, n_slots, rng)
+    if cfg.n_persist:                 # their own stream: the rest of the workload is unchanged
+        prng = np.random.default_rng([seed, 7])
+        ues = ues + make_persistent(cfg, prng)
+        persistent_schedule(cfg, ues, slots, prng)
     return ues, slots, make_jobs(cfg, ues, slots, rng)
 
 
@@ -228,7 +290,8 @@ if __name__ == "__main__":
     scene = next((a.split("=")[1] for a in args if a.startswith("--scene=")), "denver")
     seed = int(next((a.split("=")[1] for a in args if a.startswith("--seed=")), 1))
     t0 = time.time()
-    cfg = NrConfig(scene=scene)
+    n_persist = int(next((a.split("=")[1] for a in args if a.startswith("--persist=")), 0))
+    cfg = NrConfig(scene=scene, n_persist=n_persist)
     ues, slots, jobs = generate(cfg, n_slots, seed)
     per_slot = np.bincount([j.slot for j in jobs], minlength=n_slots)
     n_int = np.array([len(j.ues) for j in jobs])
@@ -243,4 +306,10 @@ if __name__ == "__main__":
     print("interferers per job 0..6:", np.round(np.bincount(n_int, minlength=7)[:7] / len(jobs) * 100, 1), "%")
     print("rank(Q - I) above 0.1, 0..6:", np.round(np.bincount(rank, minlength=7)[:7] / len(jobs) * 100, 1), "%")
     print(f"strongest eigenvalue of Q - I (dB): 10/50/90th {np.round(10 * np.log10(np.percentile(lam[lam[:, 0] > 0.1, 0], [10, 50, 90])), 1)}")
+    if n_persist:
+        pers = [i for i, u in enumerate(ues) if u.cell == -1]
+        on = np.array([[i in sl.pers for i in pers] for sl in slots])
+        print("persistent:", ", ".join(f"INR {ues[i].inr_db:.0f} dB, {len(ues[i].pw)} paths, on {on[:, k].mean():.0%}"
+                                       f" ({np.sum(np.diff(on[:, k].astype(int)) != 0)} switches)" for k, i in enumerate(pers)))
+        print(f"jobs with a persistent interferer: {np.mean([any(ues[i].cell == -1 for i in j.ues) for j in jobs]):.0%}")
     print(f"{time.time() - t0:.0f} s")

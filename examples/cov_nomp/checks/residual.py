@@ -23,7 +23,7 @@ re-estimated: the budget curve.  Also: detection of a real miss -- the true out-
 lambda_max(P_perp (Q - I) P_perp) -- against its size, each score at 1% false alarm on RBs with nothing
 missed.
 
-    python -m examples.cov_nomp.checks.residual [--slots=40] [--scene=denver] [--group=8]
+    python -m examples.cov_nomp.checks.residual [--slots=40] [--scene=denver] [--group=8] [--persist=0] [--ue_persist=0.7]
 """
 from __future__ import annotations
 
@@ -140,9 +140,11 @@ def main():
     args = dict(a.lstrip("-").split("=") for a in sys.argv[1:])
     n_slots = int(args.get("slots", 40))
     group = int(args.get("group", 8))
-    cfg = wl.NrConfig(scene=args.get("scene", "denver"))
+    cfg = wl.NrConfig(scene=args.get("scene", "denver"), n_persist=int(args.get("persist", 0)),
+                      persist=float(args.get("ue_persist", wl.NrConfig.persist)))
     _, _, jobs = wl.generate(cfg, n_slots, int(args.get("seed", 1)))
-    print(f"{cfg.scene}: {len(jobs)} RB jobs over {n_slots} slots")
+    print(f"{cfg.scene}: {len(jobs)} RB jobs over {n_slots} slots; {cfg.n_persist} persistent interferers, "
+          f"UE allocations kept with probability {cfg.persist}")
     # fresh fits of every RB, and pooled fits of each slot's groups
     groups = {}
     for i, j in enumerate(jobs):
