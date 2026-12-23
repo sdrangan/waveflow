@@ -81,16 +81,17 @@ class Scene:
     paths: list = field(default_factory=list)  #: per emitter: dict of phi, eps, tau, alpha, pw (per path)
 
 
-_POOL = None
+_POOLS = {}
 
 
-def _pool():
-    global _POOL
-    if _POOL is None:
-        p = rp.load()
+def _pool(path: str | None = None):
+    """The ray-traced pool (Denver's by default; any file of rt_pool's format, e.g. the Munich pool)."""
+    key = str(path or rp.POOL_FILE)
+    if key not in _POOLS:
+        p = rp.load(key)
         phi, eps = p.path_directions()
-        _POOL = (p, phi, eps)
-    return _POOL
+        _POOLS[key] = (p, phi, eps)
+    return _POOLS[key]
 
 
 def _front_deg(phi: float) -> float:

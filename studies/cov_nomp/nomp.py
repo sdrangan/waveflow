@@ -19,7 +19,7 @@ log-likelihood by L [x - 1 - ln x] at the best power, x(a) = (a^H M a) / (a^H W 
 
 Work is counted per job (complex multiply-accumulates, Newton steps, grid evaluations) for the workload model.
 
-    python studies/cov_nomp/nomp.py [--slots=100] [--seed=1]
+    python studies/cov_nomp/nomp.py [--slots=100] [--seed=1] [--scene=denver|munich] [--kmax=3]
 """
 from __future__ import annotations
 
@@ -213,11 +213,13 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     n_slots = int(next((a.split("=")[1] for a in args if a.startswith("--slots=")), 100))
     seed = int(next((a.split("=")[1] for a in args if a.startswith("--seed=")), 1))
-    cfg = nj.NrConfig()
+    scene = next((a.split("=")[1] for a in args if a.startswith("--scene=")), "denver")
+    kmax = int(next((a.split("=")[1] for a in args if a.startswith("--kmax=")), 3))
+    cfg = nj.NrConfig(pool=None if scene == "denver" else str(Path(__file__).with_name("data") / f"{scene}_pool.npz"))
     ues, slots, jobs = nj.generate(cfg, n_slots, seed)
     L = cfg.sb_rbs * nj.SC * nj.SYM
-    est = Nomp()
-    grid_only = Nomp(Params(newton_max=0, refine_rounds=0, refine_newton=0))
+    est = Nomp(Params(k_max=kmax))
+    grid_only = Nomp(Params(k_max=kmax, newton_max=0, refine_rounds=0, refine_newton=0))
     rows = []
     t0 = time.time()
     for jb in jobs:
@@ -227,20 +229,20 @@ if __name__ == "__main__":
         g = grid_only.run(jb.R, L)
         # the best 3-path description of the truth itself: the same estimator on Q with a tiny threshold
         # and generous refinement (an approximation to the optimal K-path fit)
-        best = Nomp(Params(newton_max=20, refine_rounds=3, refine_newton=5)).run(jb.Q, 10 ** 6, k_max=3, thr=1e-6)
+        best = Nomp(Params(newton_max=20, refine_rounds=3, refine_newton=5)).run(jb.Q, 10 ** 6, k_max=kmax, thr=1e-6)
         rows.append(dict(slot=jb.slot, rank=rank, n_int=len(jb.ues),
                          nil_d1=nil[0], nil_d2=nil[1],
                          nomp_d1=log_eig_dist(jb.Q, r.Q())[0], nomp_d2=log_eig_dist(jb.Q, r.Q())[1],
                          grid_d1=log_eig_dist(jb.Q, g.Q())[0], grid_d2=log_eig_dist(jb.Q, g.Q())[1],
-                         best3_d1=log_eig_dist(jb.Q, best.Q())[0], best3_d2=log_eig_dist(jb.Q, best.Q())[1],
+                         bestK_d1=log_eig_dist(jb.Q, best.Q())[0], bestK_d2=log_eig_dist(jb.Q, best.Q())[1],
                          k=r.work.directions, newton=r.work.newton_steps, cmac=r.work.cmac,
                          grid=r.work.grid_evals, steer=r.work.steer_evals, inv=r.work.inversions))
     df = pd.DataFrame(rows)
     print(f"{len(jobs)} jobs over {n_slots} slots, L = {L}; {time.time() - t0:.0f} s")
 
     def norm(d):
-        return pd.Series({c: d[f"{c}_d1"].sum() / d.nil_d1.sum() for c in ("nomp", "grid", "best3")} |
-                         {f"{c} (d2)": d[f"{c}_d2"].sum() / d.nil_d2.sum() for c in ("nomp", "grid", "best3")} |
+        return pd.Series({c: d[f"{c}_d1"].sum() / d.nil_d1.sum() for c in ("nomp", "grid", "bestK")} |
+                         {f"{c} (d2)": d[f"{c}_d2"].sum() / d.nil_d2.sum() for c in ("nomp", "grid", "bestK")} |
                          {"jobs": len(d)})
     print("\nnormalized distance to the truth (0 exact, 1 reporting nothing), d1 = sum|ln lambda|, d2 = sum ln^2:")
     cols = [norm(df).rename("all")] + [norm(d).rename(f"rank {k}") for k, d in df.groupby("rank") if k > 0]

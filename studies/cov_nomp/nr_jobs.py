@@ -25,7 +25,7 @@ The jobs. Each aligned subband of sb_rbs RBs that our cell left wholly unused in
 interference being synchronized -- Q = I + (1/L) sum over the subband's subcarriers f and the interferers
 e active on them of u_e(f) u_e(f)^H (times the fraction of the slot's symbols e transmits on f: all of them).
 
-    python studies/cov_nomp/nr_jobs.py [--slots=200] [--seed=1]
+    python studies/cov_nomp/nr_jobs.py [--slots=200] [--seed=1] [--scene=denver|munich]
 """
 from __future__ import annotations
 
@@ -59,6 +59,7 @@ class NrConfig:
     sb_rbs: int = 4                  #: RBs a job (subband)
     az_max: float = 60.0
     sector: int = 0
+    pool: str | None = None          #: the ray-traced pool file (None: Denver's; data/munich_pool.npz: Munich)
 
 
 @dataclass
@@ -91,7 +92,7 @@ class Slot:
 
 
 def make_ues(cfg: NrConfig, rng) -> list:
-    pool, PHI, EPS = ts._pool()
+    pool, PHI, EPS = ts._pool(cfg.pool)
     s = cfg.sector
     idx = np.flatnonzero(pool.valid[:, s].any(axis=1))
     pw0 = np.where(pool.valid[idx, s], np.abs(pool.a[idx, s]) ** 2, -1)
@@ -202,9 +203,10 @@ if __name__ == "__main__":
     import time
     args = sys.argv[1:]
     n_slots = int(next((a.split("=")[1] for a in args if a.startswith("--slots=")), 200))
+    scene = next((a.split("=")[1] for a in args if a.startswith("--scene=")), "denver")
     seed = int(next((a.split("=")[1] for a in args if a.startswith("--seed=")), 1))
     t0 = time.time()
-    cfg = NrConfig()
+    cfg = NrConfig(pool=None if scene == "denver" else str(Path(__file__).with_name("data") / f"{scene}_pool.npz"))
     ues, slots, jobs = generate(cfg, n_slots, seed)
     per_slot = np.bincount([j.slot for j in jobs], minlength=n_slots)
     n_int = np.array([len(j.ues) for j in jobs])
