@@ -2,7 +2,6 @@
 title: Agentic design-space exploration
 parent: Evaluation
 nav_order: 4
-has_children: true
 summary: "Whether an agent explores a hardware design space better with Waveflow's simulator than with the traditional tools alone. Preliminary: the simulator gives the RTL's answers on whole designs (on the systolic core v2, the paper's three designs identical in every count and block-error rate, the delay p99 within 10 cycles) for about a two-hundredth of the cost; the same optimizer finds the best design with 2.4 to 3.4 times less tool time; and in 44 pilot runs every agent found the optimum, the Waveflow arm with 1.1 to 3.5 times less tool time, for under a dollar a run. The scored study is next, and the replay makes it cheap to run at scale."
 ---
 

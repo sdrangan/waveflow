@@ -19,7 +19,7 @@ log-likelihood by L [x - 1 - ln x] at the best power, x(a) = (a^H M a) / (a^H W 
 
 Work is counted per job (complex multiply-accumulates, Newton steps, grid evaluations) for the workload model.
 
-    python studies/cov_nomp/nomp.py [--slots=100] [--seed=1] [--scene=denver|munich] [--kmax=3]
+    python -m examples.cov_nomp.golden [--slots=100] [--seed=1] [--scene=denver|munich] [--kmax=3]
 """
 from __future__ import annotations
 
@@ -207,15 +207,14 @@ def log_eig_dist(Q, Qh):
 if __name__ == "__main__":
     import time
     import pandas as pd
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import nr_jobs as nj
+    from examples.cov_nomp import workload as nj
 
     args = sys.argv[1:]
     n_slots = int(next((a.split("=")[1] for a in args if a.startswith("--slots=")), 100))
     seed = int(next((a.split("=")[1] for a in args if a.startswith("--seed=")), 1))
     scene = next((a.split("=")[1] for a in args if a.startswith("--scene=")), "denver")
     kmax = int(next((a.split("=")[1] for a in args if a.startswith("--kmax=")), 3))
-    cfg = nj.NrConfig(pool=None if scene == "denver" else str(Path(__file__).with_name("data") / f"{scene}_pool.npz"))
+    cfg = nj.NrConfig(scene=scene)
     ues, slots, jobs = nj.generate(cfg, n_slots, seed)
     L = cfg.sb_rbs * nj.SC * nj.SYM
     est = Nomp(Params(k_max=kmax))

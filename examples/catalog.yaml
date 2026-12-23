@@ -76,6 +76,16 @@ entries:
     checked: [pysim, csynth, xsi, sionna]
     summary: "emitters on C channels, searched and tracked on shared units, where the detection delay depends on queueing"
 
+  - name: cov_nomp
+    kind: showcase
+    dir: examples/cov_nomp
+    page: docs/examples/cov_nomp/index.md
+    patterns: [ray-traced-channel]
+    uses: []
+    tests: [tests/examples/test_cov_nomp_golden.py]
+    checked: []
+    summary: "interference covariance on NR uplink jobs by a non-coherent Newtonized OMP: workload, golden, regret metric"
+
   - name: chest_kr
     kind: showcase
     dir: examples/chest_kr

@@ -25,7 +25,7 @@ The jobs. Each aligned subband of sb_rbs RBs that our cell left wholly unused in
 interference being synchronized -- Q = I + (1/L) sum over the subband's subcarriers f and the interferers
 e active on them of u_e(f) u_e(f)^H (times the fraction of the slot's symbols e transmits on f: all of them).
 
-    python studies/cov_nomp/nr_jobs.py [--slots=200] [--seed=1] [--scene=denver|munich]
+    python -m examples.cov_nomp.workload [--slots=200] [--seed=1] [--scene=denver|munich]
 """
 from __future__ import annotations
 
@@ -35,9 +35,12 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "studies" / "aoa_wideband"))
-import tfscene as ts  # noqa: E402
+from examples.aoa_detect import rt_pool as rp
+from examples.aoa_detect.array import steering
+
+HERE = Path(__file__).resolve().parent
+#: The scenes: their ray-traced pools (rt_pool's format).
+POOLS = {"denver": rp.POOL_FILE, "munich": HERE / "data" / "munich_pool.npz"}
 
 N = 16
 N_RB = 273
@@ -59,7 +62,7 @@ class NrConfig:
     sb_rbs: int = 4                  #: RBs a job (subband)
     az_max: float = 60.0
     sector: int = 0
-    pool: str | None = None          #: the ray-traced pool file (None: Denver's; data/munich_pool.npz: Munich)
+    scene: str = "denver"            #: the ray-traced pool: "denver" or "munich" (POOLS)
 
 
 @dataclass
@@ -91,13 +94,32 @@ class Slot:
     alloc: dict = field(default_factory=dict)   #: ue index -> (rb0, rb1)
 
 
+_POOLS = {}
+
+
+def load_pool(scene: str):
+    """(pool, phi, eps): the scene's pool and every path's direction in each sector's frame."""
+    if scene not in _POOLS:
+        p = rp.load(str(POOLS[scene]))
+        _POOLS[scene] = (p, *p.path_directions())
+    return _POOLS[scene]
+
+
+def front_deg(phi: float) -> float:
+    """Azimuth as the planar array sees it: a path from behind appears at its mirror in the array's plane."""
+    az = float(np.angle(np.exp(1j * phi)))
+    if abs(az) > np.pi / 2:
+        az = float(np.sign(az) * np.pi - az)
+    return float(np.rad2deg(az))
+
+
 def make_ues(cfg: NrConfig, rng) -> list:
-    pool, PHI, EPS = ts._pool(cfg.pool)
+    pool, PHI, EPS = load_pool(cfg.scene)
     s = cfg.sector
     idx = np.flatnonzero(pool.valid[:, s].any(axis=1))
     pw0 = np.where(pool.valid[idx, s], np.abs(pool.a[idx, s]) ** 2, -1)
     j = np.argmax(pw0, axis=1)
-    az0 = np.array([ts._front_deg(PHI[i, s][jj]) for i, jj in zip(idx, j)])
+    az0 = np.array([front_deg(PHI[i, s][jj]) for i, jj in zip(idx, j)])
     idx = idx[np.abs(az0) <= cfg.az_max]
     ues = []
     for c in range(cfg.n_cells):
@@ -155,7 +177,7 @@ def signatures(ues: list, f_hz: np.ndarray) -> list:
     """u_e(f) for each UE over the given subcarrier frequencies: (len(f), 16)."""
     out = []
     for u in ues:
-        A = ts.steering(u.phi, u.eps, 4, 4)
+        A = steering(u.phi, u.eps, 4, 4)
         out.append((np.exp(-2j * np.pi * f_hz[:, None] * u.tau[None, :]) * u.alpha[None, :]) @ A)
     return out
 
@@ -206,7 +228,7 @@ if __name__ == "__main__":
     scene = next((a.split("=")[1] for a in args if a.startswith("--scene=")), "denver")
     seed = int(next((a.split("=")[1] for a in args if a.startswith("--seed=")), 1))
     t0 = time.time()
-    cfg = NrConfig(pool=None if scene == "denver" else str(Path(__file__).with_name("data") / f"{scene}_pool.npz"))
+    cfg = NrConfig(scene=scene)
     ues, slots, jobs = generate(cfg, n_slots, seed)
     per_slot = np.bincount([j.slot for j in jobs], minlength=n_slots)
     n_int = np.array([len(j.ues) for j in jobs])

@@ -9,7 +9,7 @@ solver -- depth 5, specular reflection, refraction, and edge diffraction (Sionna
 traces no diffuse reflection) -- so most positions see many paths from many directions. Each position keeps
 its MAX_KEEP strongest paths per sector.
 
-    python studies/cov_nomp/munich_pool.py [--per_sector=400] [--threads=2]   # writes data/munich_pool.npz
+    python -m examples.cov_nomp.munich_pool [--per_sector=400] [--threads=2]   # writes data/munich_pool.npz
 """
 from __future__ import annotations
 
