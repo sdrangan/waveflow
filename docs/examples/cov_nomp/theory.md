@@ -68,7 +68,7 @@ powers up to 3, and their 4 x 4 outer product: 16 complex multiplies. The deriva
 
 | parameter | value | why |
 |---|---|---|
-| `K_max` | 3 | 99% of jobs on Denver, 93% on Munich, have the rank of `Q - I` at 3 or under ([workload](workload.md)) |
+| `K_max` | 3 | every job on Denver, 98.6% on Munich, has the rank of `Q - I` at 3 or under ([workload](workload.md)) |
 | grid | 16 x 8 in `(u, v)` | about four points a beamwidth of the 4 x 4 array in `u`, eight over the elevations in `v` |
 | `u` range | -0.9 to 0.9 | the sector's +-60 degrees and a margin |
 | `v` range | -0.42 to 0.06 | elevations of about -25 to +3 degrees, the scenes' |

@@ -59,7 +59,7 @@ class NrConfig:
     own_load: tuple = (0.3, 0.9)     #: our own cell's
     alloc_rbs: tuple = (4, 64)       #: allocation length, log-uniform (RBs)
     persist: float = 0.7             #: probability an allocation is kept into the next slot
-    sb_rbs: int = 4                  #: RBs a job (subband)
+    sb_rbs: int = 1                  #: RBs a job (subband)
     az_max: float = 60.0
     sector: int = 0
     scene: str = "denver"            #: the ray-traced pool: "denver" or "munich" (POOLS)

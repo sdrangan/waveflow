@@ -1,0 +1,62 @@
+title: Interference covariance by Newtonized OMP -- the solver ring (sketch)
+dut:
+  devices:
+    jobs_in:
+      note: each slot's jobs (the unused RBs) and their covariances R, computed upstream by the receiver
+      blocks:
+        jobq: {kind: host_view, note: "QueueIn of job descriptors: slot, RB, where its R is, its deadline"}
+        rd: MemRStream
+    solver:
+      note: jobs circulate through shared stages until the model is done; several jobs in flight
+      blocks:
+        ring:
+          kind: kernel
+          note: "the solver ring: shared stages; a job's large data delivered once to the stages that need it and kept there in a slot; the passes carry the slot and the model"
+          children:
+            admit: {kind: kernel, note: "takes a job and its R, claims a slot (credits bound the jobs in flight); R to the stages that keep it"}
+            spec_mm: {lib: SystolicEngine, note: "R G: 16 x 16 times the 16 x 128 grid of steering vectors"}
+            spec_acc: {kind: kernel, note: "a^H R a on the grid: conj(G) times RG, summed down the 16 rows"}
+            merge: {lib: StreamArbiter, note: "new jobs and recirculating passes, oldest slot first"}
+            detect: {kind: kernel, note: "keeps each slot's spectrum and RG; the GLRT on the grid with the model's low-rank corrections; argmax; threshold"}
+            newton: {kind: kernel, note: "keeps each slot's R; Newton steps on (u, v): R a, the model's terms, a 2 x 2 solve; capped"}
+            sincos: {lib: SinCos, note: "exp(j pi u), exp(j pi v) by CORDIC; the 4 x 4 steering vector from their powers"}
+            update: {kind: kernel, note: "keeps each slot's R; the power fit, the Woodbury update, and the decision: another direction, a refinement, or done"}
+            route: {lib: StreamDemux, note: "a pass back to detect or newton, or the finished report out"}
+          links:
+            - admit -> spec_mm : RG job
+            - admit -> newton : R
+            - admit -> update : R
+            - spec_mm -> spec_acc : RG
+            - spec_acc -> detect : Spectrum and RG
+            - spec_acc -> merge : Pass
+            - merge -> detect : Pass
+            - detect -> newton : Pass
+            - newton -> sincos : Angles
+            - sincos -> newton : Rotations
+            - newton -> update : Pass
+            - update -> route : Pass
+            - route -> merge : Pass
+            - route -> newton : Pass
+            - route -> admit : credit
+    out:
+      blocks:
+        wr: MemWStream
+        doneq: {kind: host_view, note: "QueueOut: a status per job (done, capped, late)"}
+  memories: [ddr]
+  crossbar: xbar
+software:
+  cpu: {kind: processor, note: "beside the MAC scheduler: posts each slot's jobs and caps; a variant runs the ring's update stage"}
+environment:
+  receiver: {kind: driver, note: "upstream: the receiver's per-RB covariances R into memory, each slot"}
+links:
+  - receiver -> xbar
+  - xbar -> ddr
+  - cpu -> xbar
+  - jobq -> xbar
+  - rd -> xbar
+  - jobq -> rd : Job
+  - rd -> admit : R
+  - route -> wr : Report
+  - route -> doneq : Status
+  - wr -> xbar
+  - doneq -> xbar

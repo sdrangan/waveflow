@@ -38,13 +38,16 @@ def test_golden_quality(jobs):
     est = g.Nomp()
     grid = g.Nomp(g.Params(newton_max=0, refine_rounds=0, refine_newton=0))
     nil = d = dg = 0.0
+    empty = spurious = 0
     for j in js:
         nil += g.log_eig_dist(j.Q, np.eye(g.N))[0]
         r = est.run(j.R, L)
         d += g.log_eig_dist(j.Q, r.Q())[0]
         dg += g.log_eig_dist(j.Q, grid.run(j.R, L).Q())[0]
-        if np.allclose(j.Q, np.eye(g.N)):
-            assert r.work.directions == 0            # nothing to find: nothing reported
+        if np.allclose(j.Q, np.eye(g.N)):            # nothing to find: rarely anything reported
+            empty += 1
+            spurious += r.work.directions > 0
         assert r.work.directions <= est.prm.k_max
-    assert d / nil < 0.08                            # Denver: about 0.045 (docs/examples/cov_nomp/metric.md)
+    assert d / nil < 0.1                             # Denver, 1-RB jobs: about 0.065
     assert dg / nil > 3 * d / nil                    # Newton is worth most of it
+    assert empty > 0 and spurious <= max(2, 0.03 * empty)   # P_FA = 0.01 a job

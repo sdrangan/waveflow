@@ -2,7 +2,7 @@
 title: Workload
 parent: Interference covariance by Newtonized OMP
 nav_order: 2
-summary: "The job stream: a 100 MHz NR uplink carrier (122.88 Msps, 30 kHz, 273 RBs, 0.5 ms slots); 30 interfering UEs of 3 neighbouring cells at ray-traced positions, their power set by uplink power control to their own cell; schedulers filling random loads with contiguous allocations that persist; a job per unused 4-RB subband of our cell, its sample covariance over 672 snapshots and its exact truth. Two scenes -- Denver, near line of sight, and Munich, rich multipath -- with more to come. Statistics: 7 to 37 jobs a slot, 0 to 3 directions a job (more in Munich)."
+summary: "The job stream: a 100 MHz NR uplink carrier (122.88 Msps, 30 kHz, 273 RBs, 0.5 ms slots); 30 interfering UEs of 3 neighbouring cells at ray-traced positions, their power set by uplink power control to their own cell; schedulers filling random loads with contiguous allocations that persist; a job per unused RB of our cell, its sample covariance over 168 snapshots and its exact truth. Two scenes -- Denver, near line of sight, and Munich, rich multipath -- with more to come. Statistics: 65 to 167 jobs a slot, 0 to 3 directions a job (more in Munich)."
 ---
 # Workload
 
@@ -13,7 +13,7 @@ summary: "The job stream: a 100 MHz NR uplink carrier (122.88 Msps, 30 kHz, 273 
 | carrier | 100 MHz NR uplink: 122.88 Msps, 30 kHz subcarriers, 273 resource blocks (RBs) of 12 subcarriers |
 | slot | 14 symbols, 0.5 ms |
 | array | one sector of a three-sector site: 4 x 4 elements, half-wavelength spacing |
-| job | an aligned subband of 4 RBs that our cell left wholly unused in a slot: 48 subcarriers x 14 symbols, L = 672 snapshots |
+| job | an RB that our cell left unused in a slot: 12 subcarriers x 14 symbols, L = 168 snapshots |
 
 **The interferers** are uplink UEs of 3 neighbouring cells, 10 each, at positions drawn from a ray-traced
 scene's pool among those whose strongest path reaches our sector within +-60 degrees. Each keeps every path
@@ -40,7 +40,7 @@ subband, so `Q` has rank above 1 for it when its delay spread is large enough.
 ![40 slots: the neighbouring cells' allocations, and our cell's used RBs and jobs](images/workload_grid.png)
 
 *40 slots of the schedulers (seed 1): left, the neighbouring cells' allocations, a colour per cell; right, our
-cell's used RBs (grey) and its jobs, the unused 4-RB subbands (blue).*
+cell's used RBs (grey) and its jobs, the unused RBs (blue).*
 
 ## The scenes
 
@@ -65,10 +65,10 @@ candidates, 433 kept, about 6 minutes on 2 CPU threads; Sionna RT 2.2).
 
 | | Denver | Munich |
 |---|---|---|
-| jobs | 3,783 | 3,783 |
-| jobs a slot: median, 10th-90th percentile, max | 16, 7-37, 44 | 16, 7-37, 44 |
-| interferers a job, 0 / 1 / 2 / 3 / 4 | 10 / 34 / 38 / 17 / 1% | the same |
-| rank of `Q - I` (eigenvalues above 0.1), 0 / 1 / 2 / 3 / 4 / 5 | 10 / 34 / 40 / 15 / 0.7 / 0% | 11 / 28 / 34 / 20 / 6.2 / 0.6% |
+| jobs | 21,121 | 21,121 |
+| jobs a slot: median, 10th-90th percentile, max | 94, 65-167, 189 | 94, 65-167, 189 |
+| interferers a job, 0 / 1 / 2 / 3 / 4 | 18.5 / 39.6 / 32.6 / 9.3 / 0% | the same |
+| rank of `Q - I` (eigenvalues above 0.1), 0 / 1 / 2 / 3 / 4 / 5 | 18.5 / 40.2 / 33.3 / 8.0 / 0 / 0% | 18.9 / 36.8 / 32.3 / 10.6 / 1.4 / 0.1% |
 
 The schedulers are the same in both scenes, so the jobs and their interferers are too; what the scene changes
 is how many directions each interferer brings.

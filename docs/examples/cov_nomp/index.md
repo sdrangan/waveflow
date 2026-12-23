@@ -4,20 +4,20 @@ parent: Examples
 nav_order: 1.5
 has_children: true
 example_dir: examples/cov_nomp
-summary: "A 5G NR base station sector estimates, slot by slot, the spatial covariance of the uplink interference on the resources its scheduler left unused: a few directions and powers per subband, from a 16 x 16 sample covariance, by a non-coherent Newtonized OMP (grid detection by a GLRT, Newton refinement on the direction, cyclic feedback). The work depends on the data three ways -- jobs per slot, directions per job, Newton steps per direction -- and every slot has a 0.5 ms deadline. Workloads on ray-traced Denver (near line of sight) and Munich (rich multipath) scenes; scored by regret against the best K-path fit, at the time each estimate is used."
+summary: "A 5G NR base station sector estimates, slot by slot, the spatial covariance of the uplink interference on the resources its scheduler left unused: a few directions and powers per unused RB, from its 16 x 16 sample covariance, by a non-coherent Newtonized OMP (grid detection by a GLRT, Newton refinement on the direction, cyclic feedback). The work depends on the data three ways -- jobs per slot, directions per job, Newton steps per direction -- and every slot has a 0.5 ms deadline. Workloads on ray-traced Denver (near line of sight) and Munich (rich multipath) scenes; scored by regret against the best K-path fit, at the time each estimate is used."
 ---
 # Interference covariance by Newtonized OMP
 
 A base station sector listens, in each 0.5 ms slot, to the uplink resources its own scheduler left unused.
 What it hears there is interference: uplink transmissions of UEs in neighbouring cells, on the same carrier,
-switching on and off with those cells' schedulers. From each unused subband the sector estimates the
+switching on and off with those cells' schedulers. From each unused RB the sector estimates the
 interference's spatial covariance as a few directions and powers -- what interference-rejection combining and
 interference-aware scheduling need in the following slots. The estimator is a non-coherent Newtonized OMP:
 directions found on a coarse grid by a likelihood-ratio test, refined by Newton steps on the continuous
 direction, and re-refined against each other.
 
 **Why it is worth reading.** Its timing depends on the data three ways at once: how many subbands are
-unused in a slot (7 to 37 here), how many directions a subband holds (0 to 3, sometimes more), and how many
+unused in a slot (65 to 167 RBs here), how many directions each holds (0 to 3, sometimes more), and how many
 Newton steps each direction takes. Every slot has a deadline, and an estimate that is late is used stale.
 That is the case Waveflow's timed simulation is for: what a design loses to queueing shows only over long
 runs across environments and loads, far longer than RTL simulation can cover for every design worth
@@ -41,6 +41,7 @@ steering vectors come from the CORDIC block.
 | [theory](theory.md) | the model, the likelihood, the algorithm, its parameters and its work |
 | [workload](workload.md) | the carrier, the interferers, the schedulers, the jobs and the scenes |
 | [metric](metric.md) | regret against the best K-path fit, at the time of use; the scenario matrix |
+| [architecture](architecture.md) | the solver ring as proposed, its [sketch](sketch.html), the rate check and the variants the study searches |
 
 ## Run it
 

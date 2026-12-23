@@ -58,15 +58,15 @@ total; `python -m examples.cov_nomp.figures`):
 
 | budget | Denver regret | Munich regret | work a job (thousand complex MACs, Denver / Munich) |
 |---|---|---|---|
-| grid only | 0.289 | 0.204 | 248 / 244 |
-| 1 Newton step | 0.077 | 0.056 | 213 / 220 |
-| 2 Newton steps | 0.070 | 0.053 | 215 / 222 |
-| 6 steps + 1 refinement round (the default) | 0.033 | 0.016 | 241 / 257 |
-| 6 steps + 3 refinement rounds | 0.030 | 0.013 | 286 / 318 |
-| the best 3-path fit's own `d1` | 0.013 | 0.169 | |
+| grid only | 0.309 | 0.225 | 218 / 215 |
+| 1 Newton step | 0.092 | 0.060 | 182 / 190 |
+| 2 Newton steps | 0.086 | 0.057 | 184 / 193 |
+| 6 steps + 1 refinement round (the default) | 0.057 | 0.030 | 200 / 217 |
+| 6 steps + 3 refinement rounds | 0.055 | 0.028 | 229 / 258 |
+| the best 3-path fit's own `d1` | 0.010 | 0.214 | |
 
-Newton is worth most of it: a single step cuts the grid's regret by about four, the refinement by another two
-to four. In absolute `d1` Munich looks flat -- its floor of 0.169 dominates -- but its regret falls as much as
+Newton is worth most of it: a single step cuts the grid's regret by three to four, the refinement by another
+one and a half to two. In absolute `d1` Munich looks flat -- its floor of 0.214 dominates -- but its regret falls as much as
 Denver's: the bias belongs to the scene, and regret takes it out. A grid-only estimate also costs more, not
 less: its rough directions leave energy behind that the grid finds again as extra directions.
 

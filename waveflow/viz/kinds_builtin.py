@@ -55,10 +55,13 @@ register_node_kind(NodeKind(
     match=("waveflow.dsp.ssr_fft.hw.SsrFft",
            "waveflow.linalg.systolic_engine.SystolicEngine",
            "waveflow.linalg.systolic_engine_mem.SystolicEngineMem",
-           "waveflow.vecunit.unit.VecUnit"),
+           "waveflow.vecunit.unit.VecUnit",
+           "waveflow.dsp.nco.hw.SinCos",
+           "waveflow.dsp.nco.hw.Nco"),
     style={"shape": "box", "badge": "lib"},
     hover=_attrs("L", "R", "direction"),
-    description="A library kernel that is hard to build well: an FFT, a systolic engine, the vector unit."))
+    description="A library kernel that is hard to build well: an FFT, a systolic engine, the vector unit, "
+                "the NCO and CORDIC."))
 register_node_kind(NodeKind(
     name="stream_block", library=True, role="dut",
     match=("waveflow.streams.broadcast.StreamBroadcast",
