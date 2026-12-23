@@ -1,30 +1,33 @@
-title: Interference covariance by Newtonized OMP -- the solver ring (sketch)
+title: Interference covariance by Newtonized OMP -- the device (sketch)
 dut:
   devices:
-    jobs_in:
-      note: each slot's jobs (the unused RBs) and their covariances R, computed upstream by the receiver
+    cov:
+      note: "one IP: the host's command ring in, results to memory, commands retired in order"
       blocks:
-        jobq: {kind: host_view, note: "QueueIn of job descriptors: slot, RB, where its R is, its deadline"}
-        rd: MemRStream
-    solver:
-      note: jobs circulate through shared stages until the model is done; several jobs in flight
-      blocks:
-        ring:
+        regs: {kind: host_view, note: "RegBank: CovCfg (the regions, depths, P_FA) committed once; status: retired, now, error"}
+        doorbell: {kind: host_view, note: "QueueIn: Doorbell(first, n), one a slot's list"}
+        notify: {kind: host_view, note: "QueueOut: the tx_id of each retired command with IRQ; its interrupt line, threshold 1"}
+        fetch: {kind: kernel, note: "per doorbell, reads the n descriptors; checks tx_id; holds a FENCE until all before have retired; credits bound the jobs in flight"}
+        rd_ring: MemRStream
+        avg: {kind: kernel, note: "w Prev + (1 - w) mean of the raw R over avg_mask; L_eff; reads model_src for WARM or scoring"}
+        rd_cov: MemRStream
+        wr_avg: MemWStream
+        solver:
           kind: kernel
-          note: "the solver ring: shared stages; a job's large data delivered once to the stages that need it and kept there in a slot; the passes carry the slot and the model"
+          note: "the solver ring: shared stages; each job's R, RG and spectrum kept in its slot; passes carry the slot and the model"
           children:
-            admit: {kind: kernel, note: "takes a job and its R, claims a slot (credits bound the jobs in flight); R to the stages that keep it"}
+            admit: {kind: kernel, note: "takes a job, claims a slot; R to the stages that keep it; a WARM model straight to newton"}
             spec_mm: {lib: SystolicEngine, note: "R G: 16 x 16 times the 16 x 128 grid of steering vectors"}
             spec_acc: {kind: kernel, note: "a^H R a on the grid: conj(G) times RG, summed down the 16 rows"}
-            merge: {lib: StreamArbiter, note: "new jobs and recirculating passes, oldest slot first"}
-            detect: {kind: kernel, note: "keeps each slot's spectrum and RG; the GLRT on the grid with the model's low-rank corrections; argmax; threshold"}
-            newton: {kind: kernel, note: "keeps each slot's R; Newton steps on (u, v): R a, the model's terms, a 2 x 2 solve; capped"}
-            sincos: {lib: SinCos, note: "exp(j pi u), exp(j pi v) by CORDIC; the 4 x 4 steering vector from their powers"}
-            update: {kind: kernel, note: "keeps each slot's R; the power fit, the Woodbury update, and the decision: another direction, a refinement, or done"}
-            route: {lib: StreamDemux, note: "a pass back to detect or newton, or the finished report out"}
+            merge: {lib: StreamArbiter, note: "first passes of new jobs, then recirculating passes"}
+            detect: {kind: kernel, note: "keeps each slot's spectrum and RG; the GLRT with the model's low-rank corrections; argmax; threshold from L_eff"}
+            newton: {kind: kernel, note: "keeps each slot's R; Newton steps on (u, v); caps niter, tol"}
+            sincos: {lib: SinCos, note: "exp(j pi u), exp(j pi v) by CORDIC; the steering vector from their powers"}
+            update: {kind: kernel, note: "keeps each slot's R; powers, the Woodbury update, the decision: more, refine, done -- or stop at the deadline"}
+            route: {lib: StreamDemux, note: "a pass back to detect or newton, or the finished model out"}
           links:
             - admit -> spec_mm : RG job
-            - admit -> newton : R
+            - admit -> newton : R and warm model
             - admit -> update : R
             - spec_mm -> spec_acc : RG
             - spec_acc -> detect : Spectrum and RG
@@ -38,25 +41,54 @@ dut:
             - route -> merge : Pass
             - route -> newton : Pass
             - route -> admit : credit
-    out:
-      blocks:
-        wr: MemWStream
-        doneq: {kind: host_view, note: "QueueOut: a status per job (done, capped, late)"}
+        wr_model: MemWStream
+        score: {kind: kernel, note: "per RB of score_mask: U^H R U and tr R against the model -- d_in, e_out (about 1,000 MACs an RB)"}
+        rd_score: MemRStream
+        wr_score: MemWStream
+        retire: {kind: kernel, note: "a reorder buffer: a job retires once all before it have and its writes are echoed; StatusRec, then the notification"}
+        wr_status: MemWStream
+      links:
+        - doorbell -> fetch : Doorbell
+        - fetch -> rd_ring : MemRCmd
+        - rd_ring -> fetch : CovCmd
+        - fetch -> avg : Job
+        - avg -> rd_cov : MemRCmd
+        - rd_cov -> avg : raw R, prior, model
+        - avg -> wr_avg : CovRec
+        - avg -> admit : Job, R, L_eff
+        - avg -> score : Job without EST, model
+        - avg -> retire : Job
+        - route -> wr_model : ModelRec
+        - route -> score : Job, model
+        - score -> rd_score : MemRCmd
+        - rd_score -> score : raw R
+        - score -> wr_score : ScoreRec
+        - wr_avg -> retire : echo
+        - wr_model -> retire : echo
+        - wr_score -> retire : echo
+        - retire -> wr_status : StatusRec
+        - wr_status -> retire : echo
+        - retire -> notify : Notify
+        - retire -> regs : status
+        - regs -> fetch : CovCfg
+        - retire -> fetch : credit
+        - rd_ring -> xbar
+        - rd_cov -> xbar
+        - rd_score -> xbar
+        - wr_avg -> xbar
+        - wr_model -> xbar
+        - wr_score -> xbar
+        - wr_status -> xbar
+        - regs -> xbar
+        - doorbell -> xbar
+        - notify -> xbar
   memories: [ddr]
   crossbar: xbar
 software:
-  cpu: {kind: processor, note: "beside the MAC scheduler: posts each slot's jobs and caps; a variant runs the ring's update stage"}
+  cpu: {kind: processor, note: "beside the MAC scheduler: the policy -- each slot's command list (what to pool, re-estimate, score), the ring, the doorbell; reads results on a notification"}
 environment:
-  receiver: {kind: driver, note: "upstream: the receiver's per-RB covariances R into memory, each slot"}
+  receiver: {kind: driver, note: "upstream: every RB's raw covariance R into the raw ring, each slot, and the slot interrupt"}
 links:
   - receiver -> xbar
   - xbar -> ddr
   - cpu -> xbar
-  - jobq -> xbar
-  - rd -> xbar
-  - jobq -> rd : Job
-  - rd -> admit : R
-  - route -> wr : Report
-  - route -> doneq : Status
-  - wr -> xbar
-  - doneq -> xbar

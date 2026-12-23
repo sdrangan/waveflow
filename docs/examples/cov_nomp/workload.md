@@ -78,6 +78,19 @@ They draw from their own random stream, so adding them leaves the neighbour UEs,
 as they were. With three of them on Denver (1,000 slots, seed 1), 51% of jobs see one, and the rank of
 `Q - I` reaches 4 in 5.9% of jobs, more than `K_max` = 3 covers.
 
+What the past and the neighbours predict, with three persistent interferers (Denver, 60 slots;
+`python -m examples.cov_nomp.checks.residual --persist=3 --group=4 [--ue_persist=0.95]`). Each RB is scored
+against a model fitted elsewhere -- the pooled `R` of its 4-RB group in the same slot, or its own fit a median
+of 2 slots before -- and the worst-scoring 30% are re-estimated; `d1` over the empty report's:
+
+| neighbour allocations kept a slot | re-estimate every RB | pooled, then the worst 30% | the old model, then the worst 30% | the old model alone |
+|---|---|---|---|---|
+| 70% | 0.094 | 0.090 | 0.183 | 0.349 |
+| 95% | 0.107 | 0.105 | 0.111 | 0.176 |
+
+Pooling over neighbouring RBs and re-estimating the third that score worst matches re-estimating every RB,
+with about 55% of the estimates; with steady neighbours an old model does nearly as well.
+
 ## What the jobs hold
 
 200 slots of each scene, seed 1 (`python -m examples.cov_nomp.figures`):

@@ -41,7 +41,8 @@ steering vectors come from the CORDIC block.
 | [theory](theory.md) | the model, the likelihood, the algorithm, its parameters and its work |
 | [workload](workload.md) | the carrier, the interferers, the schedulers, the jobs and the scenes |
 | [metric](metric.md) | regret against the best K-path fit, at the time of use; the scenario matrix |
-| [architecture](architecture.md) | the solver ring as proposed, its [sketch](sketch.html), the rate check and the variants the study searches |
+| [architecture](architecture.md) | the device as proposed -- command ring, averaging, the solver ring, scoring, in-order retire -- its [sketch](sketch.html), the rate check, and what the study varies in the device and the host's policy |
+| [interfaces](interfaces.md) | the command ring and doorbell, the command, the records in memory, the statuses and the notification |
 
 ## Run it
 
