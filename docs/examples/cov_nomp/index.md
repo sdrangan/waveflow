@@ -43,6 +43,7 @@ steering vectors come from the CORDIC block.
 | [metric](metric.md) | regret against the best K-path fit, at the time of use; the scenario matrix |
 | [architecture](architecture.md) | the device as proposed -- command ring, averaging, the solver ring, scoring, in-order retire -- its [sketch](sketch.html), the rate check, and what the study varies in the device and the host's policy |
 | [interfaces](interfaces.md) | the command ring and doorbell, the command, the records in memory, the statuses and the notification |
+| [pysim](pysim.md) | the solver ring as timed pysim: each model the golden's exactly, the timing a plan, swept over slots in flight and MACs a cycle |
 
 ## Run it
 
