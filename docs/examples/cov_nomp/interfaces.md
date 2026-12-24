@@ -2,7 +2,7 @@
 title: The interfaces
 parent: Interference covariance by Newtonized OMP
 nav_order: 5
-summary: "How the host drives the estimator: a ring of fixed-size command descriptors in memory and a doorbell, one list a slot. A command averages raw per-RB covariances over a set of RBs and a prior average, estimates directions and powers on the average (warm-started, with caps and a deadline), and scores a set of RBs against the model; results go to memory at addresses the command names. Commands retire in order: each writes a status record, and those flagged also push a notification -- so a notification for command n means every command up to n is complete. The records' layouts, the configuration, the status codes and the errors."
+summary: "How the host drives the estimator, and how models reach their user: a ring of fixed-size command descriptors in memory and a doorbell, one list a slot. A command averages raw per-RB covariances over a set of RBs and a prior average, estimates directions and powers on the average (warm-started, with caps and a deadline), and scores a set of RBs against the model; results go to memory at addresses the command names. Commands retire in order: each writes a status record, and those flagged also push a notification -- so a notification for command n means every command up to n is complete. Models reach the downstream task by a mailbox (host) or a stream (device), never read blind. The records' layouts, the configuration, the status codes and the errors."
 ---
 
 # Interfaces
@@ -22,7 +22,7 @@ container, 32 bits a part. Every message is a `DataSchema`, written and read thr
 | region | written by | read by | layout | address |
 |---|---|---|---|---|
 | raw covariances | the receiver, every RB every slot | the device | `R`: 16 x 16 complex, 2 KB | `raw_base + ((sf mod raw_depth) x 273 + rb) x raw_stride` |
-| command ring | the host | the device | `CovCmd`, 160 bytes an entry | `ring_base + (i mod ring_depth) x 160` |
+| command ring | the host | the device | `CovCmd`, 192 bytes an entry | `ring_base + (i mod ring_depth) x 192` |
 | averages | the device | the device (as a prior), the host if it wants | `CovRec`: a 16-byte header and `R` | the command's `r_dst`, and later its `prev_addr` |
 | models | the device | the device (warm start, scoring), the host | `ModelRec`, 48 bytes | the command's `model_dst`, and later its `model_src` |
 | scores | the device | the host | `ScoreRec` a scored RB, 12 bytes, in RB order | the command's `score_dst` |
@@ -62,7 +62,7 @@ retired but not yet read; the notifications tell it how far the device has got.
 | field | bits | meaning |
 |---|---|---|
 | `tx_id` | 32 | the command's number; consecutive across the ring (`first`, `first + 1`, ...) |
-| `flags` | 16 | `AVG` average, `EST` estimate, `WARM` warm-start from `model_src`, `SCORE` score, `IRQ` notify when retired, `FENCE` wait until everything before has retired |
+| `flags` | 16 | `AVG` average, `EST` estimate, `WARM` warm-start from `model_src`, `SCORE` score, `IRQ` notify when retired, `FENCE` wait until everything before has retired, `PUBLISH` send the model to the downstream task when retired (below) |
 | `sf` | 16 | the slot whose raw covariances this command reads |
 | `avg_mask` | 288 | the RBs of slot `sf` to average (273 bits, a word's padding) |
 | `prev_addr` | 64 | a prior average (`CovRec`) to fold in; read when `w > 0` |
@@ -77,8 +77,9 @@ retired but not yet read; the notifications tell it how far the device has got.
 | `score_mask` | 288 | the RBs of slot `sf` to score |
 | `score_dst` | 64 | where the scores go |
 | `deadline` | 32 | the device tick by which the estimate is needed; 0 none |
+| `pub_mask` | 288 | with `PUBLISH`, the RBs the model is for |
 
-160 bytes with padding. What a command does, in order:
+192 bytes with padding. What a command does, in order:
 
 1. **Average** (`AVG`). `R = w Prev + (1 - w) C`, where `C` is the mean of the raw `R` over `avg_mask` (its
    `L = 168 n` snapshots for `n` RBs) and `Prev` the record at `prev_addr`. The snapshot count follows the
@@ -93,7 +94,8 @@ retired but not yet read; the notifications tell it how far the device has got.
    model's directions, the in-model deviance against `U^H Q^ U`, and the power outside the model,
    `e = tr R - tr S`. One `ScoreRec` an RB to `score_dst`, in RB order.
 4. **Retire.** When every command before it has retired and the memory writer has confirmed each of its
-   writes, its `StatusRec` is written; then, with `IRQ`, a notification.
+   writes, its `StatusRec` is written; then, with `IRQ`, a notification; with `PUBLISH`, the model to the
+   downstream task.
 
 Any of the three steps may be left out; a command with none still retires (a marker).
 
@@ -129,6 +131,34 @@ steps), `n_scored` (16), `t_done` (32: the tick it retired).
 **The notification** -- one 32-bit word on the queue out, the `tx_id` of a retired command with `IRQ`. Its
 interrupt line is high while the queue holds at least its threshold of words; the host sets 1, so the line
 rises on the first notification and falls when the host has read them all.
+
+## Publishing to the downstream task
+
+The downstream task ([Metric](metric.md#at-the-time-of-use-the-downstream-task)) uses a model only once
+something has said it is complete. A CPU passes data by loads and stores, so the message is memory-mapped,
+in the same pattern as the command ring: the data in memory, then a short message written after it, then a
+release.
+
+**The mailbox.** The downstream task has a queue in on the bus. After the notification that covers a model,
+the host -- having waited for nothing more, since the device's writes are confirmed before it notifies --
+pushes
+
+| `Publish` field | bits | meaning |
+|---|---|---|
+| `seq` | 32 | the publication's number, consecutive |
+| `model_addr` | 64 | a `ModelRec` in memory |
+| `rb_mask` | 288 | the RBs it is for |
+
+The task copies the model when it reads the message and stamps the time; from then on it holds that model
+for those RBs. It returns `Release(seq)` on its queue out, and the host does not reuse the buffer before then
+-- or rotates two buffers per RB group, which the release makes safe. A message is a few dozen bytes, so even
+a publication per RB is a few hundred uncached stores a slot; the models themselves never cross the bus as
+stores.
+
+**Or the device publishes.** A command with `PUBLISH` (a seventh flag) and a `pub_mask` names the RBs its
+model is for; `retire`, once the model's write is echoed, sends `Publish` with the model itself on a stream
+out of the device to the task -- no notification, no host. Faster, but the host no longer chooses what is
+used (keeping an old model when a new one came back `CAPPED`, say). The two are compared in the study.
 
 ## Status codes and errors
 

@@ -19,6 +19,11 @@ memory, in order. Policy in software is cheap to change and timed by the process
 cost one list and one interrupt a slot, not one interrupt a decision. The messages and records are on
 [Interfaces](interfaces.md).
 
+The models' user is the **downstream task** (interference-rejection combining), a stand-in beside the
+receiver that scores what it holds at its own times ([Metric](metric.md#at-the-time-of-use-the-downstream-task)).
+A model reaches it by message once complete: from the host through the task's mailbox, after the
+notification, or from `retire` directly on a stream out of the device.
+
 ## The sketch
 
 One device, its stages joined by streams, memory reached through readers and writers:
@@ -29,7 +34,7 @@ One device, its stages joined by streams, memory reached through readers and wri
 | `avg` | reads the raw `R` of `avg_mask`, the prior and the model through `rd_cov`; `w Prev + (1 - w) C` and `L_eff`; writes the average through `wr_avg` | `AVG`: 256 complex adds an RB |
 | the solver | the ring below: the N-OMP on the average | `EST` |
 | `score` | for each RB of `score_mask`, reads its raw `R` through `rd_score`; `U^H R U` and `tr R` against the model; writes the scores through `wr_score` | `SCORE`: about 1,000 MACs an RB |
-| `retire` | a reorder buffer: a command retires once all before it have and the writers have echoed its writes; writes its status through `wr_status`; notifies on `IRQ`; returns the credit | once |
+| `retire` | a reorder buffer: a command retires once all before it have and the writers have echoed its writes; writes its status through `wr_status`; notifies on `IRQ`; sends the model to the downstream task on `PUBLISH`; returns the credit | once |
 | `regs`, `doorbell`, `notify` | the register bank, the queue in and the queue out on the bus | |
 
 The solver is the ring of shared stages, as before; a job enters once and circulates until its model is
@@ -118,6 +123,7 @@ The host's policy, as parameters of its command lists:
 | caps | `k_max`, `niter`, `refine`, `tol` | error against work |
 | warm start | from the RB's last model or none | passes against sticking to an old model |
 | deadlines | none, or the slot the estimate is needed in | late estimates kept against estimates finished |
+| who publishes | the host after the notification, or the device on retire | the host's last word against the round trip |
 | load-dependent caps | tighter caps when the list is long | error at peak against error on average |
 
 Each design -- a device and a policy -- is scored by its regret against the deadline over the scenario matrix

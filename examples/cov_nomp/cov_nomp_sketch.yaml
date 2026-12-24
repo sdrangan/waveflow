@@ -69,6 +69,7 @@ dut:
         - retire -> wr_status : StatusRec
         - wr_status -> retire : echo
         - retire -> notify : Notify
+        - retire -> irc : Publish
         - retire -> regs : status
         - regs -> fetch : CovCfg
         - retire -> fetch : credit
@@ -88,7 +89,9 @@ software:
   cpu: {kind: processor, note: "beside the MAC scheduler: the policy -- each slot's command list (what to pool, re-estimate, score), the ring, the doorbell; reads results on a notification"}
 environment:
   receiver: {kind: driver, note: "upstream: every RB's raw covariance R into the raw ring, each slot, and the slot interrupt"}
+  irc: {kind: sink, note: "the downstream task: takes Publish (mailbox from the host, or the device's stream), copies the model, stamps the time; scores our used RBs at the end of slot s - d"}
 links:
   - receiver -> xbar
   - xbar -> ddr
   - cpu -> xbar
+  - xbar -> irc : Publish
