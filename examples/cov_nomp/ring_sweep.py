@@ -77,15 +77,18 @@ def main():
     _, _, jobs = wl.generate(cfg, n_slots, 1)
     print(f"{cfg.scene}, {cfg.n_persist} persistent interferers, {n_slots} slots; uniform intervals; "
           "latencies in slots (the timing plan, solver.SEEDS)")
-    print(f"{'B':>3} {'slots':>5} {'newton':>6} {'detect':>6} | {'job med':>7} {'job p90':>7} | "
+    print(f"{'B':>3} {'slots':>5} {'MACs':>4} {'P':>2} | {'job med':>7} {'job p90':>7} | "
           f"{'slot med':>8} {'slot max':>8} {'last':>6} | steps a slot | busy: spec detect newton update")
-    for B in (16, 32, 64):
+    for B in (32, 64):
         stim = uniform_jobs(jobs, n_slots, B)
-        for slots, macs in itertools.product((2, 4, 8, 16), (4, 16)):
-            rows, util = run(stim, slots=slots, newton_macs=macs, detect_macs=macs, update_macs=macs)
+        for macs, slots, P in itertools.product((8, 16), (4, 8, 16), (1, 2, 4)):
+            if P > slots:
+                continue
+            rows, util = run(stim, slots=slots, newton_macs=macs, detect_macs=macs, update_macs=macs,
+                             newton_contexts=P, detect_contexts=P)
             r = summarize(rows, n_slots)
             busy = " ".join(f"{k[0]}{100 * v:.0f}" for k, v in util.items())
-            print(f"{B:>3} {slots:>5} {macs:>6} {macs:>6} | {r['lat_med']:7.2f} {r['lat_p90']:7.2f} | "
+            print(f"{B:>3} {slots:>5} {macs:>4} {P:>2} | {r['lat_med']:7.2f} {r['lat_p90']:7.2f} | "
                   f"{r['slot_last_med']:8.2f} {r['slot_last_max']:8.2f} {r['slot_last_end']:6.2f} | "
                   f"{r['steps_lo']:.0f}-{r['steps_hi']:.0f} | busy % {busy}", flush=True)
 

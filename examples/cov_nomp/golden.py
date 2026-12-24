@@ -123,39 +123,44 @@ class Nomp:
         return num / den, (num - den) / den ** 2
 
     def _newton(self, u, v, W, M, steps, w: Work):
-        """Maximize x(u, v) = n / d, n = a^H M a, d = a^H W a, by Newton steps (gradient ascent where the
-        Hessian is not negative definite). Each step: a and its first and second derivatives (elementwise
-        products by the element indices), M a, M a_u, M a_v, W a, W a_u, W a_v: six 16 x 16
-        matrix-vector products."""
+        """Maximize x(u, v) = n / d, n = a^H M a, d = a^H W a, by up to *steps* Newton steps
+        (:meth:`_newton_step`), stopping once a step is under ``newton_tol``."""
         for _ in range(steps):
-            a = steer(u, v)
-            au, av = 1j * np.pi * MI * a, 1j * np.pi * NI * a
-            auu, avv, auv = -(np.pi * MI) ** 2 * a, -(np.pi * NI) ** 2 * a, -(np.pi ** 2) * MI * NI * a
-            w.steer_evals += 1
-            w.newton_steps += 1
-            w.cmac += 6 * N * N + 12 * N
-            out = []
-            for B in (M, W):
-                Ba, Bau, Bav = B @ a, B @ au, B @ av
-                f = np.real(a.conj() @ Ba)
-                g = np.array([2 * np.real(au.conj() @ Ba), 2 * np.real(av.conj() @ Ba)])
-                H = np.array([[2 * np.real(auu.conj() @ Ba + au.conj() @ Bau), 2 * np.real(auv.conj() @ Ba + au.conj() @ Bav)],
-                              [0.0, 2 * np.real(avv.conj() @ Ba + av.conj() @ Bav)]])
-                H[1, 0] = H[0, 1]
-                out.append((f, g, H))
-            (n, gn, Hn), (d, gd, Hd) = out
-            x = n / d
-            g = (gn - x * gd) / d
-            H = (Hn - x * Hd - np.outer(g, gd) - np.outer(gd, g)) / d
-            if np.all(np.linalg.eigvalsh(H) < 0):
-                step = -np.linalg.solve(H, g)
-            else:
-                step = 0.01 * g / max(np.linalg.norm(g), 1e-12)
-            step = np.clip(step, -0.1, 0.1)
-            u, v = float(np.clip(u + step[0], -1, 1)), float(np.clip(v + step[1], -1, 1))
-            if np.hypot(*step) < self.prm.newton_tol:
+            u, v, done = self._newton_step(u, v, W, M, w)
+            if done:
                 break
         return u, v
+
+    def _newton_step(self, u, v, W, M, w: Work):
+        """One Newton step (gradient ascent where the Hessian is not negative definite): a and its first
+        and second derivatives (elementwise products by the element indices), M a, M a_u, M a_v, W a, W a_u,
+        W a_v -- six 16 x 16 matrix-vector products.  Returns ``(u, v, converged)``."""
+        a = steer(u, v)
+        au, av = 1j * np.pi * MI * a, 1j * np.pi * NI * a
+        auu, avv, auv = -(np.pi * MI) ** 2 * a, -(np.pi * NI) ** 2 * a, -(np.pi ** 2) * MI * NI * a
+        w.steer_evals += 1
+        w.newton_steps += 1
+        w.cmac += 6 * N * N + 12 * N
+        out = []
+        for B in (M, W):
+            Ba, Bau, Bav = B @ a, B @ au, B @ av
+            f = np.real(a.conj() @ Ba)
+            g = np.array([2 * np.real(au.conj() @ Ba), 2 * np.real(av.conj() @ Ba)])
+            H = np.array([[2 * np.real(auu.conj() @ Ba + au.conj() @ Bau), 2 * np.real(auv.conj() @ Ba + au.conj() @ Bav)],
+                          [0.0, 2 * np.real(avv.conj() @ Ba + av.conj() @ Bav)]])
+            H[1, 0] = H[0, 1]
+            out.append((f, g, H))
+        (n, gn, Hn), (d, gd, Hd) = out
+        x = n / d
+        g = (gn - x * gd) / d
+        H = (Hn - x * Hd - np.outer(g, gd) - np.outer(gd, g)) / d
+        if np.all(np.linalg.eigvalsh(H) < 0):
+            step = -np.linalg.solve(H, g)
+        else:
+            step = 0.01 * g / max(np.linalg.norm(g), 1e-12)
+        step = np.clip(step, -0.1, 0.1)
+        u, v = float(np.clip(u + step[0], -1, 1)), float(np.clip(v + step[1], -1, 1))
+        return u, v, bool(np.hypot(*step) < self.prm.newton_tol)
 
     # the estimator ------------------------------------------------------------------------------------
     def run(self, R: np.ndarray, L: int, k_max: int | None = None, thr: float | None = None) -> Result:

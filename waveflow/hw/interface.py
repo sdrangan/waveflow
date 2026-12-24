@@ -881,7 +881,7 @@ def _begun_here(ep: QueuedTransferIFSlave, now: float) -> bool:
     return p is not None and p[1] - now <= 1e-6 / ep.interface.clk.freq
 
 
-def wait_any(*eps: QueuedTransferIFSlave, begun: bool = False) -> ProcessGen[int]:
+def wait_any(*eps: QueuedTransferIFSlave, begun: bool = False, timeout: float | None = None) -> ProcessGen[int]:
     """Block until one of *eps* holds a delivered burst; return the index of the first that does, in
     the order given.  Takes nothing: the caller reads what it chooses, typically with ``get_nb`` in its
     priority order.
@@ -906,20 +906,29 @@ def wait_any(*eps: QueuedTransferIFSlave, begun: bool = False) -> ProcessGen[int
     ``(pending_ok=True)``, then :meth:`~QueuedTransferIFSlave.end_read` (``plans/stream_dispatch.md``
     Stage 8: ``StreamArbiter`` and ``StreamDispatch``).  Each endpoint's arrival slot (``begin_read(
     pending_ok=True)``'s) is borrowed for the wait, so no other reader may be waiting on one of *eps*
-    meanwhile."""
+    meanwhile.
+
+    *timeout* (seconds of simulated time): return ``-1`` if no input is ready by then -- for a model
+    with work of its own in flight (a pipelined stage whose next result is due) that must also take
+    new input the moment it arrives.  ``0`` polls: an index, or ``-1`` at once."""
     if not eps:
         raise ValueError("wait_any needs at least one endpoint")
     env = eps[0].env
+    deadline = None if timeout is None else env.now + max(0.0, float(timeout))
     while True:
         now = env.now
         for i, ep in enumerate(eps):
             if ep.data_buffer.items or (begun and _begun_here(ep, now)):
                 return i
+        if deadline is not None and now >= deadline:
+            return -1
         for ep in eps:
             if ep._arrival is not None:
                 raise RuntimeError(f"wait_any: another reader is already waiting on '{ep.name}'")
             ep._arrival = env.event()
         waits = [ep._arrival for ep in eps]
+        if deadline is not None:
+            waits.append(env.timeout(deadline - now))
         if begun:
             # A burst begun but whose first word is still on its way: wake when it lands, as well as
             # on any burst posted or delivered meanwhile.

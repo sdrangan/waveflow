@@ -44,7 +44,8 @@ def test_every_job_answered_once_with_the_goldens_model(stim):
         assert len(r.u) == len(u) and np.allclose(r.u, u) and np.allclose(r.v, v) and np.allclose(r.p, p)
         ks.append(len(u))
     assert max(ks) >= 2                                   # the run reaches refinement, not only detection
-    assert len(dut.update.jobs) == 0 and len(dut.admit.free) == 4     # every slot returned
+    assert len(dut.update.jobs) == 0 and dut.admit.admitted == len(stim) and not dut.admit.queue.items
+    assert len(dut.admit.free) + len(dut.admit.s_crd.data_buffer.items) == 4     # every slot returned
 
 
 def test_more_macs_are_faster_and_a_deadline_cuts_a_job_short(stim):

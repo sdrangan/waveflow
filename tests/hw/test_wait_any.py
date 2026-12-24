@@ -214,3 +214,23 @@ def test_a_second_waiter_on_the_same_input_is_refused():
 def test_it_needs_an_endpoint():
     with pytest.raises(ValueError):
         next(wait_any())
+
+
+def test_a_timeout_returns_minus_one_unless_an_input_comes_first():
+    """``timeout``: -1 once the time is up with nothing ready; an input before then wins, at its arrival."""
+    sim, ((tx0, rx0), (tx1, rx1)) = _rig()
+    _later(sim, 30 * PER, tx1, [7])
+
+    def body():
+        a = yield from wait_any(rx0, rx1, timeout=10 * PER)       # nothing by 10: -1, at 10
+        t_a = sim.env.now
+        b = yield from wait_any(rx0, rx1, timeout=100 * PER)      # rx1 lands near 30: index 1, then
+        t_b = sim.env.now
+        c = yield from wait_any(rx0, timeout=0)                   # a poll: -1 at once
+        return a, t_a, b, t_b, c, sim.env.now
+
+    a, t_a, b, t_b, c, t_c = _run(sim, body)
+    assert (a, b, c) == (-1, 1, -1)
+    assert t_a == pytest.approx(10 * PER)
+    assert 30 * PER <= t_b < 40 * PER
+    assert t_c == t_b
