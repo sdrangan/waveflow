@@ -1,0 +1,54 @@
+denver, 3 persistent interferers, UE allocations kept w.p. 0.95, L = 24 snapshots an RB a slot; 30 slots, scored from 6; published 1 slot after
+floor (best 3-direction fit) 0.024; regret of reporting nothing 0.976
+policy                                       kMAC/slot  jobs ivals |    d=0    d=1
+uniform B=32 w=0.0                                2087    32    32 |  0.247  0.274
+uniform B=32 w=0.0 warm                            652    32    32 |  0.317  0.338
+uniform B=32 w=0.5                                2146    32    32 |  0.284  0.314
+uniform B=32 w=0.5 warm                            409    32    32 |  0.371  0.392
+uniform B=32 w=0.8                                2179    32    32 |  0.364  0.387
+uniform B=32 w=0.8 warm                            323    32    32 |  0.368  0.388
+uniform B=64 w=0.0                                4034    64    64 |  0.165  0.194
+uniform B=64 w=0.0 warm                           1525    64    64 |  0.239  0.270
+uniform B=64 w=0.5                                4172    64    64 |  0.193  0.228
+uniform B=64 w=0.5 warm                           1105    64    64 |  0.262  0.293
+uniform B=64 w=0.8                                4283    64    64 |  0.282  0.308
+uniform B=64 w=0.8 warm                            764    64    64 |  0.301  0.324
+uniform B=128 w=0.0                               7910   128   128 |  0.144  0.176
+uniform B=128 w=0.0 warm                          3460   128   128 |  0.200  0.230
+uniform B=128 w=0.5                               8177   128   128 |  0.164  0.199
+uniform B=128 w=0.5 warm                          2668   128   128 |  0.217  0.248
+uniform B=128 w=0.8                               8419   128   128 |  0.248  0.273
+uniform B=128 w=0.8 warm                          1906   128   128 |  0.257  0.280
+uniform B=273 w=0.0                              16623   273   273 |  0.143  0.174
+uniform B=273 w=0.0 warm                          7961   273   273 |  0.181  0.214
+uniform B=273 w=0.5                              17159   273   273 |  0.146  0.182
+uniform B=273 w=0.5 warm                          6443   273   273 |  0.189  0.222
+uniform B=273 w=0.8                              17714   273   273 |  0.222  0.247
+uniform B=273 w=0.8 warm                          4872   273   273 |  0.232  0.257
+adaptive B0=32 max=64 w=0.0 t=(1.5, 3.0, 6.0)       647    25    63 |  0.252  0.278  split/full/track/keep 0.02/0.24/0.14/0.60
+adaptive B0=32 max=64 w=0.0 t=(2.0, 5.0, 10.0)       556    22    60 |  0.245  0.273  split/full/track/keep 0.02/0.16/0.19/0.63
+adaptive B0=32 max=64 w=0.0 t=(3.0, 8.0, 16.0)       469    20    59 |  0.287  0.314  split/full/track/keep 0.02/0.13/0.18/0.67
+adaptive B0=32 max=64 w=0.5 t=(1.5, 3.0, 6.0)       628    26    66 |  0.260  0.286  split/full/track/keep 0.03/0.23/0.13/0.61
+adaptive B0=32 max=64 w=0.5 t=(2.0, 5.0, 10.0)       559    23    61 |  0.260  0.286  split/full/track/keep 0.02/0.15/0.20/0.62
+adaptive B0=32 max=64 w=0.5 t=(3.0, 8.0, 16.0)       474    20    59 |  0.299  0.323  split/full/track/keep 0.02/0.13/0.17/0.68
+adaptive B0=32 max=64 w=0.8 t=(1.5, 3.0, 6.0)       671    27    65 |  0.246  0.274  split/full/track/keep 0.03/0.23/0.16/0.58
+adaptive B0=32 max=64 w=0.8 t=(2.0, 5.0, 10.0)       572    25    61 |  0.256  0.283  split/full/track/keep 0.03/0.15/0.23/0.60
+adaptive B0=32 max=64 w=0.8 t=(3.0, 8.0, 16.0)       499    24    59 |  0.324  0.349  split/full/track/keep 0.03/0.14/0.22/0.61
+adaptive B0=32 max=128 w=0.0 t=(1.5, 3.0, 6.0)       821    36    96 |  0.230  0.258  split/full/track/keep 0.04/0.19/0.13/0.64
+adaptive B0=32 max=128 w=0.0 t=(2.0, 5.0, 10.0)       609    24    70 |  0.231  0.262  split/full/track/keep 0.04/0.12/0.18/0.66
+adaptive B0=32 max=128 w=0.0 t=(3.0, 8.0, 16.0)       506    21    65 |  0.280  0.308  split/full/track/keep 0.03/0.12/0.16/0.69
+adaptive B0=32 max=128 w=0.5 t=(1.5, 3.0, 6.0)       842    38    97 |  0.241  0.270  split/full/track/keep 0.05/0.21/0.12/0.62
+adaptive B0=32 max=128 w=0.5 t=(2.0, 5.0, 10.0)       626    27    75 |  0.240  0.269  split/full/track/keep 0.04/0.12/0.18/0.66
+adaptive B0=32 max=128 w=0.5 t=(3.0, 8.0, 16.0)       523    22    67 |  0.292  0.317  split/full/track/keep 0.04/0.11/0.16/0.69
+adaptive B0=32 max=128 w=0.8 t=(1.5, 3.0, 6.0)       860    38    99 |  0.232  0.262  split/full/track/keep 0.05/0.19/0.13/0.63
+adaptive B0=32 max=128 w=0.8 t=(2.0, 5.0, 10.0)       629    28    70 |  0.242  0.271  split/full/track/keep 0.04/0.13/0.21/0.61
+adaptive B0=32 max=128 w=0.8 t=(3.0, 8.0, 16.0)       566    27    68 |  0.313  0.339  split/full/track/keep 0.04/0.13/0.20/0.63
+adaptive B0=32 max=273 w=0.0 t=(1.5, 3.0, 6.0)       826    36    97 |  0.229  0.258  split/full/track/keep 0.05/0.18/0.12/0.65
+adaptive B0=32 max=273 w=0.0 t=(2.0, 5.0, 10.0)       609    24    70 |  0.231  0.262  split/full/track/keep 0.04/0.12/0.18/0.66
+adaptive B0=32 max=273 w=0.0 t=(3.0, 8.0, 16.0)       506    21    65 |  0.280  0.308  split/full/track/keep 0.03/0.12/0.16/0.69
+adaptive B0=32 max=273 w=0.5 t=(1.5, 3.0, 6.0)       844    38    97 |  0.240  0.270  split/full/track/keep 0.05/0.21/0.12/0.63
+adaptive B0=32 max=273 w=0.5 t=(2.0, 5.0, 10.0)       626    27    75 |  0.240  0.269  split/full/track/keep 0.04/0.12/0.18/0.66
+adaptive B0=32 max=273 w=0.5 t=(3.0, 8.0, 16.0)       523    22    67 |  0.292  0.317  split/full/track/keep 0.04/0.11/0.16/0.69
+adaptive B0=32 max=273 w=0.8 t=(1.5, 3.0, 6.0)       862    38    99 |  0.232  0.262  split/full/track/keep 0.05/0.19/0.13/0.63
+adaptive B0=32 max=273 w=0.8 t=(2.0, 5.0, 10.0)       629    28    70 |  0.242  0.271  split/full/track/keep 0.04/0.13/0.21/0.61
+adaptive B0=32 max=273 w=0.8 t=(3.0, 8.0, 16.0)       566    27    68 |  0.313  0.339  split/full/track/keep 0.04/0.13/0.20/0.63

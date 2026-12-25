@@ -74,6 +74,9 @@ class NrConfig:
     az_max: float = 60.0
     sector: int = 0
     scene: str = "denver"            #: the ray-traced pool: "denver" or "munich" (POOLS)
+    snap_symbols: int = 2            #: symbols a slot whose REs give an RB's raw covariance (rb_frames): the
+                                     #: DMRS, where our own UEs' signal is known and removed -- 12 x this
+                                     #: snapshots an RB a slot (24 by default); 14 is every RE
     n_persist: int = 0               #: persistent (mast) interferers
     persist_inr_db: tuple = (-5.0, 15.0)   #: their nominal per-element INR per subcarrier, uniform
     persist_band_rbs: tuple = (48, 273)    #: the band each occupies (RBs), its length uniform
@@ -276,9 +279,9 @@ def make_jobs(cfg: NrConfig, ues: list, slots: list, rng) -> list:
 class Frames:
     """Every RB, every slot: what the device is given and what it is judged against.
 
-    ``R[s, rb]`` is the raw covariance the receiver writes for RB ``rb`` in slot ``s`` -- 12 subcarriers x 14
-    symbols of interference and noise, ``L = 168`` snapshots; on an RB our cell uses, after our own UEs'
-    signals are removed.  ``Q[s, rb]`` is its truth, ``I + (1/L) sum u u^H`` over the neighbours on it.
+    ``R[s, rb]`` is the raw covariance the receiver writes for RB ``rb`` in slot ``s``: interference and noise
+    on 12 subcarriers x ``snap_symbols`` symbols (the DMRS, where our own UEs' signal is known and removed),
+    ``L = 12 snap_symbols`` snapshots -- 24 by default.  ``Q[s, rb]`` is its truth, ``I + (1/L) sum u u^H`` over the neighbours on it.
     ``used[s, rb]``: our cell uses the RB in slot ``s`` (where the downstream task scores)."""
     R: np.ndarray                    #: (n_slots, 273, 16, 16) complex64
     Q: np.ndarray                    #: (n_slots, 273, 16, 16) complex128
@@ -293,25 +296,26 @@ def rb_frames(cfg: NrConfig, ues: list, slots: list, seed: int = 1) -> Frames:
     n_sc = N_RB * SC
     f_hz = (np.arange(n_sc) - n_sc / 2) * SCS
     U = signatures(ues, f_hz)
-    L = SC * SYM
+    n_sym = cfg.snap_symbols
+    L = SC * n_sym
     S = len(slots)
     R = np.empty((S, N_RB, N, N), np.complex64)
     Q = np.empty((S, N_RB, N, N), complex)
     used = np.array([sl.own_used for sl in slots])
     for k, sl in enumerate(slots):
-        Y = (rng.standard_normal((SYM, n_sc, N)) + 1j * rng.standard_normal((SYM, n_sc, N))) / np.sqrt(2)
+        Y = (rng.standard_normal((n_sym, n_sc, N)) + 1j * rng.standard_normal((n_sym, n_sc, N))) / np.sqrt(2)
         G = np.zeros((n_sc, N, N), complex)                       # per subcarrier: sum u u^H
         srcs = [(i, a0, a1, 1.0) for i, (a0, a1) in sl.alloc.items()] + \
                [(i, a0, a1, gn) for i, (a0, a1, gn) in sl.pers.items()]
         for i, a0, a1, gn in srcs:
             lo, hi = a0 * SC, a1 * SC
-            x = (rng.standard_normal((SYM, hi - lo)) + 1j * rng.standard_normal((SYM, hi - lo))) / np.sqrt(2)
+            x = (rng.standard_normal((n_sym, hi - lo)) + 1j * rng.standard_normal((n_sym, hi - lo))) / np.sqrt(2)
             Ui = U[i][lo:hi] * np.sqrt(gn)
             Y[:, lo:hi] += x[:, :, None] * Ui[None]
             G[lo:hi] += np.einsum("fi,fj->fij", Ui, Ui.conj())
-        Yr = Y.reshape(SYM, N_RB, SC, N).transpose(1, 0, 2, 3).reshape(N_RB, SYM * SC, N)
+        Yr = Y.reshape(n_sym, N_RB, SC, N).transpose(1, 0, 2, 3).reshape(N_RB, n_sym * SC, N)
         R[k] = np.einsum("rli,rlj->rij", Yr, Yr.conj()) / L
-        Q[k] = np.eye(N) + G.reshape(N_RB, SC, N, N).sum(axis=1) * SYM / L
+        Q[k] = np.eye(N) + G.reshape(N_RB, SC, N, N).sum(axis=1) / SC
     return Frames(R, Q, used, L)
 
 

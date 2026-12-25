@@ -60,6 +60,7 @@ class Params:
     newton_tol: float = 1e-4         #: stop when the step in (u, v) is under this
     refine_rounds: int = 1           #: cyclic refinement rounds after each new direction
     refine_newton: int = 2           #: Newton steps per direction per round
+    warm_newton: int = 3             #: Newton steps per direction of a warm start
 
 
 @dataclass
@@ -70,6 +71,14 @@ class Work:
     steer_evals: int = 0             #: steering-vector evaluations (CORDIC pairs)
     inversions: int = 0              #: model updates (W, M)
     directions: int = 0
+    warm: int = 0                    #: 1 if warm-started
+
+    def ring_macs(self, grid: int = 128) -> float:
+        """Approximate complex MACs of the ring's algebra (architecture.md, *The rate check*): ``R G`` once if
+        the grid is searched at all, about 5,100 a grid pass and 930 a Newton step (a model of one other
+        direction).  The golden's own ``cmac`` counts its dense algebra, several times more."""
+        passes = self.grid_evals / grid
+        return 32_768 * (passes > 0) + 5_100 * passes + 930 * self.newton_steps
 
 
 @dataclass
@@ -122,6 +131,11 @@ class Nomp:
         den = np.real(a.conj() @ W @ a)
         return num / den, (num - den) / den ** 2
 
+    def _others(self, R, us, vs, ps, q, w: Work):
+        others = [t for t in range(len(us)) if t != q]
+        A = steer(np.array(us)[others], np.array(vs)[others]).reshape(-1, N)
+        return self._model(R, A, np.array(ps)[others], w)
+
     def _newton(self, u, v, W, M, steps, w: Work):
         """Maximize x(u, v) = n / d, n = a^H M a, d = a^H W a, by up to *steps* Newton steps
         (:meth:`_newton_step`), stopping once a step is under ``newton_tol``."""
@@ -163,14 +177,37 @@ class Nomp:
         return u, v, bool(np.hypot(*step) < self.prm.newton_tol)
 
     # the estimator ------------------------------------------------------------------------------------
-    def run(self, R: np.ndarray, L: int, k_max: int | None = None, thr: float | None = None) -> Result:
+    def run(self, R: np.ndarray, L: int, k_max: int | None = None, thr: float | None = None,
+            init=None, search: bool = True) -> Result:
+        """The N-OMP on ``R`` (``L`` snapshots).  *init* ``(u, v, p)``: a warm start -- the given directions
+        refined first (``warm_newton`` steps each against the others, their powers refitted), any whose
+        likelihood gain against the others falls under the threshold dropped, weakest first; then, with
+        *search*, the grid search for more as usual.  ``search=False`` only tracks the given directions."""
         prm = self.prm
         k_max = prm.k_max if k_max is None else k_max
         thr = self.threshold(L) if thr is None else thr
         w = Work()
         us, vs, ps = [], [], []
-        W, M = self._model(R, np.zeros((0, N)), np.zeros(0), w)
-        while len(us) < k_max:
+        if init is not None and len(np.atleast_1d(init[0])):
+            us, vs, ps = (list(np.atleast_1d(np.asarray(x, float))[:k_max]) for x in init)
+            for q in range(len(us)):
+                Wq, Mq = self._others(R, us, vs, ps, q, w)
+                us[q], vs[q] = self._newton(us[q], vs[q], Wq, Mq, prm.warm_newton, w)
+                _, ps[q] = self._x_and_power(steer(us[q], vs[q]), Wq, Mq)
+                ps[q] = max(ps[q], 0.0)
+            while us:                                              # prune what no longer earns its place
+                gains = []
+                for q in range(len(us)):
+                    Wq, Mq = self._others(R, us, vs, ps, q, w)
+                    x, _ = self._x_and_power(steer(us[q], vs[q]), Wq, Mq)
+                    gains.append(L * (max(x, 1) - 1 - np.log(max(x, 1))))
+                q = int(np.argmin(gains))
+                if gains[q] >= thr:
+                    break
+                del us[q], vs[q], ps[q]
+            w.warm = 1
+        W, M = self._model(R, steer(np.array(us), np.array(vs)).reshape(-1, N), np.array(ps), w)
+        while search and len(us) < k_max:
             # 1. detect on the coarse grid
             GW = self.G.conj()
             num = np.real(np.einsum("di,ij,dj->d", GW, M, self.G))
