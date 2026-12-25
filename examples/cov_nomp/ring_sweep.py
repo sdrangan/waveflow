@@ -17,7 +17,7 @@ import sys
 import numpy as np
 
 from examples.cov_nomp import solver as sv
-from examples.cov_nomp import workload as wl
+from examples.cov_nomp.bench import workload as wl
 from waveflow.hw.harness import harness
 from waveflow.simulation.simulation import Simulation
 

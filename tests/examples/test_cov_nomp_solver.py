@@ -3,10 +3,10 @@ golden's exactly, and the timing plan's basic behaviour.  The timing is a plan (
 import numpy as np
 import pytest
 
-from examples.cov_nomp import golden as g
+from examples.cov_nomp.bench import golden as g
 from examples.cov_nomp import ring_sweep as rs
 from examples.cov_nomp import solver as sv
-from examples.cov_nomp import workload as wl
+from examples.cov_nomp.bench import workload as wl
 from waveflow.hw.harness import harness
 from waveflow.simulation.simulation import Simulation
 

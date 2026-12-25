@@ -34,7 +34,7 @@ The jobs. Each aligned subband of sb_rbs RBs that our cell left wholly unused in
 interference being synchronized -- Q = I + (1/L) sum over the subband's subcarriers f and the interferers
 e active on them of u_e(f) u_e(f)^H (times the fraction of the slot's symbols e transmits on f: all of them).
 
-    python -m examples.cov_nomp.workload [--slots=200] [--seed=1] [--scene=denver|munich] [--persist=3]
+    python -m examples.cov_nomp.bench.workload [--slots=200] [--seed=1] [--scene=denver|munich] [--persist=3]
 """
 from __future__ import annotations
 
@@ -270,6 +270,49 @@ def make_jobs(cfg: NrConfig, ues: list, slots: list, rng) -> list:
             Yf = Y.reshape(-1, N)
             jobs.append(Job(sl.k, b, Yf.T @ Yf.conj() / L, Q, act, frac))
     return jobs
+
+
+@dataclass
+class Frames:
+    """Every RB, every slot: what the device is given and what it is judged against.
+
+    ``R[s, rb]`` is the raw covariance the receiver writes for RB ``rb`` in slot ``s`` -- 12 subcarriers x 14
+    symbols of interference and noise, ``L = 168`` snapshots; on an RB our cell uses, after our own UEs'
+    signals are removed.  ``Q[s, rb]`` is its truth, ``I + (1/L) sum u u^H`` over the neighbours on it.
+    ``used[s, rb]``: our cell uses the RB in slot ``s`` (where the downstream task scores)."""
+    R: np.ndarray                    #: (n_slots, 273, 16, 16) complex64
+    Q: np.ndarray                    #: (n_slots, 273, 16, 16) complex128
+    used: np.ndarray                 #: (n_slots, 273) bool
+    L: int = SC * SYM
+
+
+def rb_frames(cfg: NrConfig, ues: list, slots: list, seed: int = 1) -> Frames:
+    """Every RB's raw covariance and truth, every slot (:class:`Frames`).  Its own random stream (from
+    *seed*), so the jobs of :func:`generate` are unchanged."""
+    rng = np.random.default_rng([seed, 11])
+    n_sc = N_RB * SC
+    f_hz = (np.arange(n_sc) - n_sc / 2) * SCS
+    U = signatures(ues, f_hz)
+    L = SC * SYM
+    S = len(slots)
+    R = np.empty((S, N_RB, N, N), np.complex64)
+    Q = np.empty((S, N_RB, N, N), complex)
+    used = np.array([sl.own_used for sl in slots])
+    for k, sl in enumerate(slots):
+        Y = (rng.standard_normal((SYM, n_sc, N)) + 1j * rng.standard_normal((SYM, n_sc, N))) / np.sqrt(2)
+        G = np.zeros((n_sc, N, N), complex)                       # per subcarrier: sum u u^H
+        srcs = [(i, a0, a1, 1.0) for i, (a0, a1) in sl.alloc.items()] + \
+               [(i, a0, a1, gn) for i, (a0, a1, gn) in sl.pers.items()]
+        for i, a0, a1, gn in srcs:
+            lo, hi = a0 * SC, a1 * SC
+            x = (rng.standard_normal((SYM, hi - lo)) + 1j * rng.standard_normal((SYM, hi - lo))) / np.sqrt(2)
+            Ui = U[i][lo:hi] * np.sqrt(gn)
+            Y[:, lo:hi] += x[:, :, None] * Ui[None]
+            G[lo:hi] += np.einsum("fi,fj->fij", Ui, Ui.conj())
+        Yr = Y.reshape(SYM, N_RB, SC, N).transpose(1, 0, 2, 3).reshape(N_RB, SYM * SC, N)
+        R[k] = np.einsum("rli,rlj->rij", Yr, Yr.conj()) / L
+        Q[k] = np.eye(N) + G.reshape(N_RB, SC, N, N).sum(axis=1) * SYM / L
+    return Frames(R, Q, used, L)
 
 
 def generate(cfg: NrConfig = NrConfig(), n_slots: int = 200, seed: int = 1):

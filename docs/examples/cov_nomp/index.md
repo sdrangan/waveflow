@@ -34,6 +34,17 @@ steering vectors come from the CORDIC block.
 - Score a design by regret at the time its estimates are used, so delay and quality are one number per
   environment and load ([metric](metric.md)).
 
+## The bench and the reference design
+
+`examples/cov_nomp/bench/` is the **bench**, the part every design is judged by and given in full: the
+workload (`workload.py`, with every RB's raw covariance and truth each slot), the float golden of the
+algorithm (`golden.py`), the ray-traced pools, and the downstream task's score (`scorer.py`). With the
+[architecture](architecture.md) and [interfaces](interfaces.md), that is the specification.
+
+The rest of `examples/cov_nomp/` is **our reference design** on that architecture: the host's policy
+(`policy.py`), the device in pysim (`solver.py`, `ring_sweep.py`) and the checks. It sets the knobs' ranges
+and a baseline score; a design built from the specification does not start from it.
+
 ## The pages
 
 | page | answers |
@@ -48,9 +59,9 @@ steering vectors come from the CORDIC block.
 ## Run it
 
 ```bash
-python -m examples.cov_nomp.workload --slots=200 --scene=munich    # the job stream's statistics
-python -m examples.cov_nomp.golden --slots=60 --scene=denver       # the golden on it, its quality and work
+python -m examples.cov_nomp.bench.workload --slots=200 --scene=munich    # the job stream's statistics
+python -m examples.cov_nomp.bench.golden --slots=60 --scene=denver       # the golden on it, its quality and work
 python -m examples.cov_nomp.figures                                # the pages' figures and numbers
-python -m examples.cov_nomp.munich_pool                            # retrace the Munich pool (Sionna RT)
+python -m examples.cov_nomp.bench.munich_pool                            # retrace the Munich pool (Sionna RT)
 pytest tests/examples/test_cov_nomp_golden.py
 ```

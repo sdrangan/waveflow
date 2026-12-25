@@ -44,9 +44,8 @@ the receiver. Its timing is its own, so a design is judged at times it does not 
    in slot `s`: `d` is the **deadline** in slots. A publication that arrives after that counts from the next
    slot on; an RB with nothing published counts as the empty report.
 3. **Score.** Each of those RBs is scored against its truth in slot `s` -- the interference our neighbours
-   send there, whether or not our cell uses the RB. (The workload computes it on the unused RBs today;
-   computing it on the used ones too is the next step.) Its score is the regret
-   above.
+   send there, whether or not our cell uses the RB (`bench/workload.rb_frames`: every RB's raw covariance and
+   truth, every slot). Its score is the regret above (`bench/scorer.py`).
 
 Lateness then costs exactly what it should: the regret of the model used instead, large when the
 interference changed and small when it persisted. Every delay lands in the one number -- the device's

@@ -32,8 +32,8 @@ from multiprocessing import Pool
 
 import numpy as np
 
-from examples.cov_nomp import golden as g
-from examples.cov_nomp import workload as wl
+from examples.cov_nomp.bench import golden as g
+from examples.cov_nomp.bench import workload as wl
 
 N = g.N
 L1 = wl.SC * wl.SYM

@@ -14,8 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.cov_nomp import golden as g
-from examples.cov_nomp import workload as wl
+from examples.cov_nomp.bench import golden as g
+from examples.cov_nomp.bench import workload as wl
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs" / "examples" / "cov_nomp" / "images"

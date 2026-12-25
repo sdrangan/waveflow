@@ -8,7 +8,7 @@ it lasts hundreds of slots. This traces the geometry: candidate positions on the
 sector elements with the scene's solver (rt_pool's method; the 4 x 4 array applied afterwards). Time and
 power are the workload's (workload.persistent_schedule).
 
-    python -m examples.cov_nomp.tower_pool [--scene=denver|munich] [--per_sector=100] [--threads=2]
+    python -m examples.cov_nomp.bench.tower_pool [--scene=denver|munich] [--per_sector=100] [--threads=2]
 """
 from __future__ import annotations
 
@@ -20,10 +20,10 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from examples.aoa_detect import rt_pool as rp  # noqa: E402
-from examples.cov_nomp import munich_pool as mp  # noqa: E402
+from examples.cov_nomp.bench import munich_pool as mp  # noqa: E402
 from examples.data.denver import scenario as sc  # noqa: E402
 
 HERE = Path(__file__).resolve().parent

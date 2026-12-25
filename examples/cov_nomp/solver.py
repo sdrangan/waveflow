@@ -46,7 +46,7 @@ from typing import ClassVar
 
 import numpy as np
 
-from examples.cov_nomp import golden as g
+from examples.cov_nomp.bench import golden as g
 from waveflow.hw.arrayutils import array
 from waveflow.hw.clock import Clock
 from waveflow.hw.complexfield import ComplexField

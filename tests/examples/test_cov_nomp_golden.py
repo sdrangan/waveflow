@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from examples.cov_nomp import golden as g
-from examples.cov_nomp import workload as wl
+from examples.cov_nomp.bench import golden as g
+from examples.cov_nomp.bench import workload as wl
 
 
 @pytest.fixture(scope="module")

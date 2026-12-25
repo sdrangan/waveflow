@@ -76,7 +76,7 @@ powers up to 3, and their 4 x 4 outer product: 16 complex multiplies. The deriva
 | Newton steps | at most 6, tolerance 1e-4 in `(u, v)` | converges in 2 to 4 from a grid point |
 | refinement | 1 round of 2 steps a direction, after each new direction | most of the feedback's gain ([metric](metric.md)) |
 
-`examples/cov_nomp/golden.py` holds them in `Params`, the estimator in `Nomp`.
+`examples/cov_nomp/bench/golden.py` holds them in `Params`, the estimator in `Nomp`.
 
 ## The work
 
@@ -90,7 +90,7 @@ The golden counts its work per job in complex multiply-accumulates (`Work`), wri
 | a power re-fit | 544 |
 
 A job costs 70 thousand complex MACs when it finds nothing, 156 thousand with one direction, 284 thousand
-with two and 370 thousand with three (Denver, `python -m examples.cov_nomp.golden`). What varies is how many
+with two and 370 thousand with three (Denver, `python -m examples.cov_nomp.bench.golden`). What varies is how many
 directions it finds, how many Newton steps each takes, and how many refinements follow. Three savings are left
 for a design to find: the first grid search as a 2-D FFT of `R`'s lag sums (the array is uniform), model
 updates of rank one instead of dense products, and warm starts from the neighbouring subband or the previous

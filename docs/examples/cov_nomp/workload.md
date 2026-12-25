@@ -49,14 +49,14 @@ added: a pool file and an entry in `workload.POOLS`.
 
 | | Denver | Munich |
 |---|---|---|
-| source | `examples/aoa_detect/data/denver_pool.npz` | `examples/cov_nomp/data/munich_pool.npz` |
+| source | `examples/aoa_detect/data/denver_pool.npz` | `examples/cov_nomp/bench/data/munich_pool.npz` |
 | site | 40 m, positions 100 m to 2 km | 40 m at the scene's origin, positions 50 to 500 m, buildings to 97 m |
 | solver | depth 3, specular reflection and transmission | depth 5, specular reflection, refraction, edge diffraction |
 | from the home sector: line of sight | 95% | 10% |
 | paths a position, median | 1 | 5 (the 24 strongest kept) |
 | delay spread, median / 90th percentile | 0 / 20 ns | 272 / 784 ns |
 
-The Munich pool is Sionna RT's Munich scene, traced by `python -m examples.cov_nomp.munich_pool` (1,200
+The Munich pool is Sionna RT's Munich scene, traced by `python -m examples.cov_nomp.bench.munich_pool` (1,200
 candidates, 433 kept, about 6 minutes on 2 CPU threads; Sionna RT 2.2).
 
 ## Persistent interferers
@@ -69,7 +69,7 @@ later slots is worth little. `NrConfig(n_persist=...)` adds such interferers; th
 
 | | value |
 |---|---|
-| positions | masts 25 m up, traced to our site: Denver 300 m to 2 km (all line of sight, 1 path); Munich 150 to 700 m (98% line of sight, 4 paths at the median) -- `python -m examples.cov_nomp.tower_pool --scene=...`, under a minute each |
+| positions | masts 25 m up, traced to our site: Denver 300 m to 2 km (all line of sight, 1 path); Munich 150 to 700 m (98% line of sight, 4 paths at the median) -- `python -m examples.cov_nomp.bench.tower_pool --scene=...`, under a minute each |
 | band | a fixed contiguous range of RBs each, its length uniform over 48 to 273 |
 | on and off | a two-state Markov chain: on 400 slots, off 200 at the mean |
 | power | per-element INR per subcarrier uniform over -5 to 15 dB, plus a slow drift while on: 2 dB standard deviation, correlation time 200 slots |
@@ -109,6 +109,6 @@ is how many directions each interferer brings.
 
 ## Regenerating it
 
-`examples/cov_nomp/workload.py`: `NrConfig` holds every parameter above (cells, UEs, the INR range, loads,
+`examples/cov_nomp/bench/workload.py`: `NrConfig` holds every parameter above (cells, UEs, the INR range, loads,
 allocation lengths, persistence, the subband size, the scene, the persistent interferers); `generate(cfg, n_slots, seed)` returns the UEs,
 the slots and the jobs, each job its slot, subband, `R`, `Q` and interferers. Everything is seeded.

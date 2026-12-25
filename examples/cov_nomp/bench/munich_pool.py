@@ -9,7 +9,7 @@ solver -- depth 5, specular reflection, refraction, and edge diffraction (Sionna
 traces no diffuse reflection) -- so most positions see many paths from many directions. Each position keeps
 its MAX_KEEP strongest paths per sector.
 
-    python -m examples.cov_nomp.munich_pool [--per_sector=400] [--threads=2]   # writes data/munich_pool.npz
+    python -m examples.cov_nomp.bench.munich_pool [--per_sector=400] [--threads=2]   # writes data/munich_pool.npz
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from examples.aoa_detect import rt_pool as rp  # noqa: E402
 from examples.data.denver import scenario as sc  # noqa: E402
