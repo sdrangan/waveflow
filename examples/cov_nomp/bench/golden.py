@@ -61,6 +61,7 @@ class Params:
     refine_rounds: int = 1           #: cyclic refinement rounds after each new direction
     refine_newton: int = 2           #: Newton steps per direction per round
     warm_newton: int = 3             #: Newton steps per direction of a warm start
+    warm_swap: bool = True           #: a warm start at k_max searches once more and keeps the k_max strongest
 
 
 @dataclass
@@ -207,7 +208,9 @@ class Nomp:
                 del us[q], vs[q], ps[q]
             w.warm = 1
         W, M = self._model(R, steer(np.array(us), np.array(vs)).reshape(-1, N), np.array(ps), w)
-        while search and len(us) < k_max:
+        # a warm start full to k_max still searches once more: a new direction may outweigh an old one
+        k_lim = k_max + 1 if (init is not None and len(us) >= k_max and prm.warm_swap) else k_max
+        while search and len(us) < k_lim:
             # 1. detect on the coarse grid
             GW = self.G.conj()
             num = np.real(np.einsum("di,ij,dj->d", GW, M, self.G))
@@ -236,6 +239,18 @@ class Nomp:
                     ps[q] = max(ps[q], 0.0)
                     w.cmac += 2 * (N * N + N)
             W, M = self._model(R, steer(np.array(us), np.array(vs)), np.array(ps), w)
+        while len(us) > k_max:                                     # the swap: drop the weakest, refit
+            gains = []
+            for q in range(len(us)):
+                Wq, Mq = self._others(R, us, vs, ps, q, w)
+                x, _ = self._x_and_power(steer(us[q], vs[q]), Wq, Mq)
+                gains.append(L * (max(x, 1) - 1 - np.log(max(x, 1))))
+            q = int(np.argmin(gains))
+            del us[q], vs[q], ps[q]
+            for q in range(len(us)):
+                Wq, Mq = self._others(R, us, vs, ps, q, w)
+                _, ps[q] = self._x_and_power(steer(us[q], vs[q]), Wq, Mq)
+                ps[q] = max(ps[q], 0.0)
         w.directions = len(us)
         return Result(np.array(us), np.array(vs), np.array(ps), w)
 

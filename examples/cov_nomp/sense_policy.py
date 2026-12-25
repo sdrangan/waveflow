@@ -99,6 +99,22 @@ def run_uniform(args):
                 kmac=work / (n_sym - WARMUP) / 1e3, p90=float(np.quantile(scorer.tail, 0.9)))
 
 
+def out_score(R, L, model) -> float:
+    """The deviance of the power outside the model's directions against white noise of free level, per its one
+    degree of freedom: large when a direction is missing."""
+    u, v, _p = model
+    k = len(u)
+    tr = float(np.real(np.trace(R)))
+    if k:
+        A = g.steer(np.asarray(u), np.asarray(v)).reshape(-1, N)
+        U, _ = np.linalg.qr(A.T)
+        e = tr - float(np.real(np.trace(U.conj().T @ R @ U)))
+    else:
+        e = tr
+    rho = max(e / (N - k), 1e-9)
+    return L * (N - k) * (rho - 1 - np.log(rho))
+
+
 def run_scored(args):
     """Scored: every symbol each interval's new data is scored against its model (the cheap two-block deviance
     of policy.score_rbs on the interval's mean covariance, ~1,000 MACs an interval); a score over ``t_reset``
@@ -106,7 +122,10 @@ def run_scored(args):
     intervals scoring highest, plus their age over ``age_scale`` -- so a change is re-estimated at once and a
     quiet interval still now and then."""
     from examples.cov_nomp.policy import score_macs, score_rbs
-    cfg, n_sym, B, w, E, warm, t_reset, age_scale, d, best = args
+    cfg, n_sym, B, w, E, warm, t_reset, age_scale, d, best = args[:10]
+    t_search = args[10] if len(args) > 10 else 4.0
+    record = args[11] if len(args) > 11 else False
+    jobs = []
     st = se.SenseStream(cfg, 1)
     edges = np.linspace(0, se.N_RB, B + 1).round().astype(int)
     width = np.diff(edges)
@@ -114,8 +133,10 @@ def run_scored(args):
     model = [None] * B
     age = np.zeros(B)
     pubs = [[] for _ in range(B)]
-    scorer = se.SenseScorer()
-    scorer._best = best
+    ds = list(d) if isinstance(d, (list, tuple)) else [d]
+    scorers = {dd: se.SenseScorer() for dd in ds}
+    for sc in scorers.values():
+        sc._best = best
     work, resets = 0.0, 0
     for s in range(n_sym):
         R, Q, keys = st.step()
@@ -136,7 +157,13 @@ def run_scored(args):
         age += 1
         for b in np.argsort(-(z + age / age_scale))[:E]:
             init = model[b] if warm and model[b] is not None else None
-            r = EST.run(Ravg[b], max(1, int(round(Leff[b]))), init=init)
+            search = True
+            if warm == "auto" and init is not None and len(init[0]):
+                # search only if the power outside the model is more than noise: else track (no R G, no grid)
+                search = out_score(Ravg[b], Leff[b], init) > t_search
+            r = EST.run(Ravg[b], max(1, int(round(Leff[b]))), init=init, search=search)
+            if record and s >= WARMUP:
+                jobs.append((s, Ravg[b].copy(), max(1, int(round(Leff[b]))), r))
             model[b] = (r.u, r.v, r.p)
             age[b] = 0
             pubs[b].append((s + 2, model[b]))
@@ -144,20 +171,27 @@ def run_scored(args):
                 work += r.work.ring_macs()
         if s < WARMUP:
             continue
-        t_use = s - d + 1
-        Qh = np.empty_like(Q)
+        for dd, scorer in scorers.items():
+            t_use = s - dd + 1
+            Qh = np.empty_like(Q)
+            for b in range(B):
+                m = None
+                for t, mm in pubs[b]:
+                    if t <= t_use:
+                        m = mm
+                Qh[edges[b]:edges[b + 1]] = model_cov(*m) if m is not None and len(m[0]) else np.eye(N)
+            scorer.add(Q, [(rb, (rb, k)) for rb, k in keys], Qh)
+        t_min = s - max(ds) + 1                                   # what no later use can need
         for b in range(B):
-            m = None
-            for t, mm in pubs[b]:
-                if t <= t_use:
-                    m = mm
-            pubs[b] = [p for p in pubs[b] if p[0] > t_use or p[1] is m]
-            Qh[edges[b]:edges[b + 1]] = model_cov(*m) if m is not None and len(m[0]) else np.eye(N)
-        scorer.add(Q, [(rb, (rb, k)) for rb, k in keys], Qh)
+            keep = [p for p in pubs[b] if p[0] > t_min]
+            older = [p for p in pubs[b] if p[0] <= t_min]
+            pubs[b] = older[-1:] + keep
+
     n = n_sym - WARMUP
-    return dict(B=B, w=w, E=E, warm=warm, t_reset=t_reset, age_scale=age_scale, d=d, regret=scorer.regret,
-                floor=scorer.floor / scorer.den, kmac=work / n / 1e3, p90=float(np.quantile(scorer.tail, 0.9)),
-                resets=resets / n / B)
+    sc0 = scorers[ds[0]]
+    return dict(B=B, w=w, E=E, warm=warm, t_reset=t_reset, age_scale=age_scale, d=d, regret=sc0.regret,
+                floor=sc0.floor / sc0.den, kmac=work / n / 1e3, p90=float(np.quantile(sc0.tail, 0.9)),
+                resets=resets / n / B, by_d={dd: sc.regret for dd, sc in scorers.items()}, jobs=jobs)
 
 
 def main():
